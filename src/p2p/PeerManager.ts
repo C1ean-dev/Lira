@@ -16,7 +16,13 @@ import { buildAtlas, atlasDigest } from '../assets/atlasService'
 import { CustomAsset } from '../types/customAsset'
 import { PublicRoomsService } from '../services/publicRoomsService'
 import { processNetworkMessage } from './messageHandlers'
-import { MediaCallHandler, ICE_CONNECT_TIMEOUT_MS, SHARED_RTC_CONFIG, resolveCallGlare } from './mediaCalls'
+import {
+  MediaCallHandler,
+  ICE_CONNECT_TIMEOUT_MS,
+  SHARED_RTC_CONFIG,
+  resolveCallGlare,
+  type TransportSwitchCallMetadata,
+} from './mediaCalls'
 import {
   arePlayersCallEligible,
   isPlayerInCorridor,
@@ -87,11 +93,16 @@ import { buildIceServers } from './rtcIceServers'
 import { loadCloudflareIceServers } from './cloudflareTurn'
 import {
   installRtcTransportPriority,
+  forceDegradedUpgrade,
   switchConnectionTransport,
   setConnectionTransportAuto,
   pinConnectionTransportMode,
   getConnectionTransportInfo,
+  preparePeerTransport,
   preparePeerManualTransport,
+  snapshotPeerTransport,
+  restorePeerTransport,
+  setPeerVoiceRelayUpgradeHandler,
   clearPeerManualTransport,
   notifyRemoteClearManualTransport,
 } from './rtcTransportPriority'
@@ -248,6 +259,9 @@ export class PeerManager {
   private liveVoiceRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private liveVoiceReadyTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private liveVoiceRetryCounts = new Map<string, number>()
+  private autoTurnUpgradeState = new Map<string, { count: number; lastAt: number }>()
+  private protectedCallIds = new Set<string>()
+  private verifiedDtlsCallIds = new Set<string>()
   private peerLastSeen: Map<string, number> = new Map()
   private pendingHeartbeats = new Map<string, { connection: DataConnection; timestamp: number }>
   private hostRecovery: HostRecovery | null = null
@@ -660,10 +674,65 @@ export class PeerManager {
       return { ok: true, route: 'turn', turnProvider: previousQuality?.turnProvider }
     }
 
-    // In Chromium/libwebrtc, an in-place setConfiguration(relay) + iceRestart
-    // keeps the already-writable direct host/srflx pair selected. Redialing with
-    // a fresh RTCPeerConnection constructed with the target ICE policy guarantees
-    // the media transport switches reliably in both directions.
+    const remotePlayer = useGameStore.getState().remotePlayers[peerId]
+    if (this.peer && remotePlayer && this.mediaCalls.has(peerId)) {
+      const prevSnapshot = snapshotPeerTransport(this.peer, peerId)
+      const prep = await preparePeerTransport(this.peer, peerId, target, true)
+      if (!prep.ok) {
+        restorePeerTransport(this.peer, peerId, prevSnapshot)
+        qualityStore.setPeerQuality(peerId, {
+          transportPreference: previousPref,
+          isSwitchingTransport: false,
+        })
+        return { ok: false, reason: prep.reason || 'switch_failed' }
+      }
+
+      qualityStore.setPeerQuality(peerId, {
+        isSwitchingTransport: true,
+      })
+      diagLog('p2p', 'rtc.manual-transport-mbb', {
+        peerId,
+        target,
+        relayTier: prep.relayTier,
+      })
+      const mbbResult = await MediaCallHandler.switchCallMakeBeforeBreak({
+        remotePlayer,
+        peer: this.peer,
+        mediaCalls: this.mediaCalls,
+        target,
+        source: 'manual',
+        endMediaCallWithPeer: (pid) => this.endMediaCallWithPeer(pid),
+        onCallConnected: (pid) => this.onMediaCallConnected(pid),
+        onPeerConnectionReady: (pid, pc, call) => this.attachCallSecurity(pid, call, 'main', pc),
+      })
+
+      if (mbbResult.ok) {
+        bufferMgr.setPeerManualTransport(peerId, target)
+        qualityStore.setPeerQuality(peerId, {
+          route: target === 'turn' ? 'turn' : 'direct',
+          turnProvider: target === 'turn' ? prep.relayTier : undefined,
+          transportPreference: target,
+          isSwitchingTransport: false,
+        })
+        void bufferMgr.evaluateAndAdjustBuffer()
+        return {
+          ok: true,
+          route: target === 'turn' ? 'turn' : 'direct',
+          ...(prep.relayTier ? { turnProvider: prep.relayTier } : {}),
+        }
+      }
+
+      restorePeerTransport(this.peer, peerId, prevSnapshot)
+      qualityStore.setPeerQuality(peerId, {
+        route: previousQuality?.route,
+        turnProvider: previousQuality?.turnProvider,
+        transportPreference: previousPref,
+        isSwitchingTransport: false,
+      })
+      return { ok: false, reason: mbbResult.reason || 'switch_failed' }
+    }
+
+    // Fallback when remotePlayer or active mediaCall record isn't present: attempt in-place switch.
     const prep = await preparePeerManualTransport(this.peer, peerId, target)
     if (!prep.ok) {
       qualityStore.setPeerQuality(peerId, {
@@ -678,34 +747,6 @@ export class PeerManager {
         notifyRemoteClearManualTransport(this.peer, peerId, call.connectionId)
       }
     }
-
-    const remotePlayer = useGameStore.getState().remotePlayers[peerId]
-    if (this.peer && remotePlayer) {
-      qualityStore.setPeerQuality(peerId, {
-        transportPreference: target,
-        ...(target === 'turn' && prep.relayTier ? { turnProvider: prep.relayTier } : { turnProvider: undefined }),
-        isSwitchingTransport: true,
-      })
-      diagLog('p2p', 'rtc.manual-transport-redial', {
-        peerId,
-        target,
-        relayTier: prep.relayTier,
-      })
-      this.retryZoneCall(peerId)
-      bufferMgr.setPeerManualTransport(peerId, target)
-      qualityStore.setPeerQuality(peerId, {
-        transportPreference: target,
-        ...(target === 'turn' && prep.relayTier ? { turnProvider: prep.relayTier } : { turnProvider: undefined }),
-        isSwitchingTransport: true,
-      })
-      return {
-        ok: true,
-        route: target === 'turn' ? 'turn' : 'direct',
-        ...(prep.relayTier ? { turnProvider: prep.relayTier } : {}),
-      }
-    }
-
-    // Fallback when remotePlayer record isn't present: attempt in-place switch.
     const results = await Promise.all(
       calls.map((call) => switchConnectionTransport(call, target, 'manual_user_switch'))
     )
@@ -813,7 +854,87 @@ export class PeerManager {
     this.pendingCallDtlsSigs?.clear()
     this.sentCallDtlsSigs?.clear()
     this.almLiveKeys?.clear()
+    this.autoTurnUpgradeState?.clear()
+    this.protectedCallIds?.clear()
+    this.verifiedDtlsCallIds?.clear()
     this.lastBroadcastZoneId = undefined
+  }
+
+  public async requestAutomaticTurnUpgrade(
+    peerId: string,
+    pc?: RTCPeerConnection,
+    reason = 'sustained_packet_loss_or_jitter'
+  ): Promise<boolean> {
+    const remotePlayer = useGameStore.getState().remotePlayers[peerId]
+    const activeCall = this.mediaCalls.get(peerId)
+    if (!this.peer || !remotePlayer || !activeCall) {
+      return pc ? forceDegradedUpgrade(pc, reason) : false
+    }
+
+    const qualityStore = useNetworkQualityStore.getState()
+    const currentQuality = qualityStore.peerQualities[peerId]
+    const transportInfo = getConnectionTransportInfo(activeCall)
+    if (transportInfo?.manualOverride === 'direct' || currentQuality?.transportPreference === 'direct') {
+      return false
+    }
+    if (MediaCallHandler.hasStandbyCall(peerId)) {
+      return false
+    }
+
+    const now = Date.now()
+    const prevUpgrade = this.autoTurnUpgradeState.get(peerId)
+    if (prevUpgrade && (prevUpgrade.count >= 1 || now - prevUpgrade.lastAt < 45_000)) {
+      return false
+    }
+
+    const prevSnapshot = snapshotPeerTransport(this.peer, peerId)
+    const prep = await preparePeerTransport(this.peer, peerId, 'turn', false)
+    if (!prep.ok) {
+      restorePeerTransport(this.peer, peerId, prevSnapshot)
+      return false
+    }
+
+    this.autoTurnUpgradeState.set(peerId, {
+      count: (prevUpgrade?.count ?? 0) + 1,
+      lastAt: now,
+    })
+    qualityStore.setPeerQuality(peerId, {
+      isSwitchingTransport: true,
+    })
+    diagLog('p2p', 'rtc.auto-turn-mbb-start', {
+      peerId,
+      reason,
+      relayTier: prep.relayTier,
+    })
+
+    const mbbResult = await MediaCallHandler.switchCallMakeBeforeBreak({
+      remotePlayer,
+      peer: this.peer,
+      mediaCalls: this.mediaCalls,
+      target: 'turn',
+      source: 'auto',
+      endMediaCallWithPeer: (pid) => this.endMediaCallWithPeer(pid),
+      onCallConnected: (pid) => this.onMediaCallConnected(pid),
+      onPeerConnectionReady: (pid, callPc, call) => this.attachCallSecurity(pid, call, 'main', callPc),
+    })
+
+    if (mbbResult.ok) {
+      qualityStore.setPeerQuality(peerId, {
+        route: 'turn',
+        turnProvider: prep.relayTier,
+        isSwitchingTransport: false,
+      })
+      void DynamicBufferManager.getInstance().evaluateAndAdjustBuffer()
+      return true
+    }
+
+    restorePeerTransport(this.peer, peerId, prevSnapshot)
+    qualityStore.setPeerQuality(peerId, {
+      route: currentQuality?.route,
+      turnProvider: currentQuality?.turnProvider,
+      isSwitchingTransport: false,
+    })
+    return false
   }
 
   public sendVoiceRelayControl(targetPeerId: string, payload: any): void {
@@ -1922,11 +2043,16 @@ export class PeerManager {
   private setupPeerListeners() {
     if (!this.peer) return
 
+    setPeerVoiceRelayUpgradeHandler(this.peer, (peerId, reason) =>
+      this.requestAutomaticTurnUpgrade(peerId, undefined, reason)
+    )
+
     this.peer.on('connection', (conn) => {
       this.setupDataConnection(conn)
     })
 
     this.peer.on('call', (call) => {
+      const owner = this.peer
       const remotePlayer = useGameStore.getState().remotePlayers[call.peer]
       if (remotePlayer?.isOutdated) {
         console.warn(`[P2P Media] Chamada de voz recusada: par ${call.peer} desatualizado.`)
@@ -1951,27 +2077,89 @@ export class PeerManager {
         this.handleIncomingLiveVoiceCall(call)
         return
       }
-      MediaCallHandler.handleIncomingCall({
-        call,
-        myId: this.peer ? this.peer.id : '',
-        mediaCalls: this.mediaCalls,
-        endMediaCallWithPeer: (pid) => this.endMediaCallWithPeer(pid),
-        onCallConnected: (pid) => this.onMediaCallConnected(pid),
-        enforceAuthorization: true,
-        onPeerConnectionReady: (pid, pc, activeCall) => {
-          return this.attachCallSecurity(pid, activeCall, 'main', pc)
-        },
-        attemptRedialIfEligible: () => {
-          const remotePlayer = useGameStore.getState().remotePlayers[call.peer]
-          if (remotePlayer) {
-            if (remotePlayer.isDjBot || call.peer.startsWith('dj-')) {
-              this.retryZoneCall(call.peer)
-            } else {
-              this.checkZoneCallEligibility(remotePlayer)
+
+      const switchMeta = call.metadata as TransportSwitchCallMetadata | undefined
+      const targetTransport =
+        switchMeta?.liraTransportSwitch === 'direct' || switchMeta?.liraTransportSwitch === 'turn'
+          ? switchMeta.liraTransportSwitch
+          : null
+
+      const acceptIncoming = (
+        onPromoted?: (meta: TransportSwitchCallMetadata) => void,
+        onFailed?: (reason: string) => void
+      ) => {
+        MediaCallHandler.handleIncomingCall({
+          call,
+          myId: this.peer ? this.peer.id : '',
+          mediaCalls: this.mediaCalls,
+          endMediaCallWithPeer: (pid) => this.endMediaCallWithPeer(pid),
+          onCallConnected: (pid) => this.onMediaCallConnected(pid),
+          enforceAuthorization: true,
+          onPeerConnectionReady: (pid, pc, activeCall) => {
+            return this.attachCallSecurity(pid, activeCall, 'main', pc)
+          },
+          onIncomingStandbyPromoted: onPromoted,
+          onIncomingStandbyFailed: onFailed,
+          attemptRedialIfEligible: () => {
+            const rp = useGameStore.getState().remotePlayers[call.peer]
+            if (rp) {
+              if (rp.isDjBot || call.peer.startsWith('dj-')) {
+                this.retryZoneCall(call.peer)
+              } else {
+                this.checkZoneCallEligibility(rp)
+              }
             }
+          },
+        })
+      }
+
+      if (targetTransport && owner && this.mediaCalls.has(call.peer)) {
+        const peerId = call.peer
+        const isManual = switchMeta?.switchSource === 'manual'
+        const prevSnapshot = snapshotPeerTransport(owner, peerId)
+        const qualityStore = useNetworkQualityStore.getState()
+        const prevQuality = qualityStore.peerQualities[peerId]
+        const prevPref = prevQuality?.transportPreference ?? 'auto'
+
+        void (async () => {
+          const prep = await preparePeerTransport(owner, peerId, targetTransport, isManual).catch(() => ({
+            ok: false,
+            relayTier: undefined,
+          }))
+          if (this.peer !== owner || this.isIntentionalDisconnect || (call as any).open === false || !this.mediaCalls.has(peerId)) {
+            restorePeerTransport(owner, peerId, prevSnapshot)
+            return
           }
-        },
-      })
+          qualityStore.setPeerQuality(peerId, { isSwitchingTransport: true })
+          acceptIncoming(
+            (meta) => {
+              const nextMode = meta.liraTransportSwitch === 'turn' ? 'turn' : 'direct'
+              if (meta.switchSource === 'manual') {
+                DynamicBufferManager.getInstance().setPeerManualTransport(peerId, nextMode)
+              }
+              useNetworkQualityStore.getState().setPeerQuality(peerId, {
+                route: nextMode,
+                turnProvider: nextMode === 'turn' ? prep.relayTier : undefined,
+                ...(meta.switchSource === 'manual' ? { transportPreference: nextMode } : {}),
+                isSwitchingTransport: false,
+              })
+              void DynamicBufferManager.getInstance().evaluateAndAdjustBuffer()
+            },
+            () => {
+              restorePeerTransport(owner, peerId, prevSnapshot)
+              useNetworkQualityStore.getState().setPeerQuality(peerId, {
+                route: prevQuality?.route,
+                turnProvider: prevQuality?.turnProvider,
+                transportPreference: prevPref,
+                isSwitchingTransport: false,
+              })
+            }
+          )
+        })()
+        return
+      }
+
+      acceptIncoming()
     })
   }
 
@@ -2213,6 +2401,7 @@ export class PeerManager {
     this.lastPeerZones?.delete(peerId)
     this.mediaE2EE?.clearPeer(peerId)
     this.clearCallDtlsForPeer(peerId)
+    this.autoTurnUpgradeState?.delete(peerId)
     useSecurityStore.getState().clearPeer(peerId)
     SuperPeerVoiceRelay.getInstance().stopRelay(peerId)
     MediaCallHandler.clearVideoPreference(this.mediaCalls, peerId)
@@ -3053,6 +3242,19 @@ export class PeerManager {
 
   private onMediaCallConnected(peerId: string) {
     liveViewReporter.callConnected(peerId)
+    const activeCall = this.mediaCalls?.get(peerId)
+    const activeCid = activeCall?.connectionId
+    if (activeCid) {
+      const key = `${peerId}::${activeCid}`
+      const mediaEncrypted = this.protectedCallIds?.has(key) ?? false
+      const callDtlsVerified = this.verifiedDtlsCallIds?.has(key) ?? false
+      if (mediaEncrypted || callDtlsVerified) {
+        useSecurityStore.getState().updatePeerMediaSecurity(peerId, {
+          ...(mediaEncrypted ? { mediaEncrypted: true } : {}),
+          ...(callDtlsVerified ? { callDtlsVerified: true } : {}),
+        })
+      }
+    }
     if (useMediaStore.getState().isScreenSharing) this.startLiveVoiceCall(peerId)
     void DynamicBufferManager.getInstance().evaluateAndAdjustBuffer()
   }
@@ -4455,8 +4657,14 @@ export class PeerManager {
       call.close()
     }
     if (!this.mediaE2EE.attachPeerConnection(pc, peerId, onFailure, () => {
-      if (kind === 'main' && this.mediaCalls.get(peerId) === call) {
-        useSecurityStore.getState().updatePeerMediaSecurity(peerId, { mediaEncrypted: true })
+      if (kind === 'main') {
+        if (call.connectionId) {
+          this.protectedCallIds ??= new Set()
+          this.protectedCallIds.add(`${peerId}::${call.connectionId}`)
+        }
+        if (this.mediaCalls.get(peerId) === call) {
+          useSecurityStore.getState().updatePeerMediaSecurity(peerId, { mediaEncrypted: true })
+        }
       }
     })) {
       this.reportCallEncryptionUnavailable(peerId)
@@ -4464,6 +4672,11 @@ export class PeerManager {
     }
     if (kind === 'main') {
       const clearMediaStatus = () => {
+        if (call.connectionId) {
+          const key = `${peerId}::${call.connectionId}`
+          this.protectedCallIds?.delete(key)
+          this.verifiedDtlsCallIds?.delete(key)
+        }
         if (this.mediaCalls.get(peerId) === call) {
           useSecurityStore.getState().updatePeerMediaSecurity(peerId, { mediaEncrypted: false, callDtlsVerified: false })
         }
@@ -4503,7 +4716,7 @@ export class PeerManager {
       if (binding.remote && this.e2eeSessions?.getSession(peerId)) {
         const expected = this.pendingCallDtlsSigs?.get(sigKey)
         if (expected) {
-          this.verifyMatchedDtls(peerId, binding.remote, expected.dtlsFingerprint)
+          this.verifyMatchedDtls(peerId, binding.remote, expected.dtlsFingerprint, call.connectionId)
         }
       }
     }
@@ -4522,7 +4735,7 @@ export class PeerManager {
     return true
   }
 
-  private verifyMatchedDtls(peerId: string, remoteDtls: string, expectedDtls: string): boolean {
+  private verifyMatchedDtls(peerId: string, remoteDtls: string, expectedDtls: string, connectionId?: string): boolean {
     if (remoteDtls !== expectedDtls) {
       useSecurityStore.getState().setPeerSecurity(peerId, {
         status: 'mitm_blocked',
@@ -4536,7 +4749,13 @@ export class PeerManager {
       this.endMediaCallWithPeer(peerId)
       return false
     }
-    useSecurityStore.getState().updatePeerMediaSecurity(peerId, { callDtlsVerified: true })
+    if (connectionId) {
+      this.verifiedDtlsCallIds ??= new Set()
+      this.verifiedDtlsCallIds.add(`${peerId}::${connectionId}`)
+    }
+    if (!connectionId || !this.mediaCalls.has(peerId) || this.mediaCalls.get(peerId)?.connectionId === connectionId) {
+      useSecurityStore.getState().updatePeerMediaSecurity(peerId, { callDtlsVerified: true })
+    }
     return true
   }
 
