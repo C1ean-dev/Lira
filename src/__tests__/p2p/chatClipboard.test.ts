@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { copyChatMessage, isImageAttachment, dataUrlToBlob } from '../../utils/chatClipboard'
+import {
+  copyChatMessage,
+  copyTextToClipboard,
+  getSelectedTextWithin,
+  isImageAttachment,
+  dataUrlToBlob,
+} from '../../utils/chatClipboard'
 import type { ChatMessage } from '../../types/chat'
 
 describe('chatClipboard - copyChatMessage', () => {
@@ -267,5 +273,128 @@ describe('chatClipboard - copyChatMessage', () => {
     expect(blob).toBeInstanceOf(Blob)
     expect(blob.type).toBe('image/png')
     expect(blob.size).toBeGreaterThan(0)
+  })
+})
+
+describe('chatClipboard - copyTextToClipboard and getSelectedTextWithin', () => {
+  const originalNavigator = globalThis.navigator
+
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  afterEach(() => {
+    Object.defineProperty(globalThis, 'navigator', {
+      value: originalNavigator,
+      writable: true,
+      configurable: true,
+    })
+  })
+
+  it('copies a non-empty string via navigator.clipboard.writeText and returns true', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { clipboard: { writeText } },
+      writable: true,
+      configurable: true,
+    })
+
+    const ok = await copyTextToClipboard('/r /f')
+    expect(ok).toBe(true)
+    expect(writeText).toHaveBeenCalledWith('/r /f')
+  })
+
+  it('returns false for empty string or when clipboard API is unavailable', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { clipboard: { writeText } },
+      writable: true,
+      configurable: true,
+    })
+    expect(await copyTextToClipboard('')).toBe(false)
+    expect(writeText).not.toHaveBeenCalled()
+
+    Object.defineProperty(globalThis, 'navigator', {
+      value: {},
+      writable: true,
+      configurable: true,
+    })
+    expect(await copyTextToClipboard('texto')).toBe(false)
+  })
+
+  it('returns selected substring when anchorNode or focusNode is inside container', () => {
+    const insideNode = {} as Node
+    const container = { contains: (n: Node | null) => n === insideNode } as unknown as Node
+    const selection = {
+      isCollapsed: false,
+      rangeCount: 1,
+      anchorNode: insideNode,
+      focusNode: insideNode,
+      toString: () => '/r /f',
+      getRangeAt: () => ({ intersectsNode: () => false }),
+    } as unknown as Selection
+
+    expect(getSelectedTextWithin(container, selection)).toBe('/r /f')
+  })
+
+  it('returns empty string when selection is null, collapsed, empty range, whitespace-only, or outside container', () => {
+    const insideNode = {} as Node
+    const outsideNode = {} as Node
+    const container = { contains: (n: Node | null) => n === insideNode } as unknown as Node
+
+    expect(getSelectedTextWithin(container, null)).toBe('')
+    expect(
+      getSelectedTextWithin(container, {
+        isCollapsed: true,
+        rangeCount: 1,
+        anchorNode: insideNode,
+        focusNode: insideNode,
+        toString: () => '/r',
+      } as unknown as Selection)
+    ).toBe('')
+    expect(
+      getSelectedTextWithin(container, {
+        isCollapsed: false,
+        rangeCount: 0,
+        anchorNode: insideNode,
+        focusNode: insideNode,
+        toString: () => '/r',
+      } as unknown as Selection)
+    ).toBe('')
+    expect(
+      getSelectedTextWithin(container, {
+        isCollapsed: false,
+        rangeCount: 1,
+        anchorNode: insideNode,
+        focusNode: insideNode,
+        toString: () => '   \n\t  ',
+      } as unknown as Selection)
+    ).toBe('')
+    expect(
+      getSelectedTextWithin(container, {
+        isCollapsed: false,
+        rangeCount: 1,
+        anchorNode: outsideNode,
+        focusNode: outsideNode,
+        toString: () => 'outro texto',
+        getRangeAt: () => ({ intersectsNode: () => false }),
+      } as unknown as Selection)
+    ).toBe('')
+  })
+
+  it('returns selected text when selection spans across containers and range.intersectsNode is true', () => {
+    const outsideStart = {} as Node
+    const outsideEnd = {} as Node
+    const container = { contains: () => false } as unknown as Node
+    const selection = {
+      isCollapsed: false,
+      rangeCount: 1,
+      anchorNode: outsideStart,
+      focusNode: outsideEnd,
+      toString: () => 'texto parcial',
+      getRangeAt: () => ({ intersectsNode: (target: Node) => target === container }),
+    } as unknown as Selection
+
+    expect(getSelectedTextWithin(container, selection)).toBe('texto parcial')
   })
 })
