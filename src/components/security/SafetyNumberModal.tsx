@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import {
+  deduplicateSecurityPeers,
   resolvePeerSecurity,
   useSecurityStore,
   type PeerSecurityStatus,
@@ -96,17 +97,60 @@ export const SafetyNumberModal: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [inspectionTarget, closeInspection])
 
+  const groupedPeers = useMemo(
+    () => deduplicateSecurityPeers(peers, { remotePlayers, friends, friendProfiles }),
+    [peers, remotePlayers, friends, friendProfiles]
+  )
+
+  const activeGroup = useMemo(() => {
+    if (!inspectionTarget) return undefined
+    const exact = groupedPeers.find((g) => g.peerIds.includes(inspectionTarget.peerId))
+    if (exact) return exact
+    const targetIds = new Set([inspectionTarget.peerId, ...(inspectionTarget.candidateIds || [])].filter(Boolean))
+    return groupedPeers.find(
+      (g) =>
+        g.peerIds.some((id) => targetIds.has(id)) ||
+        g.candidateIds.some((id) => targetIds.has(id))
+    )
+  }, [groupedPeers, inspectionTarget])
+
+  const peerResolutionIds = useMemo(() => {
+    if (!inspectionTarget) return []
+    if (activeGroup) {
+      return Array.from(new Set([inspectionTarget.peerId, ...activeGroup.peerIds].filter(Boolean)))
+    }
+    return Array.from(
+      new Set([inspectionTarget.peerId, ...(inspectionTarget.candidateIds || [])].filter(Boolean))
+    )
+  }, [inspectionTarget, activeGroup])
+
   const allKnownIds = useMemo(() => {
     if (!inspectionTarget) return []
-    const ids = new Set<string>([inspectionTarget.peerId, ...(inspectionTarget.candidateIds || [])])
+    const ids = new Set<string>([
+      inspectionTarget.peerId,
+      ...(activeGroup ? activeGroup.peerIds : []),
+      ...(inspectionTarget.candidateIds || []),
+      ...(activeGroup ? activeGroup.candidateIds : []),
+    ])
     return Array.from(ids).filter(Boolean)
-  }, [inspectionTarget])
+  }, [inspectionTarget, activeGroup])
 
-  const peerState = inspectionTarget ? resolvePeerSecurity(peers, allKnownIds) : null
+  const peerState = inspectionTarget ? resolvePeerSecurity(peers, peerResolutionIds) : null
   const friendKey = inspectionTarget ? findFriendKey(friends, friendProfiles, allKnownIds) : undefined
   const friendProfile = friendKey ? friendProfiles[friendKey] : undefined
+  const friendMatchesActiveKey = Boolean(
+    friendProfile &&
+      (!peerState?.publicKey ||
+        !friendProfile.identityKey ||
+        friendProfile.identityKey === peerState.publicKey)
+  )
+  const actionIds = activeGroup
+    ? Array.from(new Set([...peerResolutionIds, ...(friendMatchesActiveKey && friendKey ? [friendKey] : [])]))
+    : friendMatchesActiveKey
+    ? allKnownIds
+    : peerResolutionIds
   const effectiveStatus: PeerSecurityStatus = peerState
-    ? peerState.status === 'encrypted' && friendProfile?.identityKeyVerified
+    ? peerState.status === 'encrypted' && friendMatchesActiveKey && friendProfile?.identityKeyVerified
       ? 'verified'
       : peerState.status
     : friendProfile?.identityKeyVerified
@@ -143,8 +187,10 @@ export const SafetyNumberModal: React.FC = () => {
 
   const banner = statusBannerInfo(effectiveStatus)
   const BannerIcon = banner.Icon
-  const peerList = Object.values(peers)
   const hasRemoteKeyMaterial = Boolean(remoteFingerprint && remotePublicKey)
+  const dtlsBound = Boolean(peerState?.dtlsBound || activeGroup?.dtlsBound)
+  const mediaEncrypted = Boolean(peerState?.mediaEncrypted || activeGroup?.mediaEncrypted)
+  const callDtlsVerified = Boolean(peerState?.callDtlsVerified || activeGroup?.callDtlsVerified)
 
   const handleCopy = async (field: 'local' | 'remote', rawHex: string) => {
     const formatted = formatShortFingerprint(rawHex)
@@ -190,28 +236,30 @@ export const SafetyNumberModal: React.FC = () => {
         </div>
 
         <div className="p-4 space-y-3 max-h-[80vh] overflow-y-auto">
-          {peerList.length > 1 && (
+          {groupedPeers.length > 1 && (
             <div className="flex flex-wrap gap-1.5 pb-1">
-              {peerList.map((entry) => {
-                const rp =
-                  remotePlayers[entry.peerId] ||
-                  Object.values(remotePlayers).find((p) => p.gameId === entry.peerId)
-                const fKey = findFriendKey(friends, friendProfiles, [entry.peerId])
-                const fName = fKey ? friendProfiles[fKey]?.name : undefined
-                const label = rp?.name || fName || entry.peerId.slice(0, 12)
-                const active = peerState?.peerId === entry.peerId
+              {groupedPeers.map((group) => {
+                const active = activeGroup
+                  ? activeGroup.primary.peerId === group.primary.peerId
+                  : peerState?.peerId === group.primary.peerId
                 return (
                   <button
-                    key={entry.peerId}
+                    key={group.primary.peerId}
                     type="button"
-                    onClick={() => openInspection({ peerId: entry.peerId, displayName: label })}
+                    onClick={() =>
+                      openInspection({
+                        peerId: group.primary.peerId,
+                        displayName: group.label,
+                        candidateIds: group.candidateIds,
+                      })
+                    }
                     className={`px-2 py-1 rounded-[6px] text-[10px] border transition-colors ${
                       active
                         ? 'bg-lira-accent text-lira-ground border-lira-accent font-bold'
                         : 'bg-lira-surface text-lira-muted border-lira-quiet hover:text-lira-ink'
                     }`}
                   >
-                    {label}
+                    {group.label}
                   </button>
                 )
               })}
@@ -332,25 +380,25 @@ export const SafetyNumberModal: React.FC = () => {
             <div className="flex flex-wrap gap-1.5 text-[10px]">
               <span
                 className={`px-2 py-0.5 rounded-[6px] border flex items-center gap-1 ${
-                  peerState.dtlsBound
+                  dtlsBound
                     ? 'bg-lira-online/10 text-lira-online border-lira-online/30'
                     : 'bg-lira-surface text-lira-muted border-lira-quiet'
                 }`}
               >
                 <Lock className="w-2.5 h-2.5" />
-                {peerState.dtlsBound ? 'DTLS autenticado' : 'DTLS padrão'}
+                {dtlsBound ? 'DTLS autenticado' : 'DTLS padrão'}
               </span>
               <span
                 className={`px-2 py-0.5 rounded-[6px] border flex items-center gap-1 ${
-                  peerState.mediaEncrypted
+                  mediaEncrypted
                     ? 'bg-lira-online/10 text-lira-online border-lira-online/30'
                     : 'bg-lira-surface text-lira-muted border-lira-quiet'
                 }`}
               >
                 <Radio className="w-2.5 h-2.5" />
-                {peerState.mediaEncrypted ? 'Mídia SFrame E2EE' : 'Mídia sem SFrame'}
+                {mediaEncrypted ? 'Mídia SFrame E2EE' : 'Mídia sem SFrame'}
               </span>
-              {peerState.callDtlsVerified && (
+              {callDtlsVerified && (
                 <span className="px-2 py-0.5 rounded-[6px] border bg-lira-online/10 text-lira-online border-lira-online/30 flex items-center gap-1">
                   <ShieldCheck className="w-2.5 h-2.5" />
                   Chamada DTLS verificada
@@ -364,7 +412,7 @@ export const SafetyNumberModal: React.FC = () => {
           {effectiveStatus === 'key_changed' && hasRemoteKeyMaterial && (
             <button
               type="button"
-              onClick={() => acceptChangedPeerKey(peerState?.peerId || inspectionTarget.peerId, allKnownIds)}
+              onClick={() => acceptChangedPeerKey(peerState?.peerId || inspectionTarget.peerId, actionIds)}
               className="px-3 py-1.5 rounded-[8px] bg-lira-amber text-lira-ground font-bold text-xs hover:opacity-90 transition-opacity"
             >
               Aceitar nova chave
@@ -374,7 +422,7 @@ export const SafetyNumberModal: React.FC = () => {
           {effectiveStatus === 'encrypted' && hasRemoteKeyMaterial && (
             <button
               type="button"
-              onClick={() => markPeerVerified(peerState?.peerId || inspectionTarget.peerId, allKnownIds)}
+              onClick={() => markPeerVerified(peerState?.peerId || inspectionTarget.peerId, actionIds)}
               className="px-3 py-1.5 rounded-[8px] bg-lira-online text-lira-ground font-bold text-xs hover:opacity-90 transition-opacity flex items-center gap-1.5"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -385,7 +433,7 @@ export const SafetyNumberModal: React.FC = () => {
           {effectiveStatus === 'verified' && (
             <button
               type="button"
-              onClick={() => unverifyPeer(peerState?.peerId || inspectionTarget.peerId, allKnownIds)}
+              onClick={() => unverifyPeer(peerState?.peerId || inspectionTarget.peerId, actionIds)}
               className="px-3 py-1.5 rounded-[8px] bg-lira-surface border border-lira-rule text-lira-muted hover:text-lira-ink text-xs font-semibold transition-colors"
             >
               Remover verificação
