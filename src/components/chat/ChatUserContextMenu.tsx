@@ -10,6 +10,7 @@ interface Props {
   onViewProfile?: () => void
   onAddFriend: () => void
   onRemoveFriend: () => void
+  onCopySelection?: () => void
   onCopyContent?: () => void
   onCopyName?: () => void
   onClose: () => void
@@ -29,6 +30,7 @@ export const ChatUserContextMenu: React.FC<Props> = ({
   onViewProfile,
   onAddFriend,
   onRemoveFriend,
+  onCopySelection,
   onCopyContent,
   onCopyName,
   onClose,
@@ -50,10 +52,11 @@ export const ChatUserContextMenu: React.FC<Props> = ({
     }
   }, [onClose])
 
+  const menuHeight = onCopySelection ? 190 : MENU_HEIGHT
   const viewportW = typeof window !== 'undefined' ? window.innerWidth : x + MENU_WIDTH + 20
-  const viewportH = typeof window !== 'undefined' ? window.innerHeight : y + MENU_HEIGHT + 20
+  const viewportH = typeof window !== 'undefined' ? window.innerHeight : y + menuHeight + 20
   const left = Math.min(Math.max(10, x), viewportW - MENU_WIDTH - 10)
-  const top = Math.min(Math.max(10, y), viewportH - MENU_HEIGHT - 10)
+  const top = Math.min(Math.max(10, y), viewportH - menuHeight - 10)
 
   const run = (action: () => void) => (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -99,6 +102,19 @@ export const ChatUserContextMenu: React.FC<Props> = ({
         <button type="button" role="menuitem" onClick={run(onRemoveFriend)} className={`${itemClass} hover:bg-lira-error/15 text-lira-error`}>
           <UserMinus className="w-4 h-4 text-lira-error shrink-0" />
           <span>Remover dos amigos</span>
+        </button>
+      )}
+
+      {onCopySelection && (
+        <button
+          type="button"
+          role="menuitem"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={run(onCopySelection)}
+          className={`${itemClass} hover:bg-lira-surface text-lira-ink`}
+        >
+          <Copy className="w-4 h-4 text-lira-accent shrink-0" />
+          <span>Copiar seleção</span>
         </button>
       )}
 

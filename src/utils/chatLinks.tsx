@@ -70,6 +70,10 @@ export function linkifyText(text: string): React.ReactNode {
           onClick={(e) => {
             e.preventDefault()
             e.stopPropagation()
+            const selection = typeof window !== 'undefined' ? window.getSelection?.() : null
+            if (selection && !selection.isCollapsed && selection.toString().length > 0) {
+              return
+            }
             openExternalUrl(href)
           }}
           className="text-sky-400 hover:text-sky-300 underline break-all cursor-pointer font-medium"
