@@ -57,7 +57,7 @@ export async function electronSystem({ output, microphone, visible }) {
     await writeFile(path.join(working, 'src/data/nativeSpaces.json'), '[]')
     await cp(path.join(project, 'src/data/nativeAssets.json'), path.join(working, 'src/data/nativeAssets.json')).catch(error => { if (error.code !== 'ENOENT') throw error })
     await cp(path.join(project, 'public/assets/library'), path.join(working, 'public/assets/library'), { recursive: true })
-    for (const icon of ['icon.png', 'tray-icon.png']) {
+    for (const icon of ['icon.png', 'tray-icon.png', 'tray-icon-dj.png']) {
       await cp(path.join(project, 'public', icon), path.join(application, 'public', icon), { force: true }).catch(error => { if (error.code !== 'ENOENT') throw error })
     }
     const env = { ...process.env, VITE_DEV_SERVER_URL: 'about:blank', INSTANCE: String(index + 1) }

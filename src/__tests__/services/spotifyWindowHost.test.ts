@@ -179,6 +179,29 @@ describe('Spotify browser close to tray', () => {
     expect(s.host.browser).toBeNull()
   })
 
+  it('mounts without showing or focusing the window when attached with show: false, and reveals on show()', async () => {
+    const s = setup()
+    const browser = { processId: 70, handle: '42', title: 'Spotify' }
+    await s.host.attach(browser, { show: false })
+    expect(s.deps.createWindow).toHaveBeenCalledOnce()
+    expect(s.deps.createTray).toHaveBeenCalledOnce()
+    expect(s.bridge.mount).toHaveBeenCalledWith(browser, '99')
+    expect(s.window.show).not.toHaveBeenCalled()
+    expect(s.window.focus).not.toHaveBeenCalled()
+    expect(s.bridge.focus).not.toHaveBeenCalled()
+
+    await s.host.attach(browser, { show: false })
+    expect(s.window.show).not.toHaveBeenCalled()
+
+    expect(s.host.show()).toBe(true)
+    expect(s.window.show).toHaveBeenCalledOnce()
+    expect(s.window.focus).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(s.bridge.focus).toHaveBeenCalledWith(browser, '99'))
+
+    await s.host.attach(browser)
+    expect(s.window.show).toHaveBeenCalledTimes(2)
+  })
+
   it('does not leave a hidden browser if mounting or creating the tray fails', async () => {
     const s = setup()
     s.bridge.mount.mockRejectedValueOnce(new Error('mount failed'))

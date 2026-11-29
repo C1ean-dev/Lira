@@ -148,7 +148,7 @@ type BrowserDeps = {
   launch: (exe: string, args: string[]) => BrowserChild
   getWindow: (profile: string) => Promise<BrowserWindow | null>
   focus: (handle: string) => Promise<void>
-  attach?: (window: BrowserWindow) => Promise<void>
+  attach?: (window: BrowserWindow, options?: { show?: boolean }) => Promise<void>
   prepare?: (url: string) => Promise<void>
   delay?: (ms: number) => Promise<void>
   watch?: (callback: () => Promise<void>) => () => void
@@ -163,14 +163,28 @@ export class SpotifyBrowserController {
   private opening: Promise<Result> | null = null
   private unsubscribe: (() => void) | null = null
   private generation = 0
+  private revealOnReady = false
 
   constructor(private deps: BrowserDeps) {}
 
   get isOpen(): boolean { return this.window !== null }
   get isOpening(): boolean { return this.opening !== null }
 
-  open(input?: string): Promise<Result> {
+  warm(input?: string): Promise<Result> {
+    if (this.window && !input) return Promise.resolve({ ok: true })
     if (this.opening) return this.opening
+    this.revealOnReady = false
+    const pending = this.openBrowser(input)
+    this.opening = pending
+    return pending.finally(() => { if (this.opening === pending) this.opening = null })
+  }
+
+  open(input?: string): Promise<Result> {
+    this.revealOnReady = true
+    if (this.opening) {
+      if (!input) return this.opening
+      return this.opening.catch(() => {}).then(() => this.open(input))
+    }
     const pending = this.openBrowser(input)
     this.opening = pending
     return pending.finally(() => { if (this.opening === pending) this.opening = null })
@@ -189,8 +203,10 @@ export class SpotifyBrowserController {
           await this.deps.prepare?.(url)
           if (generation !== this.generation) throw new Error('Abertura do Spotify cancelada.')
           this.window = existing
-          await this.deps.focus(existing.handle)
-          if (generation !== this.generation) throw new Error('Abertura do Spotify cancelada.')
+          if (this.revealOnReady) {
+            await this.deps.focus(existing.handle)
+            if (generation !== this.generation) throw new Error('Abertura do Spotify cancelada.')
+          }
           return { ok: true }
         }
       }
@@ -206,11 +222,13 @@ export class SpotifyBrowserController {
         if (found) {
           await this.deps.prepare?.(url)
           if (generation !== this.generation) throw new Error('Abertura do Spotify cancelada.')
-          await this.deps.attach?.(found)
+          await (this.revealOnReady ? this.deps.attach?.(found) : this.deps.attach?.(found, { show: false }))
           if (generation !== this.generation) throw new Error('Abertura do Spotify cancelada.')
           this.window = found
-          await this.deps.focus(found.handle)
-          if (generation !== this.generation) throw new Error('Abertura do Spotify cancelada.')
+          if (this.revealOnReady) {
+            await this.deps.focus(found.handle)
+            if (generation !== this.generation) throw new Error('Abertura do Spotify cancelada.')
+          }
           this.startWatching()
           return { ok: true }
         }
@@ -256,6 +274,7 @@ export class SpotifyBrowserController {
 
   close() {
     this.generation++
+    this.revealOnReady = false
     this.window = null
     this.unsubscribe?.()
     this.unsubscribe = null
