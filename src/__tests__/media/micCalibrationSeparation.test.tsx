@@ -42,7 +42,7 @@ describe('Microphone analysis vs Input Sensitivity (Auto Gate) separation', () =
       hasUserChosenProcessorMode: false,
       isNoiseSuppressionEnabled: true,
       rnnoiseStatus: 'ready',
-      deepFilterStatus: 'idle',
+      rnnoiseRustStatus: 'idle',
       micCalibrations: {
         'mic-1': {
           noiseFloorDb: -52.2,
@@ -68,19 +68,7 @@ describe('Microphone analysis vs Input Sensitivity (Auto Gate) separation', () =
     expect(html).toContain('Corte atual: ~3%')
     expect(html).not.toContain('Calibração recomendou')
     expect(html).not.toContain('Mudar para Manual')
-  })
-
-  it('explains continuous DeepFilterNet suppression when DeepFilterNet is active in Auto mode', () => {
-    useMediaStore.setState({
-      audioProcessorMode: 'deepfilter',
-      hasUserChosenProcessorMode: true,
-      deepFilterStatus: 'ready',
-    })
-    const html = renderToStaticMarkup(<AudioDevicesTab {...baseDeviceProps} />)
-
-    expect(html).toContain('DeepFilterNet remove o ruído continuamente')
-    expect(html).toContain('Detecção: ~3%')
-    expect(html).not.toContain('Mudar para Manual')
+    expect(html).not.toContain('DeepFilterNet')
   })
 
   it('offers the calibrated manual threshold suggestion only in Manual mode', () => {
@@ -119,9 +107,8 @@ describe('Microphone analysis vs Input Sensitivity (Auto Gate) separation', () =
 
   it('displays Gate: Automático vs Gate Manual cleanly in MultiEngineAudioPlayer', () => {
     const samples = {
-      deepfilter: { audioUrl: 'blob:df' },
       rnnoise: { audioUrl: 'blob:rn' },
-      classic: { audioUrl: 'blob:cl' },
+      'rnnoise-rust': { audioUrl: 'blob:rust' },
     }
 
     const autoHtml = renderToStaticMarkup(
@@ -155,7 +142,7 @@ describe('Microphone analysis vs Input Sensitivity (Auto Gate) separation', () =
       noiseFloorDb: -40,
       peakRmsDb: -18,
       snrDb: 22,
-      recommendedMode: 'deepfilter',
+      recommendedMode: 'rnnoise',
       recommendedSensitivity: 12,
       gateMode: 'auto',
       durationMs: 5000,

@@ -10,31 +10,60 @@ export function resolveNoiseProcessorPreference(state: {
 }
 
 export function noiseSuppressionDisplay(
-  enabled: boolean, mode: AudioProcessorMode, rnnoiseStatus: NoiseEngineStatus,
-  deepFilterStatus: NoiseEngineStatus = 'idle',
+  enabled: boolean,
+  mode: AudioProcessorMode,
+  rnnoiseStatus: NoiseEngineStatus,
+  rnnoiseRustStatus: NoiseEngineStatus = 'idle',
 ) {
-  const neural = mode !== 'classic'
-  const status = mode === 'deepfilter' ? deepFilterStatus : rnnoiseStatus
-  const fallback = enabled && neural && status === 'fallback'
-  const canRetry = enabled && neural && (status === 'fallback' || status === 'error')
-  let activeMode: AudioProcessorMode | null = enabled ? mode : null
-  if (enabled && neural) {
-    activeMode = status === 'ready' ? mode : fallback
-      ? mode === 'deepfilter' ? rnnoiseStatus === 'ready' ? 'rnnoise' : rnnoiseStatus === 'fallback' ? 'classic' : null : 'classic'
-      : null
+  const status = mode === 'rnnoise-rust' ? rnnoiseRustStatus : rnnoiseStatus
+  const fallbackMode: AudioProcessorMode = mode === 'rnnoise-rust' ? 'rnnoise' : 'rnnoise-rust'
+  const fallbackEngineStatus = mode === 'rnnoise-rust' ? rnnoiseStatus : rnnoiseRustStatus
+  const fallback = enabled && status === 'fallback'
+  const canRetry = enabled && (status === 'fallback' || status === 'error')
+  let activeMode: AudioProcessorMode | null = null
+  if (enabled) {
+    activeMode = status === 'ready'
+      ? mode
+      : fallback && fallbackEngineStatus === 'ready'
+        ? fallbackMode
+        : null
   }
-  const names = { deepfilter: 'DeepFilterNet', rnnoise: 'RNNoise Neural', classic: 'DSP Clássico' }
-  const name = mode === 'rnnoise' ? 'RNNoise' : names[mode]
-  const notice = !enabled || !neural ? null
-    : fallback ? activeMode ? `${names[activeMode]} ativo — fallback do ${name}` : 'Carregando RNNoise — fallback do DeepFilterNet…'
-    : status === 'error' ? `Falha no ${name} — tente novamente`
-    : status === 'loading' ? `Carregando ${name}…`
-    : status === 'idle' ? 'Aguardando microfone…' : null
+  const names: Record<AudioProcessorMode, string> = {
+    rnnoise: 'RNNoise C',
+    'rnnoise-rust': 'RNNoise Rust',
+  }
+  const name = names[mode]
+  const notice = !enabled
+    ? null
+    : fallback
+      ? activeMode
+        ? `${names[activeMode]} ativo — fallback do ${name}`
+        : `Carregando ${names[fallbackMode]} — fallback do ${name}…`
+      : status === 'error'
+        ? `Falha no ${name} — tente novamente`
+        : status === 'loading'
+          ? `Carregando ${name}…`
+          : status === 'idle'
+            ? 'Aguardando microfone…'
+            : null
   return {
-    activeMode, fallback, canRetry, notice,
-    badge: !enabled ? 'Desligado' : fallback ? 'Fallback' : status === 'error' && neural ? 'Falha'
-      : activeMode ? 'Ativo' : status === 'loading' ? 'Carregando' : 'Aguardando',
-    title: !enabled ? 'Ativar / Configurar Supressor de Ruído'
-      : notice || `Supressor de Ruído Ativo (${names[mode]}) - Clique para alternar motor`,
+    activeMode,
+    fallback,
+    canRetry,
+    notice,
+    badge: !enabled
+      ? 'Desligado'
+      : fallback
+        ? 'Fallback'
+        : status === 'error'
+          ? 'Falha'
+          : activeMode
+            ? 'Ativo'
+            : status === 'loading'
+              ? 'Carregando'
+              : 'Aguardando',
+    title: !enabled
+      ? 'Ativar / Configurar Supressor de Ruído'
+      : notice || `Supressor de Ruído Ativo (${name}) - Clique para alternar motor`,
   }
 }

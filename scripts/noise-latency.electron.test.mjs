@@ -22,8 +22,8 @@ test('measure real Lira engine delay and intelligibility in Electron', {
   assert.ok(['smoke', 'validation', 'full'].includes(profile))
   const output = path.resolve(process.env.LIRA_AUDIO_OUTPUT || `.scratch/noise-benchmark/delay-${Date.now()}`)
   await fs.mkdir(output, { recursive: true })
-  const engines = process.env.LIRA_AUDIO_ENGINES?.split(',') || ['deepfilter', 'rnnoise', 'classic']
-  assert.ok(engines.every(engine => ['deepfilter', 'deepfilter-open', 'rnnoise', 'rnnoise-interactive', 'classic'].includes(engine)))
+  const engines = process.env.LIRA_AUDIO_ENGINES?.split(',') || ['rnnoise', 'rnnoise-rust']
+  assert.ok(engines.every(engine => ['rnnoise', 'rnnoise-interactive', 'rnnoise-rust', 'rnnoise-rust-interactive'].includes(engine)))
   async function python(action) {
     const args = action === 'test' ? ['-m', 'unittest', 'discover', '-s', 'scripts/noise-benchmark', '-p', 'test_*.py']
       : ['scripts/noise-benchmark/dataset.py', action, output, '--profile', profile]
@@ -42,8 +42,7 @@ test('measure real Lira engine delay and intelligibility in Electron', {
     assert.equal(report.run.captures.length, report.results.length)
     assert.equal(report.run.sourceSha256, createHash('sha256').update(await fs.readFile(path.join(output, 'renderer.js'))).digest('hex'))
     for (const capture of report.run.captures) {
-      if (capture.engine !== 'classic') assert.equal(capture.neuralReady, true, 'No neural fallback may be scored')
-      if (process.env.LIRA_EXPECT_WORKER === '1' && capture.engine.startsWith('deepfilter')) assert.equal(capture.executionMode, 'worker')
+      assert.equal(capture.neuralReady, true, 'No neural fallback may be scored')
     }
     for (const result of report.results) {
       if (result.processingDelayMs === null) {
@@ -87,11 +86,13 @@ test('measure real Lira engine delay and intelligibility in Electron', {
         })
         builder.onLoad({ filter: /.*/, namespace: 'audio-raw' }, async args => {
           let source = await fs.readFile(args.path, 'utf8')
-          if (process.env.LIRA_AUDIO_PROFILE_TIMING === '1' && args.path.endsWith('deepFilterWorkletSrc.js')) {
-            source = source.replace('this.slowFrames = 0', 'this.slowFrames = 0; this.histogram = new Uint32Array(101); this.timingFrames = 0; this.timingMax = 0')
-              .replace('const elapsed = now() - start', `const elapsed = now() - start;
-              this.histogram[Math.min(100, Math.ceil(elapsed))]++; this.timingFrames++; this.timingMax = Math.max(this.timingMax, elapsed);
-              if (this.timingFrames % 100 === 0) this.port.postMessage({type:'benchmark-timing', frames:this.timingFrames, histogram:Array.from(this.histogram), maxMs:this.timingMax, clock:typeof performance !== 'undefined' ? 'performance' : 'Date.now (integer ms)'})`)
+          if (process.env.LIRA_AUDIO_PROFILE_TIMING === '1' && (args.path.endsWith('rnnoiseWorkletSrc.js') || args.path.endsWith('rnnoiseRustWorkletSrc.js'))) {
+            source = source.replace('this.slowFrames = 0', 'this.slowFrames = 0; this.histogram = new Uint32Array(101); this.timingFrames = 0; this.timingMax = 0; this.timingSum = 0')
+              .replace('const startedAt = Date.now()', 'const startedAt = Date.now(); const perfStart = typeof performance !== "undefined" ? performance.now() : startedAt')
+              .replace('this.processedFrames++', `this.processedFrames++;
+              const elapsed = (typeof performance !== "undefined" ? performance.now() : Date.now()) - perfStart;
+              this.histogram[Math.min(100, Math.ceil(elapsed))]++; this.timingFrames++; this.timingSum += elapsed; this.timingMax = Math.max(this.timingMax, elapsed);
+              if (this.timingFrames % 100 === 0) this.port.postMessage({type:'benchmark-timing', frames:this.timingFrames, meanMs:this.timingSum/this.timingFrames, histogram:Array.from(this.histogram), maxMs:this.timingMax, clock:typeof performance !== 'undefined' ? 'performance' : 'Date.now (integer ms)'})`)
           }
           return { contents: `export default ${JSON.stringify(source)}`, loader: 'js' }
         })
@@ -137,7 +138,7 @@ test('measure real Lira engine delay and intelligibility in Electron', {
         const result = await page.evaluate(({ url, engine }) => window.noiseBenchmark.run(url, engine), { url: inputUrl, engine })
         await fs.writeFile(target + '.raw.f32', Buffer.from(result.raw, 'base64'))
         await fs.writeFile(target + '.processed.f32', Buffer.from(result.processed, 'base64'))
-        if (engine !== 'classic') assert.equal(result.graph.neuralReady, true, `${engine} must process without fallback`)
+        assert.equal(result.graph.neuralReady, true, `${engine} must process without fallback`)
         run.captures.push({ case: fixture.id, engine, ...result.graph })
         await fs.writeFile(path.join(output, 'run.json'), JSON.stringify(run, null, 2) + '\n')
         console.log(`[audio-latency] ${++done}/${cases.length * engines.length}: ${fixture.id}/${engine}`)

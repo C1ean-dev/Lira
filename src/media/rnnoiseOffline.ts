@@ -1,11 +1,10 @@
 import { getRnnoiseGlueSource, getWasmBytes, RNNOISE_AUTO_GATE, RNNOISE_GATE } from './RnnoiseProcessor'
 import { AutoGate, GATE_RMS_SCALE } from './autoGate'
+import { processRnnoiseOfflineFrames, RNNOISE_FRAME_SIZE as FRAME_SIZE } from './rnnoiseOfflineFrames'
 
-const FRAME_SIZE = 480
 const FRAME_BYTES = FRAME_SIZE * 4
-const PCM_SCALE = 32768
-const PCM_MIN = -32768
-const PCM_MAX = 32767
+// The bundled RNNoise 0.2 C module has one overlap frame and one lookahead frame.
+const PROCESSING_DELAY = 2 * FRAME_SIZE
 
 interface RnnoiseModule {
   HEAPF32: Float32Array
@@ -66,40 +65,28 @@ function loadModule(): Promise<RnnoiseModule> {
 export async function denoiseSamplesWithVad(
   input: Float32Array
 ): Promise<{ output: Float32Array; frameVads: Float32Array }> {
-  const output = new Float32Array(input.length)
-  if (input.length === 0) return { output, frameVads: new Float32Array(0) }
-
-  const frameCount = Math.ceil(input.length / FRAME_SIZE)
-  const frameVads = new Float32Array(frameCount)
+  if (input.length === 0) return { output: new Float32Array(0), frameVads: new Float32Array(0) }
 
   const module = await loadModule()
   const state = module._rnnoise_create(0)
-  const inputPtr = module._malloc(FRAME_BYTES)
-  const outputPtr = module._malloc(FRAME_BYTES)
+  let inputPtr = 0
+  let outputPtr = 0
   try {
+    inputPtr = module._malloc(FRAME_BYTES)
+    outputPtr = module._malloc(FRAME_BYTES)
     if (!state || !inputPtr || !outputPtr) throw new Error('RNNoise allocation failed')
-    for (let offset = 0, frameIndex = 0; offset < input.length; offset += FRAME_SIZE, frameIndex++) {
-      const count = Math.min(FRAME_SIZE, input.length - offset)
-      let heap = module.HEAPF32
-      const inBase = inputPtr / 4
-      for (let i = 0; i < FRAME_SIZE; i++) {
-        const sample = i < count ? input[offset + i] * PCM_SCALE : 0
-        heap[inBase + i] = Math.max(PCM_MIN, Math.min(PCM_MAX, sample))
-      }
-      const vad = module._rnnoise_process_frame(state, outputPtr, inputPtr)
-      frameVads[frameIndex] = Number.isFinite(vad) ? Math.max(0, Math.min(1, vad)) : 0
-      heap = module.HEAPF32
-      const outBase = outputPtr / 4
-      for (let i = 0; i < count; i++) {
-        output[offset + i] = Math.max(-1, Math.min(1, heap[outBase + i] / PCM_SCALE))
-      }
-    }
+    return processRnnoiseOfflineFrames(input, {
+      getHeap: () => module.HEAPF32,
+      processFrame: () => module._rnnoise_process_frame(state, outputPtr, inputPtr),
+      inputBase: inputPtr >>> 2,
+      outputBase: outputPtr >>> 2,
+      delaySamples: PROCESSING_DELAY,
+    })
   } finally {
     if (state) module._rnnoise_destroy(state)
     if (inputPtr) module._free(inputPtr)
     if (outputPtr) module._free(outputPtr)
   }
-  return { output, frameVads }
 }
 
 export async function denoiseSamples(input: Float32Array): Promise<Float32Array> {
