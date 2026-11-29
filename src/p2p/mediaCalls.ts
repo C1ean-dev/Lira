@@ -49,6 +49,20 @@ import {
   watchesLive,
 } from './videoSendPolicy'
 
+export const MBB_SWITCH_TIMEOUT_MS = 8_000
+
+export interface TransportSwitchCallMetadata {
+  kind?: 'main'
+  liraTransportSwitch?: 'direct' | 'turn'
+  replacesConnectionId?: string
+  switchSource?: 'manual' | 'auto'
+}
+
+export interface MakeBeforeBreakSwitchResult {
+  ok: boolean
+  reason?: string
+}
+
 setViewerOptInLookup((peerId) => useGameStore.getState().remotePlayers[peerId]?.liveOptIn === true)
 
 // PeerJS uses trickle ICE. A prefetched pool reproduced one-sided ICE success
@@ -495,6 +509,25 @@ export class MediaCallHandler {
   }
   public static readonly callRetryTimers = new Map<string, any>()
   public static readonly iceDisconnectTimers = new Map<string, any>()
+  private static readonly standbyCalls = new Map<
+    string,
+    { call: MediaConnection; source: 'manual' | 'auto'; cancel: (reason: string) => void }
+  >()
+
+  static hasStandbyCall(peerId: string): boolean {
+    return this.standbyCalls.has(peerId)
+  }
+
+  static cancelStandbyCall(peerId: string, reason = 'cancelled'): void {
+    const entry = this.standbyCalls.get(peerId)
+    if (entry) entry.cancel(reason)
+  }
+
+  static cancelAllStandbyCalls(reason = 'cancelled'): void {
+    for (const entry of [...this.standbyCalls.values()]) {
+      entry.cancel(reason)
+    }
+  }
 
   static clearCallRetryTimer(peerId: string) {
     const timer = this.callRetryTimers.get(peerId)
@@ -522,6 +555,8 @@ export class MediaCallHandler {
     onCallConnected,
     attemptRedialIfEligible,
     onPeerConnectionReady,
+    initialRemoteStream,
+    skipBufferReset = false,
   }: {
     call: MediaConnection
     peerId: string
@@ -532,6 +567,8 @@ export class MediaCallHandler {
     onCallConnected?: (peerId: string) => void
     attemptRedialIfEligible?: () => void
     onPeerConnectionReady?: (peerId: string, pc: RTCPeerConnection, call: MediaConnection) => boolean | void
+    initialRemoteStream?: MediaStream | null
+    skipBufferReset?: boolean
   }) {
     const pc = (call as any).peerConnection as RTCPeerConnection | undefined
     // PeerJS installs tracks synchronously and negotiates asynchronously.
@@ -577,7 +614,9 @@ export class MediaCallHandler {
       }
     } catch (e) {}
 
-    DynamicBufferManager.getInstance().resetForNewCall()
+    if (!skipBufferReset) {
+      DynamicBufferManager.getInstance().resetForNewCall()
+    }
 
     let isConnected = false
     let iceTimeout: any = null
@@ -585,7 +624,7 @@ export class MediaCallHandler {
     let readinessTimeout: any = null
     let qualityTimer: ReturnType<typeof setInterval> | undefined
     let readinessPollTimer: any = null
-    let remoteStream: MediaStream | null = null
+    let remoteStream: MediaStream | null = initialRemoteStream ?? null
     let lastReadinessSignature = ''
     let readinessStatsInFlight = false
     let tryFinalizeReadiness: (reason: string) => void = () => {}
@@ -884,14 +923,292 @@ export class MediaCallHandler {
       }
     })
 
-    readinessTimeout = setTimeout(() => {
-      if (!isConnected) {
-        handleCallFailure('media-readiness-timeout')
+    if (initialRemoteStream !== undefined) {
+      markConnected('mbb-promoted')
+    } else {
+      readinessTimeout = setTimeout(() => {
+        if (!isConnected) {
+          handleCallFailure('media-readiness-timeout')
+        }
+      }, 12000)
+      readinessPollTimer = setInterval(() => {
+        tryFinalizeReadiness('readiness-poll')
+      }, 250)
+    }
+  }
+
+  static setupStandbyLifecycle({
+    call,
+    peerId,
+    direction,
+    source,
+    remotePlayerName,
+    mediaCalls,
+    endMediaCallWithPeer,
+    onCallConnected,
+    attemptRedialIfEligible,
+    onPeerConnectionReady,
+    onPromoted,
+    onFailed,
+    timeoutMs = MBB_SWITCH_TIMEOUT_MS,
+  }: {
+    call: MediaConnection
+    peerId: string
+    direction: 'in' | 'out'
+    source: 'manual' | 'auto'
+    remotePlayerName?: string
+    mediaCalls: Map<string, MediaConnection>
+    endMediaCallWithPeer: (peerId: string) => void
+    onCallConnected?: (peerId: string) => void
+    attemptRedialIfEligible?: () => void
+    onPeerConnectionReady?: (peerId: string, pc: RTCPeerConnection, call: MediaConnection) => boolean | void
+    onPromoted?: (stream: MediaStream | null) => void
+    onFailed?: (reason: string) => void
+    timeoutMs?: number
+  }) {
+    const pc = (call as any).peerConnection as RTCPeerConnection | undefined
+    if (onPeerConnectionReady && (!pc || onPeerConnectionReady(peerId, pc, call) === false)) {
+      try {
+        call.close()
+      } catch {}
+      onFailed?.('security_failed')
+      return
+    }
+    if (pc) {
+      try {
+        prioritizeH264HardwareCodec(pc)
+      } catch {}
+      MediaCallHandler.watchRemoteTracks(pc, peerId, direction)
+    }
+
+    let settled = false
+    let checkInFlight = false
+    let standbyStream: MediaStream | null = null
+    let pollTimer: any = null
+    let timeoutTimer: any = null
+
+    const onStream = (incoming: MediaStream) => {
+      if (settled) return
+      standbyStream = incoming
+      void tryPromote()
+    }
+    const onIceState = () => {
+      if (settled || !pc) return
+      const s = pc.iceConnectionState
+      if (s === 'connected' || s === 'completed') void tryPromote()
+      else if (s === 'failed' || s === 'closed') abort('switch_failed')
+    }
+    const onConnState = () => {
+      if (settled || !pc) return
+      const s = pc.connectionState
+      if (s === 'connected') void tryPromote()
+      else if (s === 'failed' || s === 'closed') abort('switch_failed')
+    }
+    const onClose = () => abort('switch_failed')
+    const onError = () => abort('switch_failed')
+
+    const cleanup = () => {
+      if (pollTimer) {
+        clearInterval(pollTimer)
+        pollTimer = null
       }
-    }, 12000)
-    readinessPollTimer = setInterval(() => {
-      tryFinalizeReadiness('readiness-poll')
-    }, 250)
+      if (timeoutTimer) {
+        clearTimeout(timeoutTimer)
+        timeoutTimer = null
+      }
+      if (MediaCallHandler.standbyCalls.get(peerId)?.call === call) {
+        MediaCallHandler.standbyCalls.delete(peerId)
+      }
+      try {
+        ;(call as any).off?.('stream', onStream)
+        ;(call as any).off?.('close', onClose)
+        ;(call as any).off?.('error', onError)
+        ;(call as any).removeListener?.('stream', onStream)
+        ;(call as any).removeListener?.('close', onClose)
+        ;(call as any).removeListener?.('error', onError)
+      } catch {}
+      if (pc && pc.removeEventListener) {
+        try {
+          pc.removeEventListener('iceconnectionstatechange', onIceState)
+          pc.removeEventListener('connectionstatechange', onConnState)
+        } catch {}
+      }
+    }
+
+    const abort = (reason: string) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      diagLog('p2p', 'call.mbb-standby-aborted', {
+        withPeer: peerId,
+        connectionId: call.connectionId,
+        direction,
+        source,
+        reason,
+      })
+      try {
+        call.close()
+      } catch {}
+      onFailed?.(reason)
+    }
+
+    const promote = () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      const previousCall = mediaCalls.get(peerId)
+      ;(call as unknown as { __dir?: CallDirection }).__dir = direction
+      mediaCalls.set(peerId, call)
+      diagLog('p2p', 'call.mbb-standby-promoted', {
+        withPeer: peerId,
+        connectionId: call.connectionId,
+        replacesConnectionId: previousCall?.connectionId,
+        direction,
+        source,
+      })
+      MediaCallHandler.setupCallLifecycle({
+        call,
+        peerId,
+        direction,
+        remotePlayerName,
+        mediaCalls,
+        endMediaCallWithPeer,
+        onCallConnected,
+        attemptRedialIfEligible,
+        initialRemoteStream: standbyStream,
+        skipBufferReset: true,
+      })
+      if (previousCall && previousCall !== call) {
+        try {
+          previousCall.close()
+        } catch {}
+      }
+      onPromoted?.(standbyStream)
+    }
+
+    const tryPromote = async () => {
+      if (settled || checkInFlight) return
+      const readiness = MediaCallHandler.evaluateCallReadiness(pc, standbyStream, false)
+      if (!readiness.ok) return
+      if (pc && typeof pc.getStats === 'function') {
+        checkInFlight = true
+        const stats = await MediaCallHandler.evaluateAudioRtpReadiness(pc, false)
+        checkInFlight = false
+        if (settled || !stats.ready) return
+      }
+      promote()
+    }
+
+    MediaCallHandler.standbyCalls.set(peerId, { call, source, cancel: abort })
+    call.on('stream', onStream)
+    call.on('close', onClose)
+    call.on('error', onError)
+    if (pc && pc.addEventListener) {
+      pc.addEventListener('iceconnectionstatechange', onIceState)
+      pc.addEventListener('connectionstatechange', onConnState)
+    }
+    pollTimer = setInterval(() => {
+      void tryPromote()
+    }, 200)
+    timeoutTimer = setTimeout(() => abort('switch_timeout'), timeoutMs)
+  }
+
+  static switchCallMakeBeforeBreak({
+    remotePlayer,
+    peer,
+    mediaCalls,
+    target,
+    source = 'manual',
+    endMediaCallWithPeer,
+    onCallConnected,
+    onPeerConnectionReady,
+    attemptRedialIfEligible,
+    timeoutMs = MBB_SWITCH_TIMEOUT_MS,
+  }: {
+    remotePlayer: Player
+    peer: Peer | null
+    mediaCalls: Map<string, MediaConnection>
+    target: 'direct' | 'turn'
+    source?: 'manual' | 'auto'
+    endMediaCallWithPeer: (peerId: string) => void
+    onCallConnected?: (peerId: string) => void
+    onPeerConnectionReady?: (peerId: string, pc: RTCPeerConnection, call: MediaConnection) => boolean | void
+    attemptRedialIfEligible?: () => void
+    timeoutMs?: number
+  }): Promise<MakeBeforeBreakSwitchResult> {
+    const peerId = remotePlayer.id
+    const existingCall = mediaCalls.get(peerId)
+    if (!existingCall) return Promise.resolve({ ok: false, reason: 'no_active_call' })
+
+    const activeStandby = MediaCallHandler.standbyCalls.get(peerId)
+    if (activeStandby) {
+      if (source === 'manual' && activeStandby.source === 'auto') {
+        activeStandby.cancel('superseded_by_manual')
+      } else {
+        return Promise.resolve({ ok: false, reason: 'busy' })
+      }
+    }
+
+    const localStream = useMediaStore.getState().localStream
+    const isSharing = useMediaStore.getState().isScreenSharing
+    const screenStream = useMediaStore.getState().localScreenStream
+    const hasUsableAudio = (track: MediaStreamTrack | undefined) =>
+      !!track && track.kind === 'audio' && track.readyState !== 'ended'
+    const hasScreenAudio = !!screenStream?.getAudioTracks?.().some(
+      (track) => isSharing && (track as any).__screenShareLiveAudio === true && hasUsableAudio(track)
+    )
+    const hasAudioTrack = Boolean(localStream?.getAudioTracks?.().some((track) => hasUsableAudio(track)) || hasScreenAudio)
+
+    if (!peer || !localStream || !hasAudioTrack) {
+      return Promise.resolve({ ok: false, reason: 'no_local_audio' })
+    }
+
+    const streamToSend = MediaCallHandler.buildOutboundStream(peerId)
+    const metadata: TransportSwitchCallMetadata = {
+      kind: 'main',
+      liraTransportSwitch: target,
+      replacesConnectionId: existingCall.connectionId,
+      switchSource: source,
+    }
+
+    let call: MediaConnection | undefined
+    try {
+      call = peer.call(peerId, streamToSend, {
+        metadata,
+        sdpTransform: (sdp: string) => opusVoiceSdp(MediaCallHandler.zoneVideoSdp(sdp, mediaCalls, peerId)),
+      })
+    } catch {
+      return Promise.resolve({ ok: false, reason: 'switch_failed' })
+    }
+    if (!call) {
+      return Promise.resolve({ ok: false, reason: 'switch_failed' })
+    }
+
+    diagLog('p2p', 'call.mbb-dial', {
+      toPeer: peerId,
+      target,
+      source,
+      connectionId: call.connectionId,
+      replacesConnectionId: existingCall.connectionId,
+    })
+
+    return new Promise<MakeBeforeBreakSwitchResult>((resolve) => {
+      MediaCallHandler.setupStandbyLifecycle({
+        call: call!,
+        peerId,
+        direction: 'out',
+        source,
+        remotePlayerName: remotePlayer.name,
+        mediaCalls,
+        endMediaCallWithPeer,
+        onCallConnected,
+        attemptRedialIfEligible,
+        onPeerConnectionReady,
+        timeoutMs,
+        onPromoted: () => resolve({ ok: true }),
+        onFailed: (reason) => resolve({ ok: false, reason }),
+      })
+    })
   }
 
   static isIncomingCallAuthorized(peerId: string, mediaCalls?: Map<string, MediaConnection>): boolean {
@@ -921,6 +1238,8 @@ export class MediaCallHandler {
     attemptRedialIfEligible,
     enforceAuthorization = false,
     onPeerConnectionReady,
+    onIncomingStandbyPromoted,
+    onIncomingStandbyFailed,
   }: {
     call: MediaConnection
     myId: string
@@ -930,6 +1249,8 @@ export class MediaCallHandler {
     attemptRedialIfEligible?: () => void
     enforceAuthorization?: boolean
     onPeerConnectionReady?: (peerId: string, pc: RTCPeerConnection, call: MediaConnection) => boolean | void
+    onIncomingStandbyPromoted?: (meta: TransportSwitchCallMetadata) => void
+    onIncomingStandbyFailed?: (reason: string) => void
   }) {
     console.log('[P2P Media] Incoming call from:', call.peer)
     const remotePlayer = useGameStore.getState().remotePlayers[call.peer]
@@ -951,7 +1272,14 @@ export class MediaCallHandler {
     }
     const isDjBot = call.peer.startsWith('dj-') || !!remotePlayer?.isDjBot
     const existing = mediaCalls.get(call.peer)
-    if (existing && existing !== call) {
+    const switchMeta = call.metadata as TransportSwitchCallMetadata | undefined
+    const isMakeBeforeBreak = Boolean(
+      (switchMeta?.liraTransportSwitch === 'direct' || switchMeta?.liraTransportSwitch === 'turn') &&
+      existing &&
+      existing !== call &&
+      !isDjBot
+    )
+    if (existing && existing !== call && !isMakeBeforeBreak) {
       const previousDirection = (existing as unknown as { __dir?: CallDirection }).__dir
       const previousPc = existing.peerConnection
       const startedAt = callStartedAt.get(existing)
@@ -992,7 +1320,9 @@ export class MediaCallHandler {
       : undefined
     const localAudioReady = !!localStream?.getAudioTracks?.().some((track) => hasUsableAudio(track)) || !!liveScreenAudio
     if (!localAudioReady && !isDjBot) {
-      useGameStore.getState().setCallState(call.peer, 'reconnecting')
+      if (!isMakeBeforeBreak) {
+        useGameStore.getState().setCallState(call.peer, 'reconnecting')
+      }
       diagLog('p2p', 'call.answer-skipped-no-audio', {
         fromPeer: call.peer,
         sharing: isSharing,
@@ -1003,6 +1333,7 @@ export class MediaCallHandler {
       try {
         call.close()
       } catch {}
+      if (isMakeBeforeBreak) onIncomingStandbyFailed?.('no_local_audio')
       return
     }
 
@@ -1012,7 +1343,9 @@ export class MediaCallHandler {
       })
     }
 
-    useGameStore.getState().setCallState(call.peer, 'connecting')
+    if (!isMakeBeforeBreak) {
+      useGameStore.getState().setCallState(call.peer, 'connecting')
+    }
 
     let streamToAnswer: MediaStream
 
@@ -1042,6 +1375,32 @@ export class MediaCallHandler {
     const sdpTransform = (sdp: string) =>
       isDjBot ? djMusicSdp(prioritizeCodecInSdp(sdp)) : opusVoiceSdp(MediaCallHandler.zoneVideoSdp(sdp, mediaCalls, call.peer))
     call.answer(streamToAnswer, { sdpTransform })
+    if (isMakeBeforeBreak) {
+      const mbbSource = switchMeta?.switchSource === 'auto' ? 'auto' : 'manual'
+      const activeStandby = MediaCallHandler.standbyCalls.get(call.peer)
+      if (activeStandby) {
+        activeStandby.cancel('superseded_by_incoming_mbb')
+      }
+      try {
+        const answeredPc = (call as any).peerConnection as RTCPeerConnection | undefined
+        if (answeredPc) prioritizeH264HardwareCodec(answeredPc)
+      } catch {}
+      MediaCallHandler.setupStandbyLifecycle({
+        call,
+        peerId: call.peer,
+        direction: 'in',
+        source: mbbSource,
+        remotePlayerName: remotePlayer?.name,
+        mediaCalls,
+        endMediaCallWithPeer,
+        onCallConnected,
+        attemptRedialIfEligible,
+        onPeerConnectionReady,
+        onPromoted: () => onIncomingStandbyPromoted?.(switchMeta!),
+        onFailed: (reason) => onIncomingStandbyFailed?.(reason),
+      })
+      return
+    }
     ;(call as unknown as { __dir?: 'in' | 'out' }).__dir = 'in'
     mediaCalls.set(call.peer, call)
     try {
@@ -1672,6 +2031,7 @@ export class MediaCallHandler {
   }
 
   static endMediaCall(mediaCalls: Map<string, MediaConnection>, peerId: string) {
+    MediaCallHandler.cancelStandbyCall(peerId, 'call-ended')
     MediaCallHandler.clearCallRetryTimer(peerId)
     MediaCallHandler.clearIceDisconnectTimer(peerId)
     MediaCallHandler.directPeerStreams.delete(peerId)
@@ -1695,6 +2055,7 @@ export class MediaCallHandler {
   }
 
   static endAllMediaCalls(mediaCalls: Map<string, MediaConnection>) {
+    MediaCallHandler.cancelAllStandbyCalls('all-calls-ended')
     MediaCallHandler.clearVideoPreference(mediaCalls)
     MediaCallHandler.callRetryTimers.forEach((t) => clearTimeout(t))
     MediaCallHandler.callRetryTimers.clear()

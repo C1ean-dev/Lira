@@ -91,6 +91,9 @@ export const App: React.FC = () => {
       if ((e.target as HTMLElement)?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes((e.target as HTMLElement)?.tagName)) {
         return
       }
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        return
+      }
 
       if (e.key.toLowerCase() === 'm') {
         toggleMute()

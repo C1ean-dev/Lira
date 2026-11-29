@@ -8,9 +8,11 @@ import {
 import {
   deriveMediaKeyMaterial,
   escapeH264EmulationBytes,
+  isAv1Bitstream,
   ratchetMediaKeyMaterial,
   SFrameCryptoContext,
   SFRAME_MAGIC_0,
+  SFRAME_MAGIC_AV1_1,
   SFRAME_MAGIC_H264_1,
   SFRAME_TRAILER_BYTES,
   unescapeH264EmulationBytes,
@@ -176,6 +178,123 @@ describe('Phase 3: Media Calls & Lives E2EE', () => {
       const tamperedTail = new Uint8Array(enc1)
       tamperedTail[expectedPrefixLen + 2] ^= 0x01
       await expect(receiver.decryptFrame(tamperedTail)).rejects.toThrow()
+    })
+
+    it('detects AV1 bitstreams without false positives on VP8, VP9, H.264, or audio', () => {
+      const av1SeqHdr = new Uint8Array([0x0a, 0x05, 0x00, 0x00, 0x00, 0x42, 0xab])
+      const av1Td = new Uint8Array([0x12, 0x00])
+      const av1Frame = new Uint8Array([0x32, 0x06, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60])
+      const av1Keyframe = new Uint8Array([...av1Td, ...av1SeqHdr, ...av1Frame])
+      const av1DeltaWithTd = new Uint8Array([...av1Td, ...av1Frame])
+
+      expect(isAv1Bitstream(av1Keyframe, 'video')).toBe(true)
+      expect(isAv1Bitstream(av1DeltaWithTd, 'video')).toBe(true)
+      expect(isAv1Bitstream(av1Frame, 'video')).toBe(true)
+      expect(isAv1Bitstream(av1Keyframe, 'audio')).toBe(false)
+
+      // VP8 keyframe (sync code 0x9d 0x01 0x2a at bytes 3..5)
+      const vp8Key = new Uint8Array([0x10, 0x00, 0x00, 0x9d, 0x01, 0x2a, 0x80, 0x02, 0xe0, 0x01, 0xaa, 0xbb])
+      expect(isAv1Bitstream(vp8Key, 'video')).toBe(false)
+
+      // VP8 delta (bit 0 = 1 -> triggers obu_reserved_1bit !== 0 / non-AV1)
+      const vp8Delta = new Uint8Array([0x11, 0x00, 0x00, 0x55, 0x66, 0x77])
+      expect(isAv1Bitstream(vp8Delta, 'video')).toBe(false)
+
+      // VP9 frame
+      const vp9Key = new Uint8Array([0x82, 0x49, 0x83, 0x42, 0x00, 0x27, 0xf0, 0x01, 0xdf])
+      expect(isAv1Bitstream(vp9Key, 'video')).toBe(false)
+
+      // H.264 Annex-B
+      const h264 = new Uint8Array([0, 0, 0, 1, 0x65, 0x88, 0x84, 0x21])
+      expect(isAv1Bitstream(h264, 'video')).toBe(false)
+    })
+
+    it('encrypts/decrypts AV1 keyframe and delta OBUs while surviving depacketizer size omission', async () => {
+      const rootKey = new Uint8Array(32).fill(0xef)
+      const mat = await deriveMediaKeyMaterial(rootKey, 'alice', 'bob', 0)
+      const sender = new SFrameCryptoContext()
+      const receiver = new SFrameCryptoContext()
+      await sender.setSendKey(mat)
+      await receiver.setRecvKey(mat)
+
+      const av1Td = new Uint8Array([0x12, 0x00])
+      const av1SeqHdr = new Uint8Array([0x0a, 0x05, 0x00, 0x00, 0x00, 0x42, 0xab])
+      const av1KeyFrameObu = new Uint8Array([0x32, 0x08, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88])
+      const av1KeyFrame = new Uint8Array([...av1Td, ...av1SeqHdr, ...av1KeyFrameObu])
+
+      const parseObus = (buf: Uint8Array) => {
+        const obus: Array<{ type: number; hasSize: boolean; start: number; payloadOffset: number; end: number }> = []
+        let off = 0
+        while (off < buf.byteLength) {
+          const start = off
+          const hdr = buf[off++]
+          expect((hdr & 0x80) === 0).toBe(true) // forbidden=0
+          expect((hdr & 0x01) === 0).toBe(true) // reserved=0
+          const type = (hdr >> 3) & 0x0f
+          const hasExt = (hdr & 0x04) !== 0
+          const hasSize = (hdr & 0x02) !== 0
+          if (hasExt) off++
+          let len = buf.byteLength - off
+          if (hasSize) {
+            len = 0
+            let shift = 0
+            while (true) {
+              const b = buf[off++]
+              len |= (b & 0x7f) << shift
+              if ((b & 0x80) === 0) break
+              shift += 7
+            }
+          }
+          const payloadOffset = off
+          off += len
+          expect(off <= buf.byteLength).toBe(true)
+          obus.push({ type, hasSize, start, payloadOffset, end: off })
+        }
+        expect(off).toBe(buf.byteLength)
+        return obus
+      }
+
+      // Encrypt AV1 keyframe
+      const encKey = await sender.encryptFrame(av1KeyFrame, 'video', true)
+      expect(encKey[encKey.byteLength - 2]).toBe(SFRAME_MAGIC_0)
+      expect(encKey[encKey.byteLength - 1]).toBe(SFRAME_MAGIC_AV1_1)
+
+      const keyObus = parseObus(encKey)
+      expect(keyObus.map((o) => o.type)).toEqual([1, 6]) // Sequence Header + OBU_FRAME (no outer TD)
+      expect(encKey.subarray(keyObus[0].start, keyObus[0].end)).toEqual(av1SeqHdr)
+      expect(encKey[keyObus[1].start]).toBe(0x32) // OBU_FRAME with obu_has_size_field=1
+
+      // Simulate VideoRtpDepacketizerAv1 omitting obu_has_size_field on the last OBU (0x32 -> 0x30 without LEB128)
+      const frameObu = keyObus[1]
+      const depacketized = new Uint8Array([
+        ...encKey.subarray(0, frameObu.start),
+        0x30,
+        ...encKey.subarray(frameObu.payloadOffset, frameObu.end),
+      ])
+      expect(await receiver.decryptFrame(depacketized)).toEqual(av1KeyFrame)
+
+      // Replay rejected on original or re-encoded packet
+      await expect(receiver.decryptFrame(encKey)).rejects.toThrow(/replay/i)
+
+      // Encrypt AV1 delta frame
+      const av1Delta = new Uint8Array([0x12, 0x00, 0x32, 0x04, 0xde, 0xad, 0xbe, 0xef])
+      const encDelta = await sender.encryptFrame(av1Delta, 'video', false)
+      expect(encDelta[encDelta.byteLength - 2]).toBe(SFRAME_MAGIC_0)
+      expect(encDelta[encDelta.byteLength - 1]).toBe(SFRAME_MAGIC_AV1_1)
+      const deltaObus = parseObus(encDelta)
+      expect(deltaObus.map((o) => o.type)).toEqual([6])
+      expect(encDelta[deltaObus[0].start]).toBe(0x32)
+      expect(await receiver.decryptFrame(encDelta)).toEqual(av1Delta)
+
+      // Tampering Sequence Header (AAD) or ciphertext fails authentication
+      const encKeyForTamper = await sender.encryptFrame(av1KeyFrame, 'video', true)
+      const tamperedSeq = new Uint8Array(encKeyForTamper)
+      tamperedSeq[3] ^= 0xff
+      await expect(receiver.decryptFrame(tamperedSeq)).rejects.toThrow()
+
+      const tamperedCipher = new Uint8Array(encKeyForTamper)
+      tamperedCipher[tamperedCipher.byteLength - SFRAME_TRAILER_BYTES - 1] ^= 0x01
+      await expect(receiver.decryptFrame(tamperedCipher)).rejects.toThrow()
     })
   })
 

@@ -94,26 +94,68 @@ export function getConnectionTransportInfo(target: any): ConnectionTransportInfo
 }
 
 type PeerManualTransportEntry =
-  | { mode: 'direct' }
-  | { mode: 'turn'; servers: RTCIceServer[]; tier: RelayTier }
+  | { mode: 'direct'; manual: boolean }
+  | { mode: 'turn'; servers: RTCIceServer[]; tier: RelayTier; manual: boolean }
+
+export type PeerTransportSnapshot = {
+  manual?: PeerManualTransportEntry
+  incomingRelay?: { servers: RTCIceServer[]; tier: RelayTier; expiresAt: number }
+}
 
 type PeerTransportController = {
-  prepareManualTransport: (peerId: string, mode: 'auto' | ManualTransportMode) => Promise<ManualTransportSwitchResult>
+  prepareTransport: (peerId: string, mode: 'auto' | ManualTransportMode, isManual: boolean) => Promise<ManualTransportSwitchResult>
+  snapshotTransport: (peerId: string) => PeerTransportSnapshot
+  restoreTransport: (peerId: string, snapshot: PeerTransportSnapshot | null) => void
+  setVoiceRelayUpgradeHandler: (handler: ((peerId: string, reason: string) => Promise<boolean>) | null) => void
   clearManualTransport: (peerId: string) => void
   notifyRemoteClearManualTransport: (peerId: string, connectionId: string) => void
 }
 
 const peerControllers = new WeakMap<Peer, PeerTransportController>()
 
+export async function preparePeerTransport(
+  peer: Peer | null | undefined,
+  peerId: string,
+  mode: 'auto' | ManualTransportMode,
+  isManual = true
+): Promise<ManualTransportSwitchResult> {
+  if (!peer) return { ok: false, reason: 'no_peer' }
+  const controller = peerControllers.get(peer)
+  if (!controller) return { ok: false, reason: 'unsupported' }
+  return controller.prepareTransport(peerId, mode, isManual)
+}
+
 export async function preparePeerManualTransport(
   peer: Peer | null | undefined,
   peerId: string,
   mode: 'auto' | ManualTransportMode
 ): Promise<ManualTransportSwitchResult> {
-  if (!peer) return { ok: false, reason: 'no_peer' }
-  const controller = peerControllers.get(peer)
-  if (!controller) return { ok: false, reason: 'unsupported' }
-  return controller.prepareManualTransport(peerId, mode)
+  return preparePeerTransport(peer, peerId, mode, true)
+}
+
+export function snapshotPeerTransport(
+  peer: Peer | null | undefined,
+  peerId: string
+): PeerTransportSnapshot | null {
+  if (!peer) return null
+  return peerControllers.get(peer)?.snapshotTransport(peerId) ?? null
+}
+
+export function restorePeerTransport(
+  peer: Peer | null | undefined,
+  peerId: string,
+  snapshot: PeerTransportSnapshot | null
+): void {
+  if (!peer) return
+  peerControllers.get(peer)?.restoreTransport(peerId, snapshot)
+}
+
+export function setPeerVoiceRelayUpgradeHandler(
+  peer: Peer | null | undefined,
+  handler: ((peerId: string, reason: string) => Promise<boolean>) | null
+): void {
+  if (!peer) return
+  peerControllers.get(peer)?.setVoiceRelayUpgradeHandler(handler)
 }
 
 export function clearPeerManualTransport(peer: Peer | null | undefined, peerId: string): void {
@@ -162,6 +204,7 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
   const voiceRetryAt = new Map<string, number>()
   const incomingVoiceRelays = new Map<string, { servers: RTCIceServer[]; tier: RelayTier; expiresAt: number }>()
   const peerManualTransports = new Map<string, PeerManualTransportEntry>()
+  let voiceRelayUpgradeHandler: ((peerId: string, reason: string) => Promise<boolean>) | null = null
   const tiers: RelayTier[] = ['cloudflare', 'metered']
   const loadServersForTier = async (next: RelayTier) => next === 'cloudflare' ? options.cloudflare() : options.metered
   const add = internal._addConnection.bind(peer)
@@ -207,7 +250,7 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
   }
 
   peerControllers.set(peer, {
-    prepareManualTransport: async (peerId, mode) => {
+    prepareTransport: async (peerId, mode, isManual) => {
       if (mode === 'auto') {
         peerManualTransports.delete(peerId)
         incomingVoiceRelays.delete(peerId)
@@ -215,17 +258,40 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
       }
       if (mode === 'direct') {
         incomingVoiceRelays.delete(peerId)
-        peerManualTransports.set(peerId, { mode: 'direct' })
+        peerManualTransports.set(peerId, { mode: 'direct', manual: isManual })
         return { ok: true }
       }
       for (const next of tiers) {
         const servers = await loadServersForTier(next).catch(() => [])
         if (servers.length) {
-          peerManualTransports.set(peerId, { mode: 'turn', servers, tier: next })
+          peerManualTransports.set(peerId, { mode: 'turn', servers, tier: next, manual: isManual })
           return { ok: true, relayTier: next }
         }
       }
       return { ok: false, reason: 'no_turn_servers' }
+    },
+    snapshotTransport: (peerId) => {
+      const manual = peerManualTransports.get(peerId)
+      const incomingRelay = incomingVoiceRelays.get(peerId)
+      return {
+        manual: manual ? { ...manual } : undefined,
+        incomingRelay: incomingRelay ? { ...incomingRelay } : undefined,
+      }
+    },
+    restoreTransport: (peerId, snapshot) => {
+      if (!snapshot || !snapshot.manual) {
+        peerManualTransports.delete(peerId)
+      } else {
+        peerManualTransports.set(peerId, { ...snapshot.manual })
+      }
+      if (!snapshot || !snapshot.incomingRelay) {
+        incomingVoiceRelays.delete(peerId)
+      } else {
+        incomingVoiceRelays.set(peerId, { ...snapshot.incomingRelay })
+      }
+    },
+    setVoiceRelayUpgradeHandler: (handler) => {
+      voiceRelayUpgradeHandler = handler
     },
     clearManualTransport: (peerId) => {
       peerManualTransports.delete(peerId)
@@ -264,6 +330,7 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
     let everConnected = false
     const attachedAt = Date.now()
     const originator = !conn.options?._payload
+    const isMbbSwitch = Boolean(conn.metadata?.liraTransportSwitch)
     let supportsPriority = originator || conn.options?._payload?.liraIcePriorityVersion === 1
     const candidateHandler = pc.onicecandidate
     const tiers: RelayTier[] = ['cloudflare', 'metered']
@@ -304,8 +371,8 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
     if (manualPref?.mode === 'turn') {
       tier = tiers.indexOf(manualPref.tier)
       activeRelayTier = manualPref.tier
-      manualOverride = 'turn'
-      if (!connected()) {
+      manualOverride = manualPref.manual ? 'turn' : undefined
+      if (manualPref.manual && !connected()) {
         switching = true
         armManualSwitchTimer()
       }
@@ -313,8 +380,8 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
     } else if (manualPref?.mode === 'direct') {
       tier = -1
       activeRelayTier = undefined
-      manualOverride = 'direct'
-      if (!connected()) {
+      manualOverride = manualPref.manual ? 'direct' : undefined
+      if (manualPref.manual && !connected()) {
         switching = true
         armManualSwitchTimer()
       }
@@ -393,6 +460,21 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
           Date.now() < (voiceRetryAt.get(conn.peer) ?? 0) ||
           !pc.remoteDescription || pc.signalingState !== 'stable') return
       voiceAttempted = true
+      if (voiceRelayUpgradeHandler) {
+        const now = Date.now()
+        for (const [peerId, retryAt] of voiceRetryAt) {
+          if (retryAt <= now) voiceRetryAt.delete(peerId)
+        }
+        voiceRetryAt.set(conn.peer, now + VOICE_RELAY_COOLDOWN_MS)
+        clear()
+        try {
+          const ok = await voiceRelayUpgradeHandler(conn.peer, 'sustained_voice_loss')
+          logVoiceRoute(ok ? 'mbb-upgrade-ok' : 'mbb-upgrade-failed', baseline)
+        } catch {
+          logVoiceRoute('mbb-upgrade-failed', baseline)
+        }
+        return
+      }
       // The original offerer can restart ICE in place. The answering endpoint
       // instead pins TURN for a normal replacement call to support older peers.
       const firstTier: RelayTier = lastOfferedTier && lastOfferedTier !== 'direct' ? lastOfferedTier : 'cloudflare'
@@ -728,7 +810,7 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
       }
       if (connected()) { everConnected = true; clear(); finishManualSwitch(); return }
       if (manualOverride === 'direct') {
-        if (!failed) return
+        if (!failed || isMbbSwitch) return
         manualOverride = undefined
       }
       if (!supportsPriority || !((failed || disconnected) && tier < 1 || failed && busy)) return

@@ -69,5 +69,24 @@ describe('ChatUserContextMenu', () => {
     )
     expect(html).toContain('Copiar conteúdo')
     expect(html).not.toContain('Copiar nome')
+    expect(html).not.toContain('Copiar seleção')
+  })
+
+  it('renders "Copiar seleção" alongside "Copiar conteúdo" when onCopySelection is provided', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ChatUserContextMenu, {
+        x: 40,
+        y: 60,
+        name: 'Bob',
+        friendState: 'can-add',
+        onAddFriend: vi.fn(),
+        onRemoveFriend: vi.fn(),
+        onCopySelection: vi.fn(),
+        onCopyContent: vi.fn(),
+        onClose: vi.fn(),
+      })
+    )
+    expect(html).toContain('Copiar seleção')
+    expect(html).toContain('Copiar conteúdo')
   })
 })
