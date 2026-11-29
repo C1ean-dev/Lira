@@ -49,7 +49,7 @@ import {
   watchesLive,
 } from './videoSendPolicy'
 
-export const MBB_SWITCH_TIMEOUT_MS = 8_000
+export const MBB_SWITCH_TIMEOUT_MS = 12_000
 
 export interface TransportSwitchCallMetadata {
   kind?: 'main'
@@ -518,6 +518,10 @@ export class MediaCallHandler {
     return this.standbyCalls.has(peerId)
   }
 
+  static getStandbyCall(peerId: string): MediaConnection | undefined {
+    return this.standbyCalls.get(peerId)?.call
+  }
+
   static cancelStandbyCall(peerId: string, reason = 'cancelled'): void {
     const entry = this.standbyCalls.get(peerId)
     if (entry) entry.cancel(reason)
@@ -983,7 +987,7 @@ export class MediaCallHandler {
 
     let settled = false
     let checkInFlight = false
-    let standbyStream: MediaStream | null = null
+    let standbyStream: MediaStream | null = (call as any).remoteStream ?? null
     let pollTimer: any = null
     let timeoutTimer: any = null
 
