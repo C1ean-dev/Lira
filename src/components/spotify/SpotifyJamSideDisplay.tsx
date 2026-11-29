@@ -10,12 +10,13 @@ import { SpotifyPlaybackCrop } from './SpotifyPlaybackCrop'
 import { SpotifyDjRequests } from './SpotifyDjRequests'
 import { openSpotifyBrowserPlayer } from '../../services/openSpotifyPlayer'
 import { stopDjForEveryone } from '../../services/stopDjForEveryone'
+import { resolveZoneDisplay } from '../../utils/resolveZoneDisplay'
 
 export const SpotifyJamSideDisplay: React.FC = () => {
   const localPlayer = useLocalPlayerDetails()
   const localZoneId = localPlayer.currentZoneId
   const localPlayerName = localPlayer.name
-  const mapZones = useMapStore((s) => s.mapData.zones)
+  const mapData = useMapStore((s) => s.mapData)
   const djStateByZone = useSpotifyJamStore((s) => s.djStateByZone)
   const isMinimized = useSpotifyJamStore((s) => s.isSideDisplayMinimized)
   const toggleMinimized = useSpotifyJamStore((s) => s.toggleSideDisplayMinimized)
@@ -36,7 +37,7 @@ export const SpotifyJamSideDisplay: React.FC = () => {
   const isDjActiveInZone = Boolean(zoneDjState?.isDjActive || isDjModeActive)
   if (!isDjActiveInZone) return null
 
-  const currentZone = mapZones.find((z) => z.id === localZoneId)
+  const currentZone = resolveZoneDisplay(localZoneId, mapData, localPlayer.currentHouseId)
   const zoneDisplayName = currentZone?.name || 'Sala Privada'
 
   const handleStopDj = async () => {
