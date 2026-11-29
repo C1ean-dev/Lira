@@ -3,6 +3,7 @@ import path from 'node:path'
 
 export const DEFAULT_KEEP_RECENT = 5
 export const DEFAULT_MILESTONE_STEP = 10
+export const DEFAULT_DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000
 const SEMVER_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/
 
 export function parseSemverTag(tagName) {
@@ -22,10 +23,19 @@ export function compareSemverDesc(a, b) {
   return b.patch - a.patch
 }
 
+function getReleaseTimestampMs(release) {
+  const raw = release?.updated_at || release?.created_at
+  if (typeof raw !== 'string' || !raw.trim()) return null
+  const parsed = Date.parse(raw)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
 /**
  * Keeps the most recent N stable semver releases plus every milestone release
  * whose patch version is a multiple of `milestoneStep` (e.g. 1.1.110, 1.1.120...).
- * Drafts, prereleases, and non-semver tags are left untouched.
+ * Abandoned semver draft releases older than `draftMaxAgeMs` (default 24h) and
+ * not matching `currentTag` are also scheduled for removal, while recent/in-flight
+ * drafts, drafts without timestamps, prereleases, and non-semver tags are untouched.
  */
 export function selectReleasesToPrune(releases, options = {}) {
   const keepRecent = Number.isInteger(options.keepRecent) && options.keepRecent >= 1
@@ -34,17 +44,32 @@ export function selectReleasesToPrune(releases, options = {}) {
   const milestoneStep = Number.isInteger(options.milestoneStep) && options.milestoneStep >= 1
     ? options.milestoneStep
     : DEFAULT_MILESTONE_STEP
+  const draftMaxAgeMs = Number.isFinite(options.draftMaxAgeMs) && options.draftMaxAgeMs >= 0
+    ? options.draftMaxAgeMs
+    : DEFAULT_DRAFT_MAX_AGE_MS
+  const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now()
   const currentTag = typeof options.currentTag === 'string' ? options.currentTag.trim() : ''
 
   const stable = []
+  const staleDrafts = []
   const skipped = []
 
   for (const release of releases) {
-    if (!release || release.draft || release.prerelease) {
+    if (!release || release.prerelease) {
       skipped.push(release)
       continue
     }
     const parsed = parseSemverTag(release.tag_name)
+    if (release.draft) {
+      const isCurrent = Boolean(currentTag && release.tag_name === currentTag)
+      const ts = getReleaseTimestampMs(release)
+      if (!isCurrent && parsed && ts !== null && (nowMs - ts) >= draftMaxAgeMs) {
+        staleDrafts.push(release)
+      } else {
+        skipped.push(release)
+      }
+      continue
+    }
     if (!parsed) {
       skipped.push(release)
       continue
@@ -55,7 +80,7 @@ export function selectReleasesToPrune(releases, options = {}) {
   stable.sort((a, b) => compareSemverDesc(a.parsed, b.parsed))
 
   const keep = []
-  const remove = []
+  const stableRemove = []
 
   stable.forEach((entry, index) => {
     const isRecent = index < keepRecent
@@ -64,15 +89,15 @@ export function selectReleasesToPrune(releases, options = {}) {
     if (isRecent || isMilestone || isCurrent) {
       keep.push(entry.release)
     } else {
-      remove.push(entry.release)
+      stableRemove.push(entry.release)
     }
   })
 
-  if (keep.length === 0 && remove.length > 0) {
-    return { keep: remove, remove: [], skipped }
+  if (keep.length === 0 && stableRemove.length > 0) {
+    return { keep: stableRemove, remove: staleDrafts, skipped }
   }
 
-  return { keep, remove, skipped }
+  return { keep, remove: [...stableRemove, ...staleDrafts], skipped }
 }
 
 function githubHeaders(token) {
@@ -108,6 +133,8 @@ export async function pruneGitHubReleases({
   currentTag = '',
   keepRecent = DEFAULT_KEEP_RECENT,
   milestoneStep = DEFAULT_MILESTONE_STEP,
+  draftMaxAgeMs = DEFAULT_DRAFT_MAX_AGE_MS,
+  nowMs = Date.now(),
   dryRun = false,
   fetchFn = fetch,
   log = console.log,
@@ -120,7 +147,13 @@ export async function pruneGitHubReleases({
   }
 
   const releases = await listAllReleases(repo, token, fetchFn)
-  const plan = selectReleasesToPrune(releases, { keepRecent, milestoneStep, currentTag })
+  const plan = selectReleasesToPrune(releases, {
+    keepRecent,
+    milestoneStep,
+    draftMaxAgeMs,
+    nowMs,
+    currentTag,
+  })
 
   log(`[prune-releases] Total: ${releases.length} | Keep: ${plan.keep.length} | Remove: ${plan.remove.length} | Skipped: ${plan.skipped.length}`)
   log(`[prune-releases] Keeping: ${plan.keep.map(r => r.tag_name).join(', ') || '(none)'}`)

@@ -60,7 +60,6 @@ jobs:
 
   verify-rnnoise-wasm:
     name: Verify RNNoise Rust WASM
-    needs: prepare
     runs-on: windows-latest
     permissions:
       contents: read
@@ -84,7 +83,6 @@ jobs:
 
   test-unit-and-browser:
     name: Unit and Core Browser Tests
-    needs: prepare
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -130,7 +128,6 @@ jobs:
 
   test-installer-windows:
     name: Windows Installer Tests
-    needs: prepare
     runs-on: windows-latest
     permissions:
       contents: read
@@ -240,7 +237,7 @@ jobs:
       contents: write
 
   publish:
-    name: Publish Release and Prune Old Releases
+    name: Publish GitHub Release
     needs:
       - prepare
       - verify-rnnoise-wasm
@@ -248,6 +245,20 @@ jobs:
       - test-installer-windows
       - build-and-release
       - android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+        run: gh release edit "$TAG_NAME" -R "$GH_REPO" --draft=false --latest
+
+  prune-releases:
+    name: Prune Old Releases
+    needs: [prepare, publish]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -262,33 +273,9 @@ jobs:
         with:
           node-version-file: '.node-version'
 
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
-        run: gh release edit "$TAG_NAME" --draft=false --latest
-
       - name: Prune old GitHub releases
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           CURRENT_RELEASE_TAG: ${{ needs.prepare.outputs.tag_name }}
         run: node scripts/prune-releases.mjs
-
-  cleanup-draft:
-    name: Clean Up Failed Draft Release
-    needs: [prepare, publish]
-    if: always() && needs.prepare.result == 'success' && needs.publish.result != 'success'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Delete unpublished draft release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
-        run: |
-          if [ -n "$TAG_NAME" ] && gh release view "$TAG_NAME" -R "$GH_REPO" --json isDraft -q .isDraft 2>/dev/null | grep -q '^true$'; then
-            gh release delete "$TAG_NAME" -R "$GH_REPO" --yes
-          fi
