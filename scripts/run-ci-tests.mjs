@@ -34,6 +34,7 @@ export const WINDOWS_ONLY_TEST_FILES = Object.freeze([
   'src/__tests__/services/spotifyBrowser.test.ts',
   'src/__tests__/services/spotifyNativeWindow.test.ts',
   'src/__tests__/services/startupAutoUpdate.test.ts',
+  'src/__tests__/services/trayDevelopmentIsolation.test.ts',
   'src/__tests__/services/updateIoHarness.test.ts',
 ])
 

@@ -112,7 +112,7 @@ async function createSyntheticPackage(
   await fsp.writeFile(path.join(srcTree, 'dist/assets/library/sprites/hero/idle.png'), deterministicBytes('hero-png', 32 * 1024))
   await fsp.writeFile(path.join(srcTree, 'dist/excalidraw-assets/fonts/font.woff2'), deterministicBytes('board-font', 32 * 1024))
 
-  await createPackage(srcTree, path.join(appDir, ASAR_RELATIVE_NAME))
+  await createPackage(srcTree, path.join(appDir, ...ASAR_RELATIVE_NAME.split('\\')))
 
   const exeBytes = deterministicBytes('lira-exe', 320 * 1024)
   if (opts.exeVariantByte !== undefined) {

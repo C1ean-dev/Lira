@@ -28,7 +28,11 @@ const ALREADY_COMPRESSED_EXT = new Set([
 ])
 
 function isPrecompressedPath(filePath) {
-  return ALREADY_COMPRESSED_EXT.has(path.extname(filePath).toLowerCase())
+  return ALREADY_COMPRESSED_EXT.has(path.extname(filePath.replaceAll('\\', '/')).toLowerCase())
+}
+
+function resolveManifestEntryPath(rootDir, manifestRelativeName) {
+  return path.join(rootDir, ...manifestRelativeName.split(/[\\/]+/))
 }
 
 function asarBlockTier(paths) {
@@ -478,7 +482,7 @@ async function buildIncrementalReleaseArtifacts({
   const asarEntry = manifest.Files.find(file => file.Name === ASAR_RELATIVE_NAME)
   if (!asarEntry) throw new Error(`Missing ${ASAR_RELATIVE_NAME} in update manifest`)
 
-  const asarPath = path.join(appOutDir, ASAR_RELATIVE_NAME)
+  const asarPath = resolveManifestEntryPath(appOutDir, ASAR_RELATIVE_NAME)
   const asarLayout = await parseAsarLayout(asarPath)
   if (asarLayout.length !== asarEntry.Length || asarLayout.hash !== asarEntry.Hash) {
     throw new Error('ASAR layout hash does not match update-manifest.json')
@@ -594,7 +598,7 @@ async function buildIncrementalReleaseArtifacts({
     while (idx < topFiles.length) {
       const current = topFiles[idx]
       if (current.file.Length >= externalChunkThreshold) {
-        const fullPath = path.join(appOutDir, current.file.Name)
+        const fullPath = resolveManifestEntryPath(appOutDir, current.file.Name)
         const shouldCompress = current.file.Length > 64 && !isPrecompressedPath(current.file.Name)
         const chunks = await appendChunkedFileToPack(
           packState,
@@ -622,7 +626,7 @@ async function buildIncrementalReleaseArtifacts({
       for (const file of smallBatch) {
         if (file.Length === 0 || packState.byHash.has(file.Hash) || toPrepare.has(file.Hash)) continue
         const shouldCompress = file.Length > 64 && !isPrecompressedPath(file.Name)
-        toPrepare.set(file.Hash, { file, fullPath: path.join(appOutDir, file.Name), shouldCompress })
+        toPrepare.set(file.Hash, { file, fullPath: resolveManifestEntryPath(appOutDir, file.Name), shouldCompress })
       }
 
       const preparedByHash = new Map()
@@ -638,7 +642,7 @@ async function buildIncrementalReleaseArtifacts({
         let loc = packState.byHash.get(file.Hash)
         if (!loc) {
           if (file.Length === 0) {
-            loc = await appendFileSliceToPack(packState, file.Hash, path.join(appOutDir, file.Name), 0, 0, false)
+            loc = await appendFileSliceToPack(packState, file.Hash, resolveManifestEntryPath(appOutDir, file.Name), 0, 0, false)
           } else {
             loc = await appendPreparedToPack(packState, file.Hash, preparedByHash.get(file.Hash))
           }
