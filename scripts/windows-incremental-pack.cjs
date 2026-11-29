@@ -1,8 +1,13 @@
 const fs = require('node:fs')
 const fsp = require('node:fs/promises')
+const os = require('node:os')
 const path = require('node:path')
 const crypto = require('node:crypto')
+const util = require('node:util')
 const zlib = require('node:zlib')
+
+const gzipAsync = util.promisify(zlib.gzip)
+const gunzipAsync = util.promisify(zlib.gunzip)
 
 // Bump to 3 forces broken pre-PR #231 clients (FormatVersion <= 2) onto the full NSIS installer once.
 const INCREMENTAL_FORMAT_VERSION = 3
@@ -11,6 +16,10 @@ const INCREMENTAL_PACK_NAME = 'lira-win-x64-payload.pack'
 const ASAR_RELATIVE_NAME = 'resources\\app.asar'
 const EXTERNAL_CHUNK_THRESHOLD = 4 * 1024 * 1024
 const EXTERNAL_CHUNK_SIZE = 256 * 1024
+const MAX_IN_MEMORY_COMPRESS_BYTES = 8 * 1024 * 1024
+const DEFAULT_CACHE_MAX_ENTRIES = 4000
+const DEFAULT_CACHE_PRUNE_TO = 2500
+const SHA256_RE = /^[A-F0-9]{64}$/
 
 const ALREADY_COMPRESSED_EXT = new Set([
   '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico',
@@ -71,10 +80,9 @@ async function readExact(handle, length, position) {
   return buf
 }
 
-async function hashSlice(handle, position, length, wholeFileHash) {
+async function hashSlice(handle, position, length, wholeFileHash, sharedBuffer) {
   const blockHash = crypto.createHash('sha256')
-  const chunkSize = 1024 * 1024
-  const buffer = Buffer.allocUnsafe(Math.min(chunkSize, Math.max(1, length)))
+  const buffer = sharedBuffer || Buffer.allocUnsafe(Math.min(1024 * 1024, Math.max(1, length)))
   let remaining = length
   let cursor = position
   while (remaining > 0) {
@@ -163,9 +171,10 @@ async function parseAsarLayout(asarPath) {
     const wholeHash = crypto.createHash('sha256')
     wholeHash.update(headerBytes)
 
+    const sharedBuffer = Buffer.allocUnsafe(1024 * 1024)
     const blocks = []
     for (const block of contiguous) {
-      const hash = await hashSlice(handle, dataOffset + block.offset, block.length, wholeHash)
+      const hash = await hashSlice(handle, dataOffset + block.offset, block.length, wholeHash, sharedBuffer)
       if (block.expectedHash && block.expectedHash !== hash) {
         throw new Error(`ASAR integrity mismatch for ${block.paths[0] || `offset ${block.offset}`}`)
       }
@@ -250,18 +259,128 @@ async function streamSliceToPack(sourceStream, packStream, compress) {
   return written
 }
 
-async function appendBufferToPack(packState, keyHash, buffer, compress) {
+function resolveCacheDir({ cacheDir, projectDir } = {}) {
+  if (cacheDir === null || cacheDir === false) return null
+  if (typeof cacheDir === 'string' && cacheDir.trim()) return path.resolve(cacheDir)
+  const envDir = process.env.LIRA_INCREMENTAL_PACK_CACHE_DIR
+  if (typeof envDir === 'string' && envDir.trim()) {
+    if (/^(?:0|false|none|off)$/i.test(envDir.trim())) return null
+    return path.resolve(envDir.trim())
+  }
+  if (typeof projectDir === 'string' && projectDir.trim()) {
+    return path.join(path.resolve(projectDir), '.scratch', 'build-cache', 'incremental-pack-cache')
+  }
+  return null
+}
+
+function cacheBlobPath(cacheDir, sha256Hex) {
+  return path.join(cacheDir, sha256Hex.slice(0, 2), `${sha256Hex}.gz`)
+}
+
+async function readVerifiedCachedGzip(cacheDir, sha256Hex, expectedRawLength) {
+  const filePath = cacheBlobPath(cacheDir, sha256Hex)
+  let compressed
+  try {
+    compressed = await fsp.readFile(filePath)
+  } catch {
+    return null
+  }
+  try {
+    if (compressed.length < 18 || compressed[0] !== 0x1f || compressed[1] !== 0x8b) {
+      throw new Error('Invalid gzip header')
+    }
+    const decompressed = await gunzipAsync(compressed)
+    if (decompressed.length !== expectedRawLength) {
+      throw new Error('Cached gzip length mismatch')
+    }
+    const actualHash = crypto.createHash('sha256').update(decompressed).digest('hex').toUpperCase()
+    if (actualHash !== sha256Hex) {
+      throw new Error('Cached gzip hash mismatch')
+    }
+    const now = new Date()
+    fsp.utimes(filePath, now, now).catch(() => {})
+    return compressed
+  } catch {
+    await fsp.rm(filePath, { force: true }).catch(() => {})
+    return null
+  }
+}
+
+async function writeCachedGzip(cacheDir, sha256Hex, compressed) {
+  const filePath = cacheBlobPath(cacheDir, sha256Hex)
+  await fsp.mkdir(path.dirname(filePath), { recursive: true })
+  const tempPath = `${filePath}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`
+  try {
+    await fsp.writeFile(tempPath, compressed)
+    await fsp.rename(tempPath, filePath)
+  } catch {
+    await fsp.rm(tempPath, { force: true }).catch(() => {})
+  }
+}
+
+async function pruneBlobCache(cacheState) {
+  if (!cacheState.dir || cacheState.misses === 0) return
+  try {
+    const shards = await fsp.readdir(cacheState.dir, { withFileTypes: true })
+    const entries = []
+    for (const shard of shards) {
+      if (!shard.isDirectory()) continue
+      const shardDir = path.join(cacheState.dir, shard.name)
+      const files = await fsp.readdir(shardDir, { withFileTypes: true })
+      for (const file of files) {
+        if (!file.isFile() || !file.name.endsWith('.gz')) continue
+        const hash = file.name.slice(0, -3).toUpperCase()
+        const fullPath = path.join(shardDir, file.name)
+        try {
+          const stat = await fsp.stat(fullPath)
+          entries.push({ hash, fullPath, mtimeMs: stat.mtimeMs })
+        } catch {}
+      }
+    }
+    if (entries.length <= cacheState.maxEntries) return
+    const candidates = entries
+      .filter(entry => !cacheState.usedHashes.has(entry.hash))
+      .sort((a, b) => a.mtimeMs - b.mtimeMs)
+    const toRemove = Math.max(0, entries.length - cacheState.pruneTo)
+    for (let i = 0; i < Math.min(toRemove, candidates.length); i++) {
+      await fsp.rm(candidates[i].fullPath, { force: true }).catch(() => {})
+    }
+  } catch {}
+}
+
+async function prepareCompressedBlob(buffer, sha256Hex, compress, cacheState) {
+  if (!compress) {
+    return { data: buffer, compression: 'raw' }
+  }
+  const canCache = Boolean(cacheState.dir && SHA256_RE.test(sha256Hex))
+  if (canCache) {
+    const cached = await readVerifiedCachedGzip(cacheState.dir, sha256Hex, buffer.length)
+    if (cached) {
+      cacheState.hits++
+      cacheState.usedHashes.add(sha256Hex)
+      return { data: cached, compression: 'gzip' }
+    }
+  }
+  const compressed = await gzipAsync(buffer, { level: 6 })
+  if (canCache) {
+    cacheState.misses++
+    cacheState.usedHashes.add(sha256Hex)
+    await writeCachedGzip(cacheState.dir, sha256Hex, compressed)
+  }
+  return { data: compressed, compression: 'gzip' }
+}
+
+async function appendPreparedToPack(packState, keyHash, prepared) {
   const existing = packState.byHash.get(keyHash)
   if (existing) return existing
   const offset = packState.cursor
-  const data = compress ? zlib.gzipSync(buffer, { level: 6 }) : buffer
-  await writeBuffer(packState.stream, data)
+  await writeBuffer(packState.stream, prepared.data)
   const record = {
     PackOffset: offset,
-    PackLength: data.length,
-    Compression: compress ? 'gzip' : 'raw',
+    PackLength: prepared.data.length,
+    Compression: prepared.compression,
   }
-  packState.cursor += data.length
+  packState.cursor += prepared.data.length
   packState.byHash.set(keyHash, record)
   return record
 }
@@ -287,25 +406,53 @@ async function appendFileSliceToPack(packState, keyHash, filePath, start, length
   return record
 }
 
-async function appendChunkedFileToPack(packState, filePath, totalLength, compress, chunkSize = EXTERNAL_CHUNK_SIZE) {
+async function appendChunkedFileToPack(packState, filePath, totalLength, compress, chunkSize, cacheState, concurrency) {
   const handle = await fsp.open(filePath, 'r')
   const chunks = []
+  const batchSize = Math.max(8, concurrency * 2)
   try {
     let offset = 0
     while (offset < totalLength) {
-      const length = Math.min(chunkSize, totalLength - offset)
-      const buf = await readExact(handle, length, offset)
-      const hash = crypto.createHash('sha256').update(buf).digest('hex').toUpperCase()
-      const loc = await appendBufferToPack(packState, hash, buf, compress && length > 64)
-      chunks.push({
-        Offset: offset,
-        Length: length,
-        Hash: hash,
-        PackOffset: loc.PackOffset,
-        PackLength: loc.PackLength,
-        Compression: loc.Compression,
-      })
-      offset += length
+      const rawBatch = []
+      while (offset < totalLength && rawBatch.length < batchSize) {
+        const length = Math.min(chunkSize, totalLength - offset)
+        const buf = await readExact(handle, length, offset)
+        rawBatch.push({ offset, length, buf })
+        offset += length
+      }
+
+      const hashedBatch = rawBatch.map(item => ({
+        ...item,
+        hash: crypto.createHash('sha256').update(item.buf).digest('hex').toUpperCase(),
+      }))
+
+      // Deduplicate preparation work within the batch and against already-packed hashes.
+      const toPrepare = new Map()
+      for (const item of hashedBatch) {
+        if (packState.byHash.has(item.hash) || toPrepare.has(item.hash)) continue
+        toPrepare.set(item.hash, item)
+      }
+
+      const preparedByHash = new Map()
+      await Promise.all(
+        [...toPrepare.values()].map(async item => {
+          const prepared = await prepareCompressedBlob(item.buf, item.hash, compress && item.length > 64, cacheState)
+          preparedByHash.set(item.hash, prepared)
+        }),
+      )
+
+      for (const item of hashedBatch) {
+        const existing = packState.byHash.get(item.hash)
+        const loc = existing || await appendPreparedToPack(packState, item.hash, preparedByHash.get(item.hash))
+        chunks.push({
+          Offset: item.offset,
+          Length: item.length,
+          Hash: item.hash,
+          PackOffset: loc.PackOffset,
+          PackLength: loc.PackLength,
+          Compression: loc.Compression,
+        })
+      }
     }
   } finally {
     await handle.close()
@@ -318,6 +465,10 @@ async function buildIncrementalReleaseArtifacts({
   outputDir,
   version,
   manifest,
+  projectDir,
+  cacheDir,
+  cacheMaxEntries = DEFAULT_CACHE_MAX_ENTRIES,
+  cachePruneTo = DEFAULT_CACHE_PRUNE_TO,
   externalChunkThreshold = EXTERNAL_CHUNK_THRESHOLD,
   externalChunkSize = EXTERNAL_CHUNK_SIZE,
 }) {
@@ -331,6 +482,20 @@ async function buildIncrementalReleaseArtifacts({
   const asarLayout = await parseAsarLayout(asarPath)
   if (asarLayout.length !== asarEntry.Length || asarLayout.hash !== asarEntry.Hash) {
     throw new Error('ASAR layout hash does not match update-manifest.json')
+  }
+
+  const concurrency = Math.min(16, Math.max(4, os.availableParallelism()))
+  const resolvedCacheDir = resolveCacheDir({ cacheDir, projectDir })
+  const cacheState = {
+    dir: resolvedCacheDir,
+    hits: 0,
+    misses: 0,
+    usedHashes: new Set(),
+    maxEntries: cacheMaxEntries,
+    pruneTo: cachePruneTo,
+  }
+  if (cacheState.dir) {
+    await fsp.mkdir(cacheState.dir, { recursive: true })
   }
 
   await fsp.mkdir(outputDir, { recursive: true })
@@ -350,23 +515,58 @@ async function buildIncrementalReleaseArtifacts({
   try {
     // 1. Place the ASAR header first, immediately followed by Tier 0 (volatile code) ASAR blocks
     // so typical releases download in a single contiguous HTTP Range request.
-    headerRecord = await appendBufferToPack(packState, `asar-header:${asarLayout.headerHash}`, asarLayout.headerBytes, true)
+    const preparedHeader = await prepareCompressedBlob(asarLayout.headerBytes, asarLayout.headerHash, true, cacheState)
+    headerRecord = await appendPreparedToPack(packState, `asar-header:${asarLayout.headerHash}`, preparedHeader)
     codeTierPackBytes += headerRecord.PackLength
 
     const orderedBlocks = [...asarLayout.blocks].sort((a, b) => a.tier - b.tier || a.offset - b.offset)
     const blockLocations = new Map()
-    for (const block of orderedBlocks) {
-      const shouldCompress = block.length > 64 && (block.paths.length === 0 || !block.paths.every(isPrecompressedPath))
-      const loc = await appendFileSliceToPack(
-        packState,
-        block.hash,
-        asarPath,
-        asarLayout.dataOffset + block.offset,
-        block.length,
-        shouldCompress,
-      )
-      blockLocations.set(block.offset, loc)
-      if (block.tier === 0) codeTierPackBytes += loc.PackLength
+    const asarHandle = await fsp.open(asarPath, 'r')
+    const blockBatchSize = Math.max(8, concurrency * 2)
+    try {
+      for (let i = 0; i < orderedBlocks.length; i += blockBatchSize) {
+        const batch = orderedBlocks.slice(i, i + blockBatchSize)
+        const toPrepare = new Map()
+        for (const block of batch) {
+          const shouldCompress = block.length > 64 && (block.paths.length === 0 || !block.paths.every(isPrecompressedPath))
+          if (packState.byHash.has(block.hash) || toPrepare.has(block.hash)) continue
+          if (block.length === 0 || block.length > MAX_IN_MEMORY_COMPRESS_BYTES) continue
+          const buf = await readExact(asarHandle, block.length, asarLayout.dataOffset + block.offset)
+          toPrepare.set(block.hash, { buf, shouldCompress, hash: block.hash })
+        }
+
+        const preparedByHash = new Map()
+        await Promise.all(
+          [...toPrepare.values()].map(async item => {
+            const prepared = await prepareCompressedBlob(item.buf, item.hash, item.shouldCompress, cacheState)
+            preparedByHash.set(item.hash, prepared)
+          }),
+        )
+
+        for (const block of batch) {
+          const shouldCompress = block.length > 64 && (block.paths.length === 0 || !block.paths.every(isPrecompressedPath))
+          let loc = packState.byHash.get(block.hash)
+          if (!loc) {
+            const prepared = preparedByHash.get(block.hash)
+            if (prepared) {
+              loc = await appendPreparedToPack(packState, block.hash, prepared)
+            } else {
+              loc = await appendFileSliceToPack(
+                packState,
+                block.hash,
+                asarPath,
+                asarLayout.dataOffset + block.offset,
+                block.length,
+                shouldCompress,
+              )
+            }
+          }
+          blockLocations.set(block.offset, loc)
+          if (block.tier === 0) codeTierPackBytes += loc.PackLength
+        }
+      }
+    } finally {
+      await asarHandle.close()
     }
 
     // Preserve ascending ASAR offset order in the manifest so reconstruction streams sequentially.
@@ -390,15 +590,59 @@ async function buildIncrementalReleaseArtifacts({
 
     const topLocations = new Map()
     const topChunks = new Map()
-    for (const { file } of topFiles) {
-      const fullPath = path.join(appOutDir, file.Name)
-      const shouldCompress = file.Length > 64 && !isPrecompressedPath(file.Name)
-      if (file.Length >= externalChunkThreshold) {
-        const chunks = await appendChunkedFileToPack(packState, fullPath, file.Length, shouldCompress, externalChunkSize)
-        topChunks.set(file.Name, chunks)
-        topLocations.set(file.Name, { PackOffset: 0, PackLength: 0, Compression: 'raw' })
-      } else {
-        const loc = await appendFileSliceToPack(packState, file.Hash, fullPath, 0, file.Length, shouldCompress)
+    let idx = 0
+    while (idx < topFiles.length) {
+      const current = topFiles[idx]
+      if (current.file.Length >= externalChunkThreshold) {
+        const fullPath = path.join(appOutDir, current.file.Name)
+        const shouldCompress = current.file.Length > 64 && !isPrecompressedPath(current.file.Name)
+        const chunks = await appendChunkedFileToPack(
+          packState,
+          fullPath,
+          current.file.Length,
+          shouldCompress,
+          externalChunkSize,
+          cacheState,
+          concurrency,
+        )
+        topChunks.set(current.file.Name, chunks)
+        topLocations.set(current.file.Name, { PackOffset: 0, PackLength: 0, Compression: 'raw' })
+        idx++
+        continue
+      }
+
+      // Collect a contiguous batch of small external files to compress concurrently.
+      const smallBatch = []
+      while (idx < topFiles.length && smallBatch.length < concurrency && topFiles[idx].file.Length < externalChunkThreshold) {
+        smallBatch.push(topFiles[idx].file)
+        idx++
+      }
+
+      const toPrepare = new Map()
+      for (const file of smallBatch) {
+        if (file.Length === 0 || packState.byHash.has(file.Hash) || toPrepare.has(file.Hash)) continue
+        const shouldCompress = file.Length > 64 && !isPrecompressedPath(file.Name)
+        toPrepare.set(file.Hash, { file, fullPath: path.join(appOutDir, file.Name), shouldCompress })
+      }
+
+      const preparedByHash = new Map()
+      await Promise.all(
+        [...toPrepare.values()].map(async item => {
+          const buf = await fsp.readFile(item.fullPath)
+          const prepared = await prepareCompressedBlob(buf, item.file.Hash, item.shouldCompress, cacheState)
+          preparedByHash.set(item.file.Hash, prepared)
+        }),
+      )
+
+      for (const file of smallBatch) {
+        let loc = packState.byHash.get(file.Hash)
+        if (!loc) {
+          if (file.Length === 0) {
+            loc = await appendFileSliceToPack(packState, file.Hash, path.join(appOutDir, file.Name), 0, 0, false)
+          } else {
+            loc = await appendPreparedToPack(packState, file.Hash, preparedByHash.get(file.Hash))
+          }
+        }
         topLocations.set(file.Name, loc)
       }
     }
@@ -447,13 +691,15 @@ async function buildIncrementalReleaseArtifacts({
       },
     }
 
-    const compressedManifest = zlib.gzipSync(Buffer.from(JSON.stringify(incrementalManifest), 'utf8'), { level: 9 })
+    const compressedManifest = await gzipAsync(Buffer.from(JSON.stringify(incrementalManifest), 'utf8'), { level: 9 })
     await fsp.writeFile(manifestTempPath, compressedManifest)
 
     await fsp.rm(packPath, { force: true })
     await fsp.rename(packTempPath, packPath)
     await fsp.rm(manifestPath, { force: true })
     await fsp.rename(manifestTempPath, manifestPath)
+
+    await pruneBlobCache(cacheState)
 
     return {
       manifestPath,
@@ -463,6 +709,8 @@ async function buildIncrementalReleaseArtifacts({
       codeTierPackBytes,
       asarBlockCount: packedAsarBlocks.length,
       fileCount: packedTopFiles.length,
+      cacheHits: cacheState.hits,
+      cacheMisses: cacheState.misses,
     }
   } catch (error) {
     packStream.destroy()
@@ -481,4 +729,5 @@ module.exports = {
   EXTERNAL_CHUNK_SIZE,
   parseAsarLayout,
   buildIncrementalReleaseArtifacts,
+  resolveCacheDir,
 }

@@ -19,14 +19,45 @@ import {
   writeSpace as writeModularSpace,
 } from './electron/spacesStoreFile'
 import { prepareProductionLibrary } from './build/productionLibrary'
+import { libraryImagePath, openLibrary, type LibraryCatalog } from './src/assets/individualLibrary'
 
 ensureNativeSpacesFile(path.resolve(__dirname, 'src/data/nativeSpaces.json'))
 
 const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, './package.json'), 'utf-8'))
 const appVersion = process.env.VITE_APP_VERSION || process.env.LIRA_VERSION_NAME || pkg.version || '1.0.0'
 const enableElectron = !process.env.VITEST && process.env.LIRA_TARGET !== 'web'
-const defaultVitestWorkers = Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 2)))
+const skipBoardPrebundle = process.env.LIRA_RUN_BROWSER_TESTS === '1'
+const defaultVitestWorkers = process.env.CI
+  ? Math.max(2, Math.min(8, os.availableParallelism()))
+  : Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 2)))
 const require = createRequire(import.meta.url)
+
+function isLegacyLibraryAtlas(name: string): boolean {
+  return /^library(?:-[a-f0-9]{64})?\.png$/.test(name) || name === 'library.xml'
+}
+
+function readLibraryMetadataSignature(directory: string): {
+  catalog: { size: number; mtimeMs: number }
+  images: Array<{ name: string; relPath: string; size: number; mtimeMs: number }>
+} | null {
+  try {
+    const catalogFile = path.join(directory, 'catalog.json')
+    const catalogStat = fs.statSync(catalogFile)
+    const catalog: LibraryCatalog = JSON.parse(fs.readFileSync(catalogFile, 'utf8'))
+    openLibrary(catalog, name => name, false)
+    const images = catalog.images.map(name => {
+      const relPath = libraryImagePath(catalog, name)
+      const stat = fs.statSync(path.join(directory, relPath))
+      return { name, relPath, size: stat.size, mtimeMs: Math.trunc(stat.mtimeMs) }
+    })
+    return {
+      catalog: { size: catalogStat.size, mtimeMs: Math.trunc(catalogStat.mtimeMs) },
+      images,
+    }
+  } catch {
+    return null
+  }
+}
 
 export default defineConfig({
   define: {
@@ -86,8 +117,55 @@ export default defineConfig({
       apply: 'build',
       writeBundle(output) {
         if (!output.dir) this.error('Diretório de distribuição ausente')
-        const removed = prepareProductionLibrary(path.resolve(output.dir, 'assets/library'))
-        if (removed.files) this.info(`Atlas legados omitidos: ${removed.files} arquivos, ${(removed.bytes / 1000000).toFixed(1)} MB`)
+        const outputDir = path.resolve(output.dir)
+        const publicDir = path.resolve(__dirname, 'public')
+        const sourceLibraryDir = path.join(publicDir, 'assets', 'library')
+        const hasCatalog = fs.existsSync(path.join(sourceLibraryDir, 'catalog.json'))
+        const stampFile = path.resolve(__dirname, '.scratch/build-cache/production-library-stamp.json')
+
+        let skippedLegacyFiles = 0
+        let skippedLegacyBytes = 0
+        const signature = hasCatalog ? readLibraryMetadataSignature(sourceLibraryDir) : null
+        let cacheHit = false
+        if (signature && fs.existsSync(stampFile)) {
+          try {
+            const cached = JSON.parse(fs.readFileSync(stampFile, 'utf8'))
+            if (JSON.stringify(cached) === JSON.stringify(signature)) {
+              cacheHit = true
+            }
+          } catch {}
+        }
+
+        if (fs.existsSync(publicDir)) {
+          fs.cpSync(publicDir, outputDir, {
+            recursive: true,
+            filter: src => {
+              if (!hasCatalog) return true
+              if (path.dirname(src) === sourceLibraryDir && isLegacyLibraryAtlas(path.basename(src))) {
+                skippedLegacyFiles++
+                try { skippedLegacyBytes += fs.statSync(src).size } catch {}
+                return false
+              }
+              return true
+            },
+          })
+        }
+
+        if (hasCatalog && cacheHit) {
+          if (skippedLegacyFiles) {
+            this.info(`Atlas legados omitidos sem cópia (cache validado): ${skippedLegacyFiles} arquivos, ${(skippedLegacyBytes / 1000000).toFixed(1)} MB`)
+          }
+          return
+        }
+
+        const removed = prepareProductionLibrary(path.resolve(outputDir, 'assets/library'))
+        if (hasCatalog && signature) {
+          fs.mkdirSync(path.dirname(stampFile), { recursive: true })
+          fs.writeFileSync(stampFile, JSON.stringify(signature), 'utf8')
+        }
+        const totalFiles = skippedLegacyFiles + removed.files
+        const totalBytes = skippedLegacyBytes + removed.bytes
+        if (totalFiles) this.info(`Atlas legados omitidos: ${totalFiles} arquivos, ${(totalBytes / 1000000).toFixed(1)} MB`)
       },
     },
     {
@@ -293,7 +371,7 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['@jitsi/rnnoise-wasm', '@excalidraw/excalidraw'],
     // Keep the SDK available to the local font transform, but prebundle its CJS imports.
-    include: [
+    include: skipBoardPrebundle ? [] : [
       '@excalidraw/excalidraw > @braintree/sanitize-url',
       '@excalidraw/excalidraw > es6-promise-pool',
       '@excalidraw/excalidraw > fuzzy',
@@ -308,6 +386,8 @@ export default defineConfig({
   worker: { format: 'es' },
   build: {
     chunkSizeWarningLimit: 6000,
+    copyPublicDir: false,
+    reportCompressedSize: false,
     sourcemap: 'hidden',
     rollupOptions: { output: { sourcemapExcludeSources: true } },
   },

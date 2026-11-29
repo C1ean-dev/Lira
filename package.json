@@ -45,6 +45,8 @@
   },
   "scripts": {
     "test": "vitest run src/__tests__",
+    "test:unit:ci": "node scripts/run-ci-tests.mjs --suite=cross-platform",
+    "test:installer:win": "node scripts/run-ci-tests.mjs --suite=windows-installer",
     "test:all": "node scripts/test-all.mjs",
     "teste:all": "npm run test:all",
     "test:migration": "python scripts/test_migrate_individual_library.py",
@@ -65,7 +67,7 @@
     "electron:dev": "powershell -ExecutionPolicy Bypass -File scripts/build-process-audio.ps1 && vite --strictPort",
     "preelectron:dual": "node scripts/check-dev-port.mjs",
     "electron:dual": "concurrently -k -s first \"npm run electron:dev\" \"wait-on http://localhost:5173 out/main.js out/preload.js && cross-env INSTANCE=2 VITE_DEV_SERVER_URL=http://localhost:5173 electron . --instance=2\"",
-    "build": "powershell -ExecutionPolicy Bypass -File scripts/build-process-audio.ps1 && node scripts/prepare-gstreamer-runtime.cjs && tsc && vite build && electron-builder --win --x64"
+    "build": "node scripts/run-windows-build.mjs"
   },
   "dependencies": {
     "electron-log": "5.4.4",
@@ -193,9 +195,11 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "runAfterFinish": false,
+      "differentialPackage": false,
       "include": "build/installer.nsh",
       "script": ".scratch/windows-installer/installer.nsi"
     },
+    "npmRebuild": false,
     "publish": null,
     "afterPack": "scripts/verify-production-package.cjs",
     "artifactBuildStarted": "scripts/windows-update-package.cjs"
