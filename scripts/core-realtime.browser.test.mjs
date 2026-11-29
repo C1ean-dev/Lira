@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 // Browser use requires explicit authorization under AGENTS.md. This test is
@@ -19,6 +20,7 @@ test('two real browser sessions exchange media and recover calls', {
   signaling.on('connection', client => clients.add(client))
   signaling.on('disconnect', client => clients.delete(client))
   const vite = await createServer({
+    cacheDir: path.resolve('.scratch/build-cache/vite-browser-test'),
     server: { port: 0, host: '127.0.0.1', open: false, hmr: false },
     logLevel: 'error',
     plugins: [{ name: 'core-realtime-test-page', configureServer(server) {
@@ -31,13 +33,27 @@ test('two real browser sessions exchange media and recover calls', {
   })
   let browser
   let pages = []
+  let warmup
   const logs = []
   try {
     await vite.listen()
+    // Pre-transform the display harness and Tailwind stylesheet while Chromium
+    // boots and WebRTC negotiates, instead of blocking mid-test.
+    warmup = Promise.allSettled([
+      vite.transformRequest('/scripts/live-display-test-harness.tsx'),
+      vite.transformRequest('/src/index.css'),
+    ])
     const base = `http://127.0.0.1:${vite.httpServer.address().port}`
+    const chromiumArgs = [
+      '--autoplay-policy=no-user-gesture-required',
+      '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      '--mute-audio',
+      ...(process.platform === 'linux' ? ['--disable-dev-shm-usage'] : []),
+    ]
     browser = await chromium.launch({
       headless: true, executablePath: process.env.LIRA_CHROMIUM_EXECUTABLE || undefined,
-      args: ['--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--mute-audio'],
+      args: chromiumArgs,
     })
     const contexts = await Promise.all([browser.newContext(), browser.newContext()])
     const [host, guest] = await Promise.all(contexts.map(context => context.newPage()))
@@ -89,8 +105,7 @@ test('two real browser sessions exchange media and recover calls', {
         window.core = { peer: PeerManager.getInstance(), media: MediaManager.getInstance(), game: useGameStore, store: useMediaStore, watch: useLiveWatchStore, liveViewReporter, source, camera, resources, MediaCallHandler }
       }, { name, signalingPort: signalingServer.address().port })
     }
-    await prepare(host, 'Host')
-    await prepare(guest, 'Guest')
+    await Promise.all([prepare(host, 'Host'), prepare(guest, 'Guest')])
     await host.evaluate(room => core.peer.createRoom(room, core.game.getState().localPlayer, { isPublic: false }, 2), room)
     await guest.evaluate(room => core.peer.joinRoom(room, core.game.getState().localPlayer, 2), room)
     // Four negotiation windows (12 s each) plus retry backoff can take 53 s.
@@ -117,15 +132,15 @@ test('two real browser sessions exchange media and recover calls', {
         return { audio, video, width, height }
       })
     }
-    for (const page of [host, guest]) {
+    await Promise.all([host, guest].map(async page => {
       const deadline = Date.now() + 15000
       let result = await stats(page)
       while (Date.now() < deadline && (result.audio <= 0 || result.video <= 0)) {
-        await new Promise(resolve => setTimeout(resolve, 200))
+        await new Promise(resolve => setTimeout(resolve, 100))
         result = await stats(page)
       }
       assert.ok(result.audio > 0 && result.video > 0, 'bidirectional audio and video RTP')
-    }
+    }))
     t.diagnostic('Real PeerJS connection and bidirectional audio/video RTP passed.')
     await host.evaluate(() => {
       const screen = core.source(640, 360, 880)
@@ -200,9 +215,25 @@ test('two real browser sessions exchange media and recover calls', {
     await theater.getByRole('button', { name: 'Informações da transmissão', exact: true }).click()
     const panel = theater.getByRole('region', { name: 'Estatísticas da transmissão' })
     await guest.waitForFunction(() => [...document.querySelectorAll('[aria-label="Estatísticas da transmissão"]')].some(panel => panel.textContent.includes('1920 × 1080')))
-    await guest.mouse.move(600, 400)
-    await new Promise(resolve => setTimeout(resolve, 4000))
-    assert.equal(await panel.isVisible(), true, 'statistics stay visible while fullscreen controls auto-hide')
+    const autoHideTestMs = Number(process.env.LIRA_AUTO_HIDE_TEST_MS || 150)
+    await guest.evaluate(delayMs => {
+      const originalSetTimeout = window.setTimeout.bind(window)
+      window.__liraRestoreAutoHideTimeout = () => { window.setTimeout = originalSetTimeout }
+      window.setTimeout = (fn, delay, ...args) => originalSetTimeout(fn, delay === 3500 ? delayMs : delay, ...args)
+    }, autoHideTestMs)
+    try {
+      await guest.mouse.move(600, 400)
+      await guest.waitForFunction(() => {
+        const dialog = document.querySelector('[role="dialog"][aria-label="Transmissão em tela cheia"]')
+        return Boolean(dialog && [...dialog.querySelectorAll('div')].some(node => node.className.includes('bottom-6') && node.className.includes('opacity-0')))
+      }, null, { timeout: 5000 })
+      assert.equal(await panel.isVisible(), true, 'statistics stay visible while fullscreen controls auto-hide')
+    } finally {
+      await guest.evaluate(() => {
+        window.__liraRestoreAutoHideTimeout?.()
+        delete window.__liraRestoreAutoHideTimeout
+      })
+    }
     await guest.keyboard.press('Escape')
     assert.equal(await theater.isVisible(), true, 'first Escape only closes statistics')
     assert.equal(await panel.count(), 0)
@@ -237,6 +268,7 @@ test('two real browser sessions exchange media and recover calls', {
     console.error(logs.join('\n'))
     throw error
   } finally {
+    await warmup
     await browser?.close()
     await vite.close()
     for (const client of clients) client.getSocket()?.terminate()

@@ -1,13 +1,21 @@
 import React, { useEffect, useRef } from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, type Root } from 'react-dom/client'
 import { FullScreenLiveOverlay } from '../src/components/grid/FullScreenLiveOverlay'
 import { GridParticipantTile, type ParticipantData } from '../src/components/grid/GridParticipantTile'
 import { useLiveViewBox } from '../src/hooks/useLiveViewBox'
 import '../src/index.css'
 
-const container = document.createElement('div')
-document.body.append(container)
-const root = createRoot(container)
+let container: HTMLDivElement | null = null
+let root: Root | null = null
+
+function ensureRoot(): Root {
+  if (!root) {
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+  }
+  return root
+}
 
 function MiniDisplay({ user }: { user: ParticipantData }) {
   const video = useRef<HTMLVideoElement>(null)
@@ -23,11 +31,16 @@ function MiniDisplay({ user }: { user: ParticipantData }) {
 }
 
 export function showLive(mode: 'presentation' | 'full' | 'mini', user: ParticipantData) {
-  root.render(<>
+  ensureRoot().render(<>
     {mode === 'mini' ? <MiniDisplay user={user} />
       : <div style={{ width: 960, height: 540 }}><GridParticipantTile user={user} mediaKind="live" /></div>}
     {mode === 'full' && <FullScreenLiveOverlay user={user} onClose={() => showLive('presentation', user)} />}
   </>)
 }
 
-export function dispose() { root.unmount(); container.remove() }
+export function dispose() {
+  root?.unmount()
+  container?.remove()
+  root = null
+  container = null
+}
