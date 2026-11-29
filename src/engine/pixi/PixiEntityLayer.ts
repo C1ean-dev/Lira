@@ -337,7 +337,7 @@ export class PixiEntityLayer {
       this.entityLayer.addChild(container)
     }
 
-    const bed = getBedParticipantTransform(player.id)
+    const bed = getBedParticipantTransform(player.id, player.gameId)
     if (bed.hidden) {
       node.container.visible = false
       return node

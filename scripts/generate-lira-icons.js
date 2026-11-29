@@ -205,6 +205,7 @@ function renderLyreIcon(size, options = {}) {
     background = 'gradient',
     lyreScale = 0.68,
     borderRadius = 0.22,
+    lyreColor = [255, 255, 255],
   } = options;
 
   const buf = Buffer.alloc(size * size * 4);
@@ -299,9 +300,9 @@ function renderLyreIcon(size, options = {}) {
       let fillAlpha = inBasePoly ? 0.25 : 0;
       let finalAlpha = Math.max(strokeAlpha, fillAlpha);
 
-      // Composite stroke (white #FFFFFF) over background
+      // Composite stroke over background
       if (finalAlpha > 0) {
-        const fgR = 255, fgG = 255, fgB = 255;
+        const [fgR, fgG, fgB] = lyreColor;
         const a = finalAlpha;
         const outA = bgA / 255 + a * (1 - bgA / 255);
         if (outA > 0) {
@@ -325,6 +326,9 @@ function renderLyreIcon(size, options = {}) {
   return encodePng(size, size, buf);
 }
 
+export { renderLyreIcon };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
 // 1. Generate XML Drawables
 const resDir = path.resolve(__dirname, 'android/app/src/main/res');
 
@@ -454,10 +458,13 @@ fs.mkdirSync(publicDir, { recursive: true });
 fs.writeFileSync(path.join(publicDir, 'icon.png'), renderLyreIcon(256, { background: 'gradient' }));
 fs.writeFileSync(path.join(publicDir, 'tray-icon.png'), renderLyreIcon(32, { background: 'none', lyreScale: 0.9 }));
 fs.writeFileSync(path.join(publicDir, 'tray-icon-16.png'), renderLyreIcon(16, { background: 'none', lyreScale: 0.9 }));
+fs.writeFileSync(path.join(publicDir, 'tray-icon-dj.png'), renderLyreIcon(64, { background: 'none', lyreScale: 0.9, lyreColor: [29, 185, 84] }));
 
 const electronRes = path.resolve(__dirname, 'electron/resources');
 fs.mkdirSync(electronRes, { recursive: true });
 fs.writeFileSync(path.join(electronRes, 'icon.png'), renderLyreIcon(256, { background: 'gradient' }));
 fs.writeFileSync(path.join(electronRes, 'tray-icon.png'), renderLyreIcon(32, { background: 'none', lyreScale: 0.9 }));
+fs.writeFileSync(path.join(electronRes, 'tray-icon-dj.png'), renderLyreIcon(64, { background: 'none', lyreScale: 0.9, lyreColor: [29, 185, 84] }));
 
 console.log('All Lira icons generated successfully!');
+}

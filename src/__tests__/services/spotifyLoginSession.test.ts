@@ -14,6 +14,7 @@ function setup() {
     getSpotifyLoginState: vi.fn(async () => required),
     openSpotifyLogin: vi.fn(async () => ({ ok: true })),
     completeSpotifyLogin: vi.fn(async (): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
+    warmSpotifyPlayer: vi.fn(async (): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
   }
   const changed = vi.fn()
   const session = createSpotifyLoginSession(api, changed)
@@ -110,5 +111,31 @@ describe('live Spotify login feedback before broadcasting', () => {
     api.getSpotifyLoginState.mockResolvedValueOnce(ready)
     await session.refresh()
     expect(session.view).toMatchObject({ state: ready, error: null })
+  })
+
+  it('pre-warms the Spotify screen once when login is confirmed and avoids blocking or erroring on warmup failure', async () => {
+    const { api, session } = setup()
+    api.warmSpotifyPlayer.mockRejectedValueOnce(new Error('warmup failed'))
+
+    api.getSpotifyLoginState.mockResolvedValue(ready)
+    await session.refresh()
+    expect(api.warmSpotifyPlayer).toHaveBeenCalledTimes(1)
+    expect(session.view).toMatchObject({ state: ready, busy: null, error: null })
+
+    // Repeated polls while already confirmed do not re-trigger warmup.
+    await session.refresh()
+    await session.refresh()
+    expect(api.warmSpotifyPlayer).toHaveBeenCalledTimes(1)
+
+    // Switching account resets warmup state so a new confirmation warms again.
+    await session.act(false)
+    await session.refresh()
+    expect(api.warmSpotifyPlayer).toHaveBeenCalledTimes(2)
+
+    // Completing login via Concluir login already opens the player, so refresh does not duplicate warmup.
+    await session.act(false)
+    await session.act(true)
+    await session.refresh()
+    expect(api.warmSpotifyPlayer).toHaveBeenCalledTimes(2)
   })
 })
