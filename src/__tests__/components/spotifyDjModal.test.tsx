@@ -19,12 +19,15 @@ const state = vi.hoisted(() => ({
     setModalOpen: vi.fn(), setDjStateInZone: vi.fn(), setVolume: vi.fn(), toggleMute: vi.fn(),
     startJamInZone: vi.fn(), stopJamInZone: vi.fn(), shareTrackInZone: vi.fn(), removeSharedTrack: vi.fn(),
   },
-  player: { id: 'local', name: 'Pessoa', currentZoneId: 'room' as string | null },
+  player: { id: 'local', name: 'Pessoa', currentZoneId: 'room' as string | null, currentHouseId: null as string | null },
+  houseInteriors: {} as Record<string, any>,
 }))
 
 vi.mock('../../store/useSpotifyJamStore', () => ({ useSpotifyJamStore: (select: any) => select(state.spotify) }))
 vi.mock('../../store/useGameStore', () => ({ useGameStore: (select: any) => select({ localPlayer: state.player }) }))
-vi.mock('../../store/useMapStore', () => ({ useMapStore: (select: any) => select({ mapData: { zones: [{ id: 'room', name: 'Sala privada' }] } }) }))
+vi.mock('../../store/useMapStore', () => ({
+  useMapStore: (select: any) => select({ mapData: { zones: [{ id: 'room', name: 'Sala privada' }], houseInteriors: state.houseInteriors } }),
+}))
 vi.mock('../../services/spotifyDjPlayback', () => ({ commandDjPlayback: vi.fn() }))
 vi.mock('../../media/MediaManager', () => ({ MediaManager: { getInstance: vi.fn() } }))
 vi.mock('../../hooks/useSpotifyLogin', () => ({ useSpotifyLogin: () => state.login }))
@@ -40,6 +43,8 @@ describe('Spotify DJ modal', () => {
     state.spotify.djStateByZone = {}
     state.spotify.activeZoneIdForModal = 'room'
     state.player.currentZoneId = 'room'
+    state.player.currentHouseId = null
+    state.houseInteriors = {}
     state.login.ready = false
   })
 
@@ -176,10 +181,66 @@ describe('Spotify DJ modal', () => {
   it('requires a room and uses DJ wording in the corridor', () => {
     state.spotify.activeZoneIdForModal = ''
     state.player.currentZoneId = null
+    state.player.currentHouseId = null
     const html = renderToStaticMarkup(<SpotifyJamModal />)
     expect(html).toContain('Você está no corredor')
     expect(html).not.toContain('Transmitir DJ')
     expect(html).not.toContain('sessão de Jam')
+  })
+
+  it('allows starting DJ inside a house interior using its house zone', async () => {
+    state.player.currentHouseId = 'house-1'
+    state.player.currentZoneId = 'house-zone-house-1'
+    state.spotify.activeZoneIdForModal = 'house-zone-house-1'
+    state.houseInteriors = {
+      'house-1': { id: 'house-1', name: 'Cabana do Lago', zones: [] },
+    }
+    state.login.ready = true
+
+    const html = renderToStaticMarkup(<SpotifyJamModal />)
+    expect(html).toContain('Cabana do Lago')
+    expect(html).toContain('Transmitir DJ')
+    expect(html).not.toContain('Você está no corredor')
+
+    const startDjAudio = vi.fn(async () => ({ ok: true }))
+    vi.mocked(MediaManager.getInstance).mockReturnValue({ startDjAudio } as any)
+    let tree: React.ReactNode
+    function Probe() { tree = SpotifyJamModal({}); return null }
+    renderToStaticMarkup(<Probe />)
+    let transmit: React.ReactElement<any> | undefined
+    function visit(node: React.ReactNode) {
+      React.Children.forEach(node, child => {
+        if (!React.isValidElement(child)) return
+        const props = child.props as any
+        if (child.type === 'button' && 'aria-busy' in props) transmit = child
+        visit(props.children)
+      })
+    }
+    visit(tree!)
+    expect(transmit).toBeDefined()
+    expect(transmit!.props.disabled).toBe(false)
+    await transmit!.props.onClick()
+    expect(startDjAudio).toHaveBeenCalledOnce()
+    expect(state.spotify.setDjStateInZone).toHaveBeenCalledWith(
+      'house-zone-house-1',
+      expect.objectContaining({ zoneId: 'house-zone-house-1', isDjActive: true, djPeerId: 'local' }),
+      true
+    )
+  })
+
+  it('allows starting DJ inside a sub-zone within a house interior', () => {
+    state.player.currentHouseId = 'house-1'
+    state.player.currentZoneId = 'sub-1'
+    state.spotify.activeZoneIdForModal = 'sub-1'
+    state.houseInteriors = {
+      'house-1': { id: 'house-1', name: 'Cabana do Lago', zones: [{ id: 'sub-1', name: 'Sala de Som' }] },
+    }
+    state.login.ready = true
+
+    const html = renderToStaticMarkup(<SpotifyJamModal />)
+    expect(html).toContain('Cabana do Lago · Sala de Som')
+    expect(html).toContain('Transmitir DJ')
+    expect(html).not.toContain('Você está no corredor')
   })
 
   it('renders nothing when closed', () => {

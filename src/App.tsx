@@ -101,6 +101,9 @@ export const App: React.FC = () => {
       if (tag === 'BUTTON') {
         return
       }
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        return
+      }
 
       if (e.key.toLowerCase() === 'm') {
         toggleMute()

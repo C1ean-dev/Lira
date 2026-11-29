@@ -10,6 +10,7 @@ import { SpotifyPlayerFeedback } from './SpotifyPlayerFeedback'
 import { SpotifyLoginControls } from './SpotifyLoginControls'
 import { useSpotifyLogin } from '../../hooks/useSpotifyLogin'
 import { stopDjForEveryone } from '../../services/stopDjForEveryone'
+import { resolveZoneDisplay } from '../../utils/resolveZoneDisplay'
 
 export const SpotifyJamModal: React.FC = () => {
   const isModalOpen = useSpotifyJamStore((s) => s.isModalOpen)
@@ -24,9 +25,9 @@ export const SpotifyJamModal: React.FC = () => {
   const toggleMute = useSpotifyJamStore((s) => s.toggleMute)
 
   const localPlayer = useLocalPlayerDetails()
-  const mapZones = useMapStore((s) => s.mapData.zones)
+  const mapData = useMapStore((s) => s.mapData)
   const targetZoneId = activeZoneIdForModal || localPlayer.currentZoneId
-  const currentZone = mapZones.find((z) => z.id === targetZoneId)
+  const currentZone = resolveZoneDisplay(targetZoneId, mapData, localPlayer.currentHouseId)
 
   const [djLoading, setDjLoading] = useState(false)
   const [djError, setDjError] = useState<string | null>(null)
