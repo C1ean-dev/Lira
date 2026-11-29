@@ -1,4 +1,5 @@
 const fs = require('node:fs/promises')
+const os = require('node:os')
 const path = require('node:path')
 const crypto = require('node:crypto')
 const { createReadStream } = require('node:fs')
@@ -13,8 +14,23 @@ async function hashFile(file) {
   return hash.digest('hex').toUpperCase()
 }
 
+async function mapWithConcurrency(items, concurrency, worker) {
+  const results = new Array(items.length)
+  let nextIndex = 0
+  const workerCount = Math.min(Math.max(1, concurrency), items.length)
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex++
+        results[index] = await worker(items[index], index)
+      }
+    }),
+  )
+  return results
+}
+
 async function writeUpdateManifest(root, version) {
-  const files = []
+  const pending = []
   async function visit(relative = '') {
     for (const item of await fs.readdir(path.join(root, relative), { withFileTypes: true })) {
       const name = path.join(relative, item.name)
@@ -23,11 +39,17 @@ async function writeUpdateManifest(root, version) {
       if (stat.isSymbolicLink()) throw new Error('Linked package entry: ' + name)
       if (stat.isDirectory()) await visit(name)
       else if (stat.isFile() && name.replaceAll('\\', '/') !== manifestName) {
-        files.push({ Name: name.replaceAll('/', '\\'), Length: stat.size, Hash: await hashFile(file) })
+        pending.push({ Name: name.replaceAll('/', '\\'), Length: stat.size, file })
       } else if (!stat.isFile()) throw new Error('Non-regular package entry: ' + name)
     }
   }
   await visit()
+  const concurrency = Math.min(16, Math.max(4, os.availableParallelism()))
+  const files = await mapWithConcurrency(pending, concurrency, async entry => ({
+    Name: entry.Name,
+    Length: entry.Length,
+    Hash: await hashFile(entry.file),
+  }))
   files.sort((a, b) => a.Name < b.Name ? -1 : a.Name > b.Name ? 1 : 0)
   const manifest = { FormatVersion: 1, Version: version, Files: files }
   await fs.writeFile(path.join(root, manifestName), JSON.stringify(manifest, null, 2) + '\n')
@@ -72,11 +94,15 @@ async function artifactBuildStarted(event) {
       outputDir,
       version: context.packager.appInfo.version,
       manifest,
+      projectDir: context.packager.projectDir,
     })
+    const cacheSummary = stats.cacheHits || stats.cacheMisses
+      ? `, cache ${stats.cacheHits} hits / ${stats.cacheMisses} misses`
+      : ''
     console.log(
       `[Incremental package] Built manifest (${(stats.manifestBytes / 1024).toFixed(1)} KB) and pack ` +
       `(${(stats.packBytes / 1048576).toFixed(1)} MB; code tier ${(stats.codeTierPackBytes / 1048576).toFixed(2)} MB, ` +
-      `${stats.asarBlockCount} ASAR blocks, ${stats.fileCount} external files).`,
+      `${stats.asarBlockCount} ASAR blocks, ${stats.fileCount} external files${cacheSummary}).`,
     )
   }
 }

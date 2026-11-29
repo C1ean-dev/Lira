@@ -111,12 +111,61 @@ function runInstaller(installer, destination) {
   })
 }
 
+function readVersionLine(root) {
+  try {
+    return fs.readFileSync(path.join(root, 'share', 'versions.txt'), 'utf8').split(/\r?\n/)[0] || ''
+  } catch {
+    return ''
+  }
+}
+
 function isPinnedRuntime(root) {
   try {
-    return fs.readFileSync(path.join(root, 'share', 'versions.txt'), 'utf8').split(/\r?\n/)[0] === `cerbero ${VERSION}` &&
+    return readVersionLine(root) === `cerbero ${VERSION}` &&
       runtimeFiles.every(file => fs.existsSync(path.join(root, file)))
   }
   catch { return false }
+}
+
+function collectStagedFileEntries(target, stagedFiles) {
+  const tracked = [...new Set([...stagedFiles, 'UPSTREAM.txt', 'versions.txt'])].sort()
+  return tracked.map(relPath => {
+    const stat = fs.statSync(path.join(target, relPath))
+    return { path: relPath, size: stat.size }
+  })
+}
+
+function isStagedRuntimeFresh(target, stampFile, expected) {
+  try {
+    if (!fs.existsSync(target) || !fs.existsSync(stampFile)) return null
+    if (fs.realpathSync(target).toLowerCase() !== path.resolve(target).toLowerCase()) return null
+    const stamp = JSON.parse(fs.readFileSync(stampFile, 'utf8'))
+    if (stamp.formatVersion !== 1 || stamp.version !== VERSION) return null
+    if (JSON.stringify(stamp.plugins) !== JSON.stringify(plugins)) return null
+    if (stamp.sourceRoot !== expected.sourceRoot || stamp.sourceVersionLine !== expected.sourceVersionLine) return null
+    if (!Array.isArray(stamp.files) || stamp.files.length === 0) return null
+    const byPath = new Map(stamp.files.map(entry => [entry.path, entry.size]))
+    for (const required of [...runtimeFiles, 'UPSTREAM.txt', 'versions.txt']) {
+      if (!byPath.has(required)) return null
+    }
+    if (!fs.existsSync(path.join(target, 'licenses'))) return null
+    for (const entry of stamp.files) {
+      const fullPath = path.join(target, entry.path)
+      const stat = fs.lstatSync(fullPath)
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== entry.size) return null
+    }
+    return stamp
+  } catch {
+    return null
+  }
+}
+
+function writeStampFile(stampFile, payload) {
+  fs.mkdirSync(path.dirname(stampFile), { recursive: true })
+  const tempFile = `${stampFile}.tmp`
+  fs.writeFileSync(tempFile, JSON.stringify(payload, null, 2) + '\n', 'utf8')
+  fs.rmSync(stampFile, { force: true })
+  fs.renameSync(tempFile, stampFile)
 }
 
 async function prepare() {
@@ -126,15 +175,22 @@ async function prepare() {
   fs.mkdirSync(scratch, { recursive: true })
   if (fs.realpathSync(scratch).toLowerCase() !== scratch.toLowerCase()) throw new Error('Diretório .scratch redirecionado')
   const target = path.join(scratch, 'gstreamer-runtime')
+  const stampFile = path.join(scratch, 'build-cache', 'gstreamer-runtime-stamp.json')
+  const persistentUpstream = process.env.LOCALAPPDATA
+    ? path.join(process.env.LOCALAPPDATA, 'lira-build-cache', 'gstreamer', `gstreamer-upstream-${VERSION}`)
+    : null
   const source = [process.env.LIRA_GSTREAMER_ROOT, process.env.GSTREAMER_1_0_ROOT_MSVC_X86_64,
     process.env.ProgramFiles && path.join(process.env.ProgramFiles, 'gstreamer/1.0/msvc_x86_64'),
     process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs/gstreamer/1.0/msvc_x86_64'),
+    persistentUpstream,
   ].find(folder => folder && isPinnedRuntime(folder))
   let root = source
   if (!root) {
-    root = path.join(scratch, `gstreamer-upstream-${VERSION}`)
+    root = persistentUpstream || path.join(scratch, `gstreamer-upstream-${VERSION}`)
     if (!isPinnedRuntime(root)) {
-      const installer = path.join(scratch, INSTALLER)
+      const downloadDir = persistentUpstream ? path.dirname(persistentUpstream) : scratch
+      fs.mkdirSync(downloadDir, { recursive: true })
+      const installer = path.join(downloadDir, INSTALLER)
       if (!fs.existsSync(installer) || await checksum(installer) !== SHA256) {
         const response = await fetch(SOURCE, { signal: AbortSignal.timeout(180_000) })
         if (!response.ok || !response.body) throw new Error(`Download do GStreamer retornou HTTP ${response.status}`)
@@ -145,13 +201,33 @@ async function prepare() {
     }
   }
   if (!isPinnedRuntime(root)) throw new Error(`Runtime GStreamer ${VERSION} ausente ou incompleto`)
+  const expectedMeta = {
+    sourceRoot: fs.realpathSync(root),
+    sourceVersionLine: readVersionLine(root),
+  }
+  const cached = isStagedRuntimeFresh(target, stampFile, expectedMeta)
+  if (cached) {
+    console.log(`[GStreamer] Cache hit (${cached.binaryCount} binários, ${(cached.bytes / 1_000_000).toFixed(1)} MB); staging ignorado.`)
+    return
+  }
   if (fs.existsSync(target)) {
     if (fs.realpathSync(target).toLowerCase() !== target.toLowerCase()) throw new Error('Diretório GStreamer redirecionado')
     fs.rmSync(target, { force: true, recursive: true })
   }
   const result = stageRuntime(root, target)
+  const fileEntries = collectStagedFileEntries(target, result.files)
+  writeStampFile(stampFile, {
+    formatVersion: 1,
+    version: VERSION,
+    plugins,
+    sourceRoot: expectedMeta.sourceRoot,
+    sourceVersionLine: expectedMeta.sourceVersionLine,
+    binaryCount: result.files.length,
+    bytes: result.bytes,
+    files: fileEntries,
+  })
   console.log(`[GStreamer] ${result.files.length} binários, ${(result.bytes / 1_000_000).toFixed(1)} MB antes da compressão.`)
 }
 
-module.exports = { runtimeFiles, stageRuntime }
+module.exports = { runtimeFiles, stageRuntime, isStagedRuntimeFresh }
 if (require.main === module) prepare().catch(error => { console.error(error.message); process.exitCode = 1 })
