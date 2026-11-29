@@ -88,7 +88,20 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const handleGlobalShortcuts = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes((e.target as HTMLElement)?.tagName)) {
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName || ''
+      if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
+        return
+      }
+
+      if (e.key.toLowerCase() === 'e' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (handleBedInteractionShortcut(e)) return
+      }
+
+      if (tag === 'BUTTON') {
+        return
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) {
         return
       }
 
@@ -99,7 +112,7 @@ export const App: React.FC = () => {
       } else if (e.key.toLowerCase() === 'c') {
         toggleChat()
       } else if (e.key.toLowerCase() === 'e') {
-        if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !handleBedInteractionShortcut(e)) toggleEditor()
+        if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleEditor()
       }
     }
 

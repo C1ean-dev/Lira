@@ -175,4 +175,14 @@ describe('ParticipantContextMenu connection status and manual TURN switch', () =
     expect(localHtml).not.toContain('connection-current-route')
     expect(djHtml).not.toContain('connection-current-route')
   })
+
+  it('formats switch_timeout and switch_failed errors cleanly via formatSwitchError', async () => {
+    const mod = await import('../../components/grid/ParticipantContextMenu')
+    expect(mod.formatSwitchError('switch_timeout')).toBe(
+      'Nova rota não conectou a tempo — mantido na conexão atual'
+    )
+    expect(mod.formatSwitchError('switch_failed')).toBe(
+      'Nova rota falhou — mantido na conexão atual'
+    )
+  })
 })

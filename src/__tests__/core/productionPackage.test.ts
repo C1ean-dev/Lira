@@ -5,7 +5,7 @@ import { runtimeAssetPath } from '../../../electron/assetPaths'
 
 const require = createRequire(import.meta.url)
 const { verifyProductionFiles } = require('../../../scripts/verify-production-package.cjs')
-const required = ['package.json', 'out/main.js', 'out/preload.js', 'dist/index.html', 'dist/icon.png', 'dist/tray-icon.png']
+const required = ['package.json', 'out/main.js', 'out/preload.js', 'dist/index.html', 'dist/icon.png', 'dist/tray-icon.png', 'dist/tray-icon-dj.png']
 
 describe('production package boundaries', () => {
   it('allows compiled application files and the main process dependency', () => {

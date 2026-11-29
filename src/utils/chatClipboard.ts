@@ -96,12 +96,43 @@ export async function copyChatMessage(msg: {
 
   // Text fallback or non-image message
   const textContent = msg.content || msg.attachment?.name || ''
-  if (textContent && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+  return copyTextToClipboard(textContent)
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (!text) return false
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
     try {
-      await navigator.clipboard.writeText(textContent)
+      await navigator.clipboard.writeText(text)
       return true
     } catch {}
   }
-
   return false
+}
+
+export function getSelectedTextWithin(
+  container: Node | null | undefined,
+  selection: Selection | null = typeof window !== 'undefined' ? window.getSelection() : null
+): string {
+  if (!container || !selection || selection.isCollapsed || selection.rangeCount === 0) {
+    return ''
+  }
+  const text = selection.toString()
+  if (!text.trim()) return ''
+
+  if (
+    (selection.anchorNode && container.contains(selection.anchorNode)) ||
+    (selection.focusNode && container.contains(selection.focusNode))
+  ) {
+    return text
+  }
+
+  try {
+    const range = selection.getRangeAt(0)
+    if (range && typeof range.intersectsNode === 'function' && range.intersectsNode(container)) {
+      return text
+    }
+  } catch {}
+
+  return ''
 }

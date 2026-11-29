@@ -46,7 +46,7 @@ import { sendCallTts } from '../services/callTts'
 import { MentionSuggestions } from './chat/MentionSuggestions'
 import { findMentionQuery, insertMention, updateMentions, prepareMentionMessage, mentionSegments, type MentionCandidate } from '../utils/chatMentions'
 import { linkifyText } from '../utils/chatLinks'
-import { copyChatMessage, isImageAttachment } from '../utils/chatClipboard'
+import { copyChatMessage, copyTextToClipboard, getSelectedTextWithin, isImageAttachment } from '../utils/chatClipboard'
 import { buildMentionCandidates } from '../utils/mentionCandidates'
 import { ChatChannelList, ChannelEditing } from './chat/ChatChannelList'
 import { SpotifyIcon } from './common/SpotifyIcon'
@@ -153,7 +153,7 @@ const SpotifyChatCard: React.FC<{ url: string }> = ({ url }) => {
   }
 
   return (
-    <div className="mt-2 p-2 bg-lira-ground rounded-lg border border-dashed border-lira-online/50 flex items-center justify-between gap-2 font-mono">
+    <div className="mt-2 p-2 bg-lira-ground rounded-lg border border-dashed border-lira-online/50 flex items-center justify-between gap-2 font-mono select-none cursor-default">
       <div className="flex items-center gap-2 min-w-0">
         <div className="w-6 h-6 rounded bg-lira-online/15 text-lira-online flex items-center justify-center shrink-0">
           <SpotifyIcon size={14} className="w-3.5 h-3.5" />
@@ -237,13 +237,14 @@ const ChatDrawerInner: React.FC = () => {
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null)
-  const [userMenu, setUserMenu] = useState<{ x: number; y: number; msg: ChatMessage } | null>(null)
+  const [userMenu, setUserMenu] = useState<{ x: number; y: number; msg: ChatMessage; selectedText?: string } | null>(null)
   const closeUserMenu = useCallback(() => setUserMenu(null), [])
 
   const openUserMenu = (e: React.MouseEvent, msg: ChatMessage) => {
     e.preventDefault()
     e.stopPropagation()
-    setUserMenu({ x: e.clientX, y: e.clientY, msg })
+    const selectedText = getSelectedTextWithin(e.currentTarget)
+    setUserMenu({ x: e.clientX, y: e.clientY, msg, selectedText: selectedText || undefined })
   }
 
   const [personMenu, setPersonMenu] = useState<{ x: number; y: number; person: ChatPerson } | null>(null)
@@ -713,6 +714,7 @@ const ChatDrawerInner: React.FC = () => {
       ref={drawerRef}
       onDragOver={(e) => {
         if (isResizingChannels) return
+        if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return
         e.preventDefault()
         setIsDragging(true)
       }}
@@ -722,11 +724,13 @@ const ChatDrawerInner: React.FC = () => {
         }
       }}
       onDrop={(e) => {
+        if (!e.dataTransfer?.files || e.dataTransfer.files.length === 0) {
+          setIsDragging(false)
+          return
+        }
         e.preventDefault()
         setIsDragging(false)
-        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-          handleFileSelect(e.dataTransfer.files[0])
-        }
+        handleFileSelect(e.dataTransfer.files[0])
       }}
       className="fixed left-[var(--rail-width)] right-0 top-0 bottom-0 z-[70] bg-lira-panel flex flex-col font-mono"
     >
@@ -1006,7 +1010,7 @@ const ChatDrawerInner: React.FC = () => {
                             {deliveryNotice || (isMine && <MessageStatusIcon status={msg.status} />)}
                           </div>
                         </div>
-                        <div className="text-xs text-lira-ink bg-lira-surface/60 p-2.5 rounded-lg border border-lira-quiet break-words">
+                        <div className="text-xs text-lira-ink bg-lira-surface/60 p-2.5 rounded-lg border border-lira-quiet break-words whitespace-pre-wrap select-text">
                           {renderChatContent(msg.content)}
                         </div>
                       </div>
@@ -1131,10 +1135,10 @@ const ChatDrawerInner: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="text-xs text-lira-ink bg-lira-surface/60 p-2.5 rounded-lg border border-lira-quiet break-words space-y-2">
+                    <div className={`text-xs text-lira-ink bg-lira-surface/60 p-2.5 rounded-lg border border-lira-quiet break-words space-y-2 ${msg.content ? 'select-text' : ''}`}>
                       {msg.content && (
                         <div>
-                          <div className="whitespace-pre-wrap">{renderChatContent(msg.content, msg.mentions)}</div>
+                          <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content, msg.mentions)}</div>
                           {extractSpotifyLink(msg.content) && (
                             <SpotifyChatCard url={extractSpotifyLink(msg.content)!} />
                           )}
@@ -1142,7 +1146,7 @@ const ChatDrawerInner: React.FC = () => {
                       )}
 
                       {hasAttachment && msg.attachment && (
-                        <div>
+                        <div className="select-none cursor-default">
                           {isImage ? (
                             <div className="relative group/img rounded-lg overflow-hidden border border-lira-quiet bg-lira-ground max-w-[280px]">
                               <img
@@ -1478,6 +1482,13 @@ const ChatDrawerInner: React.FC = () => {
             }}
             onAddFriend={() => sendFriendRequest(target)}
             onRemoveFriend={() => friendKey && useGameStore.getState().removeFriend(friendKey)}
+            onCopySelection={
+              userMenu.selectedText
+                ? () => {
+                    copyTextToClipboard(userMenu.selectedText!).catch(() => {})
+                  }
+                : undefined
+            }
             onCopyContent={() => {
               copyChatMessage(userMenu.msg).catch(() => {})
             }}

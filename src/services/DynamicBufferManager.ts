@@ -388,7 +388,7 @@ export class DynamicBufferManager {
           turnProvider: initialRoute === 'turn' ? detectTurnProvider(transportInfo, localCand, pc) : undefined,
           protocol,
           transportPreference: manualPref,
-          isSwitchingTransport: Boolean(transportInfo?.switching),
+          isSwitchingTransport: Boolean(transportInfo?.switching || MediaCallHandler.hasStandbyCall(peerId)),
         })
 
         if (routingState.tier === 1) {
@@ -429,7 +429,11 @@ export class DynamicBufferManager {
                   })
                 }
               } else {
-                const upgraded = await forceDegradedUpgrade(pc, 'sustained_packet_loss_or_jitter')
+                const upgraded = await PeerManager.getInstance().requestAutomaticTurnUpgrade(
+                  peerId,
+                  pc,
+                  'sustained_packet_loss_or_jitter'
+                )
                 this.peerHealthHistory.delete(peerId)
                 if (upgraded) {
                   routingState.tier = 3
@@ -476,7 +480,7 @@ export class DynamicBufferManager {
             superPeerRelay.stopRelay(peerId)
             MediaCallHandler.restorePeerDirectStream(peerId)
             const reason = isRelayFailing ? 'superpeer_relay_failing' : 'superpeer_host_link_failing'
-            const upgraded = await forceDegradedUpgrade(pc, reason)
+            const upgraded = await PeerManager.getInstance().requestAutomaticTurnUpgrade(peerId, pc, reason)
             if (upgraded) {
               routingState.tier = 3
               routingState.tierStartedAt = now

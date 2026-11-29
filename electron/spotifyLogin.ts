@@ -11,6 +11,7 @@ type Deps = {
   releasePlayer(): Promise<void>
   closeDebugBrowser(): Promise<void>
   openPlayer(url?: string): Promise<Result>
+  warmPlayer?(): Promise<Result>
   confirmed(): boolean
   pending?(): boolean
   confirm(value: boolean): void
@@ -127,6 +128,19 @@ export class SpotifyLoginController {
       if (process?.remoteDebugging === false) return { ok: false, error: finishInstruction }
       return this.deps.openPlayer(url)
     })
+  }
+
+  async warmPlayer(): Promise<Result> {
+    if (this.busy || this.pending || !this.deps.confirmed() || !this.deps.warmPlayer) return { ok: false }
+    const generation = this.generation
+    try {
+      const process = await this.deps.getProcess()
+      if (generation !== this.generation || this.busy || this.pending || !this.deps.confirmed()) return { ok: false }
+      if (process?.remoteDebugging === false) return { ok: false }
+      return await this.deps.warmPlayer()
+    } catch {
+      return { ok: false }
+    }
   }
 }
 

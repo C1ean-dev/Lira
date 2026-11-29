@@ -12,7 +12,7 @@ function verifyProductionFiles(files) {
     assert.doesNotMatch(file, /(?:^|\/)ort-wasm[^/]*\.wasm$/, `WASM da transcrição deve ser baixado sob demanda: ${file}`)
     if (hasCatalog) assert.doesNotMatch(file, /^dist\/assets\/library\/(?:library\.xml|library(?:-[a-f0-9]{64})?\.png)$/, `Atlas legado duplicado no pacote: ${file}`)
   }
-  for (const required of ['package.json', 'out/main.js', 'out/preload.js', 'dist/index.html', 'dist/icon.png', 'dist/tray-icon.png']) {
+  for (const required of ['package.json', 'out/main.js', 'out/preload.js', 'dist/index.html', 'dist/icon.png', 'dist/tray-icon.png', 'dist/tray-icon-dj.png']) {
     assert(files.includes(required), `Arquivo necessário ausente: ${required}`)
   }
 }

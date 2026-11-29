@@ -137,6 +137,63 @@ describe('Spotify in a real browser', () => {
     expect(player.isOpen).toBe(false)
   })
 
+  it('warms the dedicated player silently without stealing focus, and reuses it on open()', async () => {
+    const attach = vi.fn(async () => {})
+    const prepare = vi.fn(async () => {})
+    const { deps, player } = setup({ attach, prepare })
+    expect(await player.warm()).toEqual({ ok: true })
+    expect(deps.launch).toHaveBeenCalledOnce()
+    expect(prepare).toHaveBeenCalledWith('https://open.spotify.com')
+    expect(attach).toHaveBeenCalledWith({ processId: 70, handle: '42', title: 'Spotify' }, { show: false })
+    expect(player.isOpen).toBe(true)
+    expect(deps.focus).not.toHaveBeenCalled()
+    expect(deps.watch).toHaveBeenCalledOnce()
+
+    expect(await player.warm()).toEqual({ ok: true })
+    expect(deps.launch).toHaveBeenCalledOnce()
+    expect(deps.focus).not.toHaveBeenCalled()
+
+    expect(await player.open()).toEqual({ ok: true })
+    expect(deps.launch).toHaveBeenCalledOnce()
+    expect(deps.focus).toHaveBeenCalledWith('42')
+  })
+
+  it('reveals and focuses an in-flight warmup when open() is requested during startup', async () => {
+    let finishPrepare!: () => void
+    let prepareStarted!: () => void
+    const started = new Promise<void>(resolve => { prepareStarted = resolve })
+    const prepare = vi.fn(() => { prepareStarted(); return new Promise<void>(resolve => { finishPrepare = resolve }) })
+    const attach = vi.fn(async () => {})
+    const { deps, player } = setup({ prepare, attach })
+
+    const warming = player.warm()
+    await started
+    const opening = player.open()
+    expect(deps.launch).toHaveBeenCalledOnce()
+    finishPrepare()
+    expect(await Promise.all([warming, opening])).toEqual([{ ok: true }, { ok: true }])
+    expect(attach).toHaveBeenCalledWith({ processId: 70, handle: '42', title: 'Spotify' })
+    expect(deps.focus).toHaveBeenCalledWith('42')
+  })
+
+  it('cancels an in-flight warmup cleanly when closed', async () => {
+    let finishPrepare!: () => void
+    let prepareStarted!: () => void
+    const started = new Promise<void>(resolve => { prepareStarted = resolve })
+    const prepare = vi.fn(() => { prepareStarted(); return new Promise<void>(resolve => { finishPrepare = resolve }) })
+    const attach = vi.fn(async () => {})
+    const { deps, player } = setup({ prepare, attach })
+
+    const warming = player.warm()
+    await started
+    player.close()
+    finishPrepare()
+    expect(await warming).toEqual({ ok: false, error: 'Abertura do Spotify cancelada.' })
+    expect(player.isOpen).toBe(false)
+    expect(attach).not.toHaveBeenCalled()
+    expect(deps.focus).not.toHaveBeenCalled()
+  })
+
   it('attaches the external browser to its tray host before focusing it', async () => {
     const attach = vi.fn(async () => {})
     const { player, deps } = setup({ attach })
