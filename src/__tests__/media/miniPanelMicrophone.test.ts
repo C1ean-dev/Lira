@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MediaManager } from '../../media/MediaManager'
 import { useMediaStore } from '../../store/useMediaStore'
-import { NoiseSuppressor } from '../../media/NoiseSuppressor'
-import { DeepFilterProcessor } from '../../media/DeepFilterProcessor'
 import { RnnoiseProcessor } from '../../media/RnnoiseProcessor'
+import { RnnoiseRustProcessor } from '../../media/RnnoiseRustProcessor'
 
 const original = useMediaStore.getState()
 afterEach(() => { useMediaStore.setState(original); vi.restoreAllMocks() })
@@ -28,7 +27,7 @@ describe('microphone while collapsing the call panel', () => {
     expect(manager.activeEngine.resumeContext).toHaveBeenCalledOnce()
     expect(track.enabled).toBe(false)
   })
-  it.each([['classic', NoiseSuppressor], ['deepfilter', DeepFilterProcessor], ['rnnoise', RnnoiseProcessor]] as const)('recovers an interrupted audio context in %s', async (_name, Engine) => {
+  it.each([['rnnoise', RnnoiseProcessor], ['rnnoise-rust', RnnoiseRustProcessor]] as const)('recovers an interrupted audio context in %s', async (_name, Engine) => {
     const instance = new Engine() as any
     const engine = instance.engine ?? instance
     engine.audioCtx = { state: 'interrupted', resume: vi.fn(async () => {}) }
@@ -39,4 +38,3 @@ describe('microphone while collapsing the call panel', () => {
     expect(engine.audioCtx.resume).toHaveBeenCalledOnce()
   })
 })
-

@@ -5,7 +5,7 @@ import {
   processAudioBufferOffline,
 } from './audioBufferUtils'
 import { calculateRecommendedSensitivity } from './autoGate'
-import type { SensitivityMode } from '../types/audio'
+import { DEFAULT_AUDIO_PROCESSOR_MODE, type AudioProcessorMode, type SensitivityMode } from '../types/audio'
 
 export { calculateRecommendedSensitivity }
 
@@ -14,7 +14,7 @@ export interface CalibrationOptions {
 }
 
 export interface ProcessedSampleInfo {
-  mode: 'classic' | 'deepfilter' | 'rnnoise'
+  mode: AudioProcessorMode
   audioUrl: string
   waveform: number[]
 }
@@ -23,7 +23,7 @@ export interface CalibrationResult {
   noiseFloorDb: number
   peakRmsDb: number
   snrDb: number
-  recommendedMode: 'classic' | 'deepfilter' | 'rnnoise'
+  recommendedMode: AudioProcessorMode
   recommendedSensitivity: number
   gateMode?: SensitivityMode
   durationMs: number
@@ -32,9 +32,8 @@ export interface CalibrationResult {
   rawWaveform?: number[]
   processedWaveform?: number[]
   processedSamples?: {
-    classic: ProcessedSampleInfo
-    deepfilter: ProcessedSampleInfo
     rnnoise: ProcessedSampleInfo
+    'rnnoise-rust': ProcessedSampleInfo
   }
 }
 
@@ -253,39 +252,29 @@ export class MicCalibrator {
       result.rawAudioUrl = URL.createObjectURL(rawBlob)
       this.activeUrls.push(result.rawAudioUrl)
 
-      const [classicBuffer, deepFilterBuffer, rnnoiseBuffer] = await Promise.all([
-        processAudioBufferOffline(rawBuffer, 'classic', result.recommendedSensitivity, gateMode),
-        processAudioBufferOffline(rawBuffer, 'deepfilter', result.recommendedSensitivity, gateMode),
+      const [rnnoiseBuffer, rnnoiseRustBuffer] = await Promise.all([
         processAudioBufferOffline(rawBuffer, 'rnnoise', result.recommendedSensitivity, gateMode),
+        processAudioBufferOffline(rawBuffer, 'rnnoise-rust', result.recommendedSensitivity, gateMode),
       ])
-
-      const classicBlob = audioBufferToWav(classicBuffer)
-      const classicUrl = URL.createObjectURL(classicBlob)
-      this.activeUrls.push(classicUrl)
-
-      const deepFilterBlob = audioBufferToWav(deepFilterBuffer)
-      const deepFilterUrl = URL.createObjectURL(deepFilterBlob)
-      this.activeUrls.push(deepFilterUrl)
 
       const rnnoiseBlob = audioBufferToWav(rnnoiseBuffer)
       const rnnoiseUrl = URL.createObjectURL(rnnoiseBlob)
       this.activeUrls.push(rnnoiseUrl)
 
+      const rnnoiseRustBlob = audioBufferToWav(rnnoiseRustBuffer)
+      const rnnoiseRustUrl = URL.createObjectURL(rnnoiseRustBlob)
+      this.activeUrls.push(rnnoiseRustUrl)
+
       result.processedSamples = {
-        classic: {
-          mode: 'classic',
-          audioUrl: classicUrl,
-          waveform: extractWaveformData(classicBuffer, 75),
-        },
-        deepfilter: {
-          mode: 'deepfilter',
-          audioUrl: deepFilterUrl,
-          waveform: extractWaveformData(deepFilterBuffer, 75),
-        },
         rnnoise: {
           mode: 'rnnoise',
           audioUrl: rnnoiseUrl,
           waveform: extractWaveformData(rnnoiseBuffer, 75),
+        },
+        'rnnoise-rust': {
+          mode: 'rnnoise-rust',
+          audioUrl: rnnoiseRustUrl,
+          waveform: extractWaveformData(rnnoiseRustBuffer, 75),
         },
       }
 
@@ -312,7 +301,7 @@ export class MicCalibrator {
         noiseFloorDb: -100,
         peakRmsDb: -100,
         snrDb: 0,
-        recommendedMode: 'classic',
+        recommendedMode: DEFAULT_AUDIO_PROCESSOR_MODE,
         recommendedSensitivity: calculateRecommendedSensitivity(0),
         gateMode,
         durationMs: elapsedMs,
@@ -326,14 +315,6 @@ export class MicCalibrator {
     const peakRmsDb = peakRms > 0 ? 20 * Math.log10(peakRms) : -120
     const snrDb = Math.max(0, peakRmsDb - noiseFloorDb)
 
-    let recommendedMode: 'classic' | 'deepfilter' | 'rnnoise'
-    if (noiseFloorDb > -45) {
-      recommendedMode = 'deepfilter'
-    } else if (noiseFloorDb > -60) {
-      recommendedMode = 'rnnoise'
-    } else {
-      recommendedMode = 'classic'
-    }
 
     const recommendedSensitivity = calculateRecommendedSensitivity(median)
 
@@ -341,7 +322,7 @@ export class MicCalibrator {
       noiseFloorDb,
       peakRmsDb,
       snrDb,
-      recommendedMode,
+      recommendedMode: DEFAULT_AUDIO_PROCESSOR_MODE,
       recommendedSensitivity,
       gateMode,
       durationMs: elapsedMs,

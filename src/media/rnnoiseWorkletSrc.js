@@ -6,7 +6,8 @@ const PCM_SCALE = 32768
 const PCM_MIN = -32768
 const PCM_MAX = 32767
 const BYPASS_RAMP_SAMPLES = 240
-const LATENCY_SAMPLES = 448
+const FIFO_DELAY_SAMPLES = 448
+const ENGINE_DELAY_SAMPLES = 2 * FRAME_SIZE
 const VAD_REPORT_FRAMES = 5
 const METRICS_REPORT_FRAMES = 500
 const MAX_FAILED_QUANTA = 50
@@ -20,6 +21,7 @@ class RnnoiseWorkletProcessor extends AudioWorkletProcessor {
     const wasmBytes =
       options && options.processorOptions && options.processorOptions.wasmBytes
     this.wasmBytes = wasmBytes || null
+    this.destroyed = false
     this.module = null
     this.statePtr = 0
     this.inputPtr = 0
@@ -27,6 +29,7 @@ class RnnoiseWorkletProcessor extends AudioWorkletProcessor {
     this.bypass = false
     this.bypassMix = 1
     this.primed = false
+    this.warmupSamples = ENGINE_DELAY_SAMPLES
     this.inBuf = new Float32Array(FRAME_SIZE * 2)
     this.frameIn = this.inBuf.subarray(0, FRAME_SIZE)
     this.inLen = 0
@@ -59,27 +62,32 @@ class RnnoiseWorkletProcessor extends AudioWorkletProcessor {
   }
 
   _destroy() {
-    if (this.module) {
-      try {
-        if (this.statePtr && typeof this.module._rnnoise_destroy === 'function') {
-          this.module._rnnoise_destroy(this.statePtr)
+    this.destroyed = true
+    this.wasmBytes = null
+    this._releaseWasm()
+  }
+
+  _releaseWasm() {
+    const module = this.module
+    if (module) {
+      for (const [ptr, release] of [
+        [this.statePtr, module._rnnoise_destroy],
+        [this.inputPtr, module._free],
+        [this.outputPtr, module._free],
+      ]) {
+        if (!ptr) continue
+        try {
+          release.call(module, ptr)
+        } catch (err) {
+          console.warn('[rnnoise-worklet] destroy failed:', err)
         }
-        if (this.inputPtr && typeof this.module._free === 'function') {
-          this.module._free(this.inputPtr)
-        }
-        if (this.outputPtr && typeof this.module._free === 'function') {
-          this.module._free(this.outputPtr)
-        }
-      } catch (e) {
-        console.warn('[rnnoise-worklet] destroy failed:', e)
       }
     }
     this.statePtr = 0
     this.inputPtr = 0
     this.outputPtr = 0
     this.module = null
-    this.inLen = 0
-    this.outLen = 0
+    this._resetFifos()
   }
 
   async _init() {
@@ -94,10 +102,12 @@ class RnnoiseWorkletProcessor extends AudioWorkletProcessor {
       if (!this.wasmBytes) {
         throw new Error('WASM bytes were not provided via processorOptions')
       }
-      this.module = await factory({
+      const module = await factory({
         wasmBinary: this.wasmBytes,
         locateFile: (p) => p,
       })
+      if (this.destroyed) return
+      this.module = module
 
       this.statePtr = this.module._rnnoise_create(0)
       if (!this.statePtr) throw new Error('rnnoise_create returned 0')
@@ -106,10 +116,14 @@ class RnnoiseWorkletProcessor extends AudioWorkletProcessor {
       if (!this.inputPtr || !this.outputPtr) throw new Error('WASM malloc failed')
       this.port.postMessage({ type: 'ready' })
     } catch (err) {
+      if (this.destroyed) return
+      this._releaseWasm()
       this.port.postMessage({
         type: 'error',
         message: (err && err.message) || String(err),
       })
+    } finally {
+      this.wasmBytes = null
     }
   }
 
@@ -134,28 +148,39 @@ class RnnoiseWorkletProcessor extends AudioWorkletProcessor {
 
   _processFrame(inputFrame, outputFrame, quantumMs) {
     const startedAt = Date.now()
-    const heap = this.module.HEAPF32
+    let heap = this.module.HEAPF32
+    const inputBase = this.inputPtr / 4
+    let inputEnergy = 0
     for (let i = 0; i < FRAME_SIZE; i++) {
-      const pcm = Math.max(PCM_MIN, Math.min(PCM_MAX, inputFrame[i] * PCM_SCALE))
-      heap[this.inputPtr / 4 + i] = pcm
+      const value = inputFrame[i]
+      const sample = Number.isFinite(value) ? value : 0
+      heap[inputBase + i] = Math.max(PCM_MIN, Math.min(PCM_MAX, sample * PCM_SCALE))
+      inputEnergy += sample * sample
     }
     const vadBits = this.module._rnnoise_process_frame(
       this.statePtr,
       this.outputPtr,
       this.inputPtr
     )
+    heap = this.module.HEAPF32
+    const outputBase = this.outputPtr / 4
+    let outputEnergy = 0
     for (let i = 0; i < FRAME_SIZE; i++) {
-      const normalized = heap[this.outputPtr / 4 + i] / PCM_SCALE
-      outputFrame[i] = Math.max(-1, Math.min(1, normalized))
+      const normalized = heap[outputBase + i] / PCM_SCALE
+      if (!Number.isFinite(normalized)) {
+        this._fail('RNNoise produced non-finite audio')
+        return false
+      }
+      const sample = Math.max(-1, Math.min(1, normalized))
+      outputFrame[i] = sample
+      outputEnergy += sample * sample
     }
     const probability = Number(vadBits)
     this.vadAccum += Math.max(0, Math.min(1, Number.isFinite(probability) ? probability : 0))
     this.vadFrames++
     this.processedFrames++
-    for (let i = 0; i < FRAME_SIZE; i++) {
-      this.inputEnergy += inputFrame[i] * inputFrame[i]
-      this.outputEnergy += outputFrame[i] * outputFrame[i]
-    }
+    this.inputEnergy += inputEnergy
+    this.outputEnergy += outputEnergy
     this.metricFrames++
     this._emitMetrics()
     if (this.vadFrames >= VAD_REPORT_FRAMES) {
@@ -167,41 +192,45 @@ class RnnoiseWorkletProcessor extends AudioWorkletProcessor {
       this.vadFrames = 0
     }
 
-    // A slow model need not throw. Repeatedly missing the render deadline can
-    // crackle for the entire call, so let the owner switch to the lighter DSP.
     if (this.processedFrames > RENDER_WARMUP_FRAMES) {
       this.renderFrames++
       if (Date.now() - startedAt > quantumMs * 1.5) this.slowFrames++
       if (this.renderFrames >= RENDER_WINDOW_FRAMES) {
-        if (this.slowFrames >= MAX_SLOW_FRAMES && !this.failed) {
-          this.failed = true
-          this.port.postMessage({
-            type: 'error',
-            fatal: true,
-            message: 'RNNoise exceeded the real-time audio processing budget',
-          })
+        if (this.slowFrames >= MAX_SLOW_FRAMES) {
+          this._fail('RNNoise exceeded the real-time audio processing budget')
         }
         this.renderFrames = 0
         this.slowFrames = 0
       }
     }
+    return !this.failed
   }
 
   _recordFailure(err) {
     this.failedQuanta++
-    if (this.failedQuanta < MAX_FAILED_QUANTA || this.failed) return
+    if (this.failedQuanta >= MAX_FAILED_QUANTA) {
+      this._fail('processing keeps failing: ' + ((err && err.message) || String(err)))
+    }
+  }
+
+  _fail(message) {
+    if (this.failed) return
     this.failed = true
-    this.port.postMessage({
-      type: 'error',
-      fatal: true,
-      message: 'processing keeps failing: ' + ((err && err.message) || String(err)),
-    })
+    this.port.postMessage({ type: 'error', fatal: true, message })
   }
 
   _resetFifos() {
     this.inLen = 0
     this.outLen = 0
     this.primed = false
+    this.warmupSamples = ENGINE_DELAY_SAMPLES
+  }
+
+  _copyDry(input, output) {
+    for (let i = 0; i < input.length; i++) {
+      const sample = input[i]
+      output[i] = Number.isFinite(sample) ? sample : 0
+    }
   }
 
   process(inputs, outputs) {
@@ -210,7 +239,7 @@ class RnnoiseWorkletProcessor extends AudioWorkletProcessor {
     if (!input || !output) return true
 
     if (!this.module || !this.statePtr || this.failed) {
-      output.set(input)
+      this._copyDry(input, output)
       return true
     }
 
@@ -223,18 +252,30 @@ class RnnoiseWorkletProcessor extends AudioWorkletProcessor {
         )
         this.sampleRateWarned = true
       }
-      output.set(input)
+      this._copyDry(input, output)
       return true
     }
 
     if (!this.module.HEAPF32) {
-      output.set(input)
+      this._copyDry(input, output)
       return true
     }
 
     if (this.bypass && this.bypassMix === 1) {
-      if (this.inLen || this.outLen || this.primed) this._resetFifos()
-      output.set(input)
+      if (this.inLen || this.outLen || this.primed) {
+        this._resetFifos()
+        try {
+          if (this.module._rnnoise_init(this.statePtr, 0) !== 0) {
+            this._fail('RNNoise could not reset its state in bypass')
+          }
+        } catch {
+          this._fail('RNNoise could not reset its state in bypass')
+        }
+        this.vadAccum = 0
+        this.vadFrames = 0
+        this.port.postMessage({ type: 'vad', probability: 0 })
+      }
+      this._copyDry(input, output)
       return true
     }
 
@@ -249,7 +290,10 @@ class RnnoiseWorkletProcessor extends AudioWorkletProcessor {
 
       while (this.inLen >= FRAME_SIZE) {
         if (this.outLen + FRAME_SIZE > this.outBuf.length) break
-        this._processFrame(this.frameIn, this.frameTmp, input.length * 1000 / sampleRate)
+        if (!this._processFrame(this.frameIn, this.frameTmp, (input.length * 1000) / sampleRate)) {
+          this._copyDry(input, output)
+          return true
+        }
         this.outBuf.set(this.frameTmp, this.outLen)
         this.outLen += FRAME_SIZE
         this.inBuf.copyWithin(0, FRAME_SIZE, this.inLen)
@@ -257,34 +301,36 @@ class RnnoiseWorkletProcessor extends AudioWorkletProcessor {
       }
     } catch (err) {
       this._recordFailure(err)
-      output.set(input)
+      this._copyDry(input, output)
       return true
     }
     this.failedQuanta = 0
 
     if (!this.primed) {
-      const surplus = this.inLen + this.outLen - (LATENCY_SAMPLES + input.length)
+      const surplus = this.inLen + this.outLen - (FIFO_DELAY_SAMPLES + input.length)
       if (surplus >= 0) {
         const drop = Math.min(surplus, this.outLen)
         this.outBuf.copyWithin(0, drop, this.outLen)
         this.outLen -= drop
+        this.warmupSamples = Math.max(0, this.warmupSamples - drop)
         this.primed = true
       }
     }
-    const mixTarget = this.bypass || !this.primed ? 1 : 0
-
     const step = 1 / BYPASS_RAMP_SAMPLES
     let mix = this.bypassMix
     const wet = this.primed ? Math.min(this.outLen, input.length) : 0
     for (let i = 0; i < input.length; i++) {
+      const mixTarget = this.bypass || i >= wet || i < this.warmupSamples ? 1 : 0
       if (mix < mixTarget) mix = Math.min(mixTarget, mix + step)
       else if (mix > mixTarget) mix = Math.max(mixTarget, mix - step)
-      const dry = input[i]
+      const raw = input[i]
+      const dry = Number.isFinite(raw) ? raw : 0
       const wetSample = i < wet ? this.outBuf[i] : dry
       output[i] = dry * mix + wetSample * (1 - mix)
     }
     this.bypassMix = mix
     if (wet > 0) {
+      this.warmupSamples = Math.max(0, this.warmupSamples - wet)
       this.outBuf.copyWithin(0, wet, this.outLen)
       this.outLen -= wet
     }

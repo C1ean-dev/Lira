@@ -65,7 +65,7 @@ const api = {
     const identity = crypto.randomUUID()
     useGameStore.getState().setLocalPlayer({ id: identity, gameId: identity, name, currentZoneId: 'audio-room', isScreenSharing: false, isMuted: false, isCameraOff: true })
     useMediaStore.setState({ isMuted: false, isCameraOff: true, isDeafened: false, isScreenSharing: false,
-      audioProcessorMode: selectedMode === 'bypass' ? 'classic' : selectedMode as any,
+      audioProcessorMode: selectedMode === 'bypass' ? 'rnnoise' : selectedMode as any,
       hasUserChosenProcessorMode: true, inputVolume: 100, outputVolume: 100,
       sensitivityMode: variant === 'settled-open-gate' ? 'manual' : 'auto',
       manualSensitivityThreshold: variant === 'settled-open-gate' ? 0 : 20, isNoiseSuppressionEnabled: true,
@@ -102,7 +102,7 @@ const api = {
   },
   assertMode() {
     const state = useMediaStore.getState()
-    if (mode === 'deepfilter' && state.deepFilterStatus !== 'ready') throw new Error('DeepFilter unavailable/fallback: ' + state.deepFilterError)
+    if (mode === 'rnnoise-rust' && state.rnnoiseRustStatus !== 'ready') throw new Error('RNNoise Rust unavailable/fallback: ' + state.rnnoiseRustError)
     if (mode === 'rnnoise' && state.rnnoiseStatus !== 'ready') throw new Error('RNNoise unavailable/fallback: ' + state.rnnoiseError)
   },
   async create(room: string) { await peer.createRoom(room, useGameStore.getState().localPlayer, { isPublic: false }, 2) },
@@ -143,8 +143,8 @@ const api = {
   status() {
     api.assertMode()
     const state = useMediaStore.getState()
-    return { selectedMode: state.audioProcessorMode, deepFilterStatus: state.deepFilterStatus, stalls,
-      executionMode: mode === 'deepfilter' ? media['deepFilterEngine']['engine'].getExecutionMode?.() || 'worklet' : 'worklet',
+    return { selectedMode: state.audioProcessorMode, rnnoiseRustStatus: state.rnnoiseRustStatus, stalls,
+      executionMode: 'worklet',
       rnnoiseStatus: state.rnnoiseStatus, playbackTracks: (audio as any)?.captureStream().getAudioTracks().length || 0,
       audioElement: { paused: audio?.paused, currentTime: audio?.currentTime, readyState: audio?.readyState },
       videoElement: { paused: video?.paused, currentTime: video?.currentTime, readyState: video?.readyState },

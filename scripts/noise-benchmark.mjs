@@ -12,12 +12,12 @@ const require = createRequire(import.meta.url)
 const option = (name, fallback) => process.argv.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3) || fallback
 const profile = option('profile', 'full')
 const output = path.resolve(option('output', '.scratch/noise-benchmark/current'))
-const engines = option('engines', 'classic,deepfilter,rnnoise').split(',')
+const engines = option('engines', 'rnnoise,rnnoise-rust').split(',')
 const existingBundle = option('bundle', '')
 const dynamicsOnly = process.argv.includes('--dynamics-only')
 const reference = process.argv.includes('--reference')
 if (reference && !existingBundle) throw new Error('Reference recording requires --bundle')
-if (!['smoke', 'full', 'validation'].includes(profile) || engines.some(engine => !['classic', 'deepfilter', 'rnnoise', 'rnnoise-open'].includes(engine))) throw new Error('Invalid profile/engine')
+if (!['smoke', 'full', 'validation'].includes(profile) || engines.some(engine => !['rnnoise', 'rnnoise-open', 'rnnoise-rust', 'rnnoise-rust-open'].includes(engine))) throw new Error('Invalid profile/engine')
 const python = process.env.LIRA_PYTHON || 'python'
 async function runPython(action) {
   await new Promise((resolve, reject) => {

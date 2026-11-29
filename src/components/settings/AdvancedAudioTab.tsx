@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Mic, RotateCw, Check, Volume2 } from 'lucide-react'
 import { useMediaStore } from '../../store/useMediaStore'
 import { MediaManager } from '../../media/MediaManager'
-import { AudioProcessorMode, SensitivityMode } from '../../types/audio'
+import { DEFAULT_AUDIO_PROCESSOR_MODE, AudioProcessorMode, SensitivityMode } from '../../types/audio'
 import { AudioSamplePlayer } from './AudioSamplePlayer'
 import { MultiEngineAudioPlayer } from './MultiEngineAudioPlayer'
 import { ProcessedSampleInfo } from '../../media/MicCalibrator'
@@ -13,7 +13,6 @@ export const AdvancedAudioTab: React.FC = () => {
   const echoCancellation = useMediaStore((s) => s.echoCancellation)
   const autoGainControl = useMediaStore((s) => s.autoGainControl)
   const isNoiseSuppressionEnabled = useMediaStore((s) => s.isNoiseSuppressionEnabled)
-  const audioProcessorMode = useMediaStore((s) => s.audioProcessorMode)
   const processingMode = useMediaStore(resolveNoiseProcessorPreference)
   const selectedAudioInput = useMediaStore((s) => s.selectedAudioInput)
   const micCalibrations = useMediaStore((s) => s.micCalibrations)
@@ -29,8 +28,8 @@ export const AdvancedAudioTab: React.FC = () => {
   const setIsCalibrating = useMediaStore((s) => s.setIsCalibrating)
   const clearMicCalibration = useMediaStore((s) => s.clearMicCalibration)
   const rnnoiseStatus = useMediaStore((s) => s.rnnoiseStatus)
-  const deepFilterStatus = useMediaStore((s) => s.deepFilterStatus)
-  const deepFilterError = useMediaStore((s) => s.deepFilterError)
+  const rnnoiseRustStatus = useMediaStore((s) => s.rnnoiseRustStatus)
+  const rnnoiseRustError = useMediaStore((s) => s.rnnoiseRustError)
   const rnnoiseError = useMediaStore((s) => s.rnnoiseError)
 
   const INITIAL_LIVE_BARS = 64
@@ -56,9 +55,8 @@ export const AdvancedAudioTab: React.FC = () => {
     rawWaveform?: number[]
     processedWaveform?: number[]
     processedSamples?: {
-      classic: ProcessedSampleInfo
-      deepfilter: ProcessedSampleInfo
       rnnoise: ProcessedSampleInfo
+      'rnnoise-rust': ProcessedSampleInfo
     }
   } | null>(null)
   const lastTickRef = useRef(0)
@@ -71,9 +69,8 @@ export const AdvancedAudioTab: React.FC = () => {
       try { URL.revokeObjectURL(cal.processedAudioUrl) } catch {}
     }
     if (cal.processedSamples) {
-      try { URL.revokeObjectURL(cal.processedSamples.classic.audioUrl) } catch {}
-      try { URL.revokeObjectURL(cal.processedSamples.deepfilter.audioUrl) } catch {}
       try { URL.revokeObjectURL(cal.processedSamples.rnnoise.audioUrl) } catch {}
+      try { URL.revokeObjectURL(cal.processedSamples['rnnoise-rust'].audioUrl) } catch {}
     }
   }
 
@@ -84,6 +81,9 @@ export const AdvancedAudioTab: React.FC = () => {
   }, [lastCalibration])
 
   const currentCalibration = micCalibrations[selectedAudioInput] || null
+  const recommendedMode = lastCalibration?.recommendedMode
+    ?? currentCalibration?.recommendedMode
+    ?? DEFAULT_AUDIO_PROCESSOR_MODE
 
   const handleCalibrate = async () => {
     revokeCalibrationUrls(lastCalibration)
@@ -166,9 +166,7 @@ export const AdvancedAudioTab: React.FC = () => {
     : 'Padrão'
 
   const engineModeLabel = (mode: AudioProcessorMode): string => {
-    if (mode === 'rnnoise') return 'RNNoise Neural'
-    if (mode === 'deepfilter') return 'DeepFilterNet'
-    return 'DSP Clássico'
+    return mode === 'rnnoise-rust' ? 'RNNoise Rust' : 'RNNoise C'
   }
 
   const SuggestedActionRow: React.FC<{
@@ -224,7 +222,7 @@ export const AdvancedAudioTab: React.FC = () => {
           <div className="text-[10px] text-lira-muted leading-snug">
             Deixe ~2 segundos em silêncio e fale uma frase normal (5 segundos).
             Medimos o ruído da sala, sugerimos o melhor motor e gravamos uma
-            amostra para comparar os 3 motores. O RNNoise é o padrão até você
+            amostra para comparar os 2 motores. O RNNoise Rust é o padrão até você
             escolher outro motor abaixo.
           </div>
 
@@ -376,21 +374,13 @@ export const AdvancedAudioTab: React.FC = () => {
                   label="Motor sugerido:"
                   current={
                     <span className="font-bold text-lira-accent">
-                      {engineModeLabel(
-                        lastCalibration?.recommendedMode ??
-                          currentCalibration?.recommendedMode ??
-                          'classic'
-                      )}
+                      {engineModeLabel(recommendedMode)}
                     </span>
                   }
-                  active={audioProcessorMode === (lastCalibration?.recommendedMode ?? currentCalibration?.recommendedMode ?? 'classic')}
+                  active={processingMode === recommendedMode}
                   onApply={async () => {
-                    const mode =
-                      lastCalibration?.recommendedMode ??
-                      currentCalibration?.recommendedMode ??
-                      'classic'
-                    if (audioProcessorMode === mode) return
-                    setAudioProcessorMode(mode)
+                    if (processingMode === recommendedMode) return
+                    setAudioProcessorMode(recommendedMode)
                     await MediaManager.getInstance().reprocessStream()
                   }}
                   applyLabel="Aplicar motor"
@@ -440,7 +430,7 @@ export const AdvancedAudioTab: React.FC = () => {
                         recommendedMode={lastCalibration.recommendedMode}
                         recommendedSensitivity={lastCalibration.recommendedSensitivity}
                         gateMode={lastCalibration.gateMode}
-                        activeMode={audioProcessorMode}
+                        activeMode={processingMode}
                         samples={lastCalibration.processedSamples}
                         onApplyEngine={async (mode) => {
                           setAudioProcessorMode(mode)
@@ -484,46 +474,39 @@ export const AdvancedAudioTab: React.FC = () => {
                 <span>Motor de Supressão de Ruído</span>
               </div>
               <div className="text-[10px] text-lira-muted">
-                Escolha entre DeepFilterNet, RNNoise e DSP clássico
+                Escolha entre RNNoise C e RNNoise Rust
               </div>
-              {processingMode !== 'classic' && (
-                <div className="mt-1.5 space-y-1" role="status" aria-live="polite">
-                  <span className="text-[10px] text-lira-ink">
-                    {!isNoiseSuppressionEnabled ? 'Supressão desativada'
-                      : noiseSuppressionDisplay(true, processingMode, rnnoiseStatus, deepFilterStatus).notice
-                        || 'Rede neural ativa'}
-                  </span>
-                  {isNoiseSuppressionEnabled && noiseSuppressionDisplay(true, processingMode, rnnoiseStatus, deepFilterStatus).canRetry && (
-                    <button type="button" onClick={() => MediaManager.getInstance().reprocessStream()}
-                      className="ml-2 text-[10px] text-lira-accent underline"
-                      title={`Reinicializa o motor ${processingMode === 'deepfilter' ? 'DeepFilterNet' : 'RNNoise'} sem sair da chamada`}>
-                      Tentar de novo
-                    </button>
-                  )}
-                  {(processingMode === 'deepfilter' ? deepFilterError : rnnoiseError) && (
-                    <div className="text-[9.5px] text-lira-error">Motivo: {processingMode === 'deepfilter' ? deepFilterError : rnnoiseError}</div>
-                  )}
-                </div>
-              )}
+              <div className="mt-1.5 space-y-1" role="status" aria-live="polite">
+                <span className="text-[10px] text-lira-ink">
+                  {!isNoiseSuppressionEnabled ? 'Supressão desativada'
+                    : noiseSuppressionDisplay(true, processingMode, rnnoiseStatus, rnnoiseRustStatus).notice
+                      || 'Rede neural ativa'}
+                </span>
+                {isNoiseSuppressionEnabled && noiseSuppressionDisplay(true, processingMode, rnnoiseStatus, rnnoiseRustStatus).canRetry && (
+                  <button type="button" onClick={() => MediaManager.getInstance().reprocessStream()}
+                    className="ml-2 text-[10px] text-lira-accent underline"
+                    title={`Reinicializa o motor ${processingMode === 'rnnoise-rust' ? 'RNNoise Rust' : 'RNNoise C'} sem sair da chamada`}>
+                    Tentar de novo
+                  </button>
+                )}
+                {(processingMode === 'rnnoise-rust' ? rnnoiseRustError : rnnoiseError) && (
+                  <div className="text-[9.5px] text-lira-error">Motivo: {processingMode === 'rnnoise-rust' ? rnnoiseRustError : rnnoiseError}</div>
+                )}
+              </div>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
             {(
               [
                 {
-                  id: 'deepfilter',
-                  title: 'DeepFilterNet',
-                  desc: 'O melhor, porém mais lento, com fallback para RNNoise',
-                },
-                {
                   id: 'rnnoise',
-                  title: 'RNNoise Neural',
-                  desc: 'Rápido e eficiente',
+                  title: 'RNNoise C',
+                  desc: 'Motor de fallback em C (WASM)',
                 },
                 {
-                  id: 'classic',
-                  title: 'DSP Clássico',
-                  desc: 'Corte agressivo. Baixo CPU.',
+                  id: 'rnnoise-rust',
+                  title: 'RNNoise Rust',
+                  desc: 'Motor neural padrão em Rust (WASM SIMD)',
                 },
               ] as Array<{ id: AudioProcessorMode; title: string; desc: string }>
             ).map((opt) => {
@@ -536,7 +519,7 @@ export const AdvancedAudioTab: React.FC = () => {
                   key={opt.id}
                   type="button"
                   onClick={async () => {
-                    if (audioProcessorMode === opt.id) return
+                    if (processingMode === opt.id) return
                     setAudioProcessorMode(opt.id)
                     await MediaManager.getInstance().reprocessStream()
                   }}

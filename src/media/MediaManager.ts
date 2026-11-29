@@ -1,6 +1,5 @@
-import { NoiseSuppressor } from './NoiseSuppressor'
-import { DeepFilterProcessor } from './DeepFilterProcessor'
 import { RnnoiseProcessor } from './RnnoiseProcessor'
+import { RnnoiseRustProcessor } from './RnnoiseRustProcessor'
 import { resolveNoiseProcessorPreference } from './noiseSuppressionStatus'
 import { MicCalibrator, ProcessedSampleInfo } from './MicCalibrator'
 import { CallAudioIsolator } from './CallAudioIsolator'
@@ -12,7 +11,7 @@ import { useGameStore } from '../store/useGameStore'
 import { useSpotifyJamStore } from '../store/useSpotifyJamStore'
 import { setDjListeningVolume } from './djListeningVolume'
 import { PeerManager } from '../p2p/PeerManager'
-import { SensitivityMode, AudioProcessorMode } from '../types/audio'
+import { DEFAULT_AUDIO_PROCESSOR_MODE, SensitivityMode, AudioProcessorMode } from '../types/audio'
 
 export interface ScreenShareConfig {
   captureMethod?: 'auto' | 'wgc' | 'dxgi' | 'bitblt' | 'graphics-hook'
@@ -50,10 +49,10 @@ function errShort(err: unknown): string {
 }
 export class MediaManager {
   private static instance: MediaManager
-  private classicEngine: NoiseSuppressor
-  private deepFilterEngine: DeepFilterProcessor
   private rnnoiseEngine: RnnoiseProcessor
+  private rnnoiseRustEngine: RnnoiseRustProcessor
   private activeEngine: AudioEngine | null = null
+  private readonly failedAudioEngines = new Map<AudioEngine, string>()
   private mediaGeneration = 0
   private screenShareGeneration = 0
   private screenShareSelection?: number
@@ -66,7 +65,7 @@ export class MediaManager {
   private screenGainNode: GainNode | null = null
   private screenDuckInterval: number | null = null
   private callAudioIsolator: CallAudioIsolator | null = null
-  private currentProcessorMode: AudioProcessorMode = 'rnnoise'
+  private currentProcessorMode: AudioProcessorMode = DEFAULT_AUDIO_PROCESSOR_MODE
 
   private isRecoveringScreenShare: boolean = false
   private isStoppingScreenShare: boolean = false
@@ -108,33 +107,21 @@ export class MediaManager {
   }
 
   private constructor() {
-    this.classicEngine = new NoiseSuppressor()
-    this.deepFilterEngine = new DeepFilterProcessor()
     this.rnnoiseEngine = new RnnoiseProcessor()
+    this.rnnoiseRustEngine = new RnnoiseRustProcessor()
     this.rnnoiseEngine.setRuntimeFailureHandler((cause) => {
-      void this.handleRnnoiseRuntimeFailure(cause)
+      void this.handleAudioEngineRuntimeFailure(this.rnnoiseEngine, cause)
     })
-    this.deepFilterEngine.setRuntimeFailureHandler((cause) => {
-      void this.handleDeepFilterRuntimeFailure(cause)
+    this.rnnoiseRustEngine.setRuntimeFailureHandler((cause) => {
+      void this.handleAudioEngineRuntimeFailure(this.rnnoiseRustEngine, cause)
     })
     this.initDeviceWatcher()
   }
 
-  private rnnoiseRuntimeFailure: string | null = null
-  private deepFilterRuntimeFailure: string | null = null
-  private deepFilterFallback = false
-
-  private async handleDeepFilterRuntimeFailure(cause: string) {
-    if (this.activeEngine !== this.deepFilterEngine) return
-    this.deepFilterRuntimeFailure = cause
-    await this.reprocessStream()
-  }
-
-  private async handleRnnoiseRuntimeFailure(cause: string) {
-    if (this.activeEngine !== this.rnnoiseEngine) return
-    this.rnnoiseRuntimeFailure = cause
-    await this.reprocessStream()
-    this.rnnoiseRuntimeFailure = null
+  private async handleAudioEngineRuntimeFailure(engine: AudioEngine, cause: string) {
+    if (this.activeEngine !== engine || this.failedAudioEngines.has(engine)) return
+    this.failedAudioEngines.set(engine, cause)
+    await this.replaceProcessedStream(false)
   }
 
   public static getInstance(): MediaManager {
@@ -228,9 +215,7 @@ export class MediaManager {
     const state = useMediaStore.getState()
     const mode = resolveNoiseProcessorPreference(state)
     this.currentProcessorMode = mode
-    if (mode === 'rnnoise') return this.rnnoiseEngine
-    if (mode === 'deepfilter') return this.deepFilterEngine
-    return this.classicEngine
+    return mode === 'rnnoise-rust' ? this.rnnoiseRustEngine : this.rnnoiseEngine
   }
 
     public async calibrateMicrophone(
@@ -249,9 +234,8 @@ export class MediaManager {
       rawWaveform?: number[]
       processedWaveform?: number[]
       processedSamples?: {
-        classic: ProcessedSampleInfo
-        deepfilter: ProcessedSampleInfo
         rnnoise: ProcessedSampleInfo
+        'rnnoise-rust': ProcessedSampleInfo
       }
     }> {
       const state = useMediaStore.getState()
@@ -300,7 +284,8 @@ export class MediaManager {
 
   private async runEngine(
     inputStream: MediaStream,
-    levelCallback: (level: number, isGateOpen: boolean, rawRms?: number, dynamicThresholdPercent?: number) => void
+    levelCallback: (level: number, isGateOpen: boolean, rawRms?: number, dynamicThresholdPercent?: number) => void,
+    retryFailedEngines = true
   ): Promise<MediaStream> {
     const generation = this.mediaGeneration
     const prev = this.runQueue
@@ -309,6 +294,7 @@ export class MediaManager {
     await prev
     try {
       if (generation !== this.mediaGeneration) return inputStream
+      if (retryFailedEngines) this.failedAudioEngines.clear()
       return await this.doRunEngine(inputStream, levelCallback)
     } finally {
       release()
@@ -321,31 +307,26 @@ export class MediaManager {
   ): Promise<MediaStream> {
     const generation = this.mediaGeneration
     const state = useMediaStore.getState()
-    const nextEngine = this.selectEngine()
-    const deepFailure = this.deepFilterRuntimeFailure
-    const rnFailure = this.rnnoiseRuntimeFailure
-    this.deepFilterRuntimeFailure = null
-    this.rnnoiseRuntimeFailure = null
-    // Keep a failed preferred model out of the path when its fallback later fails.
-    if (deepFailure || (rnFailure && this.deepFilterFallback)) {
-      this.deepFilterFallback = this.currentProcessorMode === 'deepfilter'
-    } else {
-      this.deepFilterFallback = false
-    }
-    const candidates = this.currentProcessorMode === 'deepfilter'
-      ? this.deepFilterFallback ? [this.rnnoiseEngine, this.classicEngine] : [this.deepFilterEngine, this.rnnoiseEngine, this.classicEngine]
-      : [nextEngine, ...(nextEngine === this.rnnoiseEngine ? [this.classicEngine] : [])]
-    if (rnFailure && candidates[0] === this.rnnoiseEngine) candidates.shift()
-    if (deepFailure) state.setDeepFilterStatus('fallback', deepFailure)
-    if (rnFailure) state.setRnnoiseStatus('fallback', rnFailure)
-    if (this.currentProcessorMode !== 'deepfilter') { state.setDeepFilterStatus('idle'); state.setDeepFilterStage('') }
-    if (!candidates.includes(this.rnnoiseEngine) && !rnFailure) state.setRnnoiseStatus('idle')
+    const preferredEngine = this.selectEngine()
+    const prefersRust = preferredEngine === this.rnnoiseRustEngine
+    const fallbackEngine = prefersRust ? this.rnnoiseEngine : this.rnnoiseRustEngine
+    const setPreferredStatus = prefersRust ? state.setRnnoiseRustStatus : state.setRnnoiseStatus
+    const setFallbackStatus = prefersRust ? state.setRnnoiseStatus : state.setRnnoiseRustStatus
+    const preferredFailure = this.failedAudioEngines.get(preferredEngine)
 
-    let processed = inputStream
-    for (const candidate of candidates) {
+    if (preferredFailure) {
+      setPreferredStatus('fallback', preferredFailure)
+    } else if (!this.failedAudioEngines.has(fallbackEngine)) {
+      setFallbackStatus('idle', null)
+    }
+
+    let preferredError = preferredFailure
+    for (const candidate of [preferredEngine, fallbackEngine]) {
+      if (this.failedAudioEngines.has(candidate)) continue
       if (this.activeEngine && this.activeEngine !== candidate) this.activeEngine.dispose()
       this.activeEngine = candidate
       this.levelForwardLastSent = 0
+      let processed = inputStream
       let failure: string | null = null
       try {
         processed = await candidate.processStream(
@@ -357,22 +338,30 @@ export class MediaManager {
         failure = errShort(error)
       }
       if (generation !== this.mediaGeneration) return inputStream
-      if (processed !== inputStream || candidate === this.classicEngine) break
-      candidate.dispose()
-      if (candidate === this.deepFilterEngine) {
-        this.deepFilterFallback = true
-        state.setDeepFilterStatus('fallback', failure || useMediaStore.getState().deepFilterError || 'DeepFilterNet failed to initialise')
-      } else {
-        state.setRnnoiseStatus('fallback', failure || useMediaStore.getState().rnnoiseError || 'RNNoise failed to initialise')
+      if (processed !== inputStream) {
+        if (useMediaStore.getState().isTestingMic) candidate.setTestLoopback(true)
+        return processed
       }
-    }
-    if (useMediaStore.getState().isTestingMic) {
-      if (this.activeEngine) {
-        this.activeEngine.setTestLoopback(true)
+      candidate.dispose()
+      this.activeEngine = null
+      const currentState = useMediaStore.getState()
+      const isRust = candidate === this.rnnoiseRustEngine
+      const message = failure
+        || (isRust ? currentState.rnnoiseRustError : currentState.rnnoiseError)
+        || (isRust ? 'RNNoise Rust failed to initialise' : 'RNNoise C failed to initialise')
+      this.failedAudioEngines.set(candidate, message)
+      if (candidate === preferredEngine) {
+        preferredError = message
+        setPreferredStatus('fallback', message)
+      } else {
+        setFallbackStatus('error', message)
       }
     }
 
-    return processed
+    this.activeEngine?.dispose()
+    this.activeEngine = null
+    setPreferredStatus('error', preferredError || (prefersRust ? 'RNNoise Rust failed to initialise' : 'RNNoise C failed to initialise'))
+    return inputStream
   }
 
   public createDummyVideoTrack(): MediaStreamTrack {
@@ -559,9 +548,6 @@ export class MediaManager {
       PeerManager.getInstance().recheckZoneCalls()
     } catch (e) {}
 
-    this.deepFilterEngine.setRuntimeFailureHandler((cause) => {
-      void this.handleDeepFilterRuntimeFailure(cause)
-    })
     this.initDeviceWatcher()
 
     return processedStream
@@ -918,9 +904,8 @@ export class MediaManager {
       useMediaStore.getState().setLocalStream(processedStream)
 
       if (useMediaStore.getState().isTestingMic) {
-        this.classicEngine.setTestLoopback(true)
-        this.deepFilterEngine.setTestLoopback(true)
         this.rnnoiseEngine.setTestLoopback(true)
+        this.rnnoiseRustEngine.setTestLoopback(true)
       }
 
       const isMuted = useMediaStore.getState().isMuted
@@ -963,14 +948,11 @@ export class MediaManager {
           }
         }
       })
-      if (typeof (this.classicEngine as any).updateAudioOutput === 'function') {
-        ;(this.classicEngine as any).updateAudioOutput(deviceId)
-      }
-      if (typeof (this.deepFilterEngine as any).updateAudioOutput === 'function') {
-        ;(this.deepFilterEngine as any).updateAudioOutput(deviceId)
-      }
       if (typeof (this.rnnoiseEngine as any).updateAudioOutput === 'function') {
         ;(this.rnnoiseEngine as any).updateAudioOutput(deviceId)
+      }
+      if (typeof (this.rnnoiseRustEngine as any).updateAudioOutput === 'function') {
+        ;(this.rnnoiseRustEngine as any).updateAudioOutput(deviceId)
       }
       return true
     } catch (err) {
@@ -1908,18 +1890,15 @@ export class MediaManager {
       this.rawUserStream = null
     }
     try {
-      this.classicEngine.dispose()
-      this.deepFilterEngine.dispose()
       this.rnnoiseEngine.dispose()
+      this.rnnoiseRustEngine.dispose()
       this.activeEngine = null
     } catch (e) {}
     useMediaStore.getState().setRnnoiseStatus('idle')
     useMediaStore.getState().setRnnoiseStage('')
-    useMediaStore.getState().setDeepFilterStatus('idle')
-    useMediaStore.getState().setDeepFilterStage('')
-    this.deepFilterFallback = false
-    this.deepFilterRuntimeFailure = null
-    this.rnnoiseRuntimeFailure = null
+    useMediaStore.getState().setRnnoiseRustStatus('idle')
+    useMediaStore.getState().setRnnoiseRustStage('')
+    this.failedAudioEngines.clear()
   }
 
   public updateScreenShareAudioVolume(percent: number) {
@@ -1941,21 +1920,18 @@ export class MediaManager {
   }
 
   public updateInputVolume(vol: number) {
-    this.classicEngine.setInputVolume(vol)
-    this.deepFilterEngine.setInputVolume(vol)
     this.rnnoiseEngine.setInputVolume(vol)
+    this.rnnoiseRustEngine.setInputVolume(vol)
   }
 
   public updateSensitivity(mode: SensitivityMode, thresholdPercent: number) {
-    this.classicEngine.setSensitivity(mode, thresholdPercent)
-    this.deepFilterEngine.setSensitivity(mode, thresholdPercent)
     this.rnnoiseEngine.setSensitivity(mode, thresholdPercent)
+    this.rnnoiseRustEngine.setSensitivity(mode, thresholdPercent)
   }
 
   public updateNoiseSuppression(enabled: boolean) {
-    this.classicEngine.setSuppressionEnabled(enabled)
-    this.deepFilterEngine.setSuppressionEnabled(enabled)
     this.rnnoiseEngine.setSuppressionEnabled(enabled)
+    this.rnnoiseRustEngine.setSuppressionEnabled(enabled)
   }
 
   private captureProcessingQueue: Promise<void> = Promise.resolve()
@@ -1989,13 +1965,18 @@ export class MediaManager {
   public updateAudioProcessorMode(_mode: AudioProcessorMode) {
   }
 
-  public async reprocessStream(): Promise<boolean> {
+  public reprocessStream(): Promise<boolean> {
+    return this.replaceProcessedStream(true)
+  }
+
+  private async replaceProcessedStream(retryFailedEngines: boolean): Promise<boolean> {
     if (!this.rawUserStream) return false
     const generation = this.mediaGeneration
     try {
       const processed = await this.runEngine(
         this.rawUserStream,
-        this.handleEngineLevel
+        this.handleEngineLevel,
+        retryFailedEngines
       )
       if (generation !== this.mediaGeneration) return false
       const isMuted = useMediaStore.getState().isMuted
@@ -2030,13 +2011,11 @@ export class MediaManager {
         await this.changeAudioInput(state.selectedAudioInput || 'default')
       }
 
-      this.classicEngine.setTestLoopback(true)
-      this.deepFilterEngine.setTestLoopback(true)
       this.rnnoiseEngine.setTestLoopback(true)
+      this.rnnoiseRustEngine.setTestLoopback(true)
     } else {
-      this.classicEngine.setTestLoopback(false)
-      this.deepFilterEngine.setTestLoopback(false)
       this.rnnoiseEngine.setTestLoopback(false)
+      this.rnnoiseRustEngine.setTestLoopback(false)
     }
   }
 

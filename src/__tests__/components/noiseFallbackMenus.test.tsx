@@ -34,7 +34,16 @@ const originalGame = useGameStore.getState()
 beforeEach(() => {
   vi.clearAllMocks(); ui.hook = 0
   useGameStore.setState({ localPlayer: { ...originalGame.localPlayer, currentZoneId: 'room' }, remotePlayers: {} })
-  useMediaStore.setState({ ...originalMedia, isNoiseSuppressionEnabled: true, audioProcessorMode: 'rnnoise', hasUserChosenProcessorMode: true, rnnoiseStatus: 'fallback', rnnoiseError: 'worklet failed' })
+  useMediaStore.setState({
+    ...originalMedia,
+    isNoiseSuppressionEnabled: true,
+    audioProcessorMode: 'rnnoise',
+    hasUserChosenProcessorMode: true,
+    rnnoiseStatus: 'fallback',
+    rnnoiseError: 'worklet failed',
+    rnnoiseRustStatus: 'ready',
+    rnnoiseRustError: null,
+  })
 })
 afterEach(() => { useMediaStore.setState(originalMedia); useGameStore.setState(originalGame) })
 const bars = [
@@ -44,73 +53,71 @@ const bars = [
 const row = (html: string, text: string) => html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)?.find(button => button.includes(`>${text}</span>`)) || ''
 
 describe.each(bars)('noise suppression feedback in %s', (_, render) => {
-  it('orders engines by quality while describing their speed and fallback', () => {
-    useMediaStore.setState({ rnnoiseStatus: 'ready' })
+  it('offers only RNNoise C and RNNoise Rust with no DeepFilterNet or classic DSP', () => {
+    useMediaStore.setState({ rnnoiseStatus: 'ready', rnnoiseError: null })
     const html = renderToStaticMarkup(render())
-    const deepfilter = row(html, 'DeepFilterNet')
-    const rnnoise = row(html, 'RNNoise Neural')
-    const classic = row(html, 'DSP Clássico')
-    expect(deepfilter).toContain('O melhor, porém mais lento, com fallback para RNNoise')
-    expect(rnnoise).toContain('Rápido e eficiente')
-    expect(classic).toContain('Corte agressivo, menor uso de CPU')
-    expect(html.indexOf(deepfilter)).toBeLessThan(html.indexOf(rnnoise))
-    expect(html.indexOf(rnnoise)).toBeLessThan(html.indexOf(classic))
-    expect(rnnoise).toContain('aria-pressed="true"')
-  })
-  it('offers DeepFilterNet, RNNoise and classic DSP with no Soft DSP', () => {
-    const html = renderToStaticMarkup(render())
-    expect(row(html, 'DeepFilterNet')).not.toBe('')
-    expect(row(html, 'RNNoise Neural')).not.toBe('')
-    expect(row(html, 'DSP Clássico')).not.toBe('')
+    const cBtn = row(html, 'RNNoise C')
+    const rustBtn = row(html, 'RNNoise Rust')
+    expect(cBtn).not.toBe('')
+    expect(rustBtn).not.toBe('')
+    expect(html.indexOf(cBtn)).toBeLessThan(html.indexOf(rustBtn))
+    expect(cBtn).toContain('aria-pressed="true"')
+    expect(rustBtn).toContain('aria-pressed="false"')
+    expect(html).not.toContain('DeepFilterNet')
+    expect(html).not.toContain('DSP Clássico')
     expect(html).not.toContain('DSP Suave')
   })
-  it('marks RNNoise active during DeepFilterNet fallback while preserving the preference', () => {
-    useMediaStore.setState({ audioProcessorMode: 'deepfilter', deepFilterStatus: 'fallback', rnnoiseStatus: 'ready' })
+
+  it('announces RNNoise C fallback to RNNoise Rust while preserving preference', () => {
     const html = renderToStaticMarkup(render())
-    expect(html).toContain('RNNoise Neural ativo — fallback do DeepFilterNet')
-    expect(row(html, 'RNNoise Neural')).toContain('aria-pressed="true"')
-    expect(row(html, 'DeepFilterNet')).toContain('aria-pressed="false"')
-    expect(useMediaStore.getState().audioProcessorMode).toBe('deepfilter')
-  })
-  it('announces RNNoise fallback and marks Soft DSP as active instead of RNNoise', () => {
-    const html = renderToStaticMarkup(render())
-    expect(html).toContain('DSP Clássico ativo — fallback do RNNoise')
-    expect(row(html, 'DSP Clássico')).toContain('aria-pressed="true"')
-    expect(row(html, 'RNNoise Neural')).toContain('aria-pressed="false"')
-    expect(html).not.toContain('Supressor de Ruído Ativo (RNNoise Neural)')
+    expect(html).toContain('RNNoise Rust ativo — fallback do RNNoise C')
+    expect(row(html, 'RNNoise Rust')).toContain('aria-pressed="true"')
+    expect(row(html, 'RNNoise C')).toContain('aria-pressed="false"')
+    expect(html).not.toContain('Supressor de Ruído Ativo (RNNoise C)')
     expect(useMediaStore.getState().audioProcessorMode).toBe('rnnoise')
   })
+
+  it('announces RNNoise Rust fallback to RNNoise C while preserving preference', () => {
+    useMediaStore.setState({
+      audioProcessorMode: 'rnnoise-rust',
+      rnnoiseRustStatus: 'fallback',
+      rnnoiseRustError: 'rust failed',
+      rnnoiseStatus: 'ready',
+    })
+    const html = renderToStaticMarkup(render())
+    expect(html).toContain('RNNoise C ativo — fallback do RNNoise Rust')
+    expect(row(html, 'RNNoise C')).toContain('aria-pressed="true"')
+    expect(row(html, 'RNNoise Rust')).toContain('aria-pressed="false"')
+    expect(useMediaStore.getState().audioProcessorMode).toBe('rnnoise-rust')
+  })
+
   it('removes the fallback notice after the neural processor recovers', () => {
     useMediaStore.setState({ rnnoiseStatus: 'ready', rnnoiseError: null })
     const html = renderToStaticMarkup(render())
-    expect(html).not.toContain('fallback do RNNoise')
-    expect(row(html, 'RNNoise Neural')).toContain('aria-pressed="true"')
+    expect(html).not.toContain('fallback do RNNoise C')
+    expect(row(html, 'RNNoise C')).toContain('aria-pressed="true"')
   })
-  it('also reports fallback when the calibration chose RNNoise automatically', () => {
-    useMediaStore.setState({ audioProcessorMode: 'classic', hasUserChosenProcessorMode: false,
-      selectedAudioInput: 'auto-mic', micCalibrations: { 'auto-mic': { noiseFloorDb: -60, peakRmsDb: -10, snrDb: 50, recommendedMode: 'rnnoise', recommendedSensitivity: 20, calibratedAt: 1 } } })
-    const html = renderToStaticMarkup(render())
-    expect(html).toContain('DSP Clássico ativo — fallback do RNNoise')
-    expect(row(html, 'DSP Clássico')).toContain('aria-pressed="true"')
-  })
+
   it('does not advertise fallback or an active processor when suppression is disabled', () => {
     useMediaStore.setState({ isNoiseSuppressionEnabled: false })
     const html = renderToStaticMarkup(render())
     expect(html).not.toContain('fallback do RNNoise')
-    expect(row(html, 'DSP Clássico')).not.toContain('aria-pressed="true"')
+    expect(row(html, 'RNNoise Rust')).not.toContain('aria-pressed="true"')
+    expect(row(html, 'RNNoise C')).not.toContain('aria-pressed="true"')
     expect(html).toContain('Desligado')
   })
-  it.each(['loading', 'idle', 'error'] as const)('does not mark the neural processor active while its status is %s', status => {
-    useMediaStore.setState({ rnnoiseStatus: status })
+
+  it.each(['loading', 'idle', 'error'] as const)('does not mark the preferred processor active while its status is %s', status => {
+    useMediaStore.setState({ rnnoiseStatus: status, rnnoiseRustStatus: 'idle' })
     const html = renderToStaticMarkup(render())
-    expect(row(html, 'RNNoise Neural')).toContain('aria-pressed="false"')
-    expect(row(html, 'DSP Clássico')).toContain('aria-pressed="false"')
-    expect(html).not.toContain('DSP Clássico ativo — fallback do RNNoise')
-    expect(html).not.toContain('Supressor de Ruído Ativo (RNNoise Neural)')
+    expect(row(html, 'RNNoise C')).toContain('aria-pressed="false"')
+    expect(row(html, 'RNNoise Rust')).toContain('aria-pressed="false"')
+    expect(html).not.toContain('RNNoise Rust ativo — fallback do RNNoise C')
+    expect(html).not.toContain('Supressor de Ruído Ativo (RNNoise C)')
   })
 })
 
-it.each(['fallback', 'error'] as const)('can retry the preferred RNNoise processor after %s without switching preference to Soft DSP', async status => {
+it.each(['fallback', 'error'] as const)('can retry the preferred RNNoise C processor after %s without switching preference', async status => {
   useMediaStore.setState({ rnnoiseStatus: status })
   let tree: React.ReactNode
   function Probe() { tree = CallControlsBar({ onLeaveCall() {}, onToggleScreenShare() {} }); return null }
@@ -120,7 +127,7 @@ it.each(['fallback', 'error'] as const)('can retry the preferred RNNoise process
     React.Children.forEach(node, child => {
       if (!React.isValidElement(child)) return
       const props = child.props as any
-      if (child.type === 'button' && props.title === 'Tentar RNNoise novamente') retry = child
+      if (child.type === 'button' && props.title === 'Tentar RNNoise C novamente') retry = child
       visit(props.children)
     })
   }
@@ -130,4 +137,3 @@ it.each(['fallback', 'error'] as const)('can retry the preferred RNNoise process
   expect(ui.reprocess).toHaveBeenCalledOnce()
   expect(useMediaStore.getState().audioProcessorMode).toBe('rnnoise')
 })
-

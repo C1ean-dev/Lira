@@ -115,8 +115,8 @@ export interface NeuralWorkletModule {
 }
 
 export interface NeuralAudioBackend {
+  id: 'rnnoise' | 'rnnoise-rust'
   name: string
-  autoGate?: boolean
   buildModule(name: string): Promise<NeuralWorkletModule>
   setStatus(status: NoiseEngineStatus, error?: string | null): void
   setStage(stage: string): void
@@ -239,9 +239,7 @@ export class RnnoiseProcessor {
       const AudioContextClass = (window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext
       const outSink = useMediaStore.getState().selectedAudioOutput
       const targetSink = !outSink || outSink === 'default' ? '' : outSink
-      // DeepFilter requests the browser's interactive latency policy; actual
-      // device buffering remains browser/driver dependent.
-      const contextOptions: AudioContextOptions = { sampleRate: 48000, latencyHint: this.backend ? 'interactive' : 0.02 }
+      const contextOptions: AudioContextOptions = { sampleRate: 48000, latencyHint: 0.02 }
       try {
         this.audioCtx = new AudioContextClass(targetSink ? ({ ...contextOptions, sinkId: targetSink } as any) : contextOptions)
       } catch {
@@ -259,7 +257,7 @@ export class RnnoiseProcessor {
       }
       this.setStage('audioctx')
 
-      const procName = `${this.backend ? 'deepfilter' : 'rnnoise'}-worklet-v${++workletProcVersion}`
+      const procName = `${this.backend?.id ?? 'rnnoise'}-worklet-v${++workletProcVersion}`
       if (this.workletBlobUrl) {
         URL.revokeObjectURL(this.workletBlobUrl)
         this.workletBlobUrl = null
@@ -330,7 +328,7 @@ export class RnnoiseProcessor {
         const msg = (err as Error)?.message ?? String(err)
         if (/not defined in AudioWorkletGlobalScope/i.test(msg)) {
           console.warn(`[${this.backend?.name ?? 'RNNoise'}] node name missing after addModule, reloading once:`, msg)
-          const retryName = `${this.backend ? 'deepfilter' : 'rnnoise'}-worklet-v${++workletProcVersion}-retry`
+          const retryName = `${this.backend?.id ?? 'rnnoise'}-worklet-v${++workletProcVersion}-retry`
           this.releaseBackend?.()
           this.releaseBackend = null
           const retry = await waitForStart(this.createWorkletModule(retryName))
@@ -373,7 +371,7 @@ export class RnnoiseProcessor {
         this.readySettler = null
         if (wasRunning) {
           this.setStatus('error', message)
-          diagLog('audio', `${this.backend ? 'deepfilter' : 'rnnoise'}.runtime-failure`, { message })
+          diagLog('audio', `${this.backend?.id ?? 'rnnoise'}.runtime-failure`, { message })
           this.onRuntimeFailure?.(message)
         }
       }
@@ -419,13 +417,9 @@ export class RnnoiseProcessor {
       module.connect?.(this.workletNode)
 
       this.sourceNode.connect(this.inputGainNode)
-      if (this.backend) {
-        this.inputGainNode.connect(this.workletNode)
-      } else {
-        this.inputGainNode.connect(this.highpassFilter)
-        this.highpassFilter.connect(this.highShelfFilter)
-        this.highShelfFilter.connect(this.workletNode)
-      }
+      this.inputGainNode.connect(this.highpassFilter)
+      this.highpassFilter.connect(this.highShelfFilter)
+      this.highShelfFilter.connect(this.workletNode)
       this.workletNode.connect(this.postGain)
       this.postGain.connect(this.analyser)
       this.postGain.connect(this.gateGainNode)
@@ -450,7 +444,7 @@ export class RnnoiseProcessor {
         return inputStream
       }
       this.setStatus('ready', null)
-      diagLog('audio', `${this.backend ? 'deepfilter' : 'rnnoise'}.ready`, {
+      diagLog('audio', `${this.backend?.id ?? 'rnnoise'}.ready`, {
         sampleRate: this.audioCtx.sampleRate,
         suppression: enableSuppression,
       })
@@ -549,9 +543,7 @@ export class RnnoiseProcessor {
       const isWithinHold = (now - this.lastSpeechTime) < (this.holdTimeMs / 1000)
       const isMutedManual = this.sensitivityMode === 'manual' && this.manualThresholdPercent >= 100
       const effectiveOpen = (shouldOpen || isWithinHold) && !isMutedManual
-      // Preserve the activity indicator/ducking signal independently of the
-      // audio gate. DeepFilter's model handles automatic suppression itself.
-      const outputOpen = this.backend?.autoGate === false && this.sensitivityMode === 'auto' ? true : effectiveOpen
+      const outputOpen = effectiveOpen
 
       if (this.gateGainNode && this.isSuppressionActive) {
         if (!this.gateOutputOpen && outputOpen) {

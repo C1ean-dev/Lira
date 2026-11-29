@@ -1,9 +1,7 @@
 import { RNNOISE_PRE_EQ } from './RnnoiseProcessor'
 import { autoGateDenoisedSamples, denoiseSamplesWithVad, gateDenoisedSamples } from './rnnoiseOffline'
-import { denoiseDeepFilterSamples } from './deepFilterOffline'
-import type { AudioProcessorMode, SensitivityMode } from '../types/audio'
-import { AutoGate, MIN_MANUAL_OPEN_RMS } from './autoGate'
-import { createVoiceDynamics } from './voiceDynamics'
+import { denoiseRustSamplesWithVad } from './rnnoiseRustOffline'
+import { DEFAULT_AUDIO_PROCESSOR_MODE, type AudioProcessorMode, type SensitivityMode } from '../types/audio'
 
 function writeString(view: DataView, offset: number, str: string) {
   for (let i = 0; i < str.length; i++) {
@@ -107,46 +105,35 @@ async function renderNeuralPreview(
   rawBuffer: AudioBuffer,
   sensitivityPercent: number,
   OfflineContextClass: OfflineAudioContextClass,
-  mode: 'rnnoise' | 'deepfilter' = 'rnnoise',
+  mode: AudioProcessorMode,
   gateMode: SensitivityMode = 'manual',
 ): Promise<AudioBuffer> {
   const offlineCtx = new OfflineContextClass(1, rawBuffer.length, rawBuffer.sampleRate)
   const source = offlineCtx.createBufferSource()
   source.buffer = rawBuffer
 
-  if (mode === 'deepfilter') {
-    source.connect(offlineCtx.destination)
-  } else {
-    const hp = offlineCtx.createBiquadFilter()
-    hp.type = 'highpass'
-    hp.frequency.setValueAtTime(RNNOISE_PRE_EQ.highpassHz, 0)
-    hp.Q.setValueAtTime(RNNOISE_PRE_EQ.highpassQ, 0)
+  const hp = offlineCtx.createBiquadFilter()
+  hp.type = 'highpass'
+  hp.frequency.setValueAtTime(RNNOISE_PRE_EQ.highpassHz, 0)
+  hp.Q.setValueAtTime(RNNOISE_PRE_EQ.highpassQ, 0)
 
-    const shelf = offlineCtx.createBiquadFilter()
-    shelf.type = 'highshelf'
-    shelf.frequency.setValueAtTime(RNNOISE_PRE_EQ.shelfHz, 0)
-    shelf.gain.setValueAtTime(RNNOISE_PRE_EQ.shelfGainDb, 0)
+  const shelf = offlineCtx.createBiquadFilter()
+  shelf.type = 'highshelf'
+  shelf.frequency.setValueAtTime(RNNOISE_PRE_EQ.shelfHz, 0)
+  shelf.gain.setValueAtTime(RNNOISE_PRE_EQ.shelfGainDb, 0)
 
-    source.connect(hp)
-    hp.connect(shelf)
-    shelf.connect(offlineCtx.destination)
-  }
+  source.connect(hp)
+  hp.connect(shelf)
+  shelf.connect(offlineCtx.destination)
   source.start(0)
 
   const rendered = await offlineCtx.startRendering()
   const channel = rendered.getChannelData(0)
 
-  if (mode === 'deepfilter') {
-    const denoised = await denoiseDeepFilterSamples(channel)
-    channel.set(
-      gateMode === 'auto'
-        ? denoised
-        : gateDenoisedSamples(denoised, rendered.sampleRate, sensitivityPercent)
-    )
-    return rendered
-  }
-
-  const { output, frameVads } = await denoiseSamplesWithVad(channel)
+  const { output, frameVads } =
+    mode === 'rnnoise-rust'
+      ? await denoiseRustSamplesWithVad(channel)
+      : await denoiseSamplesWithVad(channel)
   channel.set(
     gateMode === 'auto'
       ? autoGateDenoisedSamples(output, rendered.sampleRate, frameVads)
@@ -157,7 +144,7 @@ async function renderNeuralPreview(
 
 export async function processAudioBufferOffline(
   rawBuffer: AudioBuffer,
-  recommendedMode: AudioProcessorMode = 'deepfilter',
+  recommendedMode: AudioProcessorMode = DEFAULT_AUDIO_PROCESSOR_MODE,
   sensitivityPercent: number = 20,
   gateMode: SensitivityMode = 'manual',
 ): Promise<AudioBuffer> {
@@ -170,121 +157,19 @@ export async function processAudioBufferOffline(
     return rawBuffer
   }
 
-  const sampleRate = rawBuffer.sampleRate
-  const length = rawBuffer.length
-
-  if (recommendedMode !== 'classic') {
-    try {
-      if (sampleRate !== 48000) throw new Error(`recording is at ${sampleRate} Hz`)
-      return await renderNeuralPreview(
-        rawBuffer,
-        sensitivityPercent,
-        OfflineContextClass,
-        recommendedMode,
-        gateMode
-      )
-    } catch (err) {
-      console.warn(`[audio] ${recommendedMode} preview unavailable, using fallback:`, err)
-      if (recommendedMode === 'deepfilter') {
-        return processAudioBufferOffline(rawBuffer, 'rnnoise', sensitivityPercent, gateMode)
-      }
+  try {
+    if (rawBuffer.sampleRate !== 48000) {
+      throw new Error(`recording is at ${rawBuffer.sampleRate} Hz`)
     }
+    return await renderNeuralPreview(
+      rawBuffer,
+      sensitivityPercent,
+      OfflineContextClass,
+      recommendedMode,
+      gateMode
+    )
+  } catch (err) {
+    console.warn(`[audio] ${recommendedMode} preview unavailable:`, err)
+    return rawBuffer
   }
-
-  const offlineCtx = new OfflineContextClass(1, length, sampleRate)
-
-  const source = offlineCtx.createBufferSource()
-  source.buffer = rawBuffer
-
-  const hp = offlineCtx.createBiquadFilter()
-  hp.type = 'highpass'
-
-  const shelf = offlineCtx.createBiquadFilter()
-  shelf.type = 'highshelf'
-
-  const gateGain = offlineCtx.createGain()
-  const rawData = rawBuffer.getChannelData(0)
-
-  hp.frequency.setValueAtTime(80, 0)
-  hp.Q.setValueAtTime(0.7, 0)
-  shelf.frequency.setValueAtTime(6500, 0)
-  shelf.gain.setValueAtTime(-3, 0)
-
-  const targetLevel = sensitivityPercent / 100
-  const openLevel = Math.max(0.002, targetLevel / 6)
-
-  const closeRatio = 0.75
-  const floorGain = 0.005
-  const windowDuration = 0.015
-
-  const closeLevel = openLevel * closeRatio
-  const timeStep = 0.01
-  const hopSize = Math.max(1, Math.floor(sampleRate * timeStep))
-  const windowSize = Math.max(1, Math.floor(sampleRate * windowDuration))
-
-  const hopRms: number[] = []
-  for (let i = 0; i < length; i += hopSize) {
-    const end = Math.min(length, i + windowSize)
-    let sum = 0
-    for (let j = i; j < end; j++) {
-      sum += rawData[j] * rawData[j]
-    }
-    hopRms.push(Math.sqrt(sum / Math.max(1, end - i)))
-  }
-
-  let autoGate: AutoGate | null = null
-  if (gateMode === 'auto') {
-    const sorted = [...hopRms].sort((a, b) => a - b)
-    const lowerHalf = sorted.slice(0, Math.max(1, Math.floor(sorted.length / 2)))
-    const initialFloorRms = lowerHalf[Math.floor(lowerHalf.length / 2)]
-    autoGate = new AutoGate({
-      minOpenRms: MIN_MANUAL_OPEN_RMS,
-      minCloseRms: MIN_MANUAL_OPEN_RMS * 0.6,
-      initialFloorRms,
-    })
-  }
-
-  const holdTimeSec = 0.22
-  let lastSpeechTime = -Infinity
-  let isGateOpen = false
-  for (let i = 0, hopIndex = 0; i < length; i += hopSize, hopIndex++) {
-    const time = i / sampleRate
-    const rms = hopRms[hopIndex]
-
-    if (autoGate) {
-      autoGate.update(rms, time * 1000)
-      let shouldOpen: boolean = isGateOpen
-      if (rms > autoGate.openLevel) {
-        shouldOpen = true
-      } else if (rms < autoGate.closeLevel) {
-        shouldOpen = false
-      }
-      if (shouldOpen) lastSpeechTime = time
-      isGateOpen = shouldOpen || (time - lastSpeechTime) < holdTimeSec
-    } else if (sensitivityPercent >= 100) {
-      isGateOpen = false
-    } else if (sensitivityPercent <= 0) {
-      isGateOpen = true
-    } else if (rms > openLevel) {
-      isGateOpen = true
-    } else if (rms < closeLevel) {
-      isGateOpen = false
-    }
-
-    const targetGain = isGateOpen ? 1.0 : floorGain
-    gateGain.gain.setValueAtTime(targetGain, time)
-  }
-
-  const dynamics = createVoiceDynamics(offlineCtx, 'classic')
-
-  source.connect(hp)
-  hp.connect(shelf)
-  shelf.connect(gateGain)
-  gateGain.connect(dynamics.compressor)
-  dynamics.output.connect(offlineCtx.destination)
-
-  source.start(0)
-  return await offlineCtx.startRendering()
 }
-
-

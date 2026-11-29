@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useId } from 'react'
-import { Play, Pause, RotateCcw, Sparkles, Sliders, Cpu, Check } from 'lucide-react'
+import { Play, Pause, RotateCcw, Sparkles, Cpu, Check } from 'lucide-react'
 import { AudioProcessorMode, SensitivityMode } from '../../types/audio'
 
 export interface EngineSampleData {
@@ -13,9 +13,8 @@ interface Props {
   gateMode?: SensitivityMode
   activeMode: AudioProcessorMode
   samples: {
-    classic: EngineSampleData
-    deepfilter: EngineSampleData
     rnnoise: EngineSampleData
+    'rnnoise-rust': EngineSampleData
   }
   onApplyEngine: (mode: AudioProcessorMode) => void
 }
@@ -34,22 +33,16 @@ const ENGINES: {
   icon: React.ComponentType<{ className?: string }>
 }[] = [
   {
-    id: 'deepfilter',
-    name: 'DeepFilterNet',
-    desc: 'O melhor, porém mais lento, com fallback para RNNoise',
-    icon: Sparkles,
-  },
-  {
     id: 'rnnoise',
-    name: 'RNNoise Neural',
-    desc: 'Rápido e eficiente',
+    name: 'RNNoise C',
+    desc: 'Motor neural padrão em C (WASM)',
     icon: Cpu,
   },
   {
-    id: 'classic',
-    name: 'DSP Clássico',
-    desc: 'Filtro Passa-Altas + Hard Gate',
-    icon: Sliders,
+    id: 'rnnoise-rust',
+    name: 'RNNoise Rust',
+    desc: 'Motor neural RNNoise 0.2 em Rust (WASM SIMD)',
+    icon: Sparkles,
   },
 ]
 
@@ -64,32 +57,27 @@ export const MultiEngineAudioPlayer: React.FC<Props> = ({
   const [playingEngine, setPlayingEngine] = useState<AudioProcessorMode | null>(null)
   const [currentPlayTime, setCurrentPlayTime] = useState(0)
   const [durations, setDurations] = useState<Record<AudioProcessorMode, number>>({
-    classic: 5,
-    deepfilter: 5,
     rnnoise: 5,
+    'rnnoise-rust': 5,
   })
   const [hoverScrubber, setHoverScrubber] = useState<{
     engine: AudioProcessorMode
     percent: number
   } | null>(null)
 
-  const classicRef = useRef<HTMLAudioElement | null>(null)
-  const deepFilterRef = useRef<HTMLAudioElement | null>(null)
   const rnnoiseRef = useRef<HTMLAudioElement | null>(null)
+  const rnnoiseRustRef = useRef<HTMLAudioElement | null>(null)
 
   const baseId = useId().replace(/:/g, '')
 
   const getAudioRef = (id: AudioProcessorMode) => {
-    if (id === 'classic') return classicRef
-    if (id === 'deepfilter') return deepFilterRef
-    return rnnoiseRef
+    return id === 'rnnoise-rust' ? rnnoiseRustRef : rnnoiseRef
   }
 
   useEffect(() => {
     return () => {
-      classicRef.current?.pause()
-      deepFilterRef.current?.pause()
       rnnoiseRef.current?.pause()
+      rnnoiseRustRef.current?.pause()
     }
   }, [])
 
@@ -178,50 +166,6 @@ export const MultiEngineAudioPlayer: React.FC<Props> = ({
   return (
     <div className="rounded-[8px] p-3 border bg-lira-surface border-lira-online/40 space-y-2.5 font-mono">
       <audio
-        ref={classicRef}
-        src={samples.classic.audioUrl}
-        preload="metadata"
-        onTimeUpdate={() => {
-          if (playingEngine === 'classic' && classicRef.current) {
-            setCurrentPlayTime(classicRef.current.currentTime)
-          }
-        }}
-        onLoadedMetadata={() => {
-          const d = classicRef.current?.duration
-          if (typeof d === 'number' && Number.isFinite(d) && d > 0) {
-            setDurations((prev) => ({ ...prev, classic: d }))
-          }
-        }}
-        onEnded={() => {
-          if (playingEngine === 'classic') {
-            setPlayingEngine(null)
-            setCurrentPlayTime(0)
-          }
-        }}
-      />
-      <audio
-        ref={deepFilterRef}
-        src={samples.deepfilter.audioUrl}
-        preload="metadata"
-        onTimeUpdate={() => {
-          if (playingEngine === 'deepfilter' && deepFilterRef.current) {
-            setCurrentPlayTime(deepFilterRef.current.currentTime)
-          }
-        }}
-        onLoadedMetadata={() => {
-          const d = deepFilterRef.current?.duration
-          if (typeof d === 'number' && Number.isFinite(d) && d > 0) {
-            setDurations((prev) => ({ ...prev, deepfilter: d }))
-          }
-        }}
-        onEnded={() => {
-          if (playingEngine === 'deepfilter') {
-            setPlayingEngine(null)
-            setCurrentPlayTime(0)
-          }
-        }}
-      />
-      <audio
         ref={rnnoiseRef}
         src={samples.rnnoise.audioUrl}
         preload="metadata"
@@ -243,18 +187,40 @@ export const MultiEngineAudioPlayer: React.FC<Props> = ({
           }
         }}
       />
+      <audio
+        ref={rnnoiseRustRef}
+        src={samples['rnnoise-rust'].audioUrl}
+        preload="metadata"
+        onTimeUpdate={() => {
+          if (playingEngine === 'rnnoise-rust' && rnnoiseRustRef.current) {
+            setCurrentPlayTime(rnnoiseRustRef.current.currentTime)
+          }
+        }}
+        onLoadedMetadata={() => {
+          const d = rnnoiseRustRef.current?.duration
+          if (typeof d === 'number' && Number.isFinite(d) && d > 0) {
+            setDurations((prev) => ({ ...prev, 'rnnoise-rust': d }))
+          }
+        }}
+        onEnded={() => {
+          if (playingEngine === 'rnnoise-rust') {
+            setPlayingEngine(null)
+            setCurrentPlayTime(0)
+          }
+        }}
+      />
 
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <Sparkles className="w-3.5 h-3.5 text-lira-online shrink-0" />
           <span className="text-xs font-bold text-lira-ink truncate">
-            Como vai ficar com as alterações (3 Motores)
+            Como vai ficar com as alterações (2 Motores)
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[6px] bg-lira-online/15 text-lira-online border border-lira-online/30">
-            Comparação A/B/C
+            Comparação A/B
           </span>
           <span className="text-[9px] font-mono tabular-nums text-lira-muted px-1.5 py-0.5 rounded-[4px] bg-lira-panel border border-lira-quiet">
             {gateMode === 'manual' && recommendedSensitivity !== undefined
@@ -452,4 +418,3 @@ export const MultiEngineAudioPlayer: React.FC<Props> = ({
     </div>
   )
 }
-

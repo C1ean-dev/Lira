@@ -535,7 +535,7 @@ describe('RNNoise engine lifecycle', () => {
       })
     })
 
-    it.each(['message', 'processorerror', 'overload'])('swaps to classic DSP after %s and can be retried', async (failureType) => {
+    it.each(['message', 'processorerror', 'overload'])('swaps to RNNoise Rust after %s and can be retried', async (failureType) => {
       const mm = MediaManager.getInstance()
       vi.spyOn(mm, 'stopScreenShare').mockImplementation(() => {})
       const replaceAudioTrack = vi
@@ -560,11 +560,14 @@ describe('RNNoise engine lifecycle', () => {
       if (failureType === 'processorerror') lastNode().emitProcessorError(message)
       else lastNode().emit({ type: 'error', fatal: true, message })
       await flush()
+      lastNode().emit({ type: 'ready' })
+      await flush()
 
       expect(useMediaStore.getState().rnnoiseStatus).toBe('fallback')
       expect(useMediaStore.getState().rnnoiseError).toBe(message)
-      expect((mm as any).activeEngine).toBe((mm as any).classicEngine)
-      expect((mm as any).classicEngine.audioCtx).not.toBeNull()
+      expect(useMediaStore.getState().rnnoiseRustStatus).toBe('ready')
+      expect((mm as any).activeEngine).toBe((mm as any).rnnoiseRustEngine)
+      expect((mm as any).rnnoiseRustEngine.engine.audioCtx).not.toBeNull()
       expect((mm as any).rnnoiseEngine.audioCtx).toBeNull()
       expect(replaceAudioTrack).toHaveBeenCalledTimes(2)
       expect(rawTrack.stop).not.toHaveBeenCalled()
@@ -576,7 +579,7 @@ describe('RNNoise engine lifecycle', () => {
       expect(retried.value).toBe(true)
       expect(useMediaStore.getState().rnnoiseStatus).toBe('ready')
       expect((mm as any).activeEngine).toBe((mm as any).rnnoiseEngine)
-      expect((mm as any).classicEngine.audioCtx).toBeNull()
+      expect((mm as any).rnnoiseRustEngine.engine.audioCtx).toBeNull()
 
       mm.stopAllMedia()
       expect(contexts.every(ctx => ctx.state === 'closed')).toBe(true)
@@ -608,14 +611,21 @@ describe('RNNoise engine lifecycle', () => {
       const mic = makeMicStream()
       const first = run(mm, mic)
       await flush()
-      if (reason === 'timeout') await vi.advanceTimersByTimeAsync(5000)
-      else mm.stopAllMedia()
-      await flush()
+      if (reason === 'timeout') {
+        addModuleImpl = async () => {}
+        await vi.advanceTimersByTimeAsync(5000)
+        await flush()
+        lastNode().emit({ type: 'ready' })
+        await flush()
+      } else {
+        mm.stopAllMedia()
+        await flush()
+      }
 
       expect(first.settled).toBe(true)
       if (reason === 'timeout') {
         expect(useMediaStore.getState().rnnoiseStatus).toBe('fallback')
-        expect((mm as any).activeEngine).toBe((mm as any).classicEngine)
+        expect((mm as any).activeEngine).toBe((mm as any).rnnoiseRustEngine)
       }
       addModuleImpl = async () => {}
       const next = run(mm, mic)
@@ -669,7 +679,7 @@ describe('RNNoise engine lifecycle', () => {
       expect(vi.getTimerCount()).toBe(0)
     })
 
-    it('does not bring up classic DSP for a start that was cancelled by stopping media', async () => {
+    it('does not bring up fallback engine for a start that was cancelled by stopping media', async () => {
       const mm = MediaManager.getInstance()
       vi.spyOn(mm, 'stopScreenShare').mockImplementation(() => {})
       const mic = makeMicStream()
@@ -683,7 +693,7 @@ describe('RNNoise engine lifecycle', () => {
 
       expect(start.settled).toBe(true)
       expect(useMediaStore.getState().rnnoiseStatus).not.toBe('fallback')
-      expect((mm as any).classicEngine.audioCtx).toBeNull()
+      expect((mm as any).rnnoiseRustEngine.engine.audioCtx).toBeNull()
       expect(contexts.every((ctx) => ctx.state === 'closed')).toBe(true)
       expect(vi.getTimerCount()).toBe(0)
     })
@@ -711,7 +721,7 @@ describe('RNNoise engine lifecycle', () => {
       mm.stopAllMedia()
     })
 
-    it('still falls back to classic DSP when RNNoise really fails to start', async () => {
+    it('falls back to RNNoise Rust when RNNoise C really fails to start', async () => {
       const mm = MediaManager.getInstance()
       vi.spyOn(mm, 'stopScreenShare').mockImplementation(() => {})
       const mic = makeMicStream()
@@ -720,12 +730,15 @@ describe('RNNoise engine lifecycle', () => {
       await flush()
       lastNode().emit({ type: 'error', message: 'wasm instantiate failed' })
       await flush()
+      lastNode().emit({ type: 'ready' })
+      await flush()
 
       expect(start.settled).toBe(true)
       expect(start.value).not.toBe(mic)
       expect(useMediaStore.getState().rnnoiseStatus).toBe('fallback')
       expect(useMediaStore.getState().rnnoiseError).toBe('wasm instantiate failed')
-      expect((mm as any).classicEngine.audioCtx).not.toBeNull()
+      expect(useMediaStore.getState().rnnoiseRustStatus).toBe('ready')
+      expect((mm as any).rnnoiseRustEngine.engine.audioCtx).not.toBeNull()
 
       mm.stopAllMedia()
     })
