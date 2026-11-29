@@ -6,13 +6,12 @@ export interface AudioDeviceInfo {
 
 export type SensitivityMode = 'auto' | 'manual'
 
-export type AudioProcessorMode = 'classic' | 'deepfilter' | 'rnnoise'
+export type AudioProcessorMode = 'rnnoise' | 'rnnoise-rust'
 
 export type NoiseEngineStatus = 'idle' | 'loading' | 'ready' | 'fallback' | 'error'
 
 export function normalizeAudioProcessorMode(mode: unknown): AudioProcessorMode {
-  if (mode === 'classic' || mode === 'deepfilter' || mode === 'rnnoise') return mode
-  return mode === 'soft' ? 'deepfilter' : 'rnnoise'
+  return mode === 'rnnoise-rust' ? 'rnnoise-rust' : 'rnnoise'
 }
 
 export type SoundTheme = 'auto' | 'default' | 'halloween' | 'christmas'

@@ -270,9 +270,9 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
     })
 
     await step('trocar os motores mantém áudio e identifica qualquer fallback', async () => {
-      for (const [label, mode, status] of [['DSP Clássico', 'classic', null], ['RNNoise Neural', 'rnnoise', 'rnnoise'], ['DeepFilterNet', 'deepfilter', 'deepfilter']]) {
+      for (const [label, mode, status] of [['RNNoise Rust', 'rnnoise-rust', 'rnnoise-rust'], ['RNNoise C', 'rnnoise', 'rnnoise']]) {
         await call(ana).getByTitle(/Ativar \/ Configurar Supressor de Ruído|Supressor de Ruído Ativo/).click()
-        await call(ana).getByRole('button', { name: new RegExp(`^${label} (IA|Leve)`) }).click()
+        await call(ana).getByRole('button', { name: new RegExp(`^${label} (C|Rust)`) }).click()
         await ana.waitForFunction(({ mode, status }) => {
           const media = window.liraE2E.snapshot().media
           return media.noiseEnabled && media.noiseMode === mode && (!status || media[status] === 'ready')
@@ -285,13 +285,14 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
         if (fallback) {
           // Fallback is part of the product contract. Verify its truthful UI and
           // continued audio, and report it separately from the requested engine.
-          assert.equal(media.rnnoise, 'ready')
+          const fallbackKey = mode === 'rnnoise-rust' ? 'rnnoise' : 'rnnoise-rust'
+          assert.equal(media[fallbackKey], 'ready')
           await call(ana).getByTitle(/fallback/).waitFor()
-          t.diagnostic(`${label}: fallback para RNNoise; não contabilizado como motor solicitado ativo.`)
+          t.diagnostic(`${label}: fallback para ${fallbackKey}; não contabilizado como motor solicitado ativo.`)
         } else if (status) assert.equal(media[status], 'ready')
       }
       await call(ana).getByTitle(/Supressor de Ruído Ativo|fallback/).click()
-      await call(ana).getByRole('button', { name: /^RNNoise Neural IA/ }).click()
+      await call(ana).getByRole('button', { name: /^RNNoise C C/ }).click()
       await ana.waitForFunction(() => window.liraE2E.snapshot().media.rnnoise === 'ready')
     })
     await step('configurações da sala e chat da zona são compartilhados', async () => {

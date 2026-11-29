@@ -16,7 +16,7 @@ try {
       env: { ...process.env, LIRA_RUN_CONVERSATION_BENCHMARK: '1', LIRA_AUDIO_OUTPUT: output,
         LIRA_AUDIO_REPLAY_ONLY: '0', LIRA_CONVERSATION_SMOKE: '0',
         LIRA_AUDIO_SNAPSHOTS: '', LIRA_EXPECT_WORKER_CONDITION: '',
-        LIRA_CONVERSATION_ENGINES: 'bypass,classic,rnnoise,deepfilter',
+        LIRA_CONVERSATION_ENGINES: 'bypass,rnnoise,rnnoise-rust',
         LIRA_CONVERSATION_PAIRS: '0,1,2,3', LIRA_CONVERSATION_VARIANT: 'normal',
         LIRA_CONVERSATION_REPETITIONS: '2', LIRA_CONVERSATION_WARMUP_MS: '6000',
         LIRA_CONVERSATION_ENCODED_PROBE: '0', LIRA_CONVERSATION_TRACE: '0', LIRA_CONVERSATION_CDP_TRACE: '0' },
@@ -31,7 +31,7 @@ if (code !== 0) {
 } else {
   const report = JSON.parse(await fs.readFile(path.join(output, 'conversation-report.json'), 'utf8'))
   const comparisons = report.comparisons
-  if (comparisons?.length !== 4) throw new Error('Incomplete paired audio analytics')
+  if (comparisons?.length !== 3) throw new Error('Incomplete paired audio analytics')
   const number = (value, digits = 3) => value === null ? 'indisponível' : value.toFixed(digits)
   console.log('\nÁudio WebRTC — duas repetições, ordem alternada, mesma topologia e aquecimento de 6 s')
   console.log('Custo local do motor: saída processada menos entrada do motor, antes de Opus/RTP.')

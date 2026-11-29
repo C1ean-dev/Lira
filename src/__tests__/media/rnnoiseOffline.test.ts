@@ -260,39 +260,44 @@ describe('RNNoise offline (calibration preview)', () => {
       expect(rms(recording.subarray(SAMPLE_RATE * 2))).toBeGreaterThan(0.01)
     })
 
-    it('still approximates the other engines with filters', async () => {
-      const recording = fanNoise(SAMPLE_RATE, 0.1)
+    it('runs RNNoise Rust offline when requested', async () => {
+      const recording = fanNoise(SAMPLE_RATE * 3, 0.1)
       const raw = fakeBuffer(recording, SAMPLE_RATE) as unknown as AudioBuffer
 
-      await processAudioBufferOffline(raw, 'classic', 0)
+      const processed = await processAudioBufferOffline(raw, 'rnnoise-rust', 0)
 
-      expect(compressorsCreated).toBe(1)
+      const out = processed.getChannelData(0)
+      expect(out.length).toBe(recording.length)
+      const attenuation = toDb(
+        rms(out.subarray(SAMPLE_RATE * 2)) / rms(recording.subarray(SAMPLE_RATE * 2))
+      )
+      expect(attenuation).toBeLessThan(-15)
+      expect(compressorsCreated).toBe(0)
     })
 
     it('uses AutoGate instead of manual sensitivityPercent when gateMode is auto', async () => {
       const recording = new Float32Array(SAMPLE_RATE * 3)
-      recording.set(tone(SAMPLE_RATE * 2, 0.01), 0)
-      recording.set(tone(SAMPLE_RATE, 0.08), SAMPLE_RATE * 2)
+      recording.set(fanNoise(SAMPLE_RATE * 2, 0.03), 0)
+      recording.set(tone(SAMPLE_RATE, 0.2), SAMPLE_RATE * 2)
       const raw = fakeBuffer(recording, SAMPLE_RATE) as unknown as AudioBuffer
 
       // Even if a high manual sensitivity (95%) is passed, gateMode='auto' must follow AutoGate.
-      await processAudioBufferOffline(raw, 'classic', 95, 'auto')
-
-      const noiseClosed = gainSchedules.some((g) => g.time >= 0.5 && g.time < 1.8 && g.value < 0.05)
-      const speechOpened = gainSchedules.some((g) => g.time >= 2.2 && g.value === 1)
-      expect(noiseClosed).toBe(true)
-      expect(speechOpened).toBe(true)
+      const processed = await processAudioBufferOffline(raw, 'rnnoise', 95, 'auto')
+      const out = processed.getChannelData(0)
+      expect(rms(out.subarray(SAMPLE_RATE, SAMPLE_RATE * 2))).toBeLessThan(0.01)
+      expect(rms(out.subarray(SAMPLE_RATE * 2 + SAMPLE_RATE / 4))).toBeGreaterThan(0.05)
+      expect(gainSchedules.length).toBe(0)
     })
 
-    it('falls back to the approximation for a recording that is not at 48 kHz', async () => {
+    it('returns the raw recording for a recording that is not at 48 kHz without classic compressor', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const recording = fanNoise(44100, 0.1)
       const raw = fakeBuffer(recording, 44100) as unknown as AudioBuffer
 
       const processed = await processAudioBufferOffline(raw, 'rnnoise', 0)
 
-      expect(processed.getChannelData(0).length).toBe(recording.length)
-      expect(compressorsCreated).toBe(1)
+      expect(processed).toBe(raw)
+      expect(compressorsCreated).toBe(0)
       warn.mockRestore()
     })
   })

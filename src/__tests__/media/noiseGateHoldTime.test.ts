@@ -1,25 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { NoiseSuppressor } from '../../media/NoiseSuppressor'
-import { DeepFilterProcessor } from '../../media/DeepFilterProcessor'
 import { RnnoiseProcessor } from '../../media/RnnoiseProcessor'
-import { AUTO_GATE } from '../../media/autoGate'
+import { RnnoiseRustProcessor } from '../../media/RnnoiseRustProcessor'
 import { useMediaStore } from '../../store/useMediaStore'
 
 describe('Noise Gate Hold Time (Hangover) & Adaptive Threshold Features', () => {
-  it('NoiseSuppressor exposes a standard 220ms hold time to eliminate word clipping', () => {
-    const ns = new NoiseSuppressor()
-    expect(ns.getHoldTimeMs()).toBe(220)
-    expect(ns.getDynamicNoiseFloor()).toBe(AUTO_GATE.INITIAL_FLOOR_RMS)
-  })
-
-  it('DeepFilterProcessor exposes a standard 220ms hold time for natural human speech', () => {
-    const soft = new DeepFilterProcessor()
-    expect(soft.getHoldTimeMs()).toBe(220)
-  })
-
   it('RnnoiseProcessor exposes a standard 220ms hold time', () => {
     const rnn = new RnnoiseProcessor()
     expect(rnn.getHoldTimeMs()).toBe(220)
+  })
+
+  it('RnnoiseRustProcessor exposes a standard 220ms hold time', () => {
+    const rust = new RnnoiseRustProcessor()
+    expect(rust.getHoldTimeMs()).toBe(220)
   })
 
   it('useMediaStore stores and updates autoThresholdPercent cleanly', () => {

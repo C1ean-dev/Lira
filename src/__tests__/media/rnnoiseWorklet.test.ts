@@ -5,7 +5,7 @@ const QUANTUM = 128
 const FRAME = 480
 const SAMPLE_RATE = 48000
 const LATENCY = 448
-const SETTLED = 1024
+const SETTLED = 2048
 
 const g = globalThis as any
 const clock = { time: 0 }
@@ -22,6 +22,7 @@ function fakeModule(processFrame: FrameFn) {
   const module = {
     HEAPF32,
     _rnnoise_create: () => 16,
+    _rnnoise_init: () => 0,
     _rnnoise_destroy: (ptr: number) => calls.destroyed.push(ptr),
     _malloc: (bytes: number) => {
       const ptr = nextPtr
@@ -35,7 +36,7 @@ function fakeModule(processFrame: FrameFn) {
       return processFrame(input, output, calls.frames++)
     },
   }
-  return { factory: async () => module, calls }
+  return { factory: async () => module, module, calls }
 }
 
 const identity: FrameFn = (input, output) => {
@@ -357,6 +358,42 @@ describe('RNNoise worklet', () => {
   })
 
   describe('failing safely', () => {
+    it('discards a delayed module after destroy without allocating frames or state', async () => {
+      const { module, calls } = fakeModule(silence)
+      const createState = vi.spyOn(module, '_rnnoise_create')
+      const allocate = vi.spyOn(module, '_malloc')
+      let resolveModule!: (value: typeof module) => void
+      const pending = new Promise<typeof module>((resolve) => { resolveModule = resolve })
+      const { send, messages } = await createProcessor(() => pending)
+      send({ type: 'destroy' })
+      resolveModule(module)
+      await pending
+      expect(createState).not.toHaveBeenCalled()
+      expect(allocate).not.toHaveBeenCalled()
+      expect(calls.freed).toEqual([])
+      expect(messages).toEqual([])
+    })
+
+    it('cleans up partial allocations before reporting a startup error', async () => {
+      const { factory, module, calls } = fakeModule(silence)
+      vi.spyOn(module, '_malloc').mockReturnValueOnce(64).mockReturnValueOnce(0)
+      const { proc, ofType } = await createProcessor(factory)
+      await vi.waitFor(() => expect(ofType('error')).toHaveLength(1))
+      expect(calls.destroyed).toEqual([16])
+      expect(calls.freed).toEqual([64])
+      expect(ofType('ready')).toEqual([])
+      const input = pattern(QUANTUM * 8)
+      expect(render(proc, input)).toEqual(input)
+    })
+
+    it('falls back to finite input when WASM produces invalid audio', async () => {
+      const { factory } = fakeModule((_input, output) => { output.fill(NaN); return 0 })
+      const { proc, ofType } = await createReadyProcessor(factory)
+      const input = pattern(QUANTUM * 12)
+      expect(render(proc, input).every(Number.isFinite)).toBe(true)
+      expect(ofType('error')).toEqual([expect.objectContaining({ fatal: true })])
+    })
+
     it('reports sustained render overruns so the call can switch to a lighter processor', async () => {
       let elapsedMs = 0
       const now = vi.spyOn(Date, 'now').mockImplementation(() => elapsedMs)
@@ -508,6 +545,40 @@ describe('RNNoise worklet', () => {
   })
 
   describe('with the real RNNoise binary', () => {
+    it('resumes into silence after bypassing an active engine', async () => {
+      const { proc, send } = await createReadyProcessor(realFactory)
+      const signal = Float32Array.from({ length: QUANTUM * 100 }, (_, i) => 0.3 * Math.sin(i * 0.036))
+      render(proc, signal)
+      send({ type: 'bypass', enabled: true })
+      render(proc, signal.subarray(0, QUANTUM * 2))
+      const gap = new Float32Array(QUANTUM * 20)
+      expect(render(proc, gap).every((sample) => sample === 0)).toBe(true)
+      send({ type: 'bypass', enabled: false })
+      expect(render(proc, gap).every((sample) => sample === 0)).toBe(true)
+    })
+
+    it('keeps real WASM output finite after invalid input in both wet and dry modes', async () => {
+      const { proc, send, ofType } = await createReadyProcessor(realFactory)
+      const input = pattern(QUANTUM * 60)
+      input[0] = Infinity
+      input[QUANTUM * 10] = NaN
+      const clean = input.slice()
+      clean[0] = clean[QUANTUM * 10] = 0
+      const reference = await createReadyProcessor(realFactory)
+      const output = render(proc, input)
+      expect(output.every(Number.isFinite)).toBe(true)
+      expect(output).toEqual(render(reference.proc, clean))
+      expect(ofType('error')).toEqual([])
+      send({ type: 'bypass', enabled: true })
+      render(proc, new Float32Array(QUANTUM * 4))
+      const dry = constant(QUANTUM, 0.25)
+      dry[3] = -Infinity
+      const expected = dry.slice()
+      expected[3] = 0
+      expect(render(proc, dry)).toEqual(expected)
+      reference.send({ type: 'destroy' })
+    })
+
     it('loads from the embedded bytes, with no fetch', async () => {
       const { messages } = await createReadyProcessor(realFactory)
       expect(messages).toEqual([{ type: 'ready' }])

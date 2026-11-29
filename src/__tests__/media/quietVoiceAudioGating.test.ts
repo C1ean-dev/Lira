@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { NoiseSuppressor } from '../../media/NoiseSuppressor'
 import { RnnoiseProcessor } from '../../media/RnnoiseProcessor'
+import { RnnoiseRustProcessor } from '../../media/RnnoiseRustProcessor'
 import { MediaManager } from '../../media/MediaManager'
 import { PeerManager } from '../../p2p/PeerManager'
 import { useMediaStore } from '../../store/useMediaStore'
@@ -113,48 +113,37 @@ describe('Quiet Voice Gating & Background Processing Regression Tests', () => {
 
   describe('1. Audio Engine Gating Thresholds for Quiet Microphones (RMS 0.003 - 0.008)', () => {
 
-    it('NoiseSuppressor uses responsive baseline threshold (0.0045) allowing whisper/quiet voices (RMS 0.006)', () => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'] })
-      const suppressor = new NoiseSuppressor()
-      suppressor.setSensitivity('auto', 20)
-
-      expect(suppressor.getCurrentThreshold()).toBeLessThanOrEqual(0.0090)
-
-      const mockTrack = { id: 'track-ns', kind: 'audio', enabled: true }
+    it('RnnoiseRustProcessor fallback level gating opens at soft speech level (level > 0.025 / RMS > 0.004)', async () => {
+      vi.useFakeTimers()
+      const rust = new RnnoiseRustProcessor()
+      const mockTrack = { id: 'track-rust', kind: 'audio', enabled: true }
       const mockStream = {
         getAudioTracks: () => [mockTrack],
         getVideoTracks: () => [],
       } as any
 
-      let lastGate = false
-      let lastRms = 0
-      suppressor.processStream(
+      let reportedGate = false
+      await rust.processStream(
         mockStream,
         true,
         100,
         'auto',
         20,
-        (_level, gateOpen, rawRms) => {
-          lastGate = gateOpen
-          lastRms = rawRms
+        (_level, gateOpen) => {
+          reportedGate = gateOpen
         }
       )
 
-      const analyser = (suppressor as any).analyser as MockAnalyserNode
+      const analyser = (rust as any).engine.analyser as MockAnalyserNode
       expect(analyser).toBeDefined()
 
-      analyser.mockValue = 0.0005
-      vi.advanceTimersByTime(3000)
-      expect(suppressor.getCurrentThreshold()).toBeCloseTo(0.0045, 4)
+      analyser.mockValue = 0.006
 
-      analyser.mockValue = 0.0065
+      vi.advanceTimersByTime(50)
 
-      vi.advanceTimersByTime(300)
+      expect(reportedGate).toBe(true)
 
-      expect(lastRms).toBeCloseTo(0.0065, 3)
-      expect(lastGate).toBe(true)
-
-      suppressor.dispose()
+      rust.dispose()
       vi.useRealTimers()
     })
 

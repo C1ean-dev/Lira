@@ -35,7 +35,7 @@ describe('microphone capture processing during a call', () => {
   })
 
   it('applies microphone volume only to the internal audio engines', () => {
-    const gains = ['classicEngine', 'deepFilterEngine', 'rnnoiseEngine'].map(engine =>
+    const gains = ['rnnoiseEngine', 'rnnoiseRustEngine'].map(engine =>
       vi.spyOn((manager as any)[engine], 'setInputVolume'))
 
     manager.updateInputVolume(175)

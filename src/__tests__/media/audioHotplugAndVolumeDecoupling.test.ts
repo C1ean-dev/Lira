@@ -365,7 +365,7 @@ describe('Audio Hotplug & Volume Decoupling', () => {
     ;(navigator.mediaDevices.getUserMedia as any) = vi.fn().mockResolvedValue(mockStream)
 
     const manager = MediaManager.getInstance()
-    const loopbackSpy = vi.spyOn((manager as any).classicEngine, 'setTestLoopback')
+    const loopbackSpy = vi.spyOn((manager as any).rnnoiseEngine, 'setTestLoopback')
 
     await manager.setTestMic(true)
 
@@ -407,7 +407,7 @@ describe('Audio Hotplug & Volume Decoupling', () => {
     await manager.setTestMic(true)
     expect(useMediaStore.getState().isTestingMic).toBe(true)
 
-    const loopbackSpy = vi.spyOn((manager as any).classicEngine, 'setTestLoopback')
+    const loopbackSpy = vi.spyOn((manager as any).rnnoiseEngine, 'setTestLoopback')
     await manager.changeAudioInput('usb-mic-device-id')
 
     expect(mockTrack1.stop).toHaveBeenCalled()
