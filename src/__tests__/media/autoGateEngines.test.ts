@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { DeepFilterProcessor } from '../../media/DeepFilterProcessor'
-import { NoiseSuppressor } from '../../media/NoiseSuppressor'
 import { RnnoiseProcessor } from '../../media/RnnoiseProcessor'
+import { RnnoiseRustProcessor } from '../../media/RnnoiseRustProcessor'
 
 class MockAudioParam {
   value = 1
@@ -95,15 +94,14 @@ if (typeof (globalThis as any).requestAnimationFrame === 'undefined') {
   ;(globalThis as any).cancelAnimationFrame = (id: any) => clearTimeout(id)
 }
 
-type Engine = DeepFilterProcessor | NoiseSuppressor | RnnoiseProcessor
+type Engine = RnnoiseProcessor | RnnoiseRustProcessor
 
 const engines: { name: string; create: () => Engine; minOpenRms: number }[] = [
-  { name: 'DeepFilterProcessor', create: () => new DeepFilterProcessor(), minOpenRms: 0.025 / 6 },
-  { name: 'NoiseSuppressor', create: () => new NoiseSuppressor(), minOpenRms: 0.0045 },
   { name: 'RnnoiseProcessor', create: () => new RnnoiseProcessor(), minOpenRms: 0.025 / 6 },
+  { name: 'RnnoiseRustProcessor', create: () => new RnnoiseRustProcessor(), minOpenRms: 0.025 / 6 },
 ]
 
-vi.mock('../../media/deepFilterAssets', () => ({ buildDeepFilterModule: async (procName: string) => ({ blobUrl: 'blob:test', procName, debug: 'test', processorOptions: {} }) }))
+vi.mock('../../media/rnnoiseRustAssets', () => ({ buildRnnoiseRustModule: async (procName: string) => ({ blobUrl: 'blob:test', procName, debug: 'test', processorOptions: {} }) }))
 
 const mockStream = {
   getAudioTracks: () => [{ id: 'mic', kind: 'audio', enabled: true }],

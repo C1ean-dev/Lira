@@ -38,7 +38,7 @@ export default defineConfig({
       name: 'audio-dependency-assets',
       configureServer(server) {
         // Vitest sets its own fs.allow. Add the audio assets after the server config is resolved.
-        const audioEntries = ['@jitsi/rnnoise-wasm/dist/rnnoise-sync.js', '@lofcz/deepfilternet-web/worklet']
+        const audioEntries = ['@jitsi/rnnoise-wasm/dist/rnnoise-sync.js']
         for (const entry of audioEntries) {
           const directory = normalizePath(path.dirname(require.resolve(entry)))
           server.config.server.fs.allow.push(directory)
@@ -319,6 +319,7 @@ export default defineConfig({
         '**/.scratch/**',
         '**/native/bin/**',
         '**/native/process-audio-capture/obj/**',
+        '**/native/rnnoise-rust/target/**',
         '**/src/data/nativeAssets.json',
         '**/src/data/nativeSpaces.json',
         '**/src/data/spaces/**',

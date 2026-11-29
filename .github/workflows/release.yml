@@ -15,9 +15,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify-rnnoise-wasm:
+    name: Verify RNNoise Rust WASM
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+
+      - name: Run native RNNoise tests
+        working-directory: native/rnnoise-rust
+        run: cargo test --locked
+
+      - name: Verify packaged WASM against the locked build
+        run: node --test scripts/rnnoise-rust-artifact.test.mjs
+
   build-and-release:
     name: Build and Release Windows App
     runs-on: [self-hosted, windows, x64]
+    needs: verify-rnnoise-wasm
     outputs:
       tag_name: ${{ steps.tag.outputs.tag_name }}
 

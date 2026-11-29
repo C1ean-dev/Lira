@@ -1,7 +1,7 @@
 import { createStoredState } from './persistedState'
 import { audioSettingsSchema } from '../validation/schemas'
 import { create } from 'zustand'
-import { SensitivityMode, AudioProcessorMode, SoundTheme, NoiseEngineStatus, normalizeAudioProcessorMode } from '../types/audio'
+import { DEFAULT_AUDIO_PROCESSOR_MODE, SensitivityMode, AudioProcessorMode, SoundTheme, NoiseEngineStatus, normalizeAudioProcessorMode } from '../types/audio'
 import { useGameStore } from './useGameStore'
 import { diagLog, shortId, summarizeStream } from '../utils/diagnosticLogger'
 import { registerReportContext } from '../utils/reportContext'
@@ -111,16 +111,16 @@ interface MediaStore {
   setHardwareAccelerationEnabled: (enabled: boolean) => void
   toggleHardwareAcceleration: () => void
 
-  deepFilterStatus: NoiseEngineStatus
-  deepFilterError: string | null
-  deepFilterStage: string
-  setDeepFilterStatus: (status: NoiseEngineStatus, error?: string | null) => void
-  setDeepFilterStage: (stage: string) => void
   rnnoiseStatus: 'idle' | 'loading' | 'ready' | 'fallback' | 'error'
   rnnoiseError: string | null
   setRnnoiseStatus: (status: 'idle' | 'loading' | 'ready' | 'fallback' | 'error', error?: string | null) => void
   rnnoiseStage: string
   setRnnoiseStage: (stage: string) => void
+  rnnoiseRustStatus: NoiseEngineStatus
+  rnnoiseRustError: string | null
+  rnnoiseRustStage: string
+  setRnnoiseRustStatus: (status: NoiseEngineStatus, error?: string | null) => void
+  setRnnoiseRustStage: (stage: string) => void
 
   micCalibrations: Record<string, MicCalibration>
   isCalibrating: boolean
@@ -215,7 +215,9 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
   manualSensitivityThreshold: saved.manualSensitivityThreshold !== undefined ? saved.manualSensitivityThreshold : 20,
   echoCancellation: saved.echoCancellation !== undefined ? saved.echoCancellation : true,
   autoGainControl: saved.autoGainControl !== undefined ? saved.autoGainControl : true,
-  audioProcessorMode: saved.hasUserChosenProcessorMode === true ? normalizeAudioProcessorMode(saved.audioProcessorMode) : 'rnnoise',
+  audioProcessorMode: saved.hasUserChosenProcessorMode === true
+    ? normalizeAudioProcessorMode(saved.audioProcessorMode)
+    : DEFAULT_AUDIO_PROCESSOR_MODE,
   hasUserChosenProcessorMode: saved.hasUserChosenProcessorMode === true,
   screenShareAudioVolume: saved.screenShareAudioVolume !== undefined ? saved.screenShareAudioVolume : 100,
   duckingEnabled: saved.duckingEnabled !== undefined ? saved.duckingEnabled : true,
@@ -253,15 +255,6 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
   })),
   isCalibrating: false,
 
-  deepFilterStatus: 'idle',
-  deepFilterError: null,
-  deepFilterStage: '',
-  setDeepFilterStatus: (deepFilterStatus, deepFilterError = null) => {
-    if (get().deepFilterStatus !== deepFilterStatus || get().deepFilterError !== deepFilterError) set({ deepFilterStatus, deepFilterError })
-  },
-  setDeepFilterStage: (deepFilterStage) => {
-    if (get().deepFilterStage !== deepFilterStage) set({ deepFilterStage })
-  },
   rnnoiseStatus: 'idle',
   rnnoiseError: null,
   setRnnoiseStatus: (rnnoiseStatus, rnnoiseError = null) => {
@@ -273,6 +266,18 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
   setRnnoiseStage: (rnnoiseStage) => {
     if (get().rnnoiseStage === rnnoiseStage) return
     set({ rnnoiseStage })
+  },
+  rnnoiseRustStatus: 'idle',
+  rnnoiseRustError: null,
+  setRnnoiseRustStatus: (rnnoiseRustStatus, rnnoiseRustError = null) => {
+    const prev = get()
+    if (prev.rnnoiseRustStatus === rnnoiseRustStatus && prev.rnnoiseRustError === rnnoiseRustError) return
+    set({ rnnoiseRustStatus, rnnoiseRustError })
+  },
+  rnnoiseRustStage: '',
+  setRnnoiseRustStage: (rnnoiseRustStage) => {
+    if (get().rnnoiseRustStage === rnnoiseRustStage) return
+    set({ rnnoiseRustStage })
   },
 
   setSelectedAudioInput: (selectedAudioInput) => {
@@ -795,7 +800,7 @@ registerReportContext('media', () => {
     processorMode: state.audioProcessorMode,
     userChosenMode: state.hasUserChosenProcessorMode,
     rnnoise: { status: state.rnnoiseStatus, stage: state.rnnoiseStage, error: state.rnnoiseError },
-    deepfilter: { status: state.deepFilterStatus, stage: state.deepFilterStage, error: state.deepFilterError },
+    rnnoiseRust: { status: state.rnnoiseRustStatus, stage: state.rnnoiseRustStage, error: state.rnnoiseRustError },
     noiseSuppression: state.isNoiseSuppressionEnabled,
     sensitivityMode: state.sensitivityMode,
     threshold: state.manualSensitivityThreshold,

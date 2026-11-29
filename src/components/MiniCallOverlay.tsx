@@ -34,25 +34,18 @@ import {
 
 const NOISE_ENGINES = [
   {
-    id: 'deepfilter' as const,
-    name: 'DeepFilterNet',
-    badge: 'IA',
-    desc: 'O melhor, porém mais lento, com fallback para RNNoise',
-    icon: Sparkles,
-  },
-  {
     id: 'rnnoise' as const,
-    name: 'RNNoise Neural',
-    badge: 'IA',
-    desc: 'Rápido e eficiente',
+    name: 'RNNoise C',
+    badge: 'C',
+    desc: 'Motor neural padrão em C (WASM)',
     icon: Cpu,
   },
   {
-    id: 'classic' as const,
-    name: 'DSP Clássico',
-    badge: 'Leve',
-    desc: 'Corte agressivo, menor uso de CPU',
-    icon: Sliders,
+    id: 'rnnoise-rust' as const,
+    name: 'RNNoise Rust',
+    badge: 'Rust',
+    desc: 'Motor neural RNNoise 0.2 em Rust (WASM SIMD)',
+    icon: Sparkles,
   },
 ]
 import { useMediaStore } from '../store/useMediaStore'
@@ -719,8 +712,8 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
   const audioProcessorMode = useMediaStore((s) => s.audioProcessorMode)
   const rnnoiseStatus = useMediaStore((s) => s.rnnoiseStatus)
   const processingMode = useMediaStore(resolveNoiseProcessorPreference)
-  const deepFilterStatus = useMediaStore((s) => s.deepFilterStatus)
-  const noiseDisplay = noiseSuppressionDisplay(isNoiseSuppressionEnabled, processingMode, rnnoiseStatus, deepFilterStatus)
+  const rnnoiseRustStatus = useMediaStore((s) => s.rnnoiseRustStatus)
+  const noiseDisplay = noiseSuppressionDisplay(isNoiseSuppressionEnabled, processingMode, rnnoiseStatus, rnnoiseRustStatus)
   const toggleNoiseSuppression = useMediaStore((s) => s.toggleNoiseSuppression)
   const setAudioProcessorMode = useMediaStore((s) => s.setAudioProcessorMode)
 
@@ -1387,7 +1380,7 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
                           key={engine.id}
                           type="button"
                           aria-pressed={isSelected}
-                          title={engine.id === processingMode && noiseDisplay.canRetry ? processingMode === 'deepfilter' ? 'Tentar DeepFilterNet novamente' : 'Tentar RNNoise novamente' : undefined}
+                          title={engine.id === processingMode && noiseDisplay.canRetry ? processingMode === 'rnnoise-rust' ? 'Tentar RNNoise Rust novamente' : 'Tentar RNNoise C novamente' : undefined}
                           onClick={async () => {
                             setIsNoiseMenuOpen(false)
                             if (!isNoiseSuppressionEnabled) {
