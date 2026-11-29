@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installSilentJsdomCanvasGetContext } from '../helpers/jsdomCanvasSetup'
 
@@ -67,5 +69,10 @@ describe('jsdom canvas getContext setup', () => {
     const descriptor = Object.getOwnPropertyDescriptor(jsdomProto, 'getContext')
     expect(descriptor?.configurable).toBe(true)
     expect(descriptor?.writable).toBe(true)
+  })
+
+  it('is registered in vite.config.ts test.setupFiles', () => {
+    const viteConfig = readFileSync(resolve(process.cwd(), 'vite.config.ts'), 'utf8')
+    expect(viteConfig).toMatch(/setupFiles:\s*\[[^\]]*jsdomCanvasSetup\.ts/)
   })
 })

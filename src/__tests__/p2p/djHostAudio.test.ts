@@ -220,4 +220,108 @@ describe('DJ host audio', () => {
     manager.callPeerFromDj('listener')
     expect(manager.djPeer.call).toHaveBeenCalledWith('listener', manager.djAudioStream, expect.anything())
   })
+
+  it('places the DJ bot inside the local player house and syncs currentHouseId/coordinates on room transitions', async () => {
+    vi.useFakeTimers()
+    const prevGame = useGameStore.getState()
+    try {
+      const manager = new (PeerManager as any)()
+      manager.roomCode = 'room'
+      manager.peer = { id: 'host' }
+      manager.djMediaCalls = new Map()
+      manager.broadcast = vi.fn()
+      const call = {
+        open: false,
+        close: vi.fn(),
+        on: vi.fn(),
+        peerConnection: { iceConnectionState: 'new', connectionState: 'new' },
+      }
+      const stream = { getAudioTracks: () => [] } as unknown as MediaStream
+
+      useGameStore.setState({
+        localPlayer: {
+          ...prevGame.localPlayer,
+          id: 'host',
+          x: 7,
+          y: 9,
+          currentHouseId: 'house-1',
+          currentZoneId: 'house-zone-house-1',
+        },
+        remotePlayers: {
+          listener: {
+            ...prevGame.localPlayer,
+            id: 'listener',
+            currentHouseId: 'house-1',
+            currentZoneId: 'house-zone-house-1',
+          },
+        },
+      })
+
+      vi.spyOn(useMediaStore.getState(), 'setPeerStream').mockImplementation(() => {})
+      vi.spyOn(useMediaStore.getState(), 'setParticipantVolume').mockImplementation(() => {})
+      expect(await manager.startDjBot(stream)).toEqual({ ok: true })
+      manager.djPeer.call = vi.fn(() => call)
+
+      const djBot = useGameStore.getState().remotePlayers[manager.djBotId]
+      expect(djBot).toMatchObject({
+        currentHouseId: 'house-1',
+        currentZoneId: 'house-zone-house-1',
+      })
+      expect(manager.broadcast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'PLAYER_JOIN',
+          senderId: manager.djBotId,
+          payload: {
+            player: expect.objectContaining({
+              currentHouseId: 'house-1',
+              currentZoneId: 'house-zone-house-1',
+            }),
+          },
+        })
+      )
+
+      manager.recheckDjCalls()
+      expect(manager.djPeer.call).toHaveBeenCalledWith('listener', stream, expect.anything())
+
+      // Move DJ owner back outside the house into a root zone
+      manager.broadcast.mockClear()
+      useGameStore.setState((state) => ({
+        localPlayer: {
+          ...state.localPlayer,
+          x: 20,
+          y: 25,
+          currentHouseId: null,
+          currentZoneId: 'zone-outside',
+        },
+      }))
+      manager.recheckDjCalls()
+
+      const updatedDj = useGameStore.getState().remotePlayers[manager.djBotId]
+      expect(updatedDj).toMatchObject({
+        currentHouseId: null,
+        currentZoneId: 'zone-outside',
+        x: 20,
+        y: 25,
+      })
+      expect(manager.broadcast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'PLAYER_UPDATE',
+          senderId: manager.djBotId,
+          payload: {
+            player: expect.objectContaining({
+              currentHouseId: null,
+              currentZoneId: 'zone-outside',
+              x: 20,
+              y: 25,
+            }),
+          },
+        })
+      )
+      expect(call.close).toHaveBeenCalledOnce()
+
+      manager.stopDjBot()
+    } finally {
+      useGameStore.setState(prevGame)
+    }
+  })
 })

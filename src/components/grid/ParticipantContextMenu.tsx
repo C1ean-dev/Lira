@@ -51,8 +51,12 @@ function formatConnectionLabel(
   return 'Sem chamada'
 }
 
-function formatSwitchError(reason?: string): string {
+export function formatSwitchError(reason?: string): string {
   switch (reason) {
+    case 'switch_timeout':
+      return 'Nova rota não conectou a tempo — mantido na conexão atual'
+    case 'switch_failed':
+      return 'Nova rota falhou — mantido na conexão atual'
     case 'no_turn_servers':
       return 'Servidor TURN indisponível no momento'
     case 'no_active_call':
