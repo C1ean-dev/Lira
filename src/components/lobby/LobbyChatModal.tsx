@@ -298,13 +298,13 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom })
                       className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} space-y-1`}
                     >
                       <div
-                        className={`max-w-[75%] rounded-[12px] px-3.5 py-2.5 text-xs font-mono break-words ${
+                        className={`max-w-[75%] rounded-[12px] px-3.5 py-2.5 text-xs font-mono break-words select-text ${
                           isMe
                             ? 'bg-lira-accent text-lira-ground border border-lira-accent rounded-tr-none font-medium'
                             : 'bg-lira-surface text-lira-ink border border-lira-rule rounded-tl-none'
                         }`}
                       >
-                        <div>{renderChatContent(msg.content)}</div>
+                        <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content)}</div>
                       </div>
                       <div className="flex items-center gap-1 text-[10px] font-mono text-lira-muted px-1">
                         <span>{formatTime(msg.timestamp)}</span>
@@ -369,18 +369,18 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom })
                   className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} space-y-1`}
                 >
                   <div
-                    className={`max-w-[75%] rounded-[12px] px-3.5 py-2.5 text-xs font-mono break-words ${
+                    className={`max-w-[75%] rounded-[12px] px-3.5 py-2.5 text-xs font-mono break-words select-text ${
                       isMe
                         ? 'bg-lira-accent text-lira-ground border border-lira-accent rounded-tr-none font-medium'
                         : 'bg-lira-surface text-lira-ink border border-lira-rule rounded-tl-none'
                     }`}
                   >
                     {!isMe && (
-                      <div className="text-[10px] font-bold text-lira-accent mb-1">
+                      <div className="text-[10px] font-bold text-lira-accent mb-1 select-none cursor-default">
                         {friend.name}
                       </div>
                     )}
-                    <div>{renderChatContent(msg.content)}</div>
+                    <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content)}</div>
                   </div>
 
                   <div className="flex items-center gap-1 text-[10px] font-mono text-lira-muted px-1">
