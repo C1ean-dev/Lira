@@ -813,6 +813,7 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
         if (!failed || isMbbSwitch) return
         manualOverride = undefined
       }
+      if (isMbbSwitch && !originator && (conn.metadata?.liraTransportSwitch === 'direct' || options.metered.length === 0)) return
       if (!supportsPriority || !((failed || disconnected) && tier < 1 || failed && busy)) return
       event.stopImmediatePropagation()
       diagLog('p2p', 'rtc.fallback-trigger', {

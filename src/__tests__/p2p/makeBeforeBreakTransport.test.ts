@@ -15,6 +15,9 @@ import { useGameStore } from '../../store/useGameStore'
 import { useMediaStore } from '../../store/useMediaStore'
 import { useNetworkQualityStore } from '../../store/useNetworkQualityStore'
 import { useSecurityStore } from '../../store/useSecurityStore'
+import { createEphemeralIdentityForTests } from '../../crypto/identityStore'
+import { signCallDtlsSignal } from '../../crypto/mediaE2ee'
+import { E2EESessionManager } from '../../crypto/sessionManager'
 
 const stun = [{ urls: 'stun:discovery.example:3478' }]
 const cloudflare = [{ urls: 'turn:turn.cloudflare.com:3478?transport=udp', username: 'cf', credential: 'cred' }]
@@ -122,6 +125,11 @@ function resetPeerManagerInternals(pm: PeerManager) {
   anyPm.autoTurnUpgradeState?.clear?.()
   anyPm.protectedCallIds?.clear?.()
   anyPm.verifiedDtlsCallIds?.clear?.()
+  anyPm.pendingCallDtlsSigs?.clear?.()
+  anyPm.sentCallDtlsSigs?.clear?.()
+  anyPm.e2eeSessions = null
+  anyPm.mediaE2EE = null
+  anyPm.localIdentity = null
 }
 
 describe('Make-Before-Break unified transport switching', () => {
@@ -562,5 +570,266 @@ describe('Make-Before-Break unified transport switching', () => {
 
     const call = peer.call('remote-peer', {} as any)
     expect(getConnectionTransportInfo(call)?.manualOverride).toBe('turn')
+  })
+
+  function createIncomingPeerJsCall(
+    peer: any,
+    peerId: string,
+    connectionId: string,
+    metadata: any,
+    configsObserved?: any[]
+  ) {
+    const answerSpy = vi.fn(() => {
+      configsObserved?.push(peer.options.config)
+      conn.peerConnection = new MockPeerConnection()
+      conn.open = true
+    })
+    const conn: any = Object.assign(new EventEmitter(), {
+      peer: peerId,
+      connectionId,
+      type: 'media',
+      metadata,
+      options: { _payload: { liraIcePriorityVersion: 1 } },
+      provider: peer,
+      peerConnection: null as MockPeerConnection | null,
+      open: false,
+      closed: false,
+      answerSpy,
+      answer: answerSpy,
+      close: vi.fn(() => {
+        conn.provider = null
+        if (!conn.open) return
+        conn.open = false
+        conn.closed = true
+        conn.emit('close')
+      }),
+      emitReady(stream = new MockMediaStream()) {
+        conn.peerConnection!.receivers = [{ track: stream.getAudioTracks()[0] }]
+        conn.peerConnection!.setIceState('connected')
+        conn.emit('stream', stream)
+        return stream
+      },
+    })
+    return conn
+  }
+
+  it('answers incoming PeerJS MBB TURN call through PeerManager.setupPeerListeners when open is initially false', async () => {
+    const { peer, configsObserved } = createMockPeer()
+    const pm = PeerManager.getInstance() as any
+    pm.peer = peer
+    vi.spyOn(pm, 'canStartProtectedCall').mockReturnValue(true)
+    vi.spyOn(pm, 'attachCallSecurity').mockReturnValue(true)
+    pm.setupPeerListeners()
+
+    const oldCall = new MockMediaConnection('remote-peer', 'mc_old')
+    const oldStream = new MockMediaStream([new MockTrack('audio', 'old-audio')])
+    pm.mediaCalls.set('remote-peer', oldCall)
+    useMediaStore.getState().setPeerStream('remote-peer', oldStream as any)
+    useNetworkQualityStore.getState().setPeerQuality('remote-peer', {
+      route: 'direct',
+      transportPreference: 'auto',
+      isSwitchingTransport: false,
+    })
+
+    const incomingMbb = createIncomingPeerJsCall(
+      peer,
+      'remote-peer',
+      'mc_mbb_turn_in',
+      { kind: 'main', liraTransportSwitch: 'turn', replacesConnectionId: 'mc_old', switchSource: 'manual' },
+      configsObserved
+    )
+    peer._addConnection('remote-peer', incomingMbb)
+    peer.emit('call', incomingMbb)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(incomingMbb.answerSpy).toHaveBeenCalledTimes(1)
+    expect(configsObserved[0]).toEqual(
+      expect.objectContaining({ iceServers: cloudflare, iceTransportPolicy: 'relay' })
+    )
+    expect(oldCall.close).not.toHaveBeenCalled()
+    expect(MediaCallHandler.hasStandbyCall('remote-peer')).toBe(true)
+
+    const turnStream = incomingMbb.emitReady(new MockMediaStream([new MockTrack('audio', 'turn-audio')]))
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(pm.mediaCalls.get('remote-peer')).toBe(incomingMbb)
+    expect(oldCall.close).toHaveBeenCalledTimes(1)
+    expect(useMediaStore.getState().peerStreams['remote-peer']).toBe(turnStream)
+    expect(useNetworkQualityStore.getState().peerQualities['remote-peer']).toEqual(
+      expect.objectContaining({
+        route: 'turn',
+        turnProvider: 'cloudflare',
+        transportPreference: 'turn',
+        isSwitchingTransport: false,
+      })
+    )
+  })
+
+  it('does not answer incoming MBB call if closed in PeerJS before preparePeerTransport finishes', async () => {
+    const { peer, load } = createMockPeer()
+    let resolveLoad!: (servers: any[]) => void
+    load.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve
+        })
+    )
+
+    const pm = PeerManager.getInstance() as any
+    pm.peer = peer
+    vi.spyOn(pm, 'canStartProtectedCall').mockReturnValue(true)
+    vi.spyOn(pm, 'attachCallSecurity').mockReturnValue(true)
+    pm.setupPeerListeners()
+
+    const oldCall = new MockMediaConnection('remote-peer', 'mc_old')
+    pm.mediaCalls.set('remote-peer', oldCall)
+    await preparePeerTransport(peer, 'remote-peer', 'direct', true)
+
+    const incomingMbb = createIncomingPeerJsCall(peer, 'remote-peer', 'mc_mbb_closed', {
+      kind: 'main',
+      liraTransportSwitch: 'turn',
+      replacesConnectionId: 'mc_old',
+      switchSource: 'manual',
+    })
+    peer._addConnection('remote-peer', incomingMbb)
+    peer.emit('call', incomingMbb)
+
+    // Real PeerJS close() on an unanswered call clears provider without emitting 'close'
+    incomingMbb.close()
+    expect(incomingMbb.provider).toBeNull()
+
+    resolveLoad(cloudflare)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(incomingMbb.answerSpy).not.toHaveBeenCalled()
+    expect(MediaCallHandler.hasStandbyCall('remote-peer')).toBe(false)
+    // Prior snapshot (manual direct) restored
+    const nextCall = peer.call('remote-peer', {} as any)
+    expect(getConnectionTransportInfo(nextCall)?.manualOverride).toBe('direct')
+  })
+
+  it('still answers incoming MBB TURN call without direct pin when receiver has no TURN servers, and restores direct pin if standby fails', async () => {
+    const issuedCalls: MockMediaConnection[] = []
+    const configsObserved: any[] = []
+    const baseConfig = { iceServers: stun, iceTransportPolicy: 'all' }
+    const peer: any = Object.assign(new EventEmitter(), {
+      id: 'local-peer',
+      destroyed: false,
+      options: { config: baseConfig },
+      socket: { send: vi.fn() },
+      getConnection: (pid: string, cid?: string) => issuedCalls.find((c) => c.peer === pid && (!cid || c.connectionId === cid)),
+      _handleMessage: vi.fn(),
+      _addConnection: vi.fn(),
+      call: vi.fn((remoteId: string, _stream: any, callOptions?: any) => {
+        configsObserved.push(peer.options.config)
+        const mc = new MockMediaConnection(remoteId, `mc_${issuedCalls.length + 1}`, callOptions?.metadata || {})
+        issuedCalls.push(mc)
+        peer._addConnection(remoteId, mc)
+        return mc
+      }),
+    })
+    installRtcTransportPriority(peer, { cloudflare: async () => [], metered: [], discovery: stun })
+
+    const pm = PeerManager.getInstance() as any
+    pm.peer = peer
+    vi.spyOn(pm, 'canStartProtectedCall').mockReturnValue(true)
+    vi.spyOn(pm, 'attachCallSecurity').mockReturnValue(true)
+    pm.setupPeerListeners()
+
+    await preparePeerTransport(peer, 'remote-peer', 'direct', true)
+    const oldCall = new MockMediaConnection('remote-peer', 'mc_old')
+    pm.mediaCalls.set('remote-peer', oldCall)
+    useNetworkQualityStore.getState().setPeerQuality('remote-peer', {
+      route: 'direct',
+      transportPreference: 'direct',
+      isSwitchingTransport: false,
+    })
+
+    const incomingMbb = createIncomingPeerJsCall(
+      peer,
+      'remote-peer',
+      'mc_mbb_no_turn',
+      { kind: 'main', liraTransportSwitch: 'turn', replacesConnectionId: 'mc_old', switchSource: 'manual' },
+      configsObserved
+    )
+    peer._addConnection('remote-peer', incomingMbb)
+    peer.emit('call', incomingMbb)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(incomingMbb.answerSpy).toHaveBeenCalledTimes(1)
+    expect(getConnectionTransportInfo(incomingMbb)?.manualOverride).toBeUndefined()
+
+    // Standby call fails -> prior manual 'direct' pin is restored
+    incomingMbb.peerConnection.setIceState('failed')
+    await vi.advanceTimersByTimeAsync(0)
+
+    const nextCall = peer.call('remote-peer', {} as any)
+    expect(getConnectionTransportInfo(nextCall)?.manualOverride).toBe('direct')
+  })
+
+  it('verifies incoming E2EE_CALL_SIGNAL on standby MBB call and preserves callDtlsVerified after promotion', async () => {
+    const { peer, issuedCalls } = createMockPeer()
+    const localIdentity = await createEphemeralIdentityForTests()
+    const remoteIdentity = await createEphemeralIdentityForTests()
+    const localE2ee = new E2EESessionManager(async () => localIdentity)
+    const remoteE2ee = new E2EESessionManager(async () => remoteIdentity)
+
+    const remoteInit = await remoteE2ee.startHandshake('local-peer', 'remote-peer')
+    const localAck = await localE2ee.handleHandshake(remoteInit, {
+      localId: 'local-peer',
+      remotePeerId: 'remote-peer',
+    })
+    expect(localAck.ok).toBe(true)
+
+    const pm = PeerManager.getInstance() as any
+    pm.peer = peer
+    pm.localIdentity = localIdentity
+    pm.e2eeSessions = localE2ee
+    pm.mediaE2EE = {
+      isAvailable: () => true,
+      hasPeerKeys: () => true,
+      attachPeerConnection: (_pc: any, _pid: string, _onFail: any, onProtected: any) => {
+        onProtected?.()
+        return true
+      },
+    }
+    pm.connections.set('remote-peer', { peer: 'remote-peer', open: true, send: vi.fn(), close: vi.fn() })
+
+    const fpLocal = 'sha-256:aa:bb:cc:11'
+    const fpRemote = 'sha-256:dd:ee:ff:22'
+    const oldCall = new MockMediaConnection('remote-peer', 'mc_old')
+    oldCall.peerConnection.localDescription = { sdp: 'v=0\r\na=fingerprint:sha-256 AA:BB:CC:11\r\n' }
+    oldCall.peerConnection.remoteDescription = { sdp: 'v=0\r\na=fingerprint:sha-256 DD:EE:FF:22\r\n' }
+    pm.mediaCalls.set('remote-peer', oldCall)
+    pm.attachCallSecurity('remote-peer', oldCall, 'main', oldCall.peerConnection)
+    const oldSig = await signCallDtlsSignal(remoteIdentity, 'remote-peer', 'local-peer', 'mc_old', fpRemote, 'main')
+    await pm.handleIncomingCallSignal('remote-peer', oldSig)
+    expect(useSecurityStore.getState().peers['remote-peer']?.callDtlsVerified).toBe(true)
+
+    const switchPromise = pm.switchPeerConnectionTransport('remote-peer', 'turn')
+    await vi.advanceTimersByTimeAsync(0)
+
+    const standbyCall = issuedCalls[0]
+    expect((MediaCallHandler as any).getStandbyCall?.('remote-peer')).toBe(standbyCall)
+    standbyCall.peerConnection.localDescription = { sdp: 'v=0\r\na=fingerprint:sha-256 AA:BB:CC:11\r\n' }
+    standbyCall.peerConnection.remoteDescription = { sdp: 'v=0\r\na=fingerprint:sha-256 DD:EE:FF:22\r\n' }
+
+    const standbySig = await signCallDtlsSignal(
+      remoteIdentity,
+      'remote-peer',
+      'local-peer',
+      standbyCall.connectionId,
+      fpRemote,
+      'main'
+    )
+    await pm.handleIncomingCallSignal('remote-peer', standbySig)
+
+    standbyCall.emitReady()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await switchPromise).toEqual({ ok: true, route: 'turn', turnProvider: 'cloudflare' })
+
+    expect((MediaCallHandler as any).getStandbyCall?.('remote-peer')).toBeUndefined()
+    expect(useSecurityStore.getState().peers['remote-peer']?.callDtlsVerified).toBe(true)
+    expect(useSecurityStore.getState().peers['remote-peer']?.mediaEncrypted).toBe(true)
   })
 })
