@@ -86,9 +86,13 @@ export class SpotifyWindowHost {
     return true
   }
 
-  async attach(browser: SpotifyNativeWindow) {
+  async attach(browser: SpotifyNativeWindow, options: { show?: boolean } = {}) {
+    const shouldShow = options.show !== false
     if (this.isClosing) throw new Error('Aguarde o Spotify fechar para abrir novamente.')
-    if (this.browser?.handle === browser.handle && this.window && !this.window.isDestroyed()) { this.show(); return }
+    if (this.browser?.handle === browser.handle && this.window && !this.window.isDestroyed()) {
+      if (shouldShow) this.show()
+      return
+    }
     if (this.window) await this.dispose()
     this.disposing = false
     const window = this.deps.createWindow()
@@ -118,7 +122,7 @@ export class SpotifyWindowHost {
       window.on('resize', scheduleResize)
       // Moving between monitors can change physical size without changing DIP size.
       window.on('move', scheduleResize)
-      this.show()
+      if (shouldShow) this.show()
     } catch (error) {
       await this.dispose()
       throw error

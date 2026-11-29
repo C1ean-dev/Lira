@@ -50,6 +50,7 @@ import { connectPlayback, playbackJson } from './spotifyPlaybackTransport'
 import type { SpotifyPlaybackCommand } from '../src/types/spotifyPlayback'
 import { SpotifyWindowHost } from './spotifyWindowHost'
 import { SpotifyNativeWindowBridge } from './spotifyNativeWindow'
+import { resolveSpotifyDjIconPath } from './spotifyDjIcon'
 import { singleFlightDownload } from './updateDownload'
 import { checkCachedUpdate } from '../src/services/updateCheck'
 import { downloadUpdateFile, updateDownloadErrorMessage } from './updateFileDownload'
@@ -200,16 +201,20 @@ function queryBrowserWindows(script: string): Promise<string> {
 }
 const spotifyWindowHost = new SpotifyWindowHost({
   createWindow: () => {
+    let icon: Electron.NativeImage | undefined
+    try {
+      const iconPath = resolveSpotifyDjIconPath(app.getAppPath(), app.isPackaged, process.resourcesPath)
+      icon = nativeImage.createFromPath(iconPath)
+    } catch {}
     const window = new BrowserWindow({ width: 1000, height: 800, minWidth: 600, minHeight: 450,
       title: 'Spotify — Lira DJ', show: false, backgroundColor: "#121212",
+      ...(icon && !icon.isEmpty() ? { icon } : {}),
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } })
     window.setMenu(null)
     return window
   },
   createTray: (restore, close) => {
-    const iconPaths = [runtimeAssetPath(app.getAppPath(), app.isPackaged, 'tray-icon.png'), path.join(process.resourcesPath, 'tray-icon.png')]
-    const iconPath = iconPaths.find(candidate => fs.existsSync(candidate))
-    if (!iconPath) throw new Error('Ícone da bandeja do Spotify não encontrado.')
+    const iconPath = resolveSpotifyDjIconPath(app.getAppPath(), app.isPackaged, process.resourcesPath)
     const tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }))
     tray.setToolTip('Spotify — Lira DJ')
     tray.setContextMenu(Menu.buildFromTemplate([
@@ -259,7 +264,7 @@ const spotifyPlayer = new SpotifyBrowserController({
     json: playbackJson,
     connect: connectPlayback,
   }),
-  attach: browser => spotifyWindowHost.attach(browser),
+  attach: (browser, options) => spotifyWindowHost.attach(browser, options),
   focus: async handle => {
     if (spotifyWindowHost.show()) return
     if (!/^[1-9][0-9]*$/.test(handle)) throw new Error('Janela do Spotify inválida.')
@@ -1545,6 +1550,7 @@ const spotifyLogin: SpotifyLoginController = new SpotifyLoginController({
   },
   closeDebugBrowser: closeSpotifyControlledBrowser,
   openPlayer: url => spotifyPlayer.open(url),
+  warmPlayer: () => spotifyPlayer.warm(),
 })
 const spotifyClosingResult = () => ({ ok: false, error: 'Aguarde o Spotify fechar para abrir novamente.' })
 ipcMain.handle('open-spotify-login', () => spotifyWindowHost.isClosing ? spotifyClosingResult() : spotifyLogin.open())
@@ -1556,6 +1562,7 @@ ipcMain.handle('start-spotify-tab-audio', () => spotifyWindowHost.isClosing ? sp
 ipcMain.handle('stop-spotify-tab-audio', async () => { spotifyPlayback.cancelQueuedTracks(); await spotifyTabAudio.stop(); return true })
 ipcMain.handle('spotify-playback-command', (_event, command: SpotifyPlaybackCommand) => spotifyPlayback.command(command))
 ipcMain.handle('open-spotify-player', (_event, url?: string) => spotifyWindowHost.isClosing ? spotifyClosingResult() : spotifyLogin.openPlayer(url))
+ipcMain.handle('warm-spotify-player', () => spotifyWindowHost.isClosing ? spotifyClosingResult() : spotifyLogin.warmPlayer())
 ipcMain.handle('close-spotify-player', async () => {
   spotifyPlayback.cancelQueuedTracks()
   spotifyLogin.cancel()

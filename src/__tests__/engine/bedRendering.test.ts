@@ -1,7 +1,7 @@
 import '../helpers/mockAssetPersistence'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FurnitureRenderer } from '../../engine/rendering/furnitureRenderer'
-import { renderBedParticipant } from '../../engine/rendering/bedRenderer'
+import { renderBedParticipant, getBedParticipantTransform } from '../../engine/rendering/bedRenderer'
 import { useBedStore } from '../../store/useBedStore'
 import { useCustomAssetsStore } from '../../store/useCustomAssetsStore'
 import type { CustomAsset } from '../../types/customAsset'
@@ -42,6 +42,13 @@ it('fades participants under the cover, hides them only during the scene, and re
   scene.value = null
   renderBedParticipant(ctx, 'a', draw)
   expect(draw).toHaveBeenCalledTimes(3)
+})
+
+it('matches bed participants by gameId when transport peerId differs', () => {
+  useBedStore.setState({ sessions: { bed: { furnitureId: 'bed' } as any } })
+  scene.value = { participantIds: ['user-a', 'peer-b'], coverProgress: 1 }
+  expect(getBedParticipantTransform('peer-a', 'user-a')).toEqual({ hidden: true, alpha: 0, offsetY: 8 })
+  expect(getBedParticipantTransform('peer-other', 'user-other')).toEqual({ hidden: false, alpha: 1, offsetY: 0 })
 })
 it('moves the quilt continuously between sprite frames while keeping the bed frame stationary', () => {
   vi.stubGlobal('Image', class { naturalWidth = 96; naturalHeight = 96; complete = true; src = '' })

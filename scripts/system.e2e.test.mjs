@@ -156,7 +156,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
     })
     await step('criar uma sala pelo editor sincroniza a zona e os dois entram pelo mapa 2D', async () => {
       await ana.getByRole('button', { name: 'Editar Espaço', exact: true }).click()
-      await ana.getByRole('button', { name: 'Zonas & Paredes', exact: true }).click()
+      await ana.getByRole('button', { name: 'Zonas', exact: true }).click()
       await ana.getByPlaceholder('Ex: Sala de Reunião / Forja Medieval').fill('Sala E2E')
       await ana.getByRole('checkbox', { name: /Construir Paredes nesta Zona/ }).uncheck()
       const canvas = await ana.locator('main canvas').first().boundingBox()

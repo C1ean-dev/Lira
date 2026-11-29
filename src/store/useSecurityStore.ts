@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { E2EESas } from '../crypto/sessionManager'
+import { findFriendKey } from '../utils/userId'
 
 export type PeerSecurityStatus =
   | 'pending'
@@ -133,6 +134,197 @@ export function aggregatePeersSecurity(
     totalPeers: targets.length,
     primaryPeer: urgentTarget || firstTarget,
   }
+}
+
+export interface SecurityPeerContext {
+  remotePlayers: Record<string, { id: string; gameId?: string; name?: string }>
+  friends: string[]
+  friendProfiles: Record<string, { id?: string; actualUserId?: string; gameId?: string; name?: string }>
+}
+
+export interface DeduplicatedSecurityPeer {
+  primary: PeerSecurityState
+  peerIds: string[]
+  candidateIds: string[]
+  label: string
+  dtlsBound: boolean
+  mediaEncrypted: boolean
+  callDtlsVerified: boolean
+}
+
+interface SecurityPeerGroup {
+  entries: PeerSecurityState[]
+  fingerprints: Set<string>
+  publicKeys: Set<string>
+  personKeys: Set<string>
+  candidateIds: Set<string>
+  resolvedName: string | null
+}
+
+function hasKeyConflict(
+  group: SecurityPeerGroup,
+  fingerprints: Iterable<string>,
+  publicKeys: Iterable<string>
+): boolean {
+  if (group.fingerprints.size > 0) {
+    for (const fp of fingerprints) {
+      if (!group.fingerprints.has(fp)) return true
+    }
+  }
+  if (group.publicKeys.size > 0) {
+    for (const pk of publicKeys) {
+      if (!group.publicKeys.has(pk)) return true
+    }
+  }
+  return false
+}
+
+function pickBetterPeerEntry(
+  a: PeerSecurityState,
+  b: PeerSecurityState,
+  activeRoomPeerIds: Set<string>
+): PeerSecurityState {
+  const score = (e: PeerSecurityState): [number, number, number, number, number, number] => [
+    PEER_STATUS_PRIORITY[e.status],
+    (e.callDtlsVerified ? 2 : 0) + (e.mediaEncrypted ? 1 : 0),
+    activeRoomPeerIds.has(e.peerId) ? 1 : 0,
+    e.sas ? 1 : 0,
+    e.dtlsBound ? 1 : 0,
+    e.updatedAt,
+  ]
+  const sa = score(a)
+  const sb = score(b)
+  for (let i = 0; i < sa.length; i++) {
+    if (sb[i] !== sa[i]) return sb[i] > sa[i] ? b : a
+  }
+  return a
+}
+
+function mergeIntoGroup(target: SecurityPeerGroup, source: SecurityPeerGroup): void {
+  target.entries.push(...source.entries)
+  for (const fp of source.fingerprints) target.fingerprints.add(fp)
+  for (const pk of source.publicKeys) target.publicKeys.add(pk)
+  for (const pk of source.personKeys) target.personKeys.add(pk)
+  for (const cid of source.candidateIds) target.candidateIds.add(cid)
+  if (!target.resolvedName && source.resolvedName) {
+    target.resolvedName = source.resolvedName
+  }
+}
+
+/**
+ * Groups security peer entries belonging to the same person on the same PC
+ * (same cryptographic key or linked room/friend participant without conflicting keys),
+ * while keeping distinct PCs / changed keys separate and disambiguated.
+ */
+export function deduplicateSecurityPeers(
+  peers: Record<string, PeerSecurityState>,
+  ctx: SecurityPeerContext
+): DeduplicatedSecurityPeer[] {
+  const remotePlayerList = Object.values(ctx.remotePlayers)
+  const activeRoomPeerIds = new Set(Object.keys(ctx.remotePlayers))
+  const groups: SecurityPeerGroup[] = []
+
+  for (const entry of Object.values(peers)) {
+    const rp =
+      ctx.remotePlayers[entry.peerId] ||
+      remotePlayerList.find((p) => p.gameId === entry.peerId)
+    const fKey = findFriendKey(ctx.friends, ctx.friendProfiles, [entry.peerId, rp?.id, rp?.gameId])
+    const fp = fKey ? ctx.friendProfiles[fKey] : undefined
+    const linkedRp =
+      rp ||
+      (fKey
+        ? remotePlayerList.find((p) =>
+            [fKey, fp?.id, fp?.actualUserId, fp?.gameId].some(
+              (id) => Boolean(id) && (p.id === id || p.gameId === id)
+            )
+          )
+        : undefined)
+
+    const candidateIds = Array.from(
+      new Set(
+        [entry.peerId, linkedRp?.id, linkedRp?.gameId, fKey, fp?.id, fp?.actualUserId, fp?.gameId].filter(
+          (id): id is string => Boolean(id)
+        )
+      )
+    )
+
+    const personKey = fKey
+      ? `friend:${fKey}`
+      : linkedRp?.gameId
+      ? `user:${linkedRp.gameId}`
+      : linkedRp?.id
+      ? `player:${linkedRp.id}`
+      : null
+    const resolvedName = linkedRp?.name || fp?.name || null
+
+    const entryFps = entry.fingerprint ? [entry.fingerprint] : []
+    const entryPks = entry.publicKey ? [entry.publicKey] : []
+
+    const matchingIndices: number[] = []
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i]
+      if (hasKeyConflict(g, entryFps, entryPks)) continue
+      const sameKey =
+        Boolean(entry.fingerprint && g.fingerprints.has(entry.fingerprint)) ||
+        Boolean(entry.publicKey && g.publicKeys.has(entry.publicKey))
+      const samePerson = Boolean(personKey && g.personKeys.has(personKey))
+      if (sameKey || samePerson) {
+        matchingIndices.push(i)
+      }
+    }
+
+    const itemGroup: SecurityPeerGroup = {
+      entries: [entry],
+      fingerprints: new Set(entryFps),
+      publicKeys: new Set(entryPks),
+      personKeys: new Set(personKey ? [personKey] : []),
+      candidateIds: new Set(candidateIds),
+      resolvedName,
+    }
+
+    if (matchingIndices.length === 0) {
+      groups.push(itemGroup)
+    } else {
+      const target = groups[matchingIndices[0]]
+      mergeIntoGroup(target, itemGroup)
+      for (let i = matchingIndices.length - 1; i >= 1; i--) {
+        const idx = matchingIndices[i]
+        const other = groups[idx]
+        if (!hasKeyConflict(target, other.fingerprints, other.publicKeys)) {
+          mergeIntoGroup(target, other)
+          groups.splice(idx, 1)
+        }
+      }
+    }
+  }
+
+  const results: DeduplicatedSecurityPeer[] = groups.map((group) => {
+    let primary = group.entries[0]
+    for (let i = 1; i < group.entries.length; i++) {
+      primary = pickBetterPeerEntry(primary, group.entries[i], activeRoomPeerIds)
+    }
+    return {
+      primary,
+      peerIds: group.entries.map((e) => e.peerId),
+      candidateIds: Array.from(group.candidateIds),
+      label: group.resolvedName || primary.peerId.slice(0, 12),
+      dtlsBound: group.entries.some((e) => Boolean(e.dtlsBound)),
+      mediaEncrypted: group.entries.some((e) => Boolean(e.mediaEncrypted)),
+      callDtlsVerified: group.entries.some((e) => Boolean(e.callDtlsVerified)),
+    }
+  })
+
+  const labelCounts = new Map<string, number>()
+  for (const r of results) {
+    labelCounts.set(r.label, (labelCounts.get(r.label) || 0) + 1)
+  }
+  for (const r of results) {
+    if ((labelCounts.get(r.label) || 0) > 1 && r.primary.fingerprint) {
+      r.label = `${r.label} (${r.primary.fingerprint.slice(0, 4).toUpperCase()})`
+    }
+  }
+
+  return results
 }
 
 interface SecurityStore {
