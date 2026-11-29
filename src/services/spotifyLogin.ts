@@ -1,7 +1,12 @@
 import type { SpotifyLoginState } from '../types/spotifyLogin'
 
 type Result = { ok: boolean; error?: string }
-export type SpotifyLoginAPI = { openSpotifyLogin?: () => Promise<Result>; completeSpotifyLogin?: () => Promise<Result>; getSpotifyLoginState?: () => Promise<SpotifyLoginState> }
+export type SpotifyLoginAPI = {
+  openSpotifyLogin?: () => Promise<Result>
+  completeSpotifyLogin?: () => Promise<Result>
+  getSpotifyLoginState?: () => Promise<SpotifyLoginState>
+  warmSpotifyPlayer?: () => Promise<Result>
+}
 export type SpotifyLoginView = {
   state: SpotifyLoginState | null
   busy: 'opening' | 'completing' | null
@@ -22,6 +27,7 @@ export function createSpotifyLoginSession(api: SpotifyLoginAPI | undefined, chan
   let refreshing = false
   let revision = 0
   let queryFailed = false
+  let warmed = false
   const update = (next: Partial<SpotifyLoginView>) => {
     if (disposed) return
     view = { ...view, ...next }
@@ -39,6 +45,14 @@ export function createSpotifyLoginSession(api: SpotifyLoginAPI | undefined, chan
         if (disposed || current !== revision) return
         update({ state, error: queryFailed || (state.confirmed && !state.pending) ? null : view.error })
         queryFailed = false
+        if (state.confirmed && !state.pending) {
+          if (!warmed) {
+            warmed = true
+            void Promise.resolve(api.warmSpotifyPlayer?.()).catch(() => {})
+          }
+        } else {
+          warmed = false
+        }
       } catch {
         if (disposed || current !== revision) return
         queryFailed = true
@@ -49,10 +63,12 @@ export function createSpotifyLoginSession(api: SpotifyLoginAPI | undefined, chan
       if (disposed || view.busy) return
       revision++
       queryFailed = false
+      if (!complete) warmed = false
       update({ busy: complete ? 'completing' : 'opening', error: null })
       const result = await spotifyLoginAction(api, complete)
       if (disposed) return
       if (result.ok) {
+        if (complete) warmed = true
         update({ state: { pending: !complete, confirmed: complete, browserOpen: !complete }, busy: null, error: null })
       } else {
         update({ state: complete ? { pending: true, confirmed: false, browserOpen: view.state?.browserOpen ?? false } : null,

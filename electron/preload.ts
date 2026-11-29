@@ -81,6 +81,7 @@ export interface IElectronAPI extends GStreamerCaptureAPI {
   openExternal: (url: string) => Promise<void>
   copyImage: (dataUrl: string, text?: string) => Promise<boolean>
   openSpotifyPlayer: (url?: string) => Promise<{ ok: boolean; error?: string }>
+  warmSpotifyPlayer: () => Promise<{ ok: boolean; error?: string }>
   closeSpotifyPlayer: () => Promise<{ ok: boolean; error?: string }>
   openSpotifyLogin: () => Promise<{ ok: boolean; error?: string }>
   completeSpotifyLogin: () => Promise<{ ok: boolean; error?: string }>
@@ -222,6 +223,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openExternal: (url: string) => ipcRenderer.invoke('open-external', url),
   copyImage: (dataUrl: string, text?: string) => ipcRenderer.invoke('clipboard-copy-image', dataUrl, text),
   openSpotifyPlayer: (url?: string) => ipcRenderer.invoke('open-spotify-player', url),
+  warmSpotifyPlayer: () => ipcRenderer.invoke('warm-spotify-player'),
   closeSpotifyPlayer: () => ipcRenderer.invoke('close-spotify-player'),
   openSpotifyLogin: () => ipcRenderer.invoke('open-spotify-login'),
   completeSpotifyLogin: () => ipcRenderer.invoke('complete-spotify-login'),

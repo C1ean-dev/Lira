@@ -15,6 +15,7 @@ function setup(initial: SpotifyBrowserProcess | null = null) {
     releasePlayer: vi.fn(async () => {}),
     closeDebugBrowser: vi.fn(async () => { process = null }),
     openPlayer: vi.fn(async () => { process = { processId: 71, remoteDebugging: true }; return { ok: true } }),
+    warmPlayer: vi.fn(async () => { process = { processId: 71, remoteDebugging: true }; return { ok: true } }),
     confirmed: () => confirmed,
     confirm: vi.fn((value: boolean) => { confirmed = value }),
     canLogin: vi.fn(() => true),
@@ -178,6 +179,42 @@ describe('Spotify authentication in the external browser', () => {
     resolve(null)
     expect(await opening).toEqual({ ok: false, error: 'Abertura do Spotify cancelada.' })
     expect(deps.launch).not.toHaveBeenCalled()
+  })
+
+  it('warms the player only when login is confirmed and no normal login browser is open', async () => {
+    const { login, deps, confirm, setProcess } = setup()
+    expect((await login.warmPlayer()).ok).toBe(false)
+    expect(deps.warmPlayer).not.toHaveBeenCalled()
+
+    confirm()
+    setProcess({ processId: 70, remoteDebugging: false })
+    expect((await login.warmPlayer()).ok).toBe(false)
+    expect(deps.warmPlayer).not.toHaveBeenCalled()
+
+    setProcess(null)
+    expect(await login.warmPlayer()).toEqual({ ok: true })
+    expect(deps.warmPlayer).toHaveBeenCalledOnce()
+  })
+
+  it('does not let an in-flight warmup block switching account or opening the player', async () => {
+    const { login, deps, confirm } = setup()
+    confirm()
+    let finishWarm!: (value: { ok: boolean }) => void
+    deps.warmPlayer.mockImplementationOnce(() => new Promise(resolve => { finishWarm = resolve }))
+
+    const warming = login.warmPlayer()
+    await vi.waitFor(() => expect(deps.warmPlayer).toHaveBeenCalledOnce())
+
+    const openResult = await login.openPlayer()
+    expect(openResult).toEqual({ ok: true })
+    expect(deps.openPlayer).toHaveBeenCalledOnce()
+
+    const switchResult = await login.open()
+    expect(switchResult).toEqual({ ok: true })
+    expect(deps.launch).toHaveBeenCalledOnce()
+
+    finishWarm({ ok: true })
+    await warming
   })
 })
 
