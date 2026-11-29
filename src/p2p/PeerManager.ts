@@ -707,10 +707,14 @@ export class PeerManager {
       })
 
       if (mbbResult.ok) {
+        const activeTurnProvider =
+          target === 'turn'
+            ? (getConnectionTransportInfo(this.mediaCalls.get(peerId))?.relayTier ?? prep.relayTier)
+            : undefined
         bufferMgr.setPeerManualTransport(peerId, target)
         qualityStore.setPeerQuality(peerId, {
           route: target === 'turn' ? 'turn' : 'direct',
-          turnProvider: target === 'turn' ? prep.relayTier : undefined,
+          turnProvider: activeTurnProvider,
           transportPreference: target,
           isSwitchingTransport: false,
         })
@@ -718,7 +722,7 @@ export class PeerManager {
         return {
           ok: true,
           route: target === 'turn' ? 'turn' : 'direct',
-          ...(prep.relayTier ? { turnProvider: prep.relayTier } : {}),
+          ...(activeTurnProvider ? { turnProvider: activeTurnProvider } : {}),
         }
       }
 
@@ -2120,26 +2124,44 @@ export class PeerManager {
         const qualityStore = useNetworkQualityStore.getState()
         const prevQuality = qualityStore.peerQualities[peerId]
         const prevPref = prevQuality?.transportPreference ?? 'auto'
+        let incomingClosed = false
+        const onIncomingClose = () => {
+          incomingClosed = true
+        }
+        ;(call as any).once?.('close', onIncomingClose)
 
         void (async () => {
           const prep = await preparePeerTransport(owner, peerId, targetTransport, isManual).catch(() => ({
             ok: false,
             relayTier: undefined,
           }))
-          if (this.peer !== owner || this.isIntentionalDisconnect || (call as any).open === false || !this.mediaCalls.has(peerId)) {
+          ;(call as any).off?.('close', onIncomingClose)
+          ;(call as any).removeListener?.('close', onIncomingClose)
+          const callWasClosed =
+            incomingClosed ||
+            (call as any).closed === true ||
+            ('provider' in (call as any) && (call as any).provider === null)
+          if (this.peer !== owner || this.isIntentionalDisconnect || callWasClosed || !this.mediaCalls.has(peerId)) {
             restorePeerTransport(owner, peerId, prevSnapshot)
             return
+          }
+          if (targetTransport === 'turn' && !prep.ok) {
+            clearPeerManualTransport(owner, peerId)
           }
           qualityStore.setPeerQuality(peerId, { isSwitchingTransport: true })
           acceptIncoming(
             (meta) => {
               const nextMode = meta.liraTransportSwitch === 'turn' ? 'turn' : 'direct'
+              const activeTurnProvider =
+                nextMode === 'turn'
+                  ? (getConnectionTransportInfo(this.mediaCalls.get(peerId))?.relayTier ?? prep.relayTier)
+                  : undefined
               if (meta.switchSource === 'manual') {
                 DynamicBufferManager.getInstance().setPeerManualTransport(peerId, nextMode)
               }
               useNetworkQualityStore.getState().setPeerQuality(peerId, {
                 route: nextMode,
-                turnProvider: nextMode === 'turn' ? prep.relayTier : undefined,
+                turnProvider: activeTurnProvider,
                 ...(meta.switchSource === 'manual' ? { transportPreference: nextMode } : {}),
                 isSwitchingTransport: false,
               })
@@ -4791,6 +4813,7 @@ export class PeerManager {
 
     const calls = [
       this.mediaCalls?.get(senderPeerId),
+      MediaCallHandler.getStandbyCall(senderPeerId),
       this.liveVoiceCalls?.get(senderPeerId),
       this.incomingLiveVoiceCalls?.get(senderPeerId),
     ]
@@ -4799,7 +4822,7 @@ export class PeerManager {
       const pc = (activeCall as any).peerConnection as RTCPeerConnection | undefined
       const remoteDtls = getConnectionDtlsBinding(pc).remote
       if (remoteDtls) {
-        this.verifyMatchedDtls(senderPeerId, remoteDtls, payload.dtlsFingerprint)
+        this.verifyMatchedDtls(senderPeerId, remoteDtls, payload.dtlsFingerprint, activeCall.connectionId)
       }
     }
   }
