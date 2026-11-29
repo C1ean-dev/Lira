@@ -3775,6 +3775,7 @@ export class PeerManager {
         statusText: 'Tocando para a sala',
         statusEmoji: '🎧',
         currentZoneId: localPlayer.currentZoneId,
+        currentHouseId: localPlayer.currentHouseId ?? null,
         lastUpdated: Date.now(),
         role: 'member',
         isCameraOff: true,
@@ -3920,8 +3921,15 @@ export class PeerManager {
     const remotePlayers = useGameStore.getState().remotePlayers
 
     const currentDj = remotePlayers[this.djBotId]
-    if (currentDj && currentDj.currentZoneId !== localPlayer.currentZoneId) {
-      const updatedDj: Player = { ...currentDj, currentZoneId: localPlayer.currentZoneId }
+    const localHouseId = localPlayer.currentHouseId ?? null
+    const djHouseId = currentDj?.currentHouseId ?? null
+    if (currentDj && (currentDj.currentZoneId !== localPlayer.currentZoneId || djHouseId !== localHouseId)) {
+      const updatedDj: Player = {
+        ...currentDj,
+        currentZoneId: localPlayer.currentZoneId,
+        currentHouseId: localHouseId,
+        ...(djHouseId !== localHouseId ? { x: localPlayer.x, y: localPlayer.y } : {}),
+      }
       useGameStore.getState().setRemotePlayer(updatedDj)
       this.broadcast({
         type: 'PLAYER_UPDATE',
