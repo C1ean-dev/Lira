@@ -1,4 +1,4 @@
-import { normalizeAudioProcessorMode, type AudioProcessorMode, type NoiseEngineStatus } from '../types/audio'
+import { DEFAULT_AUDIO_PROCESSOR_MODE, normalizeAudioProcessorMode, type AudioProcessorMode, type NoiseEngineStatus } from '../types/audio'
 
 export function resolveNoiseProcessorPreference(state: {
   audioProcessorMode?: AudioProcessorMode
@@ -6,7 +6,7 @@ export function resolveNoiseProcessorPreference(state: {
   selectedAudioInput?: string
   micCalibrations?: Record<string, { recommendedMode: AudioProcessorMode }>
 }): AudioProcessorMode {
-  return state.hasUserChosenProcessorMode ? normalizeAudioProcessorMode(state.audioProcessorMode) : 'rnnoise'
+  return state.hasUserChosenProcessorMode ? normalizeAudioProcessorMode(state.audioProcessorMode) : DEFAULT_AUDIO_PROCESSOR_MODE
 }
 
 export function noiseSuppressionDisplay(

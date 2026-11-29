@@ -11,7 +11,7 @@ import { useGameStore } from '../store/useGameStore'
 import { useSpotifyJamStore } from '../store/useSpotifyJamStore'
 import { setDjListeningVolume } from './djListeningVolume'
 import { PeerManager } from '../p2p/PeerManager'
-import { SensitivityMode, AudioProcessorMode } from '../types/audio'
+import { DEFAULT_AUDIO_PROCESSOR_MODE, SensitivityMode, AudioProcessorMode } from '../types/audio'
 
 export interface ScreenShareConfig {
   captureMethod?: 'auto' | 'wgc' | 'dxgi' | 'bitblt' | 'graphics-hook'
@@ -65,7 +65,7 @@ export class MediaManager {
   private screenGainNode: GainNode | null = null
   private screenDuckInterval: number | null = null
   private callAudioIsolator: CallAudioIsolator | null = null
-  private currentProcessorMode: AudioProcessorMode = 'rnnoise'
+  private currentProcessorMode: AudioProcessorMode = DEFAULT_AUDIO_PROCESSOR_MODE
 
   private isRecoveringScreenShare: boolean = false
   private isStoppingScreenShare: boolean = false
