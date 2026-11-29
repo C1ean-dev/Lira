@@ -5,7 +5,7 @@ import {
   processAudioBufferOffline,
 } from './audioBufferUtils'
 import { calculateRecommendedSensitivity } from './autoGate'
-import type { AudioProcessorMode, SensitivityMode } from '../types/audio'
+import { DEFAULT_AUDIO_PROCESSOR_MODE, type AudioProcessorMode, type SensitivityMode } from '../types/audio'
 
 export { calculateRecommendedSensitivity }
 
@@ -301,7 +301,7 @@ export class MicCalibrator {
         noiseFloorDb: -100,
         peakRmsDb: -100,
         snrDb: 0,
-        recommendedMode: 'rnnoise',
+        recommendedMode: DEFAULT_AUDIO_PROCESSOR_MODE,
         recommendedSensitivity: calculateRecommendedSensitivity(0),
         gateMode,
         durationMs: elapsedMs,
@@ -315,7 +315,6 @@ export class MicCalibrator {
     const peakRmsDb = peakRms > 0 ? 20 * Math.log10(peakRms) : -120
     const snrDb = Math.max(0, peakRmsDb - noiseFloorDb)
 
-    const recommendedMode: AudioProcessorMode = 'rnnoise'
 
     const recommendedSensitivity = calculateRecommendedSensitivity(median)
 
@@ -323,7 +322,7 @@ export class MicCalibrator {
       noiseFloorDb,
       peakRmsDb,
       snrDb,
-      recommendedMode,
+      recommendedMode: DEFAULT_AUDIO_PROCESSOR_MODE,
       recommendedSensitivity,
       gateMode,
       durationMs: elapsedMs,

@@ -25,6 +25,7 @@ vi.mock('../../media/MediaManager', () => ({ MediaManager: { getInstance: vi.fn(
 describe('RNNoise status in audio settings', () => {
   beforeEach(() => {
     state.audioProcessorMode = 'rnnoise'
+    state.hasUserChosenProcessorMode = true
     state.isNoiseSuppressionEnabled = true
     state.rnnoiseStatus = 'ready'
     state.rnnoiseError = null
@@ -90,6 +91,14 @@ describe('RNNoise status in audio settings', () => {
     expect(controls.indexOf('>RNNoise C')).toBeLessThan(controls.indexOf('>RNNoise Rust'))
     expect(controls).not.toContain('DeepFilterNet')
     expect(controls).not.toContain('DSP Clássico')
+  })
+
+  it('displays Rust as the default and C as its active fallback', () => {
+    state.hasUserChosenProcessorMode = false
+    state.rnnoiseRustStatus = 'fallback'
+    const html = renderToStaticMarkup(<AdvancedAudioTab />)
+    expect(html).toContain('RNNoise C ativo — fallback do RNNoise Rust')
+    expect(html).toContain('Motor neural padrão em Rust')
   })
 
   it.each(['ready', 'loading', 'fallback', 'error', 'idle'])('shows suppression disabled when bypassed (engine=%s)', (status) => {

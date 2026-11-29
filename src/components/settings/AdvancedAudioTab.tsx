@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Mic, RotateCw, Check, Volume2 } from 'lucide-react'
 import { useMediaStore } from '../../store/useMediaStore'
 import { MediaManager } from '../../media/MediaManager'
-import { AudioProcessorMode, SensitivityMode } from '../../types/audio'
+import { DEFAULT_AUDIO_PROCESSOR_MODE, AudioProcessorMode, SensitivityMode } from '../../types/audio'
 import { AudioSamplePlayer } from './AudioSamplePlayer'
 import { MultiEngineAudioPlayer } from './MultiEngineAudioPlayer'
 import { ProcessedSampleInfo } from '../../media/MicCalibrator'
@@ -13,7 +13,6 @@ export const AdvancedAudioTab: React.FC = () => {
   const echoCancellation = useMediaStore((s) => s.echoCancellation)
   const autoGainControl = useMediaStore((s) => s.autoGainControl)
   const isNoiseSuppressionEnabled = useMediaStore((s) => s.isNoiseSuppressionEnabled)
-  const audioProcessorMode = useMediaStore((s) => s.audioProcessorMode)
   const processingMode = useMediaStore(resolveNoiseProcessorPreference)
   const selectedAudioInput = useMediaStore((s) => s.selectedAudioInput)
   const micCalibrations = useMediaStore((s) => s.micCalibrations)
@@ -82,6 +81,9 @@ export const AdvancedAudioTab: React.FC = () => {
   }, [lastCalibration])
 
   const currentCalibration = micCalibrations[selectedAudioInput] || null
+  const recommendedMode = lastCalibration?.recommendedMode
+    ?? currentCalibration?.recommendedMode
+    ?? DEFAULT_AUDIO_PROCESSOR_MODE
 
   const handleCalibrate = async () => {
     revokeCalibrationUrls(lastCalibration)
@@ -220,7 +222,7 @@ export const AdvancedAudioTab: React.FC = () => {
           <div className="text-[10px] text-lira-muted leading-snug">
             Deixe ~2 segundos em silêncio e fale uma frase normal (5 segundos).
             Medimos o ruído da sala, sugerimos o melhor motor e gravamos uma
-            amostra para comparar os 2 motores. O RNNoise C é o padrão até você
+            amostra para comparar os 2 motores. O RNNoise Rust é o padrão até você
             escolher outro motor abaixo.
           </div>
 
@@ -372,21 +374,13 @@ export const AdvancedAudioTab: React.FC = () => {
                   label="Motor sugerido:"
                   current={
                     <span className="font-bold text-lira-accent">
-                      {engineModeLabel(
-                        lastCalibration?.recommendedMode ??
-                          currentCalibration?.recommendedMode ??
-                          'rnnoise'
-                      )}
+                      {engineModeLabel(recommendedMode)}
                     </span>
                   }
-                  active={audioProcessorMode === (lastCalibration?.recommendedMode ?? currentCalibration?.recommendedMode ?? 'rnnoise')}
+                  active={processingMode === recommendedMode}
                   onApply={async () => {
-                    const mode =
-                      lastCalibration?.recommendedMode ??
-                      currentCalibration?.recommendedMode ??
-                      'rnnoise'
-                    if (audioProcessorMode === mode) return
-                    setAudioProcessorMode(mode)
+                    if (processingMode === recommendedMode) return
+                    setAudioProcessorMode(recommendedMode)
                     await MediaManager.getInstance().reprocessStream()
                   }}
                   applyLabel="Aplicar motor"
@@ -436,7 +430,7 @@ export const AdvancedAudioTab: React.FC = () => {
                         recommendedMode={lastCalibration.recommendedMode}
                         recommendedSensitivity={lastCalibration.recommendedSensitivity}
                         gateMode={lastCalibration.gateMode}
-                        activeMode={audioProcessorMode}
+                        activeMode={processingMode}
                         samples={lastCalibration.processedSamples}
                         onApplyEngine={async (mode) => {
                           setAudioProcessorMode(mode)
@@ -507,12 +501,12 @@ export const AdvancedAudioTab: React.FC = () => {
                 {
                   id: 'rnnoise',
                   title: 'RNNoise C',
-                  desc: 'Motor neural padrão em C (WASM)',
+                  desc: 'Motor de fallback em C (WASM)',
                 },
                 {
                   id: 'rnnoise-rust',
                   title: 'RNNoise Rust',
-                  desc: 'Motor neural RNNoise 0.2 em Rust (WASM SIMD)',
+                  desc: 'Motor neural padrão em Rust (WASM SIMD)',
                 },
               ] as Array<{ id: AudioProcessorMode; title: string; desc: string }>
             ).map((opt) => {
@@ -525,7 +519,7 @@ export const AdvancedAudioTab: React.FC = () => {
                   key={opt.id}
                   type="button"
                   onClick={async () => {
-                    if (audioProcessorMode === opt.id) return
+                    if (processingMode === opt.id) return
                     setAudioProcessorMode(opt.id)
                     await MediaManager.getInstance().reprocessStream()
                   }}

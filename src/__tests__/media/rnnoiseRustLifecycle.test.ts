@@ -244,6 +244,35 @@ describe('RNNoise Rust lifecycle & cross-fallback', () => {
     mm.stopAllMedia()
   })
 
+  it('starts with Rust without a manual choice and falls back to C if Rust cannot start', async () => {
+    const mm = MediaManager.getInstance()
+    vi.spyOn(mm, 'stopScreenShare').mockImplementation(() => {})
+    const mic = makeMicStream()
+    useMediaStore.setState({
+      audioProcessorMode: 'rnnoise',
+      hasUserChosenProcessorMode: false,
+      isNoiseSuppressionEnabled: true,
+    })
+
+    try {
+      const start = track((mm as any).runEngine(mic, () => {}))
+      await flush()
+      expect(useMediaStore.getState().rnnoiseRustStatus).toBe('loading')
+      lastNode().emit({ type: 'error', message: 'rust init failed' })
+      await flush()
+      expect(useMediaStore.getState().rnnoiseRustStatus).toBe('fallback')
+      expect(useMediaStore.getState().rnnoiseStatus).toBe('loading')
+      lastNode().emit({ type: 'ready' })
+      await flush()
+      expect(start.settled).toBe(true)
+      expect(start.value).not.toBe(mic)
+      expect((mm as any).activeEngine).toBe((mm as any).rnnoiseEngine)
+      expect(useMediaStore.getState().hasUserChosenProcessorMode).toBe(false)
+    } finally {
+      mm.stopAllMedia()
+    }
+  })
+
   it('uses the raw mic after consecutive runtime failures and retries only when requested', async () => {
     const mm = MediaManager.getInstance()
     vi.spyOn(mm, 'stopScreenShare').mockImplementation(() => {})

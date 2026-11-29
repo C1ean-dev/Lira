@@ -1,7 +1,7 @@
 import { createStoredState } from './persistedState'
 import { audioSettingsSchema } from '../validation/schemas'
 import { create } from 'zustand'
-import { SensitivityMode, AudioProcessorMode, SoundTheme, NoiseEngineStatus, normalizeAudioProcessorMode } from '../types/audio'
+import { DEFAULT_AUDIO_PROCESSOR_MODE, SensitivityMode, AudioProcessorMode, SoundTheme, NoiseEngineStatus, normalizeAudioProcessorMode } from '../types/audio'
 import { useGameStore } from './useGameStore'
 import { diagLog, shortId, summarizeStream } from '../utils/diagnosticLogger'
 import { registerReportContext } from '../utils/reportContext'
@@ -215,7 +215,9 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
   manualSensitivityThreshold: saved.manualSensitivityThreshold !== undefined ? saved.manualSensitivityThreshold : 20,
   echoCancellation: saved.echoCancellation !== undefined ? saved.echoCancellation : true,
   autoGainControl: saved.autoGainControl !== undefined ? saved.autoGainControl : true,
-  audioProcessorMode: saved.hasUserChosenProcessorMode === true ? normalizeAudioProcessorMode(saved.audioProcessorMode) : 'rnnoise',
+  audioProcessorMode: saved.hasUserChosenProcessorMode === true
+    ? normalizeAudioProcessorMode(saved.audioProcessorMode)
+    : DEFAULT_AUDIO_PROCESSOR_MODE,
   hasUserChosenProcessorMode: saved.hasUserChosenProcessorMode === true,
   screenShareAudioVolume: saved.screenShareAudioVolume !== undefined ? saved.screenShareAudioVolume : 100,
   duckingEnabled: saved.duckingEnabled !== undefined ? saved.duckingEnabled : true,
