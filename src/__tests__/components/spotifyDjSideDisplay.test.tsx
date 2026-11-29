@@ -19,12 +19,15 @@ const state = vi.hoisted(() => ({
     toggleSideDisplayMinimized: vi.fn(), setModalOpen: vi.fn(), setDjStateInZone: vi.fn(),
     setVolume: vi.fn(), toggleMute: vi.fn(), stopJamInZone: vi.fn(), shareTrackInZone: vi.fn(), removeSharedTrack: vi.fn(),
   },
-  player: { id: 'local', name: 'Pessoa', currentZoneId: 'room' as string | null },
+  player: { id: 'local', name: 'Pessoa', currentZoneId: 'room' as string | null, currentHouseId: null as string | null },
+  houseInteriors: {} as Record<string, any>,
 }))
 
 vi.mock('../../store/useSpotifyJamStore', () => ({ useSpotifyJamStore: (select: any) => select(state.spotify) }))
 vi.mock('../../store/useGameStore', () => ({ useGameStore: (select: any) => select({ localPlayer: state.player }) }))
-vi.mock('../../store/useMapStore', () => ({ useMapStore: (select: any) => select({ mapData: { zones: [{ id: 'room', name: 'Sala privada' }] } }) }))
+vi.mock('../../store/useMapStore', () => ({
+  useMapStore: (select: any) => select({ mapData: { zones: [{ id: 'room', name: 'Sala privada' }], houseInteriors: state.houseInteriors } }),
+}))
 vi.mock('../../services/spotifyDjPlayback', () => ({ commandDjPlayback: vi.fn() }))
 vi.mock('../../services/spotifyDjRequests', () => ({ requestDjSong: vi.fn(), openDjSongRequest: vi.fn(), removeDjSongRequest: vi.fn() }))
 vi.mock('../../services/spotifyDjSearch', () => ({ searchDjSongs: vi.fn() }))
@@ -62,6 +65,8 @@ describe('Spotify DJ side display', () => {
     state.spotify.djStateByZone.room.isDjActive = true
     state.spotify.isSideDisplayMinimized = false
     state.player.currentZoneId = 'room'
+    state.player.currentHouseId = null
+    state.houseInteriors = {}
     state.login.ready = false
   })
   afterEach(() => vi.unstubAllGlobals())
@@ -162,6 +167,24 @@ describe('Spotify DJ side display', () => {
     expect(html).not.toContain('Recomendar')
     expect(html).not.toContain('type="range"')
     expect(html).not.toContain('aria-label="Pedidos de música"')
+  })
+
+  it('shows the house name in both expanded and minimized DJ panels when inside a house', () => {
+    state.player.currentHouseId = 'house-1'
+    state.player.currentZoneId = 'house-zone-house-1'
+    state.houseInteriors = {
+      'house-1': { id: 'house-1', name: 'Cabana do Lago', zones: [] },
+    }
+    state.spotify.isDjModeActive = true
+    state.spotify.isSideDisplayMinimized = false
+    const expanded = renderToStaticMarkup(<SpotifyJamSideDisplay />)
+    expect(expanded).toContain('Cabana do Lago')
+    expect(expanded).not.toContain('Sala Privada')
+
+    state.spotify.isSideDisplayMinimized = true
+    const minimized = renderToStaticMarkup(<SpotifyJamSideDisplay />)
+    expect(minimized).toContain('Cabana do Lago')
+    expect(minimized).not.toContain('Sala Privada')
   })
 
   it('does not render outside a room', () => {
