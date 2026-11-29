@@ -11,12 +11,44 @@ import type { NetworkMessage } from '../types/p2p'
 export const BED_INVITE_MS = 20000
 export const BED_SCENE_MS = 12000
 
+function localPeerId(): string | null {
+  return PeerManager.getInstance().getPeerId?.() || null
+}
+
+function playerHouseId(player: Player): string | null {
+  if (player.currentHouseId !== undefined && player.currentHouseId !== null) return player.currentHouseId
+  const game = useGameStore.getState()
+  if (player.id === game.localPlayer.id || (!!player.gameId && player.gameId === game.localPlayer.id)) {
+    return useMapStore.getState().activeHouseId ?? null
+  }
+  return null
+}
+
+function mapForHouse(houseId: string | null) {
+  const rootMap = useMapStore.getState().mapData
+  const interior = houseId ? rootMap.houseInteriors?.[houseId] : undefined
+  return interior ? houseInteriorToMapData(interior) : rootMap
+}
+
+function findBedFurniture(furnitureId: string, houseId?: string | null) {
+  const rootMap = useMapStore.getState().mapData
+  if (houseId) {
+    const inside = rootMap.houseInteriors?.[houseId]?.furniture.find(item => item.id === furnitureId)
+    if (inside) return inside
+  }
+  const exterior = rootMap.furniture.find(item => item.id === furnitureId)
+  if (exterior) return exterior
+  for (const interior of Object.values(rootMap.houseInteriors || {})) {
+    const found = interior.furniture.find(item => item.id === furnitureId)
+    if (found) return found
+  }
+  return undefined
+}
+
 function occupiedBed(player: Player) {
   if (!player.seatedOn || player.isMoving || player.isDjBot ||
     (player.id === useGameStore.getState().localPlayer.id && useMapStore.getState().isEditorOpen)) return null
-  const rootMap = useMapStore.getState().mapData
-  const interior = player.currentHouseId ? rootMap.houseInteriors?.[player.currentHouseId] : undefined
-  const map = interior ? houseInteriorToMapData(interior) : rootMap
+  const map = mapForHouse(playerHouseId(player))
   const seat = findFurnitureSeatAt(player.x + .5, player.y + .5, map) || findFurnitureSeatById(player.seatedOn, map)
   if (!seat || seat.id !== player.seatedOn) return null
   if (Math.abs(player.x - seat.x) > 1.0 || Math.abs(player.y - seat.y) > 1.0) return null
@@ -31,7 +63,9 @@ export function getLocalBed() {
 }
 
 function findPlayer(players: Player[], id: string) {
-  return players.find(p => p.id === id || (p.gameId && p.gameId === id))
+  const local = useGameStore.getState().localPlayer
+  const peerId = localPeerId()
+  return players.find(p => p.id === id || (!!p.gameId && p.gameId === id) || (p.id === local.id && !!peerId && peerId === id))
 }
 
 function validPair(session: Pick<BedSession, 'roomId' | 'furnitureId' | 'initiatorId' | 'targetId'>) {
@@ -44,7 +78,7 @@ function validPair(session: Pick<BedSession, 'roomId' | 'furnitureId' | 'initiat
   const aZone = a.currentZoneId ?? null
   const bZone = b.currentZoneId ?? null
   if (aZone !== bZone) return false
-  if ((a.currentHouseId ?? null) !== (b.currentHouseId ?? null)) return false
+  if (playerHouseId(a) !== playerHouseId(b)) return false
   const aBed = occupiedBed(a), bBed = occupiedBed(b)
   return !!aBed && !!bBed && aBed.furniture.id === session.furnitureId && bBed.furniture.id === session.furnitureId && aBed.seat.id !== bBed.seat.id
 }
@@ -78,8 +112,10 @@ export function receiveBedInteraction(message: NetworkMessage): boolean {
   const allPlayers = [game.localPlayer, ...Object.values(game.remotePlayers)]
   const matchesSender = (targetId: string, senderId: string) => {
     if (targetId === senderId) return true
-    const p = allPlayers.find(pl => pl.id === targetId || (pl.gameId && pl.gameId === targetId))
-    return !!p && (p.id === senderId || p.gameId === senderId)
+    const p = findPlayer(allPlayers, targetId)
+    if (!p) return false
+    const peerId = p.id === game.localPlayer.id ? localPeerId() : null
+    return p.id === senderId || p.gameId === senderId || (!!peerId && peerId === senderId)
   }
 
   if (payload.action === 'invite') {
@@ -160,7 +196,7 @@ export function handleBedInteractionKey(): boolean {
 export function handleBedInteractionShortcut(event: KeyboardEvent): boolean {
   const target = event.target as HTMLElement | null
   if (event.key.toLowerCase() !== 'e' || event.ctrlKey || event.altKey || event.metaKey ||
-    target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target?.tagName || '')) return false
+    target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName || '')) return false
   if (!getLocalBed()) return false
   event.preventDefault()
   if (!event.repeat) handleBedInteractionKey()
@@ -170,7 +206,11 @@ export function handleBedInteractionShortcut(event: KeyboardEvent): boolean {
 export function getBedScene(furnitureId: string, now = Date.now()) {
   const session = useBedStore.getState().sessions[furnitureId]
   if (!session || session.stage !== 'active' || !isCurrent(session, now)) return null
-  const furniture = useMapStore.getState().mapData.furniture.find(item => item.id === furnitureId)
+  const game = useGameStore.getState()
+  const players = [game.localPlayer, ...Object.values(game.remotePlayers)]
+  const initiator = findPlayer(players, session.initiatorId)
+  const houseId = initiator ? playerHouseId(initiator) : null
+  const furniture = findBedFurniture(furnitureId, houseId)
   const animation = furniture && useCustomAssetsStore.getState().getAssetById(furniture.defId)?.bedAnimation
   if (!animation?.frames.length) return null
   const elapsed = Math.max(0, now - session.acceptedAt!)
