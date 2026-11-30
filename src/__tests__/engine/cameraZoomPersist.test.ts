@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { CameraManager } from '../../engine/camera/CameraManager'
+import { CameraManager, DEFAULT_CAMERA_ZOOM } from '../../engine/camera/CameraManager'
 import { useGameStore } from '../../store/useGameStore'
 
 describe('CameraManager - zoom persistente', () => {
@@ -45,16 +45,18 @@ describe('CameraManager - zoom persistente', () => {
     expect(useGameStore.getState().cameraZoom).toBe(camera.zoom)
   })
 
-  it('nova instância restaura o zoom persistido em vez do 1.6 padrão', () => {
-    useGameStore.getState().setCameraZoom(2.2)
+  it('nova instância restaura o zoom persistido em vez do padrão mais próximo', () => {
+    useGameStore.getState().setCameraZoom(2.8)
     const camera = new CameraManager()
-    expect(camera.zoom).toBe(2.2)
+    expect(camera.zoom).toBe(2.8)
   })
 
-  it('sem zoom persistido, nova instância usa o padrão 1.6 (fit inicial decide)', () => {
+  it('sem zoom persistido, nova instância usa o DEFAULT_CAMERA_ZOOM mais próximo (>= 2.0)', () => {
     expect(useGameStore.getState().cameraZoom).toBeNull()
     const camera = new CameraManager()
-    expect(camera.zoom).toBe(1.6)
+    expect(DEFAULT_CAMERA_ZOOM).toBeGreaterThanOrEqual(2.0)
+    expect(camera.zoom).toBe(DEFAULT_CAMERA_ZOOM)
+    expect(camera.zoom).toBe(2.4)
   })
 
   it('store rejeita zoom salvo inválido e normaliza set inválido', () => {
