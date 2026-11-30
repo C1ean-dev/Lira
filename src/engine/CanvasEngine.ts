@@ -37,6 +37,7 @@ export class CanvasEngine {
   private repairingPosition = false
   private portalCooldownUntil: number = 0
   private lastProximityCheckAt: number = 0
+  private frameListeners = new Set<() => void>()
 
   public camera: CameraManager
   public input: InputHandler
@@ -72,6 +73,13 @@ export class CanvasEngine {
     if (viewportHost && typeof document !== 'undefined') {
       this.pixiRenderer = new PixiWorldRenderer(viewportHost, onRenderError)
       void this.pixiRenderer.init()
+    }
+  }
+
+  public onFrame(listener: () => void): () => void {
+    this.frameListeners.add(listener)
+    return () => {
+      this.frameListeners.delete(listener)
     }
   }
 
@@ -286,6 +294,7 @@ export class CanvasEngine {
 
   public dispose() {
     this.stop()
+    this.frameListeners.clear()
     this.pixiRenderer?.dispose()
     this.pixiRenderer = null
   }
@@ -571,6 +580,9 @@ export class CanvasEngine {
       destination: this.input.finalDestination,
       isShiftPressed: this.isShiftPressed,
     })
+    for (const listener of this.frameListeners) {
+      listener()
+    }
   }
 
   public screenToTile(screenX: number, screenY: number, snapStep?: number): { x: number; y: number } {
