@@ -1,3 +1,5 @@
+import { xmlEscape } from '../../assets/atlasXml'
+
 export interface SpriteInput {
   name: string
   dataUrl?: string
@@ -36,13 +38,13 @@ export function generateSparrowXml(
   imagePath: string,
   subTextures: PackedSubTexture[]
 ): string {
-  let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<TextureAtlas imagePath="${imagePath}">\n`
+  let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<TextureAtlas imagePath="${xmlEscape(imagePath)}">\n`
   for (const sub of subTextures) {
     const frameAttrs =
       sub.frameX !== undefined && sub.frameY !== undefined
         ? ` frameX="${sub.frameX}" frameY="${sub.frameY}" frameWidth="${sub.frameWidth || sub.width}" frameHeight="${sub.frameHeight || sub.height}"`
         : ''
-    xml += `  <SubTexture name="${sub.name}" x="${sub.x}" y="${sub.y}" width="${sub.width}" height="${sub.height}"${frameAttrs}/>\n`
+    xml += `  <SubTexture name="${xmlEscape(sub.name)}" x="${sub.x}" y="${sub.y}" width="${sub.width}" height="${sub.height}"${frameAttrs}/>\n`
   }
   xml += `</TextureAtlas>`
   return xml

@@ -136,6 +136,26 @@ describe.skipIf(!canRun)('scripts/error-reports.js with a bundle sent by a user'
     expect(runZip('--fp', fingerprint).stdout).toContain('ERROR  [Storage] quota exceeded Error: quota exceeded')
   })
 
+  it('checks the expanded size only for reports selected by day', () => {
+    const zip = fs.readFileSync(zipPath)
+    let offset = zip.readUInt32LE(zip.length - 6)
+    while (zip.readUInt32LE(offset) === 0x02014b50) {
+      const nameLength = zip.readUInt16LE(offset + 28)
+      const name = zip.toString('utf8', offset + 46, offset + 46 + nameLength)
+      if (name === 'lira-reports-2026-10-03.jsonl') {
+        zip.writeUInt32LE(64 * 1024 * 1024 + 1, offset + 24)
+        break
+      }
+      offset += 46 + nameLength + zip.readUInt16LE(offset + 30) + zip.readUInt16LE(offset + 32)
+    }
+    fs.writeFileSync(zipPath, zip)
+
+    expect(runZip().stdout).toContain('2 different errors, 2 occurrences')
+    const oversized = runZip('--day', '2026-10-03')
+    expect(oversized.status).toBe(1)
+    expect(oversized.stderr).toContain('exceed the maximum expanded size')
+  })
+
   it('says so when the file is not a zip', () => {
     fs.writeFileSync(zipPath, 'this is not a zip archive at all')
     const result = runZip()

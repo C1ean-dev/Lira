@@ -1,4 +1,4 @@
-import zlib from 'zlib'
+import zlib from 'node:zlib'
 
 const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 const DATA_URL_PREFIX = 'data:image/png;base64,'
@@ -9,28 +9,12 @@ export const MAX_PIXELS = 2000000
 
 const COLOUR_CHUNKS = new Set(['sRGB', 'iCCP', 'gAMA', 'cHRM', 'cICP'])
 
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256)
-  for (let n = 0; n < 256; n++) {
-    let c = n
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-    table[n] = c >>> 0
-  }
-  return table
-})()
-
-function crc32(bytes: Buffer): number {
-  let c = 0xffffffff
-  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8)
-  return (c ^ 0xffffffff) >>> 0
-}
-
 function makeChunk(type: string, data: Buffer = Buffer.alloc(0)): Buffer {
   const out = Buffer.alloc(12 + data.length)
   out.writeUInt32BE(data.length, 0)
   out.write(type, 4, 'ascii')
   data.copy(out, 8)
-  out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length)
+  out.writeUInt32BE(zlib.crc32(out.subarray(4, 8 + data.length)), 8 + data.length)
   return out
 }
 
@@ -47,7 +31,7 @@ function parseChunks(png: Buffer): Chunk[] | null {
   while (off + 12 <= png.length) {
     const end = off + 12 + png.readUInt32BE(off)
     if (end > png.length) return null
-    if (png.readUInt32BE(end - 4) !== crc32(png.subarray(off + 4, end - 4))) return null
+    if (png.readUInt32BE(end - 4) !== zlib.crc32(png.subarray(off + 4, end - 4))) return null
     const type = png.toString('latin1', off + 4, off + 8)
     chunks.push({ type, data: png.subarray(off + 8, end - 4), raw: png.subarray(off, end) })
     off = end

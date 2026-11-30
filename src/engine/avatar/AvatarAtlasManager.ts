@@ -1,19 +1,6 @@
-export interface SubTexture {
-  name: string
-  x: number
-  y: number
-  width: number
-  height: number
-  frameX?: number
-  frameY?: number
-  frameWidth?: number
-  frameHeight?: number
-}
+import { parseTextureAtlasRoot, readTextureAtlas, type SubTexture, type TextureAtlasData } from '../../assets/atlasXml'
 
-export interface TextureAtlasData {
-  imagePath: string
-  subTextures: Map<string, SubTexture>
-}
+export type { SubTexture, TextureAtlasData }
 
 export class AvatarAtlasManager {
   private static atlases: Map<string, TextureAtlasData> = new Map()
@@ -26,122 +13,11 @@ export class AvatarAtlasManager {
   }
 
   static parseAtlasXml(xmlString: string): TextureAtlasData {
-    const result: TextureAtlasData = {
-      imagePath: '',
-      subTextures: new Map(),
-    }
-
-    if (!xmlString || typeof xmlString !== 'string') {
-      return result
-    }
-
     try {
-      if (typeof DOMParser !== 'undefined') {
-        const parser = new DOMParser()
-        const doc = parser.parseFromString(xmlString, 'application/xml')
-
-        const parserError = doc.querySelector('parsererror')
-        if (parserError) {
-          return this.parseAtlasXmlWithRegex(xmlString)
-        }
-
-        const atlasNode = doc.querySelector('TextureAtlas')
-        if (atlasNode) {
-          result.imagePath = atlasNode.getAttribute('imagePath') || ''
-
-          const subNodes = atlasNode.querySelectorAll('SubTexture')
-          subNodes.forEach((node) => {
-            const name = node.getAttribute('name')
-            const xStr = node.getAttribute('x')
-            const yStr = node.getAttribute('y')
-            const wStr = node.getAttribute('width')
-            const hStr = node.getAttribute('height')
-
-            if (name && xStr !== null && yStr !== null && wStr !== null && hStr !== null) {
-              const x = parseFloat(xStr)
-              const y = parseFloat(yStr)
-              const width = parseFloat(wStr)
-              const height = parseFloat(hStr)
-
-              if (!isNaN(x) && !isNaN(y) && !isNaN(width) && !isNaN(height)) {
-                const sub: SubTexture = { name, x, y, width, height }
-
-                const fx = node.getAttribute('frameX')
-                const fy = node.getAttribute('frameY')
-                const fw = node.getAttribute('frameWidth')
-                const fh = node.getAttribute('frameHeight')
-
-                if (fx !== null && !isNaN(parseFloat(fx))) sub.frameX = parseFloat(fx)
-                if (fy !== null && !isNaN(parseFloat(fy))) sub.frameY = parseFloat(fy)
-                if (fw !== null && !isNaN(parseFloat(fw))) sub.frameWidth = parseFloat(fw)
-                if (fh !== null && !isNaN(parseFloat(fh))) sub.frameHeight = parseFloat(fh)
-
-                result.subTextures.set(name, sub)
-              }
-            }
-          })
-
-          return result
-        }
-      }
+      return readTextureAtlas(parseTextureAtlasRoot(xmlString))
     } catch {
+      return { imagePath: '', subTextures: new Map() }
     }
-
-    return this.parseAtlasXmlWithRegex(xmlString)
-  }
-
-  private static parseAtlasXmlWithRegex(xmlString: string): TextureAtlasData {
-    const result: TextureAtlasData = {
-      imagePath: '',
-      subTextures: new Map(),
-    }
-
-    const atlasMatch = xmlString.match(/<TextureAtlas[^>]*imagePath=["']([^"']*)["']/i)
-    if (atlasMatch) {
-      result.imagePath = atlasMatch[1]
-    }
-
-    const subTextureRegex = /<SubTexture\s+([^>]+)\/?>/gi
-    let match: RegExpExecArray | null
-
-    while ((match = subTextureRegex.exec(xmlString)) !== null) {
-      const attrsStr = match[1]
-      const attrs: Record<string, string> = {}
-      const attrRegex = /([a-zA-Z0-9_-]+)=["']([^"']*)["']/g
-      let attrMatch: RegExpExecArray | null
-
-      while ((attrMatch = attrRegex.exec(attrsStr)) !== null) {
-        attrs[attrMatch[1]] = attrMatch[2]
-      }
-
-      const { name, x, y, width, height, frameX, frameY, frameWidth, frameHeight } = attrs
-
-      if (name && x !== undefined && y !== undefined && width !== undefined && height !== undefined) {
-        const numX = parseFloat(x)
-        const numY = parseFloat(y)
-        const numW = parseFloat(width)
-        const numH = parseFloat(height)
-
-        if (!isNaN(numX) && !isNaN(numY) && !isNaN(numW) && !isNaN(numH)) {
-          const sub: SubTexture = {
-            name,
-            x: numX,
-            y: numY,
-            width: numW,
-            height: numH,
-          }
-
-          if (frameX !== undefined && !isNaN(parseFloat(frameX))) sub.frameX = parseFloat(frameX)
-          if (frameY !== undefined && !isNaN(parseFloat(frameY))) sub.frameY = parseFloat(frameY)
-          if (frameWidth !== undefined && !isNaN(parseFloat(frameWidth))) sub.frameWidth = parseFloat(frameWidth)
-          if (frameHeight !== undefined && !isNaN(parseFloat(frameHeight))) sub.frameHeight = parseFloat(frameHeight)
-
-          result.subTextures.set(name, sub)
-        }
-      }
-    }
-
-    return result
   }
 
   static registerAtlasXml(category: string, xmlString: string, imageSrc?: string): TextureAtlasData {
