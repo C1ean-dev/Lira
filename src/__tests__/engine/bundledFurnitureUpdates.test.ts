@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() })
 })
 afterEach(() => vi.unstubAllGlobals())
-it('upgrades all five PR 82 furniture definitions with existing IDs and persists them across restart', async () => {
+it('upgrades the shipped PR 82 furniture definitions with existing IDs and persists them across restart', async () => {
   const bundled = shipped()
   const older = relocate(previousFurniture) as CustomAsset[]
   vi.mocked(loadStoredLibrary).mockResolvedValueOnce({ assets: bundled.assets.map(asset => older.find(old => old.id === asset.id) || asset), categories: [...bundled.categories, 'Pessoal'] })
@@ -58,7 +58,11 @@ it('preserves personal edits, creations and deletions while applying the remaini
   expect(state.getAssetById(personalEdit.id)).toEqual(personalEdit)
   expect(state.getAssetById(custom.id)).toEqual(custom)
   expect(state.getAssetById(removed)).toBeUndefined()
-  for (const old of older.slice(2)) expect(state.getAssetById(old.id)).toEqual(bundled.assets.find(a => a.id === old.id))
+  for (const old of older.slice(2)) {
+    const replacement = bundled.assets.find(asset => asset.id === old.id)
+    // An older profile keeps its copy when a furniture definition leaves the bundle.
+    expect(state.getAssetById(old.id)).toEqual(replacement ?? old)
+  }
 })
 it('keeps the previous library intact when persisting same-ID updates fails', async () => {
   const bundled = shipped()
