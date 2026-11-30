@@ -128,7 +128,7 @@ while ($null -ne ($line = [Console]::ReadLine())) {
 `
 
 function resolveCacheDirectory(): string {
-  const preferred = path.resolve('node_modules/.cache/lira-test-io')
+  const preferred = path.resolve('.scratch/build-cache/lira-test-io')
   try {
     mkdirSync(preferred, { recursive: true })
     return preferred

@@ -15,6 +15,49 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    name: Prepare Draft Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag_name: ${{ steps.tag.outputs.tag_name }}
+      version: ${{ steps.tag.outputs.version }}
+      release_title: ${{ steps.tag.outputs.release_title }}
+      version_code: ${{ steps.tag.outputs.version_code }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+
+      - name: Allocate Dynamic Version Tag
+        id: tag
+        run: |
+          git fetch origin --tags --force
+          node scripts/bump-version.js --print-only
+
+      - name: Create Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.tag.outputs.tag_name }}
+          RELEASE_TITLE: ${{ steps.tag.outputs.release_title }}
+        run: |
+          if gh release view "$TAG_NAME" --json isDraft -q .isDraft 2>/dev/null | grep -q '^true$'; then
+            gh release delete "$TAG_NAME" --yes
+          fi
+          gh release create "$TAG_NAME" \
+            --draft \
+            --target "${{ github.sha }}" \
+            --title "$RELEASE_TITLE" \
+            --generate-notes
+
   verify-rnnoise-wasm:
     name: Verify RNNoise Rust WASM
     runs-on: windows-latest
@@ -23,6 +66,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -36,18 +81,16 @@ jobs:
       - name: Verify packaged WASM against the locked build
         run: node --test scripts/rnnoise-rust-artifact.test.mjs
 
-  build-and-release:
-    name: Build and Release Windows App
-    runs-on: [self-hosted, windows, x64]
-    needs: verify-rnnoise-wasm
-    outputs:
-      tag_name: ${{ steps.tag.outputs.tag_name }}
-
+  test-unit-and-browser:
+    name: Unit and Core Browser Tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -55,24 +98,99 @@ jobs:
           node-version-file: '.node-version'
           cache: 'npm'
 
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Cache TypeScript incremental build info
+        uses: actions/cache@v4
+        with:
+          path: .scratch/build-cache
+          key: build-cache-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
+          restore-keys: |
+            build-cache-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
+
       - name: Install dependencies
-        run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+        run: npm ci --prefer-offline --no-audit --no-fund
 
-      - name: Run Test Suite
-        run: npm test
+      - name: Run Unit Test Suite
+        run: npm run test:unit:ci
 
-      - name: Install browser for core call tests
-        run: npx playwright install chromium
+      - name: Ensure browser for core call tests
+        run: node scripts/ensure-playwright-chromium.mjs
 
       - name: Verify calls and screen sharing before packaging
         run: npm run test:core:browser
 
-      - name: Generate Dynamic Version Tag and Bump package.json
-        id: tag
+  test-installer-windows:
+    name: Windows Installer Tests
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Cache Windows test harness
+        uses: actions/cache@v4
+        with:
+          path: .scratch/build-cache/lira-test-io
+          key: lira-test-io-${{ runner.os }}-${{ hashFiles('src/__tests__/helpers/updateIoHarness.ts', 'build/*.ps1') }}
+
+      - name: Install dependencies
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Run Windows Installer Tests
+        run: npm run test:installer:win
+
+  build-and-release:
+    name: Build and Release Windows App
+    needs: prepare
+    runs-on: [self-hosted, windows, x64]
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          clean: false
+
+      - name: Clean workspace while preserving caches
         shell: bash
         run: |
-          git fetch origin --tags
-          node scripts/bump-version.js
+          git reset --hard
+          git clean -fdx \
+            -e node_modules \
+            -e .scratch/build-cache \
+            -e .scratch/gstreamer-runtime \
+            -e native/bin \
+            -e native/process-audio-capture/obj
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+
+      - name: Sync dependencies
+        run: node scripts/ci-sync-deps.mjs
+
+      - name: Set package.json version
+        run: node scripts/bump-version.js --set-version "${{ needs.prepare.outputs.version }}"
 
       - name: Clean previous release artifacts
         run: |
@@ -80,7 +198,6 @@ jobs:
 
       - name: Build and Package Electron App
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
           VITE_TURN_URLS: ${{ secrets.VITE_TURN_URLS }}
           VITE_TURN_USERNAME: ${{ secrets.VITE_TURN_USERNAME }}
@@ -88,42 +205,68 @@ jobs:
           VITE_TURN_CREDENTIALS_URL: ${{ secrets.VITE_TURN_CREDENTIALS_URL }}
         run: npm run build
 
-      - name: Create or Update GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.tag.outputs.tag_name }}
-          target_commitish: ${{ github.sha }}
-          name: ${{ steps.tag.outputs.release_title }}
-          draft: false
-          prerelease: false
-          generate_release_notes: true
-          files: |
-            release/*.exe
-            release/lira-win-x64-incremental.json.gz
-            release/lira-win-x64-payload.pack
+      - name: Upload Windows artifacts to draft release
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+        run: |
+          shopt -s nullglob
+          EXE_FILES=(release/*.exe)
+          if [ "${#EXE_FILES[@]}" -eq 0 ]; then
+            echo "No Windows installer (.exe) found in release/" >&2
+            exit 1
+          fi
+          gh release upload "$TAG_NAME" \
+            "${EXE_FILES[@]}" \
+            "release/lira-win-x64-incremental.json.gz" \
+            "release/lira-win-x64-payload.pack" \
+            --clobber
 
   android:
     name: Android APK
-    needs: build-and-release
+    needs: prepare
     uses: ./.github/workflows/android.yml
     with:
-      tag_name: ${{ needs.build-and-release.outputs.tag_name }}
+      tag_name: ${{ needs.prepare.outputs.tag_name }}
+      version: ${{ needs.prepare.outputs.version }}
+      version_code: ${{ needs.prepare.outputs.version_code }}
+      commit_sha: ${{ github.sha }}
     secrets: inherit
     permissions:
       contents: write
 
-  prune-releases:
-    name: Prune Old Releases
-    needs: [build-and-release, android]
-    runs-on: [self-hosted, windows, x64]
+  publish:
+    name: Publish GitHub Release
+    needs:
+      - prepare
+      - verify-rnnoise-wasm
+      - test-unit-and-browser
+      - test-installer-windows
+      - build-and-release
+      - android
+    runs-on: ubuntu-latest
     permissions:
       contents: write
+    steps:
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+        run: gh release edit "$TAG_NAME" -R "$GH_REPO" --draft=false --latest
 
+  prune-releases:
+    name: Prune Old Releases
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -134,5 +277,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          CURRENT_RELEASE_TAG: ${{ needs.build-and-release.outputs.tag_name }}
+          CURRENT_RELEASE_TAG: ${{ needs.prepare.outputs.tag_name }}
         run: node scripts/prune-releases.mjs

@@ -25,8 +25,15 @@ ensureNativeSpacesFile(path.resolve(__dirname, 'src/data/nativeSpaces.json'))
 const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, './package.json'), 'utf-8'))
 const appVersion = process.env.VITE_APP_VERSION || process.env.LIRA_VERSION_NAME || pkg.version || '1.0.0'
 const enableElectron = !process.env.VITEST && process.env.LIRA_TARGET !== 'web'
-const defaultVitestWorkers = Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 2)))
+const skipBoardPrebundle = process.env.LIRA_RUN_BROWSER_TESTS === '1'
+const defaultVitestWorkers = process.env.CI
+  ? Math.max(2, Math.min(8, os.availableParallelism()))
+  : Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 2)))
 const require = createRequire(import.meta.url)
+
+function isLegacyLibraryAtlas(name: string): boolean {
+  return /^library(?:-[a-f0-9]{64})?\.png$/.test(name) || name === 'library.xml'
+}
 
 export default defineConfig({
   define: {
@@ -86,8 +93,33 @@ export default defineConfig({
       apply: 'build',
       writeBundle(output) {
         if (!output.dir) this.error('Diretório de distribuição ausente')
-        const removed = prepareProductionLibrary(path.resolve(output.dir, 'assets/library'))
-        if (removed.files) this.info(`Atlas legados omitidos: ${removed.files} arquivos, ${(removed.bytes / 1000000).toFixed(1)} MB`)
+        const outputDir = path.resolve(output.dir)
+        const publicDir = path.resolve(__dirname, 'public')
+        const sourceLibraryDir = path.join(publicDir, 'assets', 'library')
+        const hasCatalog = fs.existsSync(path.join(sourceLibraryDir, 'catalog.json'))
+
+        let skippedLegacyFiles = 0
+        let skippedLegacyBytes = 0
+        if (fs.existsSync(publicDir)) {
+          fs.cpSync(publicDir, outputDir, {
+            recursive: true,
+            filter: src => {
+              if (!hasCatalog) return true
+              if (path.dirname(src) === sourceLibraryDir && isLegacyLibraryAtlas(path.basename(src))) {
+                skippedLegacyFiles++
+                try { skippedLegacyBytes += fs.statSync(src).size } catch {}
+                return false
+              }
+              return true
+            },
+          })
+        }
+
+        // Always verify SHA-256 of every distributed sprite in dist/assets/library.
+        const removed = prepareProductionLibrary(path.resolve(outputDir, 'assets/library'))
+        const totalFiles = skippedLegacyFiles + removed.files
+        const totalBytes = skippedLegacyBytes + removed.bytes
+        if (totalFiles) this.info(`Atlas legados omitidos: ${totalFiles} arquivos, ${(totalBytes / 1000000).toFixed(1)} MB`)
       },
     },
     {
@@ -310,6 +342,8 @@ export default defineConfig({
   worker: { format: 'es' },
   build: {
     chunkSizeWarningLimit: 6000,
+    copyPublicDir: false,
+    reportCompressedSize: false,
     sourcemap: 'hidden',
     rollupOptions: { output: { sourcemapExcludeSources: true } },
   },
