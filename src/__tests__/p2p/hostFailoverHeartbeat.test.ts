@@ -509,6 +509,18 @@ describe('host recovery in a room whose clients only have a data connection to t
     vi.advanceTimersByTime(2500)
     expect(FakeConn.instances).toHaveLength(2)
   })
+
+  it('records the observed data failure when losing the host', () => {
+    client()
+    const conn = connection(HOST)
+    conn.emit('error', { type: 'negotiation-failed' })
+    conn.close()
+    expect(manager.endMediaCallWithPeer).toHaveBeenCalledWith(HOST, 'data-negotiation-failed')
+    expect(appTrail.list()).toContainEqual(expect.objectContaining({
+      cat: 'room', event: 'host-recovery-start',
+      data: expect.objectContaining({ hostPeerId: HOST, reason: 'data-negotiation-failed' }),
+    }))
+  })
 })
 
 describe('manual connection host transfer', () => {
