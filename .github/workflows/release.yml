@@ -58,8 +58,39 @@ jobs:
             --title "$RELEASE_TITLE" \
             --generate-notes
 
+  check-pr-ci:
+    name: Check for reusable PR tests
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      reuse: ${{ steps.pr-ci.outputs.reuse }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+
+      - name: Match PR approval to the release Git tree
+        id: pr-ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/find-release-pr-ci.mjs
+
   verify-rnnoise-wasm:
     name: Verify RNNoise Rust WASM
+    needs: check-pr-ci
+    if: ${{ !cancelled() && (needs.check-pr-ci.result != 'success' || needs.check-pr-ci.outputs.reuse != 'true') }}
     runs-on: windows-latest
     permissions:
       contents: read
@@ -83,6 +114,8 @@ jobs:
 
   test-unit-and-browser:
     name: Unit and Core Browser Tests
+    needs: check-pr-ci
+    if: ${{ !cancelled() && (needs.check-pr-ci.result != 'success' || needs.check-pr-ci.outputs.reuse != 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -128,6 +161,8 @@ jobs:
 
   test-installer-windows:
     name: Windows Installer Tests
+    needs: check-pr-ci
+    if: ${{ !cancelled() && (needs.check-pr-ci.result != 'success' || needs.check-pr-ci.outputs.reuse != 'true') }}
     runs-on: windows-latest
     permissions:
       contents: read
@@ -240,11 +275,21 @@ jobs:
     name: Publish GitHub Release
     needs:
       - prepare
+      - check-pr-ci
       - verify-rnnoise-wasm
       - test-unit-and-browser
       - test-installer-windows
       - build-and-release
       - android
+    if: >-
+      ${{ !cancelled() &&
+          needs.prepare.result == 'success' &&
+          needs.build-and-release.result == 'success' &&
+          needs.android.result == 'success' &&
+          ((needs.check-pr-ci.result == 'success' && needs.check-pr-ci.outputs.reuse == 'true') ||
+           (needs.verify-rnnoise-wasm.result == 'success' &&
+            needs.test-unit-and-browser.result == 'success' &&
+            needs.test-installer-windows.result == 'success')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
