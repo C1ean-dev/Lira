@@ -17,6 +17,12 @@ describe('update buttons wait for the saved installer', () => {
     ['navigation', (ready: boolean) => <TopNavBar onOpenAvatarModal={() => {}} onApplyUpdate={() => {}} hasUpdate isUpdateReady={ready} />],
   ] as const
 
+  it('shows lobby settings next to the update controls and removes the old audio prompt', () => {
+    const html = renderToStaticMarkup(components[0][1](true))
+    expect(html).toMatch(/aria-label="Instalar atualização"[\s\S]*aria-label="Configurações"/)
+    expect(html).not.toContain('Configurar Áudio')
+  })
+
   it.each(components)('hides the %s update action until the download completes', (_name, render) => {
     expect(renderToStaticMarkup(render(false))).not.toContain('aria-label="Instalar atualização"')
     expect(renderToStaticMarkup(render(true))).toContain('aria-label="Instalar atualização"')

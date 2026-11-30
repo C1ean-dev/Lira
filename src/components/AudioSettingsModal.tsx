@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { X, Sliders, Mic, Sparkles, Monitor, Bug } from 'lucide-react'
+import { X, Sliders, Mic, Sparkles, Monitor, Bug, Wrench } from 'lucide-react'
 import { useMediaStore } from '../store/useMediaStore'
 import { MediaManager } from '../media/MediaManager'
 import { ExportLogsButton } from './ExportLogsButton'
@@ -8,6 +8,15 @@ import { AudioDeviceInfo } from '../types/audio'
 import { AudioDevicesTab } from './settings/AudioDevicesTab'
 import { AdvancedAudioTab } from './settings/AdvancedAudioTab'
 import { SystemSettingsTab } from './settings/SystemSettingsTab'
+import { MaintenanceTab } from './settings/MaintenanceTab'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
+
+const settingsTabs = [
+  { value: 'devices', label: 'Áudio & Câmera', Icon: Mic },
+  { value: 'advanced', label: 'Anti-Eco & DSP', Icon: Sparkles },
+  { value: 'system', label: 'Sistema & Inicialização', Icon: Monitor },
+  { value: 'maintenance', label: 'Manutenção', Icon: Wrench },
+]
 
 export const AudioSettingsModal: React.FC = () => {
   const isSettingsModalOpen = useMediaStore((s) => s.isSettingsModalOpen)
@@ -17,7 +26,7 @@ export const AudioSettingsModal: React.FC = () => {
   const [inputDevices, setInputDevices] = useState<AudioDeviceInfo[]>([])
   const [outputDevices, setOutputDevices] = useState<AudioDeviceInfo[]>([])
   const [videoDevices, setVideoDevices] = useState<AudioDeviceInfo[]>([])
-  const [activeTab, setActiveTab] = useState<'devices' | 'advanced' | 'system'>('devices')
+  const [activeTab, setActiveTab] = useState('devices')
   const [isPlayingTestSound, setIsPlayingTestSound] = useState(false)
   const [isReportIssueOpen, setIsReportIssueOpen] = useState(false)
 
@@ -112,70 +121,52 @@ export const AudioSettingsModal: React.FC = () => {
             <div>
               <h2 className="font-display text-lg font-bold text-lira-accent">Configurações do Espaço</h2>
               <p className="text-xs font-mono text-lira-muted">
-                Dispositivos de Áudio, Câmera, Voz & Sistema
+                Áudio, câmera, sistema e manutenção
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={handleClose}
+            aria-label="Fechar configurações"
             className="p-2 rounded-[8px] border border-lira-rule bg-lira-surface text-lira-muted hover:text-lira-ink hover:border-lira-accent transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="flex gap-2 px-6 pt-3 border-b border-dashed border-lira-rule/60 bg-lira-panel">
-          <button
-            onClick={() => setActiveTab('devices')}
-            className={`flex items-center gap-2 pb-3 px-3 text-xs font-mono font-bold border-b-2 transition-colors ${
-              activeTab === 'devices'
-                ? 'border-lira-accent text-lira-accent'
-                : 'border-transparent text-lira-muted hover:text-lira-ink'
-            }`}
-          >
-            <Mic className="w-4 h-4" />
-            🎙️ Áudio & Câmera
-          </button>
-          <button
-            onClick={() => setActiveTab('advanced')}
-            className={`flex items-center gap-2 pb-3 px-3 text-xs font-mono font-bold border-b-2 transition-colors ${
-              activeTab === 'advanced'
-                ? 'border-lira-accent text-lira-accent'
-                : 'border-transparent text-lira-muted hover:text-lira-ink'
-            }`}
-          >
-            <Sparkles className="w-4 h-4" />
-            ⚙️ Anti-Eco & DSP
-          </button>
-          <button
-            onClick={() => setActiveTab('system')}
-            className={`flex items-center gap-2 pb-3 px-3 text-xs font-mono font-bold border-b-2 transition-colors ${
-              activeTab === 'system'
-                ? 'border-lira-accent text-lira-accent'
-                : 'border-transparent text-lira-muted hover:text-lira-ink'
-            }`}
-          >
-            <Monitor className="w-4 h-4" />
-            🖥️ Sistema & Inicialização
-          </button>
-        </div>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col">
+          <TabsList aria-label="Configurações do Espaço" className="grid shrink-0 grid-cols-4 items-stretch gap-1 rounded-none border-0 border-b border-dashed border-lira-rule/60 bg-lira-panel px-2 pt-2 pb-0 sm:px-6">
+            {settingsTabs.map(({ value, label, Icon }) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="flex-col gap-1 whitespace-normal rounded-none border-0 border-b-2 px-0.5 py-2 text-[10px] font-bold leading-tight data-[state=active]:border-lira-accent data-[state=active]:bg-transparent sm:flex-row sm:gap-2 sm:px-2 sm:text-xs"
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
 
-        <div className="p-6 overflow-y-auto flex-1 space-y-6">
-          {activeTab === 'devices' && (
-            <AudioDevicesTab
-              inputDevices={inputDevices}
-              outputDevices={outputDevices}
-              videoDevices={videoDevices}
-              isPlayingTestSound={isPlayingTestSound}
-              onPlayTestSound={handlePlayTestSound}
-            />
-          )}
-          {activeTab === 'advanced' && <AdvancedAudioTab />}
-          {activeTab === 'system' && <SystemSettingsTab />}
-        </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            <TabsContent value="devices" className="mt-0 space-y-6">
+              <AudioDevicesTab
+                inputDevices={inputDevices}
+                outputDevices={outputDevices}
+                videoDevices={videoDevices}
+                isPlayingTestSound={isPlayingTestSound}
+                onPlayTestSound={handlePlayTestSound}
+              />
+            </TabsContent>
+            <TabsContent value="advanced" className="mt-0 space-y-6"><AdvancedAudioTab /></TabsContent>
+            <TabsContent value="system" className="mt-0 space-y-6"><SystemSettingsTab /></TabsContent>
+            <TabsContent value="maintenance" className="mt-0"><MaintenanceTab /></TabsContent>
+          </div>
+        </Tabs>
 
-        <div className="p-4 border-t border-dashed border-lira-rule/60 bg-lira-surface/50 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+        <div className="p-4 border-t border-dashed border-lira-rule/60 bg-lira-surface/50 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <ExportLogsButton className="flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-lira-surface hover:border-lira-accent border border-lira-rule text-lira-ink hover:text-lira-accent text-[11px] font-mono font-bold transition-colors disabled:opacity-60" />
             <button
               type="button"
