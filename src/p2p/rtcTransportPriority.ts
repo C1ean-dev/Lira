@@ -5,6 +5,8 @@ import { selectVoiceRecoveryServers } from './voiceRecoveryServers'
 
 export const DIRECT_ATTEMPT_MS = 1500
 export const RELAY_ATTEMPT_MS = 3500
+export const TURN_ICE_RESTART_TIMEOUT_MS = 1500
+export const TURN_ICE_RESTART_EVENT = 'lira-turn-ice-restart'
 export const DEGRADED_UPGRADE_COOLDOWN_MS = 45000
 export const MAX_DEGRADED_UPGRADES_PER_CALL = 1
 export const VOICE_QUALITY_SAMPLE_MS = 10_000
@@ -22,6 +24,8 @@ export type ConnectionTransportInfo = {
   relayTier?: RelayTier
   manualOverride?: ManualTransportMode
   switching: boolean
+  iceRestartPending?: boolean
+  closeReason?: string
 }
 export type ManualTransportSwitchResult = {
   ok: boolean
@@ -328,6 +332,14 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
     let degradedUpgradeCount = 0
     let lastDegradedUpgradeTime = 0
     let everConnected = false
+    let turnRecovery: {
+      provider: RelayTier
+      trigger: string
+      startedAt: number
+      timeout: ReturnType<typeof setTimeout>
+      offering: boolean
+    } | undefined
+    let closeReason: string | undefined
     const attachedAt = Date.now()
     const originator = !conn.options?._payload
     const isMbbSwitch = Boolean(conn.metadata?.liraTransportSwitch)
@@ -346,7 +358,7 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
     }
     const schedule = (delay: number) => {
       clear()
-      if (manualOverride === 'direct') return
+      if (manualOverride === 'direct' || turnRecovery) return
       if (originator && tier < 1 && alive()) timer = setTimeout(() => { void advance() }, delay)
     }
     const serversFor = async (next: RelayTier) => next === 'cloudflare' ? options.cloudflare() : options.metered
@@ -400,7 +412,8 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
       sdp: RTCSessionDescriptionInit,
       next: RestartTier,
       forceRelay = false,
-      manualMode?: ManualTransportMode
+      manualMode?: ManualTransportMode,
+      recoveringTurn = false
     ) => {
       if (type === 'OFFER') lastOfferedTier = next
       peer.socket.send({
@@ -413,19 +426,99 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
           liraIceRestart: next,
           ...(forceRelay ? { liraIceForceRelay: 1 } : {}),
           ...(manualMode ? { liraManualTransport: manualMode } : {}),
+          ...(recoveringTurn ? { liraTurnIceRecovery: 1 } : {}),
         },
       } as any)
       diagLog('p2p', 'rtc.fallback-attempt', {
         peerId: conn.peer, connectionId: conn.connectionId, connectionType: conn.type,
-        tier: next, role: type === 'OFFER' ? 'offerer' : 'answerer',
-      }, `${conn.connectionId}:${next}`)
+        ...(!recoveringTurn ? { tier: next } : {}),
+        role: type === 'OFFER' ? 'offerer' : 'answerer',
+      }, recoveringTurn ? conn.connectionId : `${conn.connectionId}:${next}`)
     }
-    async function makeRestartOffer(servers: RTCIceServer[], relayOnly = false) {
+    async function makeRestartOffer(servers: RTCIceServer[], relayOnly = false, isCurrent = alive) {
       configure(servers, relayOnly)
       const offer = transform(await pc.createOffer({ iceRestart: true }))
-      if (!alive()) return
+      if (!alive() || !isCurrent()) return
       await pc.setLocalDescription(offer)
-      if (alive()) return offer
+      if (alive() && isCurrent()) return offer
+    }
+
+    const canRecoverTurn = () =>
+      conn.type === 'media' && everConnected && supportsPriority && !switching
+
+    const turnIceHealthy = () =>
+      iceConnected() && pc.connectionState === 'connected' && pc.signalingState === 'stable'
+
+    function logTurnRecovery(phase: string, reason?: string) {
+      if (!turnRecovery) return
+      diagLog('p2p', 'rtc.turn-ice-restart', {
+        connectionId: conn.connectionId, peerId: conn.peer,
+        role: originator ? 'offerer' : 'answerer',
+        trigger: turnRecovery.trigger, phase, reason,
+        elapsedMs: Date.now() - turnRecovery.startedAt,
+        iceState: pc.iceConnectionState, connectionState: pc.connectionState, signalingState: pc.signalingState,
+      })
+    }
+
+    function finishTurnRecovery(phase: 'recovered' | 'failed' | 'cancelled', reason?: string) {
+      if (!turnRecovery) return
+      logTurnRecovery(phase, reason)
+      clearTimeout(turnRecovery.timeout)
+      turnRecovery = undefined
+      if (phase === 'failed' && alive()) {
+        closeReason = `turn-ice-restart-${reason}`
+        conn.close()
+      }
+      if (phase === 'recovered') pc.dispatchEvent(new Event(TURN_ICE_RESTART_EVENT))
+    }
+
+    function beginTurnRecovery(provider: RelayTier, trigger: string) {
+      clear()
+      turnRecovery = {
+        provider, trigger, startedAt: Date.now(), offering: false,
+        timeout: setTimeout(() => {
+          if (turnIceHealthy() && !answering) finishTurnRecovery('recovered')
+          else finishTurnRecovery('failed', 'timeout')
+        }, TURN_ICE_RESTART_TIMEOUT_MS),
+      }
+      logTurnRecovery('started')
+      pc.dispatchEvent(new Event(TURN_ICE_RESTART_EVENT))
+    }
+
+    async function offerTurnRecovery() {
+      const recovery = turnRecovery
+      if (!recovery || recovery.offering || busy || !pc.remoteDescription || pc.signalingState !== 'stable') return
+      recovery.offering = true
+      try {
+        const servers = await serversFor(recovery.provider).catch(() => [])
+        if (!alive() || turnRecovery !== recovery) return
+        if (!servers.length) {
+          finishTurnRecovery('failed', 'no-turn-servers')
+          return
+        }
+        const offer = await makeRestartOffer(servers, true, () => turnRecovery === recovery)
+        if (!offer) return
+        send('OFFER', offer, recovery.provider, true, undefined, true)
+        logTurnRecovery('offer-sent')
+      } catch {
+        if (turnRecovery === recovery) finishTurnRecovery('failed', 'offer-error')
+      }
+    }
+
+    function requestTurnRecoveryFromOfferer() {
+      try {
+        peer.socket.send({
+          type: 'CANDIDATE',
+          dst: conn.peer,
+          payload: {
+            connectionId: conn.connectionId, liraRestartRequest: true,
+            liraTargetTransport: 'turn', liraTurnIceRecovery: 1,
+          },
+        } as any)
+        logTurnRecovery('restart-requested')
+      } catch {
+        finishTurnRecovery('failed', 'request-error')
+      }
     }
     const logVoiceRoute = (result: string, details: Record<string, unknown> = {}) => {
       diagLog('p2p', 'rtc.voice-route-recovery', {
@@ -566,7 +659,7 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
     }
 
     async function advance(forceDegraded = false): Promise<boolean> {
-      if (!alive() || busy) return false
+      if (!alive() || busy || turnRecovery) return false
       if (!forceDegraded && (voiceTrial || !originator || !supportsPriority || connected())) return false
       // Restart only after the previous offer/answer has completed; otherwise
       // a delayed initial answer could be applied to a new ICE generation.
@@ -599,7 +692,7 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
       } finally { busy = false }
     }
     async function forceDegradedUpgrade(reason: string): Promise<boolean> {
-      if (!alive() || busy || manualOverride === 'direct') return false
+      if (!alive() || busy || turnRecovery || manualOverride === 'direct') return false
       const now = Date.now()
       if (degradedUpgradeCount >= MAX_DEGRADED_UPGRADES_PER_CALL) {
         return false
@@ -630,7 +723,7 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
       reason = 'manual_user_switch'
     ): Promise<ManualTransportSwitchResult> {
       if (!alive()) return { ok: false, reason: 'closed' }
-      if (busy || answering) return { ok: false, reason: 'busy' }
+      if (busy || answering || turnRecovery) return { ok: false, reason: 'busy' }
       if (originator && !supportsPriority) return { ok: false, reason: 'peer_unsupported' }
 
       clear()
@@ -741,6 +834,8 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
         relayTier: activeRelayTier,
         manualOverride,
         switching,
+        ...(turnRecovery ? { iceRestartPending: true } : {}),
+        ...(closeReason ? { closeReason } : {}),
       }
     }
 
@@ -765,6 +860,11 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
       const isForceRelay = !isDirect && payload?.liraIceForceRelay === 1
       if (!alive() || answering || !payload.sdp || payload.sdp.type !== 'offer') return
       if (originator && !isForceRelay && !manualMode) return
+      if (payload.liraTurnIceRecovery === 1 && (originator || manualOverride === 'direct')) return
+      const recoveringTurn = !originator && isForceRelay && (
+        (payload.liraTurnIceRecovery === 1 && canRecoverTurn()) ||
+        (!!turnRecovery && manualMode === 'turn')
+      )
       if (!isDirect) {
         const index = tiers.indexOf(next)
         if (index < 0) return
@@ -777,12 +877,21 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
         incomingVoiceRelays.delete(conn.peer)
       }
       if (manualMode) manualOverride = manualMode
+      if (recoveringTurn && !isDirect) {
+        if (turnRecovery) turnRecovery.provider = next
+        else beginTurnRecovery(next, 'peer-restart-offer')
+      }
+      const recovery = recoveringTurn ? turnRecovery : undefined
       answering = true
       remoteReady = false
       try {
         const rawServers = isDirect ? [] : await serversFor(next).catch(() => [])
-        const servers = isForceRelay ? selectVoiceRecoveryServers(rawServers) : rawServers
-        if (!alive()) return
+        const servers = isForceRelay && !recovery ? selectVoiceRecoveryServers(rawServers) : rawServers
+        if (!alive() || (recovery && turnRecovery !== recovery)) return
+        if (recovery && !servers.length) {
+          finishTurnRecovery('failed', 'no-turn-servers')
+          return
+        }
         configure(servers, isDirect ? false : (isForceRelay || !!pinnedVoiceRelay))
         await pc.setRemoteDescription(payload.sdp)
         if (!alive()) return
@@ -791,8 +900,14 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
         const sdp = transform(await pc.createAnswer())
         if (!alive()) return
         await pc.setLocalDescription(sdp)
-        if (alive()) send('ANSWER', sdp, next, isForceRelay, manualMode)
-      } catch { if (alive()) conn.close() }
+        if (alive()) {
+          send('ANSWER', sdp, next, isForceRelay, manualMode, !!recovery)
+          if (recovery) logTurnRecovery('answer-sent')
+        }
+      } catch {
+        if (recovery) finishTurnRecovery('failed', 'answer-error')
+        else if (alive()) conn.close()
+      }
       finally {
         answering = false
         candidates.length = 0
@@ -806,6 +921,22 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
       const disconnected = pc.iceConnectionState === 'disconnected' || pc.connectionState === 'disconnected'
       if (voiceTrial && (failed || disconnected)) {
         event.stopImmediatePropagation()
+        return
+      }
+      if ((failed || disconnected) && (turnRecovery || (manualOverride === 'turn' && canRecoverTurn()))) {
+        // PeerJS closes on failed ICE. Keep the connection for the bounded restart.
+        if (failed) event.stopImmediatePropagation()
+        if (!turnRecovery) {
+          const reason = failed ? 'failed' : 'disconnected'
+          const layer = pc.iceConnectionState === reason ? 'ice' : 'pc'
+          beginTurnRecovery(activeRelayTier ?? 'cloudflare', `${layer}=${reason}`)
+          if (originator) void offerTurnRecovery()
+          else requestTurnRecoveryFromOfferer()
+        }
+        return
+      }
+      if (turnRecovery) {
+        if (turnIceHealthy() && !answering) finishTurnRecovery('recovered')
         return
       }
       if (connected()) { everConnected = true; clear(); finishManualSwitch(); return }
@@ -824,6 +955,10 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
       if (originator) void advance()
     }
     const signaling = () => {
+      if (turnRecovery) {
+        if (originator) void offerTurnRecovery()
+        return
+      }
       // Give each transport a full attempt after its answer arrives, even when
       // signaling or credential issuance consumed the earlier deadline.
       if (manualOverride === 'direct') return
@@ -836,6 +971,7 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
     pc.addEventListener('signalingstatechange', signaling)
     conn.on('close', () => {
       stopped = true; clear(); finishManualSwitch()
+      finishTurnRecovery('cancelled', 'connection-closed')
       clearTimeout(voiceTrial?.timer)
       voiceTrial = undefined
       voiceRouteObservers.delete(conn)
@@ -849,6 +985,12 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
     schedule(DIRECT_ATTEMPT_MS)
     return {
       answer,
+      recoverTurnOnRequest: () => {
+        if (!originator || !alive() || turnRecovery || !canRecoverTurn() || manualOverride === 'direct') return
+        if (!activeRelayTier && manualOverride !== 'turn' && pc.getConfiguration().iceTransportPolicy !== 'relay') return
+        beginTurnRecovery(activeRelayTier ?? 'cloudflare', 'peer-restart-request')
+        void offerTurnRecovery()
+      },
       forceDegradedUpgrade,
       switchTransport,
       setTransportAuto,
@@ -924,7 +1066,9 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
       const conn = peer.getConnection(message.src, payload?.connectionId)
       const session = conn && sessions.get(conn)
       if (session) {
-        if (payload?.liraTargetTransport === 'turn') {
+        if (payload?.liraTurnIceRecovery === 1) {
+          session.recoverTurnOnRequest()
+        } else if (payload?.liraTargetTransport === 'turn') {
           void session.switchTransport('turn', payload?.reason || 'remote_manual_switch')
         } else {
           void session.forceDegradedUpgrade(payload?.reason || 'remote_restart_request')

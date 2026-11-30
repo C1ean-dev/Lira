@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { MediaCallHandler } from '../../p2p/mediaCalls'
 import { PeerManager } from '../../p2p/PeerManager'
+import { installRtcTransportPriority, switchConnectionTransport, TURN_ICE_RESTART_TIMEOUT_MS } from '../../p2p/rtcTransportPriority'
 import { useGameStore } from '../../store/useGameStore'
 import { useMediaStore } from '../../store/useMediaStore'
 import { Player } from '../../types/game'
@@ -47,6 +48,7 @@ describe('Connection Recovery & Call Resilience Tests', () => {
     vi.restoreAllMocks()
     vi.useFakeTimers()
     appTrail.clear()
+    MediaCallHandler.callRetryCounts.clear()
 
     useGameStore.setState({
       isConnected: true,
@@ -179,6 +181,29 @@ describe('Connection Recovery & Call Resilience Tests', () => {
       expect(oldCall.close).toHaveBeenCalledOnce()
       expect(replacement.answer).toHaveBeenCalledOnce()
       expect(mediaCalls.get(peer)).toBe(replacement)
+    })
+
+    it('accepts an incoming redial while the old outgoing TURN connection is still recovering', () => {
+      const peerId = 'remote-peer-1'
+      const oldCall = {
+        connectionId: 'old-turn', __dir: 'out',
+        peerConnection: { iceConnectionState: 'checking', connectionState: 'connecting' },
+        getTransportInfo: () => ({ iceRestartPending: true }),
+        close: vi.fn(),
+      }
+      const call = {
+        peer: peerId, connectionId: 'turn-redial',
+        peerConnection: { iceConnectionState: 'new', connectionState: 'new' },
+        on: vi.fn(), answer: vi.fn(), close: vi.fn(),
+      }
+      const mediaCalls = new Map<string, any>([[peerId, oldCall]])
+      MediaCallHandler.handleIncomingCall({
+        call: call as any, myId: 'local-peer', mediaCalls, endMediaCallWithPeer: vi.fn(),
+      })
+
+      expect(oldCall.close).toHaveBeenCalledTimes(1)
+      expect(call.answer).toHaveBeenCalledTimes(1)
+      expect(mediaCalls.get(peerId)).toBe(call)
     })
 
     it('logs transport transitions and audio quality after connection and stops sampling retired calls', async () => {
@@ -398,6 +423,71 @@ describe('Connection Recovery & Call Resilience Tests', () => {
       expect(useGameStore.getState().callStates['remote-peer-1']).toBe('connected')
       vi.advanceTimersByTime(4000)
       expect(endMediaCall).not.toHaveBeenCalled()
+    })
+
+    it('gives Cloudflare ICE 1.5 seconds, then schedules the first outgoing redial in 150 ms', async () => {
+      const peerId = 'remote-peer-1'
+      const pc = Object.assign(new EventTarget(), {
+        iceConnectionState: 'new', connectionState: 'new', signalingState: 'stable',
+        remoteDescription: { type: 'answer' },
+        getConfiguration: () => ({}),
+        setConfiguration: vi.fn(),
+        createOffer: vi.fn(async () => ({ type: 'offer', sdp: 'restart' })),
+        setLocalDescription: vi.fn(async () => {}),
+        getSenders: () => [],
+        getReceivers: () => [],
+      })
+      const listeners = new Map<string, (() => void)[]>()
+      const call = {
+        peer: peerId, connectionId: 'turn-call', type: 'media', peerConnection: pc, options: {},
+        on: (event: string, fn: () => void) => listeners.set(event, [...listeners.get(event) ?? [], fn]),
+        close: vi.fn(() => {
+          pc.iceConnectionState = pc.connectionState = pc.signalingState = 'closed'
+          listeners.get('close')?.forEach(fn => fn())
+        }),
+      } as any
+      const peer = { socket: { send: vi.fn() }, on: vi.fn(), _addConnection: vi.fn(), _handleMessage: vi.fn() } as any
+      const cloudflare = [{ urls: 'turn:turn.cloudflare.com:3478' }]
+      installRtcTransportPriority(peer, { cloudflare: async () => cloudflare, metered: [], discovery: [] })
+      peer._addConnection(peerId, call)
+      await switchConnectionTransport(call, 'turn')
+      pc.createOffer.mockClear()
+      pc.iceConnectionState = 'completed'
+      pc.connectionState = 'connected'
+      pc.dispatchEvent(new Event('iceconnectionstatechange'))
+
+      const mediaCalls = new Map([[peerId, call]])
+      const redial = vi.fn()
+      MediaCallHandler.setupCallLifecycle({
+        call, peerId, direction: 'out', mediaCalls, initialRemoteStream: null,
+        endMediaCallWithPeer: id => { mediaCalls.delete(id) },
+        attemptRedialIfEligible: redial,
+      })
+
+      pc.iceConnectionState = 'disconnected'
+      pc.dispatchEvent(new Event('iceconnectionstatechange'))
+      pc.iceConnectionState = 'failed'
+      pc.connectionState = 'failed'
+      pc.dispatchEvent(new Event('iceconnectionstatechange'))
+      expect(TURN_ICE_RESTART_TIMEOUT_MS).toBe(1500)
+      await vi.advanceTimersByTimeAsync(1499)
+      expect(useGameStore.getState().callStates[peerId]).toBe('reconnecting')
+      expect(pc.createOffer).toHaveBeenCalledExactlyOnceWith({ iceRestart: true })
+      expect(call.close).not.toHaveBeenCalled()
+      expect(redial).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(1)
+      expect(call.close).toHaveBeenCalledTimes(1)
+      expect(redial).not.toHaveBeenCalled()
+      expect(appTrail.list()).toContainEqual(expect.objectContaining({
+        event: 'call.closed', data: expect.objectContaining({
+          connectionId: 'turn-call', reason: 'turn-ice-restart-timeout',
+        }),
+      }))
+      await vi.advanceTimersByTimeAsync(149)
+      expect(redial).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(redial).toHaveBeenCalledTimes(1)
     })
 
     it('cleans up dead call and schedules redial with backoff when ICE definitively fails', () => {
