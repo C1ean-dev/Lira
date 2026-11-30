@@ -1,6 +1,6 @@
 import { MeetingHistoryAccess } from './collaboration/MeetingHistoryAccess'
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { DoorOpen, Globe, LayoutGrid, Users, MessageSquare, RefreshCw } from 'lucide-react'
+import { DoorOpen, Globe, LayoutGrid, Users, MessageSquare, RefreshCw, Settings } from 'lucide-react'
 import { useGameStore } from '../store/useGameStore'
 import { useChatStore } from '../store/useChatStore'
 import { useMapStore } from '../store/useMapStore'
@@ -598,7 +598,7 @@ export const LobbyModal: React.FC<Props> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-lira-ground p-2 sm:p-4 select-none font-mono text-lira-ink">
       <Card variant="dashed" className="w-full max-w-2xl sm:max-w-[740px] overflow-hidden flex flex-col max-h-[96vh] sm:max-h-[92vh]">
-        <div className="bg-lira-surface border-b border-dashed border-lira-rule/60 p-3.5 sm:p-5 text-center relative shrink-0 z-20">
+        <div className="bg-lira-surface border-b border-dashed border-lira-rule/60 p-3.5 pt-12 sm:p-5 text-center relative shrink-0 z-20">
           <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-30"><MeetingHistoryAccess /></div>
           <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-30 flex items-center gap-2">
             <UpdateChangelogHover
@@ -641,6 +641,16 @@ export const LobbyModal: React.FC<Props> = ({
                 </Button>
               )}
             </UpdateChangelogHover>
+            <Button
+              variant="quiet"
+              size="icon"
+              className="h-8 w-8"
+              aria-label="Configurações"
+              title="Configurações"
+              onClick={() => useMediaStore.getState().setSettingsModalOpen(true)}
+            >
+              <Settings className="h-4 w-4" aria-hidden="true" />
+            </Button>
           </div>
           <div className="relative z-10 flex flex-col items-center">
             <div className="mb-1 sm:mb-2 scale-90 sm:scale-100">

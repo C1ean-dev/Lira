@@ -65,7 +65,9 @@ import {
 } from './incrementalUpdater'
 import {
   checkAndSignalActiveApplier,
+  clearUpdateBackups,
   getInstallDirFromExecPath,
+  getUpdateBackupStatus,
   hasUpdaterScripts,
   isPostUpdateArgv,
   isStartupUpdateArgv,
@@ -169,10 +171,10 @@ let startupUpdateActive = isStartupUpdateMode
 let startupUserLaunchRequested = false
 let wakeStartupWait: (() => void) | null = null
 
-// If the user launches Lira during the brief (~1s) incremental swap window, ask the active
-// applier to launch the freshly updated app immediately once its atomic commit finishes.
-if (!isMultiInstance && app.isPackaged && process.platform === 'win32' && !isStartupUpdateMode) {
-  if (checkAndSignalActiveApplier(getInstallDirFromExecPath(process.execPath), { requestLaunchAfter: true })) {
+// If Lira opens during an update or restoration, let the applier finish first.
+// A manual launch asks it to reopen the app after the file swap.
+if (!isMultiInstance && app.isPackaged && process.platform === 'win32') {
+  if (checkAndSignalActiveApplier(getInstallDirFromExecPath(process.execPath), { requestLaunchAfter: !isStartupUpdateMode })) {
     app.exit(0)
   }
 }
@@ -1002,6 +1004,9 @@ let latestAssetExpectedSize = 0
 let downloadedInstallerPath: string | null = null
 let downloadedInstallerVersion: string | null = null
 let incrementalApplyFailedThisSession = false
+let maintainingUpdateBackup = false
+let applyingUpdate = false
+let activeUpdateDownloads = 0
 
 function getInstallerPath(version?: string): string {
   const tempDir = app.getPath('temp')
@@ -1137,7 +1142,7 @@ function checkIsUpdateDownloaded(targetVersion?: string): boolean {
   return true
 }
 
-const performDownloadUpdate = singleFlightDownload(async (downloadUrl: string, targetVersion?: string): Promise<boolean> => {
+const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targetVersion?: string): Promise<boolean> => {
   if (!downloadUrl) {
     throw new Error('No download URL provided')
   }
@@ -1227,7 +1232,34 @@ const performDownloadUpdate = singleFlightDownload(async (downloadUrl: string, t
     }
 })
 
+async function performDownloadUpdate(downloadUrl: string, targetVersion?: string): Promise<boolean> {
+  if (maintainingUpdateBackup) return false
+  activeUpdateDownloads++
+  try {
+    return await downloadUpdateOnce(downloadUrl, targetVersion)
+  } finally {
+    activeUpdateDownloads--
+  }
+}
+
+function exitForUpdate() {
+  setTimeout(() => {
+    stopGStreamerWarmup()
+    stopAllNativeLives()
+    stopProcessAudioCapture()
+    if (trayManager) {
+      trayManager.setQuitting(true)
+      trayManager.destroy()
+      trayManager = null
+    }
+    appLog.flushReports()
+    app.exit(0)
+  }, 150)
+}
+
 async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
+  if (maintainingUpdateBackup || applyingUpdate) return false
+  applyingUpdate = true
   try {
     if (canUseIncrementalUpdater()) {
       const installDir = getCurrentInstallDir()
@@ -1248,18 +1280,7 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
         })
         if (launched) {
           console.log('[Updater] Incremental applier launched; exiting cleanly so files can be swapped atomically.')
-          setTimeout(() => {
-            stopGStreamerWarmup()
-            stopAllNativeLives()
-            stopProcessAudioCapture()
-            if (trayManager) {
-              trayManager.setQuitting(true)
-              trayManager.destroy()
-              trayManager = null
-            }
-            appLog.flushReports()
-            app.exit(0)
-          }, 150)
+          exitForUpdate()
           return true
         }
         incrementalApplyFailedThisSession = true
@@ -1445,8 +1466,66 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
   } catch (err) {
     console.error('[Updater] Failed to apply update:', err)
     return false
+  } finally {
+    applyingUpdate = false
   }
 }
+
+function supportsUpdateBackup(): boolean {
+  return process.platform === 'win32' && app.isPackaged && !isMultiInstance && hasUpdaterScripts(process.resourcesPath)
+}
+
+ipcMain.handle('get-update-backup', (event) => {
+  if (event.sender !== mainWindow?.webContents || !supportsUpdateBackup()) return { supported: false }
+  return getUpdateBackupStatus(getCurrentInstallDir(), defaultUserData, process.resourcesPath)
+    .then(status => ({ supported: true, ...status }))
+})
+
+function canMaintainUpdateBackup(): boolean {
+  return supportsUpdateBackup() && !maintainingUpdateBackup && !applyingUpdate && activeUpdateDownloads === 0
+}
+
+ipcMain.handle('restore-update-backup', async (event, version: string) => {
+  if (event.sender !== mainWindow?.webContents || !canMaintainUpdateBackup() || typeof version !== 'string' || !version) return false
+
+  maintainingUpdateBackup = true
+  let launched = false
+  try {
+    const installDir = getCurrentInstallDir()
+    const backup = await getUpdateBackupStatus(installDir, defaultUserData, process.resourcesPath)
+    if (backup.version !== version) return false
+    launched = await launchIncrementalApplier({
+      installDir,
+      userDataDir: defaultUserData,
+      resourcesPath: process.resourcesPath,
+      restoreBackup: true,
+      waitPid: process.pid,
+      launchAfter: true,
+    })
+    if (launched) exitForUpdate()
+    return launched
+  } catch (error) {
+    console.error('[Updater] Could not start backup restoration:', error)
+    return false
+  } finally {
+    if (!launched) maintainingUpdateBackup = false
+  }
+})
+
+ipcMain.handle('clear-update-backups', async (event) => {
+  if (event.sender !== mainWindow?.webContents || !canMaintainUpdateBackup()) return false
+
+  maintainingUpdateBackup = true
+  try {
+    await clearUpdateBackups(getCurrentInstallDir(), defaultUserData, process.resourcesPath)
+    return true
+  } catch (error) {
+    console.error('[Updater] Could not clear update backups:', error)
+    return false
+  } finally {
+    maintainingUpdateBackup = false
+  }
+})
 
 ipcMain.handle('download-update', async (_event, downloadUrl: string, targetVersion?: string) => {
   return await performDownloadUpdate(downloadUrl, targetVersion)
