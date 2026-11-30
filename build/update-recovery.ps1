@@ -607,7 +607,7 @@ switch ($Action) {
       try {
         $backup = Get-ApplicationBackup
         if ($null -ne $backup) { $version = $backup.Version }
-      } catch { Write-Verbose 'No restorable application snapshot was found.' }
+      } catch { Write-Verbose "Could not inspect application backup: $($_.Exception.GetBaseException().Message)" }
     }
     @{ exists = $exists; busy = $busy; version = $version } | ConvertTo-Json -Compress
   }
