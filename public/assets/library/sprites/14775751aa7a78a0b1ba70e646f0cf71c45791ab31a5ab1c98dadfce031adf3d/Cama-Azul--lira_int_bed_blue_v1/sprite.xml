@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../14775751aa7a78a0b1ba70e646f0cf71c45791ab31a5ab1c98dadfce031adf3d.png">
+  <SubTexture name="lira_int_bed_blue_v1_down_0" x="16" y="128" width="23" height="32"/>
+</TextureAtlas>

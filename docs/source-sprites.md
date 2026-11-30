@@ -16,17 +16,18 @@ os quadros atuais são reunidos sem redimensionamento em uma folha atualizada.
 O catálogo, os metadados do editor e os XMLs recebem as coordenadas correspondentes.
 As camadas editáveis, colisões, nomes, identificadores e sequências são preservados.
 
-Cada asset tem uma pasta `assets/library/sprites/<nome>--<id>/`, com suas imagens
-e o `sprite.xml` Sparrow quando possui recortes. Nomes são normalizados para uso
-em arquivos e o ID distingue sprites com o mesmo nome. Ao adicionar ou renomear
-um sprite, o salvamento calcula a pasta automaticamente. Folhas compartilhadas
-têm uma cópia em cada pasta para que os XMLs sejam independentes.
+Cada imagem fica em `assets/library/sprites/<hash>/<hash>.<ext>`, com o SHA-256
+calculado a partir dos bytes originais. Cada recorte fica em
+`assets/library/sprites/<hash>/<nome>--<id>/sprite.xml`. O XML Sparrow referencia
+a imagem compartilhada no diretório pai. Nomes são normalizados para uso em
+arquivos e o ID distingue recortes com o mesmo nome. Um asset com quadros em
+várias folhas tem um XML em cada folha, com as coordenadas daquela imagem.
 
 O catálogo mantém os hashes das imagens e um mapa opcional `imagePaths` para os
-caminhos organizados. Catálogos antigos sem esse mapa continuam usando `images/`;
-ao salvar, as imagens são copiadas para a nova organização sem apagar arquivos
-ainda referenciados por uma sessão aberta. As transferências atuais enviam a
-folha e o XML. Cada participante anuncia a versão do catálogo que consegue ler.
+caminhos organizados. Catálogos antigos continuam legíveis em `images/` ou nas
+pastas por asset. Ao salvar, o novo catálogo passa a usar os caminhos por hash,
+com os arquivos antigos ainda disponíveis para sessões abertas. As transferências
+atuais enviam a folha e o XML. Cada participante anuncia a versão do catálogo que consegue ler.
 Clientes de catálogo v2 recebem quadros materializados no formato anterior;
 clientes anteriores ao protocolo de imagens individuais recebem o atlas legado.
 Essas conversões acontecem somente durante a transferência e não alteram a

@@ -2,10 +2,9 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
-import { imageIdentity, imageNamePattern, openLibrary, libraryImagePath, libraryAssetFolder, assetImageNames, type LibraryLocation, type LibraryPacket } from '../src/assets/individualLibrary'
+import { imageIdentity, imageNamePattern, openLibrary, libraryImagePath, libraryCutFolder, type LibraryLocation, type LibraryPacket } from '../src/assets/individualLibrary'
 import { createLatestWriter } from './latestWriter'
-import { spriteXml } from '../src/assets/sourceSprites'
-import { readSpriteFrame } from '../src/assets/spriteFrame'
+import { spriteXmlBySheet } from '../src/assets/sourceSprites'
 
 async function publishFile(target: string, bytes: Buffer | string): Promise<void> {
   const temporary = path.join(path.dirname(target), `.image-${randomUUID()}.tmp`)
@@ -71,35 +70,22 @@ export async function writeIndividualLibrary(directory: string, packet: LibraryP
       await writeImage(target, bytes)
     }
   }
-  const masterImageCache = new Map<string, Promise<Buffer>>()
-  const getMasterImage = (name: string) => {
-    let cached = masterImageCache.get(name)
-    if (!cached) {
-      cached = fs.readFile(path.join(directory, libraryImagePath(packet.catalog, name)))
-      masterImageCache.set(name, cached)
-    }
-    return cached
-  }
+  const images = new Set(packet.catalog.images)
   for (const asset of document.assets) {
-    const folder = path.join(directory, libraryAssetFolder(asset))
-    await fs.mkdir(folder, { recursive: true })
-    // Shared sheets remain addressable by hash, with a complete copy in each
-    // asset's folder so its XML never depends on another asset's folder.
-    for (const name of assetImageNames(asset)) {
-      const bytes = await getMasterImage(name)
-      await writeImage(path.join(folder, name), bytes)
+    const sheets = spriteXmlBySheet(asset, name => images.has(name)
+      ? path.posix.relative(libraryCutFolder(asset, name), libraryImagePath(packet.catalog, name))
+      : undefined)
+    for (const [name, xml] of sheets) {
+      const folder = path.join(directory, libraryCutFolder(asset, name))
+      await fs.mkdir(folder, { recursive: true })
+      const xmlTarget = path.join(folder, 'sprite.xml')
+      try {
+        if (await fs.readFile(xmlTarget, 'utf8') === xml) continue
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      }
+      await publishFile(xmlTarget, xml)
     }
-    const source = asset.frames.map(readSpriteFrame).find(Boolean)?.source
-    if (!source || !imageNamePattern.test(source)) continue
-    const xml = spriteXml(asset, source)
-    const xmlTarget = path.join(folder, 'sprite.xml')
-    try {
-      const existing = await fs.readFile(xmlTarget, 'utf8')
-      if (existing === xml) continue
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    }
-    await publishFile(xmlTarget, xml)
   }
   await publishFile(path.join(directory, 'catalog.json'), JSON.stringify(packet.catalog))
 }
