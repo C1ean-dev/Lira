@@ -43,6 +43,13 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Record tested Git tree
+        id: tested-tree
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "sha=$tree" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$tree" > "$RUNNER_TEMP/lira-ci-tree.txt"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -76,6 +83,14 @@ jobs:
 
       - name: Verify calls and screen sharing
         run: npm run test:core:browser
+
+      - name: Make tested Git tree available to release
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: lira-pr-ci-${{ github.event.pull_request.number }}-${{ github.run_attempt }}-${{ steps.tested-tree.outputs.sha }}
+          path: ${{ runner.temp }}/lira-ci-tree.txt
+          if-no-files-found: error
 
   test-installer-windows:
     name: Windows Installer Tests
