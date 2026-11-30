@@ -292,8 +292,10 @@ export default defineConfig({
   },
   optimizeDeps: {
     exclude: ['@jitsi/rnnoise-wasm', '@excalidraw/excalidraw'],
-    // Keep the SDK available to the local font transform, but prebundle its CJS imports.
     include: [
+      // The atlas parser is CommonJS. Some HTTP fixtures disable dependency discovery.
+      '@xmldom/xmldom',
+      // Keep the SDK available to the local font transform, but prebundle its CJS imports.
       '@excalidraw/excalidraw > @braintree/sanitize-url',
       '@excalidraw/excalidraw > es6-promise-pool',
       '@excalidraw/excalidraw > fuzzy',
