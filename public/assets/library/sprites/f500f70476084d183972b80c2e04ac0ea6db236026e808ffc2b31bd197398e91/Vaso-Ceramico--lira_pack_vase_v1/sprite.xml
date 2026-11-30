@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../f500f70476084d183972b80c2e04ac0ea6db236026e808ffc2b31bd197398e91.png">
+  <SubTexture name="lira_pack_vase_v1_down_0" x="193" y="67" width="14" height="12"/>
+</TextureAtlas>
