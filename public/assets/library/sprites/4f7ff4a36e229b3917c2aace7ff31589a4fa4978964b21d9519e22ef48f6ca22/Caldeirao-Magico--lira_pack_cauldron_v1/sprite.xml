@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../4f7ff4a36e229b3917c2aace7ff31589a4fa4978964b21d9519e22ef48f6ca22.png">
+  <SubTexture name="lira_pack_cauldron_v1_down_0" x="240" y="24" width="32" height="35"/>
+  <SubTexture name="lira_pack_cauldron_v1_down_1" x="272" y="24" width="32" height="35"/>
+  <SubTexture name="lira_pack_cauldron_v1_down_2" x="304" y="24" width="32" height="35"/>
+</TextureAtlas>

@@ -60,6 +60,36 @@ describe('saving source-sheet sprites', () => {
     expect(readSpriteFrame(doc.assets[0].frames[1])).toMatchObject({ source: raw, x: 1, width: 1 })
     expect((await buildLibrary(doc)).catalog.images).toHaveLength(1)
   })
+  it('maps the trimmed thumbnail back to the original sheet along with its cut', async () => {
+    const cut = 'data:image/png;base64,Y3V0'
+    const thumbnail = 'data:image/png;base64,dGh1bWI='
+    const clear = [0, 0, 0, 0]
+    const opaque = [255, 0, 0, 255]
+    raster.images.set(raw, image([...opaque, ...clear, ...clear, ...opaque, ...clear, ...clear]))
+    raster.images.set(cut, image([...clear, ...clear, ...opaque, ...clear, ...clear]))
+    raster.images.set(thumbnail, image([...clear, ...opaque, ...clear]))
+    const sliced = { ...asset, frames: [cut], directionalFrames: { down: [cut] }, thumbnail,
+      slicerPresets: [{ directions: { down: [{ x: 1, y: 0, w: 5, h: 1, dataUrl: cut }] } }],
+    }
+    const doc = await compactSourceSprites({ assets: [sliced], categories: [] })
+    expect(raster.encode).not.toHaveBeenCalled()
+    expect(readSpriteFrame(doc.assets[0].thumbnail!)).toMatchObject({ source: raw, x: 2, width: 3 })
+    expect(Object.values((await buildLibrary(doc)).images)).toEqual([raw])
+  })
+  it('keeps unedited cuts tied to their respective original sheets and editor slots', async () => {
+    const second = 'data:image/png;base64,c2Vjb25k'
+    raster.images.set(second, raster.images.get(blue))
+    const sliced = { ...asset, frames: [green, blue], directionalFrames: { down: [green, blue] },
+      sourceSheets: [...asset.sourceSheets, { id: 'second', name: 'Second.png', src: second, width: 1, height: 1 }],
+      slicerPresets: [{ directions: { down: [asset.slicerPresets[0].directions.down[1], { sheetId: 'second', x: 0, y: 0, w: 1, h: 1, dataUrl: blue }] } }],
+    }
+    const doc = await compactSourceSprites({ assets: [sliced], categories: [] })
+    const [compacted] = doc.assets
+    expect(raster.encode).not.toHaveBeenCalled()
+    expect(compacted.frames.map(frame => readSpriteFrame(frame)?.source)).toEqual([raw, second])
+    expect(compacted.slicerPresets?.[0].directions.down[1].sheetId).toBe('second')
+    expect(Object.values((await buildLibrary(doc)).images).sort()).toEqual([raw, second].sort())
+  })
   it('preserves a pixel edit and untouched directions in one new sheet, then saves it without repacking again', async () => {
     const first = (await compactSourceSprites({ assets: [asset], categories: [] })).assets[0]
     const changed = { ...first, frames: [blue, first.frames[1]], directionalFrames: { down: [blue, first.frames[1]] } }

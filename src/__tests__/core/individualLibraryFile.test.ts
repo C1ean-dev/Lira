@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { buildLibrary, openLibrary, libraryAssetFolder, libraryImagePath } from '../../assets/individualLibrary'
+import { buildLibrary, openLibrary, imageIdentity, libraryCutFolder, libraryImagePath, librarySheetPath } from '../../assets/individualLibrary'
 import { readIndividualLibrary, writeIndividualLibrary, stageBundledLibraryImages } from '../../../electron/individualLibraryFile'
 import { spriteFrame, readSpriteFrame } from '../../assets/spriteFrame'
 
@@ -19,11 +19,13 @@ describe('individual library disk commits', () => {
     }
     const packet = await buildLibrary({ assets: [hero], categories: [] })
     await writeIndividualLibrary(directory, packet)
-    const folder = path.join(directory, libraryAssetFolder(hero))
-    expect(await fs.readdir(folder)).toEqual([...packet.catalog.images, 'sprite.xml'].sort())
     expect(packet.catalog.images).toHaveLength(1)
+    const [image] = packet.catalog.images
+    const folder = path.join(directory, libraryCutFolder(hero, image))
+    expect(await fs.readdir(folder)).toEqual(['sprite.xml'])
     const xml = await fs.readFile(path.join(folder, 'sprite.xml'), 'utf8')
-    expect(xml).toContain(`imagePath="${packet.catalog.images[0]}"`)
+    expect(xml).toContain(`imagePath="../${image}"`)
+    expect(await fs.readFile(path.resolve(folder, `../${image}`))).toEqual(Buffer.from(source.split(',')[1], 'base64'))
     expect(xml).toContain('x="16" y="0" width="16" height="24"')
     const stored = (await readIndividualLibrary(directory))!
     const doc = openLibrary(stored.catalog, n => `${stored.baseUrl}${libraryImagePath(stored.catalog, n)}`)
@@ -36,12 +38,12 @@ describe('individual library disk commits', () => {
     const stored = await readIndividualLibrary(directory)
     expect(stored?.catalog).toEqual(packet.catalog)
     expect(stored?.baseUrl).toMatch(/^file:/)
-    const folder = path.join(directory, libraryAssetFolder(asset))
-    const names = await fs.readdir(folder)
-    expect(names).toEqual(packet.catalog.images)
-    const modified = (await fs.stat(path.join(folder, names[0]))).mtimeMs
+    const [name] = packet.catalog.images
+    const imagePath = path.join(directory, librarySheetPath(name))
+    expect(await fs.readdir(path.dirname(imagePath))).toEqual([name])
+    const modified = (await fs.stat(imagePath)).mtimeMs
     await writeIndividualLibrary(directory, await buildLibrary(openLibrary(packet.catalog, n => `${stored!.baseUrl}${libraryImagePath(packet.catalog, n)}`)))
-    expect((await fs.stat(path.join(folder, names[0]))).mtimeMs).toBe(modified)
+    expect((await fs.stat(imagePath)).mtimeMs).toBe(modified)
     expect((await fs.readdir(directory))).not.toContain('library.png')
   })
   it('preserves the previous catalog when an image is missing or has the wrong digest', async () => {
@@ -111,21 +113,52 @@ describe('individual library disk commits', () => {
     expect((await readIndividualLibrary(directory))?.catalog).toEqual(packet.catalog)
     expect((await fs.readdir(path.dirname(imagePath))).some(name => name.endsWith('.tmp'))).toBe(false)
   })
-  it('gives same-name assets separate self-contained folders and retains IDs', async () => {
+  it('adds independent cuts with the same name to an existing sheet without rewriting its image', async () => {
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'lira-folders-'))
-    const second = { ...asset, id: 'second', name: asset.name }
-    const packet = await buildLibrary({ assets: [asset, second], categories: [] })
-    await writeIndividualLibrary(directory, packet)
-    for (const item of [asset, second]) {
-      expect(await fs.readdir(path.join(directory, libraryAssetFolder(item)))).toEqual(packet.catalog.images)
+    const source = asset.frames[0]
+    const first = { ...asset, frames: [spriteFrame(source, 0, 0, 16, 24)] }
+    const second = { ...asset, id: 'second', frames: [spriteFrame(source, 16, 0, 16, 24)] }
+    const initial = await buildLibrary({ assets: [first], categories: [] })
+    await writeIndividualLibrary(directory, initial)
+    const [image] = initial.catalog.images
+    const imagePath = path.join(directory, librarySheetPath(image))
+    const before = await fs.stat(imagePath)
+    await writeIndividualLibrary(directory, await buildLibrary({ assets: [first, second], categories: [] }))
+    expect((await fs.stat(imagePath)).mtimeMs).toBe(before.mtimeMs)
+    const cuts = [first, second].map(item => libraryCutFolder(item, image))
+    expect(await fs.readdir(path.dirname(imagePath))).toEqual([image, ...cuts.map(folder => path.basename(folder))].sort())
+    for (const [index, cut] of cuts.entries()) {
+      const folder = path.join(directory, cut)
+      expect(await fs.readdir(folder)).toEqual(['sprite.xml'])
+      const xml = await fs.readFile(path.join(folder, 'sprite.xml'), 'utf8')
+      expect(xml).toContain(`imagePath="../${image}"`)
+      expect(xml).toContain(`x="${index * 16}"`)
     }
-    expect(libraryAssetFolder(asset)).not.toBe(libraryAssetFolder(second))
   })
-  it('migrates legacy paths and follows a renamed sprite on subsequent saves', async () => {
+  it('writes each sheet only the coordinates that belong to it', async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'lira-multiple-sheets-'))
+    const first = asset.frames[0]
+    const second = 'data:image/png;base64,c2Vjb25k'
+    const down = spriteFrame(first, 16, 0, 16, 24)
+    const up = spriteFrame(second, 32, 0, 16, 24)
+    const hero = { ...asset, frames: [down], directionalFrames: { down: [down], up: [up] } }
+    await writeIndividualLibrary(directory, await buildLibrary({ assets: [hero], categories: [] }))
+    for (const [source, expectedX, otherX] of [[first, 16, 32], [second, 32, 16]] as const) {
+      const image = await imageIdentity(source)
+      const xml = await fs.readFile(path.join(directory, libraryCutFolder(hero, image), 'sprite.xml'), 'utf8')
+      expect(xml).toContain(`imagePath="../${image}"`)
+      expect(xml).toContain(`x="${expectedX}"`)
+      expect(xml).not.toContain(`x="${otherX}"`)
+    }
+  })
+  it.each([2, 3] as const)('reuses saved images in the hash layout after loading a v%s catalog', async version => {
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'lira-upgrade-'))
-    const packet = await buildLibrary({ assets: [asset], categories: [] })
-    delete packet.catalog.imagePaths
-    packet.catalog.version = 2
+    const first = version === 2 ? asset : { ...asset, frames: [spriteFrame(asset.frames[0], 0, 0, 16, 24)] }
+    const packet = await buildLibrary({ assets: [first], categories: [] })
+    const [name] = packet.catalog.images
+    packet.catalog.version = version
+    if (version === 2) delete packet.catalog.imagePaths
+    else packet.catalog.imagePaths = { [name]: `sprites/A--a/${name}` }
     await writeIndividualLibrary(directory, packet)
     const previous = (await readIndividualLibrary(directory))!
     const doc = openLibrary(previous.catalog, n => `${previous.baseUrl}${libraryImagePath(previous.catalog, n)}`)
@@ -133,9 +166,13 @@ describe('individual library disk commits', () => {
     const next = await buildLibrary(doc)
     expect(next.images).toEqual({})
     await writeIndividualLibrary(directory, next)
-    const name = next.catalog.images[0]
-    expect(libraryImagePath(next.catalog, name)).toContain('Novo-nome--a/')
+    expect(libraryImagePath(next.catalog, name)).toBe(librarySheetPath(name))
     expect(await fs.readFile(path.join(directory, libraryImagePath(next.catalog, name)))).toEqual(Buffer.from(asset.frames[0].split(',')[1], 'base64'))
+    if (version === 3) {
+      const folder = path.join(directory, libraryCutFolder(doc.assets[0], name))
+      expect(await fs.readdir(folder)).toEqual(['sprite.xml'])
+      expect(folder).toContain('Novo-nome--a')
+    }
     expect((await readIndividualLibrary(directory))?.catalog).toEqual(next.catalog)
   })
   it('rejects paths that escape the sprite folder before writing files', async () => {

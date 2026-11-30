@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildLibrary } from '../../assets/individualLibrary'
+import { buildLibrary, librarySheetPath } from '../../assets/individualLibrary'
 import { loadBundledLibrary, loadStoredLibrary, saveStoredLibrary } from '../../assets/individualLibraryStorage'
 vi.mock('virtual:lira-individual-library', () => ({ default: true }))
 const hero = { id: 'hero', name: 'Hero', type: 'avatar' as const, category: 'People', width: 1, height: 1, frames: ['data:image/png;base64,aGVybw=='], createdAt: 1 }
@@ -9,13 +9,13 @@ describe('individual library renderer storage', () => {
     const packet = await buildLibrary({ assets: [hero], categories: [] })
     vi.stubGlobal('window', { location: { protocol: 'http:', href: 'http://localhost:5173/' }, electronAPI: { loadIndividualLibrary: async () => ({ catalog: packet.catalog, baseUrl: 'file:///project/public/assets/library/' }) } })
     const document = (await loadStoredLibrary())!
-    expect(document.assets[0].frames[0]).toBe(`http://localhost:5173/assets/library/sprites/Hero--hero/${packet.catalog.images[0]}`)
+    expect(document.assets[0].frames[0]).toBe(`http://localhost:5173/assets/library/${librarySheetPath(packet.catalog.images[0])}`)
   })
   it('keeps desktop images usable after saving in the HTTP renderer', async () => {
     const packet = await buildLibrary({ assets: [hero], categories: [] })
     vi.stubGlobal('window', { location: { protocol: 'http:', href: 'http://localhost:5173/' }, electronAPI: { saveIndividualLibrary: async () => ({ catalog: packet.catalog, baseUrl: 'file:///project/public/assets/library/' }) } })
     const document = await saveStoredLibrary({ assets: [hero], categories: [] })
-    expect(document.assets[0].frames[0]).toBe(`http://localhost:5173/assets/library/sprites/Hero--hero/${packet.catalog.images[0]}`)
+    expect(document.assets[0].frames[0]).toBe(`http://localhost:5173/assets/library/${librarySheetPath(packet.catalog.images[0])}`)
   })
   it('loads bundled metadata with no image requests or decoding', async () => {
     const packet = await buildLibrary({ assets: [hero], categories: ['People'] })
@@ -27,7 +27,7 @@ describe('individual library renderer storage', () => {
     expect(fetch).toHaveBeenCalledOnce()
     expect(String(fetch.mock.calls[0][0])).toBe('file:///app/dist/assets/library/catalog.json')
     expect(fetch).toHaveBeenCalledWith(expect.any(URL), { cache: 'no-store' })
-    expect(document?.assets[0].frames[0]).toMatch(/^file:\/\/\/app\/dist\/assets\/library\/sprites\/Hero--hero\/[a-f0-9]{64}\.png$/)
+    expect(document?.assets[0].frames[0]).toBe(`file:///app/dist/assets/library/${librarySheetPath(packet.catalog.images[0])}`)
     expect(Image).not.toHaveBeenCalled()
     expect(document?.assets.find(asset => asset.id === 'lira_romantic_bed_v1')).toMatchObject({ name: 'Cama do Amor', bedAnimation: { frameRateMs: 180 } })
     expect(document?.categories).toContain('Quarto')
@@ -41,7 +41,7 @@ describe('individual library renderer storage', () => {
     const save = vi.fn(async (next: typeof packet) => ({ catalog: next.catalog, baseUrl: 'file:///profile/library/' }))
     vi.stubGlobal('window', { electronAPI: { loadIndividualLibrary: load, saveIndividualLibrary: save } })
     const document = (await loadStoredLibrary())!
-    expect(document.assets[0].frames[0]).toContain('file:///profile/library/sprites/Hero--hero/')
+    expect(document.assets[0].frames[0]).toBe(`file:///profile/library/${librarySheetPath(packet.catalog.images[0])}`)
     await saveStoredLibrary({ ...document, assets: [{ ...document.assets[0], name: 'Renamed' }] })
     expect(save.mock.calls[0][0].images).toEqual({})
     expect(load).toHaveBeenCalledOnce()

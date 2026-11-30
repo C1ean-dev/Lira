@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildLibrary, openLibrary, libraryImagePath } from '../../assets/individualLibrary'
+import { buildLibrary, openLibrary, imageNamePattern, libraryImagePath, librarySheetPath } from '../../assets/individualLibrary'
 import type { CustomAsset } from '../../types/customAsset'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -32,8 +32,13 @@ describe('individual image library', () => {
         expect((typeof frames === 'string' ? [frames] : frames).every(frame => !frame.startsWith('composition:'))).toBe(true)
       }
     }
+    const spriteFiles = fs.readdirSync(path.join(directory, 'sprites'), { recursive: true, withFileTypes: true })
+    const storedImages = spriteFiles.filter(file => file.isFile() && imageNamePattern.test(file.name))
+    expect(storedImages.map(file => file.name).sort()).toEqual([...catalog.images].sort())
     for (const name of catalog.images) {
-      const bytes = fs.readFileSync(path.join(directory, libraryImagePath(catalog, name)))
+      const imagePath = libraryImagePath(catalog, name)
+      expect(imagePath).toBe(librarySheetPath(name))
+      const bytes = fs.readFileSync(path.join(directory, imagePath))
       expect(createHash('sha256').update(bytes).digest('hex') + path.extname(name)).toBe(name)
     }
   })

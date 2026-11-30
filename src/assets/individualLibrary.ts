@@ -58,23 +58,19 @@ export function releasePendingLibraryImages(names?: Iterable<string>): void {
   }
 }
 
-/** Names are readable; the escaped ID keeps similarly named assets distinct. */
-export function libraryAssetFolder(asset: { name: string; id: string }): string {
+function librarySheetFolder(image: string): string {
+  return `sprites/${image.split('.')[0]}`
+}
+
+export function librarySheetPath(image: string): string {
+  return `${librarySheetFolder(image)}/${image}`
+}
+
+/** The escaped ID keeps similarly named cuts of the same sheet distinct. */
+export function libraryCutFolder(asset: { name: string; id: string }, image: string): string {
   const name = asset.name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'sprite'
   const id = encodeURIComponent(asset.id).replace(/[.!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
-  return `sprites/${name}--${id}`
-}
-export function assetImageNames(value: unknown): string[] {
-  const names = new Set<string>()
-  const visit = (item: unknown): void => {
-    if (typeof item === 'string') {
-      const source = readSpriteFrame(item)?.source || item
-      if (imageNamePattern.test(source)) names.add(source)
-    } else if (Array.isArray(item)) item.forEach(visit)
-    else if (item && typeof item === 'object') Object.values(item).forEach(visit)
-  }
-  visit(value)
-  return [...names]
+  return `${librarySheetFolder(image)}/${name}--${id}`
 }
 export function libraryImagePath(catalog: LibraryCatalog, name: string): string {
   const location = catalog.imagePaths?.[name] ?? `images/${name}`
@@ -182,11 +178,7 @@ export async function buildLibrary(document: AtlasDocument): Promise<LibraryPack
     else if (value && typeof value === 'object') { for (const item of Object.values(value)) await visit(item) }
   }
   await visit(document)
-  const encoded = encodeValue(document, references)
-  const stored = decodeValue(encoded, name => name) as AtlasDocument
-  const imagePaths: Record<string, string> = {}
-  for (const asset of stored.assets) {
-    for (const name of assetImageNames(asset)) imagePaths[name] ??= `${libraryAssetFolder(asset)}/${name}`
-  }
-  return { catalog: { version: 3, document: encoded, images: [...new Set(references.values())].sort(), imagePaths }, images }
+  const names = [...new Set(references.values())].sort()
+  const imagePaths = Object.fromEntries(names.map(name => [name, librarySheetPath(name)]))
+  return { catalog: { version: 3, document: encodeValue(document, references), images: names, imagePaths }, images }
 }
