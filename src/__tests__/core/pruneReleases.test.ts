@@ -98,6 +98,27 @@ describe('prune-releases retention policy', () => {
     expect(skipped.map(r => r.tag_name)).toEqual(['v1.1.212', 'v1.1.211', 'nightly'])
   })
 
+  it('prunes abandoned semver drafts older than 24h while preserving recent, current, and non-semver drafts', () => {
+    const nowMs = Date.parse('2026-11-29T20:00:00Z')
+    const releases = [
+      makeRelease(220),
+      makeRelease(219, { draft: true, created_at: '2026-11-29T19:00:00Z' }), // 1h old -> keep/skip
+      makeRelease(218, { draft: true, created_at: '2026-11-28T10:00:00Z' }), // 34h old, currentTag -> skip
+      makeRelease(217, { draft: true, created_at: '2026-11-28T10:00:00Z' }), // 34h old -> remove
+      makeRelease(216, { draft: true, created_at: '2026-11-27T10:00:00Z', updated_at: '2026-11-29T18:00:00Z' }), // updated 2h ago -> skip
+      { id: 998, tag_name: 'manual-draft', draft: true, prerelease: false, created_at: '2026-11-01T00:00:00Z' }, // non-semver -> skip
+    ]
+
+    const { keep, remove, skipped } = selectReleasesToPrune(releases, {
+      currentTag: 'v1.1.218',
+      nowMs,
+    })
+
+    expect(keep.map(r => r.tag_name)).toEqual(['v1.1.220'])
+    expect(remove.map(r => r.tag_name)).toEqual(['v1.1.217'])
+    expect(skipped.map(r => r.tag_name)).toEqual(['v1.1.219', 'v1.1.218', 'v1.1.216', 'manual-draft'])
+  })
+
   it('paginates GitHub API releases and deletes only unkept releases unless dryRun is true', async () => {
     const page1 = Array.from({ length: 100 }, (_, i) => makeRelease(250 - i))
     const page2 = [makeRelease(150), makeRelease(149)]

@@ -106,7 +106,13 @@ jobs:
           if [ -z "$SDK_DIR" ] && [ -n "${LOCALAPPDATA:-}" ]; then SDK_DIR="$LOCALAPPDATA/Android/Sdk"; fi
 
           if [ ! -d "$SDK_DIR/platforms/android-35" ] && [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            set +o pipefail
             yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" >/dev/null
+            SDKMANAGER_STATUS=${PIPESTATUS[1]}
+            set -o pipefail
+            if [ "$SDKMANAGER_STATUS" -ne 0 ]; then
+              exit "$SDKMANAGER_STATUS"
+            fi
           fi
           if [ ! -d "$SDK_DIR/platforms/android-35" ]; then
             echo "Android SDK platform android-35 not found in: $SDK_DIR" >&2

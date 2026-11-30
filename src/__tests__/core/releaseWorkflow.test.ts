@@ -23,17 +23,12 @@ describe('release publication', () => {
     expect(draftStep.run).toContain('--target "${{ github.sha }}"')
   })
 
-  it('runs verification, tests, Windows packaging, and Android packaging in parallel after prepare', () => {
-    const parallelJobs = [
-      'verify-rnnoise-wasm',
-      'test-unit-and-browser',
-      'test-installer-windows',
-      'build-and-release',
-      'android',
-    ]
-
-    for (const jobId of parallelJobs) {
-      expect(workflow.jobs[jobId]?.needs).toBe('prepare')
+  it('starts test jobs in parallel with prepare while packaging jobs depend on prepare', () => {
+    for (const testJobId of ['verify-rnnoise-wasm', 'test-unit-and-browser', 'test-installer-windows']) {
+      expect(workflow.jobs[testJobId]?.needs).toBeUndefined()
+    }
+    for (const buildJobId of ['build-and-release', 'android']) {
+      expect(workflow.jobs[buildJobId]?.needs).toBe('prepare')
     }
 
     const unitSteps = workflow.jobs['test-unit-and-browser'].steps
@@ -68,7 +63,7 @@ describe('release publication', () => {
     expect(workflow.jobs.android.with?.commit_sha).toBe('${{ github.sha }}')
   })
 
-  it('gates atomic publication and pruning behind every test and build job, and cleans up failed drafts', () => {
+  it('gates lightweight publication behind all jobs, runs pruning separately, and preserves drafts for re-runs', () => {
     const publishJob = workflow.jobs.publish
     expect(publishJob['runs-on']).toBe('ubuntu-latest')
     expect(publishJob.needs).toEqual([
@@ -79,25 +74,28 @@ describe('release publication', () => {
       'build-and-release',
       'android',
     ])
+    expect(publishJob.steps).toHaveLength(1)
+    expect(publishJob.steps[0].env?.GH_REPO).toBe('${{ github.repository }}')
+    expect(publishJob.steps[0].run).toMatch(/gh release edit "\$TAG_NAME" -R "\$GH_REPO" --draft=false --latest/)
 
-    const publishIndex = publishJob.steps.findIndex((step: any) => /gh release edit\b.*--draft=false/.test(step.run ?? ''))
-    const pruneIndex = publishJob.steps.findIndex((step: any) => step.run === 'node scripts/prune-releases.mjs')
-    expect(publishIndex).toBeGreaterThan(-1)
-    expect(pruneIndex).toBeGreaterThan(publishIndex)
+    const pruneJob = workflow.jobs['prune-releases']
+    expect(pruneJob['runs-on']).toBe('ubuntu-latest')
+    expect(pruneJob.needs).toEqual(['prepare', 'publish'])
+    expect(pruneJob.steps.some((step: any) => step.run === 'node scripts/prune-releases.mjs')).toBe(true)
 
-    const cleanupJob = workflow.jobs['cleanup-draft']
-    expect(cleanupJob.needs).toEqual(['prepare', 'publish'])
-    expect(cleanupJob.if).toContain('always()')
-    expect(cleanupJob.if).toContain("needs.prepare.result == 'success'")
-    expect(cleanupJob.if).toContain("needs.publish.result != 'success'")
-    const deleteStep = cleanupJob.steps.find((step: any) => /gh release delete\b/.test(step.run ?? ''))
-    expect(deleteStep).toBeTruthy()
-    expect(deleteStep.run).toContain('isDraft')
+    // Keep drafts intact on test failures so "Re-run failed jobs" can publish uploaded assets.
+    expect(workflow.jobs['cleanup-draft']).toBeUndefined()
   })
 
-  it('builds Android APKs on ubuntu-latest with isolated temporary keystore cleanup', () => {
+  it('builds Android APKs on ubuntu-latest with pipefail-safe sdkmanager and temporary keystore cleanup', () => {
     const apkJob = androidWorkflow.jobs['build-apk']
     expect(apkJob['runs-on']).toBe('ubuntu-latest')
+
+    const sdkStep = apkJob.steps.find((step: any) => /sdkmanager/.test(step.run ?? ''))
+    expect(sdkStep).toBeTruthy()
+    expect(sdkStep.run).toContain('set +o pipefail')
+    expect(sdkStep.run).toContain('PIPESTATUS[1]')
+    expect(sdkStep.run).toContain('set -o pipefail')
 
     const restoreStep = apkJob.steps.find((step: any) => /LIRA_KEYSTORE_PATH=/.test(step.run ?? ''))
     expect(restoreStep).toBeTruthy()
