@@ -64,7 +64,7 @@ export async function parseSparrowAtlasAndSlice(
   const height = 'naturalHeight' in imageElement ? imageElement.naturalHeight : imageElement.height
   const source = typeof document === 'undefined' ? null : document.createElement('canvas')
   if (source) { source.width = width; source.height = height; source.getContext('2d')!.drawImage(imageElement, 0, 0) }
-  if (xmlContent.includes('liraVersion="1"') && source) {
+  if (atlasData.liraVersion === '1' && source) {
     const doc = await readAtlas({ xml: xmlContent, png: source.toDataURL('image/png') })
     return doc.assets.filter(asset => ['furniture', 'floor', 'wall'].includes(category) ? asset.type === category : asset.type === 'avatar' && asset.avatarSlot === category).map(asset => ({ presetKey: asset.id, name: asset.name, directionalFrames: asset.directionalFrames || {}, thumbnail: asset.thumbnail, asset }))
   }
