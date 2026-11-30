@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lira-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-rnnoise-wasm:
+    name: Verify RNNoise Rust WASM
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+
+      - name: Run native RNNoise tests
+        working-directory: native/rnnoise-rust
+        run: cargo test --locked
+
+      - name: Verify packaged WASM against the locked build
+        run: node --test scripts/rnnoise-rust-artifact.test.mjs
+
+  test-unit-and-browser:
+    name: Unit and Core Browser Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Cache TypeScript incremental build info
+        uses: actions/cache@v4
+        with:
+          path: .scratch/build-cache
+          key: build-cache-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
+          restore-keys: |
+            build-cache-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
+
+      - name: Install dependencies
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Run Unit Test Suite
+        run: npm run test:unit:ci
+
+      - name: Ensure browser for core call tests
+        run: node scripts/ensure-playwright-chromium.mjs
+
+      - name: Verify calls and screen sharing
+        run: npm run test:core:browser
+
+  test-installer-windows:
+    name: Windows Installer Tests
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Cache Windows test harness
+        uses: actions/cache@v4
+        with:
+          path: .scratch/build-cache/lira-test-io
+          key: lira-test-io-${{ runner.os }}-${{ hashFiles('src/__tests__/helpers/updateIoHarness.ts', 'build/*.ps1') }}
+
+      - name: Install dependencies
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Run Windows Installer Tests
+        run: npm run test:installer:win

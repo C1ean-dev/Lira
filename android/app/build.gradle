@@ -21,9 +21,10 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Automatically computed monotonic versionCode based on version name (e.g. 1.1.98 -> 101098).
         // Can be overridden via LIRA_VERSION_CODE env var.
-        def vName = System.getenv("LIRA_VERSION_NAME") ?: "1.1.98"
+        def vName = project.providers.environmentVariable("LIRA_VERSION_NAME").orNull?.trim() ?: "1.1.98"
         versionName = vName
-        versionCode = (System.getenv("LIRA_VERSION_CODE") ?: "${getComputedVersionCode(vName)}").toInteger()
+        def vCodeRaw = project.providers.environmentVariable("LIRA_VERSION_CODE").orNull?.trim()
+        versionCode = (vCodeRaw ?: "${getComputedVersionCode(vName)}").toInteger()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -31,15 +32,15 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    def keystorePath = project.providers.environmentVariable("LIRA_KEYSTORE_PATH").orNull?.trim() ?: "lira-release.jks"
+    def keystoreFile = file(keystorePath)
     signingConfigs {
         release {
-            def keystorePath = System.getenv("LIRA_KEYSTORE_PATH") ?: "lira-release.jks"
-            def keystoreFile = file(keystorePath)
-            if (keystoreFile.exists()) {
+            if (keystoreFile.isFile()) {
                 storeFile keystoreFile
-                storePassword System.getenv("LIRA_STORE_PASSWORD") ?: "lirapassword"
-                keyAlias System.getenv("LIRA_KEY_ALIAS") ?: "lira"
-                keyPassword System.getenv("LIRA_KEY_PASSWORD") ?: "lirapassword"
+                storePassword project.providers.environmentVariable("LIRA_STORE_PASSWORD").orNull ?: "lirapassword"
+                keyAlias project.providers.environmentVariable("LIRA_KEY_ALIAS").orNull ?: "lira"
+                keyPassword project.providers.environmentVariable("LIRA_KEY_PASSWORD").orNull ?: "lirapassword"
             }
         }
     }
@@ -51,9 +52,7 @@ android {
             signingConfig signingConfigs.release
         }
         debug {
-            def keystorePath = System.getenv("LIRA_KEYSTORE_PATH") ?: "lira-release.jks"
-            def keystoreFile = file(keystorePath)
-            if (keystoreFile.exists()) {
+            if (keystoreFile.isFile()) {
                 signingConfig signingConfigs.release
             }
         }
@@ -80,11 +79,9 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
+def googleServicesFile = file('google-services.json')
+if (googleServicesFile.isFile() && googleServicesFile.length() > 0) {
+    apply plugin: 'com.google.gms.google-services'
+} else {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }

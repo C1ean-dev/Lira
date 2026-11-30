@@ -61,4 +61,30 @@ describe('production library assets', () => {
     expect(fs.readFileSync(path.join(directory, 'library.xml'), 'utf8')).toBe('legacy metadata')
     expect(fs.readFileSync(path.join(directory, `library-${'a'.repeat(64)}.png`), 'utf8')).toBe('legacy pixels')
   })
+
+  it('rejects same-size, same-mtime sprite corruption and never bypasses SHA-256 verification in vite.config.ts', () => {
+    const { directory, image, imagePath } = fixture()
+    const fullImagePath = path.join(directory, imagePath)
+    // First pass validates cleanly and omits legacy atlases.
+    expect(prepareProductionLibrary(directory)).toEqual({ files: 3, bytes: 40 })
+    expect(fs.readdirSync(directory)).not.toContain('library.xml')
+
+    // Mutate bytes in place while keeping identical byte length and original mtime/atime.
+    const originalStat = fs.statSync(fullImagePath)
+    const mutated = Buffer.from(image)
+    mutated[mutated.length - 1] ^= 0xff
+    expect(mutated.length).toBe(originalStat.size)
+    fs.writeFileSync(fullImagePath, mutated)
+    fs.utimesSync(fullImagePath, originalStat.atime, originalStat.mtime)
+
+    expect(() => prepareProductionLibrary(directory)).toThrow(/corrompida/i)
+
+    // Ensure vite.config.ts omits legacy atlases without skipping prepareProductionLibrary via mtime/size cache.
+    const viteConfig = fs.readFileSync('vite.config.ts', 'utf8')
+    expect(viteConfig).toContain('copyPublicDir: false')
+    expect(viteConfig).toContain('isLegacyLibraryAtlas')
+    expect(viteConfig).toContain("prepareProductionLibrary(path.resolve(outputDir, 'assets/library'))")
+    expect(viteConfig).not.toContain('production-library-stamp.json')
+    expect(viteConfig).not.toContain('readLibraryMetadataSignature')
+  })
 })
