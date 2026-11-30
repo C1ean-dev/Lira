@@ -18,7 +18,7 @@ import { SuperPeerVoiceRelay } from './SuperPeerVoiceRelay'
 import { arePlayersCallEligible } from '../engine/proximityCall'
 import { diagLog, summarizeStream } from '../utils/diagnosticLogger'
 import { logVideoCodecsOnce, watchLiveQuality } from './liveQualityLog'
-import { DIRECT_ATTEMPT_MS, RELAY_ATTEMPT_MS, VOICE_QUALITY_SAMPLE_MS, observeVoiceRoute, type VoiceRouteSample } from './rtcTransportPriority'
+import { DIRECT_ATTEMPT_MS, RELAY_ATTEMPT_MS, TURN_ICE_RESTART_EVENT, VOICE_QUALITY_SAMPLE_MS, getConnectionTransportInfo, observeVoiceRoute, type VoiceRouteSample } from './rtcTransportPriority'
 import {
   CAMERA_CAPS,
   isAlmViewer,
@@ -72,7 +72,10 @@ const ICE_POOL_SIZE = 0
 
 export const ICE_CONNECT_TIMEOUT_MS = 1200
 const INCOMING_CALL_NEGOTIATION_GRACE_MS = DIRECT_ATTEMPT_MS + RELAY_ATTEMPT_MS
+const TURN_REDIAL_DELAY_MS = 150
+const TURN_ANSWERER_REDIAL_DELAY_MS = 350
 const callStartedAt = new WeakMap<MediaConnection, number>()
+const callEndReasons = new WeakMap<MediaConnection, string>()
 
 export type CallDirection = 'in' | 'out'
 
@@ -796,6 +799,7 @@ export class MediaCallHandler {
       if (mediaCalls.get(peerId) !== call) return
 
       isConnected = false
+      callEndReasons.set(call, reason)
       console.warn(`[Zone Call] Call (${direction}) with ${remotePlayerName || peerId} degraded/failed (${reason})`)
       diagLog('p2p', direction === 'out' ? 'call.outgoing-failed' : 'call.incoming-failed', {
         withPeer: peerId,
@@ -817,8 +821,14 @@ export class MediaCallHandler {
         if (retries <= 3) {
           MediaCallHandler.callRetryCounts.set(peerId, retries)
           useGameStore.getState().setCallState(peerId, 'reconnecting')
-          const backoff = Math.min(3000, 1000 * Math.pow(1.5, retries - 1))
+          const fastTurnRedial = retries === 1 && reason.startsWith('turn-ice-restart-')
+          // Give the previous caller the first chance to redial.
+          const firstTurnDelay = direction === 'out' ? TURN_REDIAL_DELAY_MS : TURN_ANSWERER_REDIAL_DELAY_MS
+          const backoff = fastTurnRedial ? firstTurnDelay : Math.min(3000, 1000 * Math.pow(1.5, retries - 1))
           console.log(`[Zone Call] Scheduling auto-recovery with ${remotePlayerName || peerId} (attempt ${retries}/3 in ${backoff}ms)...`)
+          diagLog('p2p', 'call.redial-scheduled', {
+            withPeer: peerId, reason, attempt: retries, delayMs: backoff, ...transport(),
+          })
 
           MediaCallHandler.clearCallRetryTimer(peerId)
           const retryTimer = setTimeout(() => {
@@ -839,6 +849,14 @@ export class MediaCallHandler {
 
     if (pc && pc.addEventListener) {
       logTransport('setup')
+      pc.addEventListener(TURN_ICE_RESTART_EVENT, () => {
+        if (!isCurrent() || !isConnected) return
+        if (getConnectionTransportInfo(call)?.iceRestartPending) {
+          useGameStore.getState().setCallState(peerId, 'reconnecting')
+        } else {
+          tryFinalizeReadiness('turn-ice-restart')
+        }
+      })
       pc.addEventListener('signalingstatechange', () => logTransport('signaling'))
       pc.addEventListener('iceconnectionstatechange', () => {
         if (mediaCalls.get(peerId) !== call) return
@@ -852,7 +870,8 @@ export class MediaCallHandler {
             if (!disconnectGraceTimer) {
               disconnectGraceTimer = setTimeout(() => {
                 disconnectGraceTimer = null
-                if (['disconnected', 'failed'].includes(pc.iceConnectionState)) {
+                if (!getConnectionTransportInfo(call)?.iceRestartPending &&
+                  ['disconnected', 'failed'].includes(pc.iceConnectionState)) {
                   handleCallFailure('ice=disconnected-timeout')
                 }
               }, 3500)
@@ -904,13 +923,15 @@ export class MediaCallHandler {
     call.on('close', () => {
       clearLocalTimers()
       stopQualitySampling()
+      const reason = callEndReasons.get(call) ?? getConnectionTransportInfo(call)?.closeReason ?? 'call-closed'
       diagLog('p2p', 'call.closed', {
         withPeer: peerId,
         current: mediaCalls.get(peerId) === call,
+        reason,
         ...transport(),
       })
       if (mediaCalls.get(peerId) === call) {
-        handleCallFailure('call-closed')
+        handleCallFailure(reason)
       }
     })
 
@@ -1286,6 +1307,9 @@ export class MediaCallHandler {
     if (existing && existing !== call && !isMakeBeforeBreak) {
       const previousDirection = (existing as unknown as { __dir?: CallDirection }).__dir
       const previousPc = existing.peerConnection
+      const replacingDegradedTurn = getConnectionTransportInfo(existing)?.iceRestartPending === true &&
+        (previousPc?.connectionState !== 'connected' ||
+          (previousPc.iceConnectionState !== 'connected' && previousPc.iceConnectionState !== 'completed'))
       const startedAt = callStartedAt.get(existing)
       const previousAgeMs = startedAt === undefined ? undefined : Date.now() - startedAt
       const stillNegotiating = !isDjBot && previousDirection === 'in' &&
@@ -1297,7 +1321,7 @@ export class MediaCallHandler {
         previousDirection, previousAgeMs, previousIceState: previousPc?.iceConnectionState,
         previousConnectionState: previousPc?.connectionState,
       }
-      if (stillNegotiating || resolveCallGlare(myId, call.peer, previousDirection) === 'drop-incoming') {
+      if (!replacingDegradedTurn && (stillNegotiating || resolveCallGlare(myId, call.peer, previousDirection) === 'drop-incoming')) {
         diagLog('p2p', 'call.duplicate-dropped', {
           ...duplicate, reason: stillNegotiating ? 'existing-incoming-negotiating' : 'outgoing-glare',
         }, call.connectionId)
@@ -1306,7 +1330,9 @@ export class MediaCallHandler {
         } catch {}
         return
       }
-      diagLog('p2p', 'call.duplicate-replaced', duplicate, call.connectionId)
+      diagLog('p2p', 'call.duplicate-replaced', {
+        ...duplicate, ...(replacingDegradedTurn ? { reason: 'turn-recovery-redial' } : {}),
+      }, call.connectionId)
       mediaCalls.delete(call.peer)
       try {
         ;(existing as unknown as { close?: () => void }).close?.()
@@ -2034,7 +2060,7 @@ export class MediaCallHandler {
     }
   }
 
-  static endMediaCall(mediaCalls: Map<string, MediaConnection>, peerId: string) {
+  static endMediaCall(mediaCalls: Map<string, MediaConnection>, peerId: string, reason?: string) {
     MediaCallHandler.cancelStandbyCall(peerId, 'call-ended')
     MediaCallHandler.clearCallRetryTimer(peerId)
     MediaCallHandler.clearIceDisconnectTimer(peerId)
@@ -2050,6 +2076,7 @@ export class MediaCallHandler {
     // close can synchronously invoke the lifecycle failure handler.
     mediaCalls.delete(peerId)
     if (call) {
+      if (reason) callEndReasons.set(call, reason)
       try {
         call.close()
       } catch (e) {}

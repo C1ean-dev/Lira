@@ -703,6 +703,7 @@ export class PeerManager {
         source: 'manual',
         endMediaCallWithPeer: (pid) => this.endMediaCallWithPeer(pid),
         onCallConnected: (pid) => this.onMediaCallConnected(pid),
+        attemptRedialIfEligible: () => this.checkZoneCallEligibility(remotePlayer),
         onPeerConnectionReady: (pid, pc, call) => this.attachCallSecurity(pid, call, 'main', pc),
       })
 
@@ -919,6 +920,7 @@ export class PeerManager {
       source: 'auto',
       endMediaCallWithPeer: (pid) => this.endMediaCallWithPeer(pid),
       onCallConnected: (pid) => this.onMediaCallConnected(pid),
+      attemptRedialIfEligible: () => this.checkZoneCallEligibility(remotePlayer),
       onPeerConnectionReady: (pid, callPc, call) => this.attachCallSecurity(pid, call, 'main', callPc),
     })
 
@@ -2336,16 +2338,20 @@ export class PeerManager {
       this.handleNetworkMessage(data as NetworkMessage, conn.peer)
     })
 
+    let dataCloseReason = 'data-channel-closed'
     conn.on('close', () => {
       removeDirectLink?.()
       const active = isActive()
       retired = true
       if (!active) return
       console.log('[P2P Data] Peer disconnected cleanly:', conn.peer)
-      this.removePeer(conn.peer)
+      this.removePeer(conn.peer, dataCloseReason)
     })
 
     conn.on('error', (err) => {
+      if (err.type === 'negotiation-failed' || err.type === 'connection-closed') {
+        dataCloseReason = `data-${err.type}`
+      }
       console.warn('[P2P Data] Peer connection error:', conn.peer, err)
     })
 
@@ -2370,7 +2376,7 @@ export class PeerManager {
         } else if (state === 'closed' || state === 'failed') {
           clearDisconnectTimer()
           console.log(`[P2P WebRTC] Terminal connection state ${state} for ${conn.peer}`)
-          this.removePeer(conn.peer)
+          this.removePeer(conn.peer, `data-pc=${state}`)
         } else if (state === 'disconnected') {
           console.log(`[P2P WebRTC] Transient disconnected state for ${conn.peer}, starting 8s grace period...`)
           if (!dataConnDisconnectTimer) {
@@ -2379,7 +2385,7 @@ export class PeerManager {
               if (!isActive()) return
               if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
                 console.log(`[P2P WebRTC] Disconnect grace period expired for ${conn.peer}. Removing peer.`)
-                this.removePeer(conn.peer)
+                this.removePeer(conn.peer, `data-pc=${pc.connectionState}-after-grace`)
               }
             }, 8000)
           }
@@ -2394,7 +2400,7 @@ export class PeerManager {
         } else if (ice === 'failed' || ice === 'closed') {
           clearDisconnectTimer()
           console.log(`[P2P ICE] Terminal ICE state ${ice} for ${conn.peer}`)
-          this.removePeer(conn.peer)
+          this.removePeer(conn.peer, `data-ice=${ice}`)
         } else if (ice === 'disconnected') {
           console.log(`[P2P ICE] Transient ICE disconnected for ${conn.peer}, starting 8s grace period...`)
           if (!dataConnDisconnectTimer) {
@@ -2403,7 +2409,7 @@ export class PeerManager {
               if (!isActive()) return
               if (['disconnected', 'failed', 'closed'].includes(pc.iceConnectionState)) {
                 console.log(`[P2P ICE] Disconnect grace period expired for ${conn.peer}. Removing peer.`)
-                this.removePeer(conn.peer)
+                this.removePeer(conn.peer, `data-ice=${pc.iceConnectionState}-after-grace`)
               }
             }, 8000)
           }
@@ -2412,7 +2418,7 @@ export class PeerManager {
     }
   }
 
-  private removePeer(peerId: string) {
+  private removePeer(peerId: string, reason = 'peer-removed') {
     this.cancelPendingRoomDms(peerId)
     this.e2eeSessions?.removePeer(peerId)
     this.pairwiseRatchets?.removeSession(peerId)
@@ -2433,6 +2439,9 @@ export class PeerManager {
     this.peerLastSeen.delete(peerId)
     this.pendingHeartbeats.delete(peerId)
     const conn = this.connections.get(peerId)
+    diagLog('room', 'peer-removed', {
+      peerId, reason, connectionId: conn?.connectionId, mediaConnectionId: this.mediaCalls.get(peerId)?.connectionId,
+    })
     if (conn) {
       this.connections.delete(peerId)
       try {
@@ -2443,7 +2452,7 @@ export class PeerManager {
     const wasHost = !departingPlayer?.isDjBot && !peerId.startsWith('dj-') && (peerId.endsWith('-host') || (this.roomCode && peerId === `lira-${this.roomCode}-host`))
 
     useGameStore.getState().removeRemotePlayer(peerId)
-    this.endMediaCallWithPeer(peerId)
+    this.endMediaCallWithPeer(peerId, reason)
     this.removeDepartedDj(peerId, departingPlayer)
     useMapStore.getState().checkAndUnlockEmptyZones()
 
@@ -2462,7 +2471,7 @@ export class PeerManager {
         peerId
       )
     } else if (wasHost && this.roomCode && !this.isIntentionalDisconnect) {
-      this.handleHostDisconnected(peerId)
+      this.handleHostDisconnected(peerId, undefined, undefined, reason)
     }
   }
 
@@ -2591,7 +2600,7 @@ export class PeerManager {
       const state = useGameStore.getState()
       useGameStore.getState().setLocalPlayer({ isHost: false, role: state.isOwner ? 'owner' : 'member' })
       const clientPeerId = `lira-${this.roomCode}-peer-${crypto.randomUUID()}`
-      this.handleHostDisconnected(hostPeerId, clientPeerId, transfer.targetPeerId)
+      this.handleHostDisconnected(hostPeerId, clientPeerId, transfer.targetPeerId, 'host-transfer')
       const recovery = this.hostRecovery
       if (recovery) {
         this.retireRecoveryPeer()
@@ -2624,7 +2633,7 @@ export class PeerManager {
     }
   }
 
-  private handleHostDisconnected(hostPeerId: string, clientPeerId?: string, preferredCandidate?: string) {
+  private handleHostDisconnected(hostPeerId: string, clientPeerId?: string, preferredCandidate?: string, reason = 'host-link-lost') {
     if (!this.roomCode || !this.peer || this.peer.destroyed || this.isHost || this.isIntentionalDisconnect || this.hostRecovery) return
     const plan = this.preparedHostTransfer
     if (!preferredCandidate && plan?.roomCode === this.roomCode && plan.hostPeerId === hostPeerId && plan.expiresAt > Date.now()) preferredCandidate = plan.targetPeerId
@@ -2663,7 +2672,7 @@ export class PeerManager {
     this.hostRecovery = recovery
     diagLog('room', 'host-recovery-start', {
       roomCode: recovery.roomCode, hostPeerId, clientPeerId: myId,
-      candidate: candidates[0], candidateRank: recovery.candidateRank, candidates: candidates.length,
+      candidate: candidates[0], candidateRank: recovery.candidateRank, candidates: candidates.length, reason,
     })
     if (candidates[0] === myId) {
       this.promoteToHost(recovery)
@@ -2733,7 +2742,7 @@ export class PeerManager {
       if (!this.isHost && !this.connections.get(`lira-${this.roomCode}-host`)?.open) {
         // Signaling registration alone does not restore a follower's room.
         // Resume the existing failover/rejoin policy if its host link was lost.
-        this.handleHostDisconnected(`lira-${this.roomCode}-host`, peer.id || useGameStore.getState().localPlayer.id)
+        this.handleHostDisconnected(`lira-${this.roomCode}-host`, peer.id || useGameStore.getState().localPlayer.id, undefined, 'host-link-absent-after-signaling-reconnect')
         return
       }
       if (this.signalingReconnectTimer) clearTimeout(this.signalingReconnectTimer)
@@ -3459,7 +3468,7 @@ export class PeerManager {
         const timeoutMs = hasActiveMedia ? 25000 : 18000
         if (now - lastSeen > timeoutMs) {
           console.log(`[P2P] Peer ${peerId} timed out (${now - lastSeen}ms silent). Pruning.`)
-          this.removePeer(peerId)
+          this.removePeer(peerId, 'heartbeat-timeout')
         }
       })
     }, 4000)
@@ -3621,7 +3630,7 @@ export class PeerManager {
 
     if (this.isHost && (!this.connections.has(peerId) || !this.connections.get(peerId)?.open)) {
       console.warn(`[P2P] Peer ${peerId} unavailable on signaling and has no data connection. Evicting.`)
-      this.removePeer(peerId)
+      this.removePeer(peerId, 'signaling-peer-unavailable')
     } else if (!this.isHost && this.roomCode) {
       const hostPeerId = `lira-${this.roomCode}-host`
       const hostConn = this.connections.get(hostPeerId)
@@ -3646,7 +3655,7 @@ export class PeerManager {
     if (!conn || !conn.open) {
       console.warn(`[P2P] Peer ${targetPeerId} was reported unreachable via signaling and has no active data connection. Evicting.`)
       diagLog('room', 'ghost-peer-evicted-by-report', { targetPeerId, reporter: msg.senderId })
-      this.removePeer(targetPeerId)
+      this.removePeer(targetPeerId, 'peer-unreachable-report')
     }
   }
 
@@ -4005,11 +4014,11 @@ export class PeerManager {
     this.djBotId = null
   }
 
-  public endMediaCallWithPeer(peerId: string) {
+  public endMediaCallWithPeer(peerId: string, reason?: string) {
     if (!this.sameLiveZone(peerId)) this.nativeLive?.peerLeft(peerId)
     this.pendingZoneCalls.delete(peerId)
     this.endLiveVoiceCallsWithPeer(peerId)
-    MediaCallHandler.endMediaCall(this.mediaCalls, peerId)
+    MediaCallHandler.endMediaCall(this.mediaCalls, peerId, reason)
     this.clearCallDtlsForPeer(peerId)
   }
 

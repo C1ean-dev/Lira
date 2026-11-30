@@ -8,6 +8,7 @@ import {
   setPeerVoiceRelayUpgradeHandler,
   getConnectionTransportInfo,
   observeVoiceRoute,
+  TURN_ICE_RESTART_TIMEOUT_MS,
 } from '../../p2p/rtcTransportPriority'
 import { MediaCallHandler, MBB_SWITCH_TIMEOUT_MS } from '../../p2p/mediaCalls'
 import { PeerManager } from '../../p2p/PeerManager'
@@ -199,6 +200,7 @@ describe('Make-Before-Break unified transport switching', () => {
     const pm = PeerManager.getInstance() as any
     pm.peer = peer
     vi.spyOn(pm, 'attachCallSecurity').mockReturnValue(true)
+    vi.spyOn(pm, 'canStartProtectedCall').mockReturnValue(true)
 
     const oldCall = new MockMediaConnection('remote-peer', 'mc_old')
     const oldStream = new MockMediaStream([new MockTrack('audio', 'old-audio')])
@@ -251,6 +253,15 @@ describe('Make-Before-Break unified transport switching', () => {
         isSwitchingTransport: false,
       })
     )
+
+    standbyCall.peerConnection.setIceState('disconnected')
+    await vi.advanceTimersByTimeAsync(TURN_ICE_RESTART_TIMEOUT_MS + 150 + 16)
+    expect(issuedCalls).toHaveLength(2)
+    expect(pm.mediaCalls.get('remote-peer')).toBe(issuedCalls[1])
+    expect(configsObserved[1]).toEqual(
+      expect.objectContaining({ iceServers: cloudflare, iceTransportPolicy: 'relay' })
+    )
+    expect(getConnectionTransportInfo(issuedCalls[1])?.manualOverride).toBe('turn')
   })
 
   it('rolls back cleanly on standby failure or timeout without ever dropping the active P2P call', async () => {
