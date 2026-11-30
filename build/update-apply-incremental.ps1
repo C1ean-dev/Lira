@@ -9,6 +9,7 @@ param(
   [switch]$LaunchAfter,
   [switch]$SilentBoot,
   [switch]$ForceKill,
+  [switch]$RestoreBackup,
   [string]$TargetVersion = ''
 )
 
@@ -121,11 +122,13 @@ $lockCreated = $false
 $shouldLaunch = [bool]$LaunchAfter
 $applied = $false
 $deferredForActiveApp = $false
+$restoreFailure = $false
+$restoreStarted = $false
 
 try {
   Write-UpdateLog "Starting incremental apply. InstallDir=$installPath StageDir=$stagePath WaitPid=$WaitPid SilentBoot=$SilentBoot LaunchAfter=$LaunchAfter TargetVersion=$TargetVersion"
 
-  if (-not (Test-Path -LiteralPath $payloadPath -PathType Container)) {
+  if (-not $RestoreBackup -and -not (Test-Path -LiteralPath $payloadPath -PathType Container)) {
     throw "Staged payload directory not found: $payloadPath"
   }
 
@@ -135,8 +138,12 @@ try {
     StartedAt = [DateTime]::UtcNow.ToString('o')
     TargetVersion = $TargetVersion
   } | ConvertTo-Json -Compress
-  [IO.File]::WriteAllText($lockPath, $lockPayload, [Text.UTF8Encoding]::new($false))
-  $lockCreated = $true
+  $lock = [IO.File]::Open($lockPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+  try {
+    $lockCreated = $true
+    $bytes = [Text.Encoding]::UTF8.GetBytes($lockPayload)
+    $lock.Write($bytes, 0, $bytes.Length)
+  } finally { $lock.Dispose() }
 
   if ($WaitPid -gt 0) {
     $deadline = [DateTime]::UtcNow.AddSeconds(15)
@@ -148,7 +155,7 @@ try {
   }
 
   $running = @(Get-RunningLiraProcesses $installPath)
-  if ($running.Count -gt 0 -and $SilentBoot -and -not $ForceKill -and $WaitPid -gt 0) {
+  if ($running.Count -gt 0 -and ($RestoreBackup -or ($SilentBoot -and -not $ForceKill)) -and $WaitPid -gt 0) {
     # Allow Chromium subprocesses of the exiting --startup-update tree a short grace window to finish exiting.
     $graceDeadline = [DateTime]::UtcNow.AddMilliseconds(2500)
     while ([DateTime]::UtcNow -lt $graceDeadline) {
@@ -158,6 +165,7 @@ try {
     }
   }
   if ($running.Count -gt 0) {
+    if ($RestoreBackup) { throw 'Close all running Lira instances before restoring the backup.' }
     if ($SilentBoot -and -not $ForceKill) {
       # The user opened Lira before silent boot finished staging. Never kill an active user session;
       # leave the verified staged update in place so the running app can offer instant one-click apply.
@@ -166,6 +174,15 @@ try {
       exit 0
     }
     Stop-InstalledAppProcesses $installPath
+  }
+
+  if ($RestoreBackup) {
+    $restoreStarted = $true
+    $TargetVersion = Invoke-RecoveryAction 'RestoreApplicationBackup'
+    $applied = $true
+    Update-UninstallDisplayVersion $installPath $TargetVersion
+    Write-UpdateLog "Previous application version restored: $TargetVersion"
+    return
   }
 
   if (Test-Path -LiteralPath $pendingPath) {
@@ -189,7 +206,20 @@ try {
   $errMsg = $_.Exception.GetBaseException().Message
   $errPos = if ($_.InvocationInfo) { $_.InvocationInfo.ScriptName + ':' + $_.InvocationInfo.ScriptLineNumber } else { '' }
   Write-UpdateLog "Incremental apply failed ($errPos): $errMsg"
-  if (-not $applied -and (Test-Path -LiteralPath $pendingPath)) {
+  if ($RestoreBackup) {
+    $restoreFailure = $lockCreated
+    if ($restoreStarted -and (Test-Path -LiteralPath $pendingPath)) {
+      try {
+        $TargetVersion = Invoke-RecoveryAction 'RestoreApplicationBackup'
+        $applied = $true
+        $restoreFailure = $false
+        Update-UninstallDisplayVersion $installPath $TargetVersion
+        return
+      } catch {
+        Write-UpdateLog "Application restoration could not resume (backup preserved): $($_.Exception.GetBaseException().Message)"
+      }
+    }
+  } elseif ($lockCreated -and -not $applied -and (Test-Path -LiteralPath $pendingPath)) {
     try {
       Write-UpdateLog 'Rolling back failed incremental update.'
       Invoke-RecoveryAction 'Restore'
@@ -200,17 +230,17 @@ try {
   }
   exit 1
 } finally {
-  if (Test-Path -LiteralPath $launchFlagPath) {
+  if ($lockCreated -and (Test-Path -LiteralPath $launchFlagPath)) {
     $shouldLaunch = $true
     try { Remove-Item -LiteralPath $launchFlagPath -Force -ErrorAction SilentlyContinue } catch {}
+  }
+  if ($lockCreated -and ($applied -or (-not $RestoreBackup -and -not $deferredForActiveApp))) {
+    Remove-StageDirectorySafely $stagePath
   }
   if ($lockCreated -and (Test-Path -LiteralPath $lockPath)) {
     try { Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue } catch {}
   }
-  if ($applied -or -not $deferredForActiveApp) {
-    Remove-StageDirectorySafely $stagePath
-  }
-  if ($shouldLaunch -and ($applied -or -not (Test-Path -LiteralPath $pendingPath))) {
+  if ($lockCreated -and $shouldLaunch -and ($applied -or -not (Test-Path -LiteralPath $pendingPath))) {
     $appExe = Join-Path $installPath 'Lira.exe'
     if (Test-Path -LiteralPath $appExe -PathType Leaf) {
       try {
@@ -220,5 +250,16 @@ try {
         Write-UpdateLog "Failed to launch Lira after update: $_"
       }
     }
+  }
+  if ($restoreFailure) {
+    try {
+      Add-Type -AssemblyName System.Windows.Forms
+      $message = 'O Lira preservou o backup. Consulte o log lira_incremental_update.log na pasta temporaria do Windows.'
+      if (-not $restoreStarted) { $message = 'Feche todas as instancias do Lira antes de tentar novamente.' }
+      if (Test-Path -LiteralPath $pendingPath) {
+        $message = 'O Lira preservou o backup. Execute o instalador do Lira para concluir a recuperacao.'
+      }
+      [void][Windows.Forms.MessageBox]::Show($message, 'Falha ao restaurar o backup do Lira', 'OK', 'Error')
+    } catch {}
   }
 }

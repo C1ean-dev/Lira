@@ -1,6 +1,5 @@
 import React, { useId } from 'react'
-import { User, PlusCircle, LogIn, Sparkles, Clipboard, Award } from 'lucide-react'
-import { useMediaStore } from '../../store/useMediaStore'
+import { User, PlusCircle, LogIn, Clipboard, Award } from 'lucide-react'
 import { useGameStore } from '../../store/useGameStore'
 import { useProfileModalStore } from '../../store/useProfileModalStore'
 import { DirectConnectionPanel } from './DirectConnectionPanel'
@@ -180,20 +179,6 @@ export const DirectConnectTab: React.FC<Props> = ({
 
       {loading && !directInvite && <p role="status" className="text-sm text-lira-accent">Conectando ao espaço…</p>}
       {error && <p role="alert" className="text-sm text-lira-error">{error}</p>}
-
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-dashed border-lira-rule/60 pt-3 text-xs text-lira-muted">
-        <span className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 shrink-0 text-lira-accent" />
-          Supressor de Ruído DSP &amp; Anti-Eco ativados
-        </span>
-        <button
-          type="button"
-          onClick={() => useMediaStore.getState().setSettingsModalOpen(true)}
-          className="py-1 font-semibold text-lira-accent underline hover:text-lira-ink"
-        >
-          Configurar Áudio
-        </button>
-      </div>
     </div>
   )
 }
