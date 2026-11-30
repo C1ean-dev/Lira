@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../f500f70476084d183972b80c2e04ac0ea6db236026e808ffc2b31bd197398e91.png">
+  <SubTexture name="lira_pack_market_stall_v1_down_0" x="19" y="120" width="43" height="40"/>
+</TextureAtlas>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../f500f70476084d183972b80c2e04ac0ea6db236026e808ffc2b31bd197398e91.png">
+  <SubTexture name="lira_house_village_blue_v1_down_0" x="148" y="155" width="115" height="69"/>
+</TextureAtlas>

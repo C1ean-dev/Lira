@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../14775751aa7a78a0b1ba70e646f0cf71c45791ab31a5ab1c98dadfce031adf3d.png">
+  <SubTexture name="lira_int_table_v1_down_0" x="49" y="107" width="30" height="21"/>
+</TextureAtlas>

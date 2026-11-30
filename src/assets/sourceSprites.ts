@@ -24,11 +24,13 @@ function mapStrings<T>(value: T, replacements: Map<string, string>): T {
   return value
 }
 
-export function spriteXml(asset: CustomAsset, imagePath = `${asset.name}.png`): string {
-  const entries: string[] = []
+interface SpriteXmlEntry { name: string; frame: SpriteFrame }
+
+function spriteXmlEntries(asset: CustomAsset): SpriteXmlEntry[] {
+  const entries: SpriteXmlEntry[] = []
   const add = (name: string, source: string) => {
     const frame = readSpriteFrame(source)
-    if (frame) entries.push(`  <SubTexture name="${xmlEscape(name)}" x="${frame.x}" y="${frame.y}" width="${frame.width}" height="${frame.height}"/>`)
+    if (frame) entries.push({ name, frame })
   }
   for (const dir of directions) sequence(asset.directionalFrames?.[dir]).forEach((src, i) => add(`${asset.avatarSlot || asset.type}_${asset.id}_${dir}_${i}`, src))
   for (const [activity, frames] of Object.entries(asset.activityAnimations || {})) {
@@ -37,7 +39,30 @@ export function spriteXml(asset: CustomAsset, imagePath = `${asset.name}.png`): 
   }
   if (!entries.length) asset.frames.forEach((src, i) => add(`${asset.id}_down_${i}`, src))
   asset.bedAnimation?.frames.forEach((src, i) => add(`${asset.id}_bed_${i}`, src))
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<TextureAtlas imagePath="${xmlEscape(imagePath)}">\n${entries.join('\n')}\n</TextureAtlas>`
+  return entries
+}
+
+function renderSpriteXml(entries: SpriteXmlEntry[], imagePath: string): string {
+  const textures = entries.map(({ name, frame }) => `  <SubTexture name="${xmlEscape(name)}" x="${frame.x}" y="${frame.y}" width="${frame.width}" height="${frame.height}"/>`)
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<TextureAtlas imagePath="${xmlEscape(imagePath)}">\n${textures.join('\n')}\n</TextureAtlas>`
+}
+
+export function spriteXml(asset: CustomAsset, imagePath = `${asset.name}.png`): string {
+  return renderSpriteXml(spriteXmlEntries(asset), imagePath)
+}
+
+export function* spriteXmlBySheet(asset: CustomAsset, imagePath: (source: string) => string | undefined): Iterable<[string, string]> {
+  const bySheet = new Map<string, SpriteXmlEntry[]>()
+  for (const entry of spriteXmlEntries(asset)) {
+    const source = entry.frame.source
+    const entries = bySheet.get(source)
+    if (entries) entries.push(entry)
+    else bySheet.set(source, [entry])
+  }
+  for (const [source, entries] of bySheet) {
+    const relativePath = imagePath(source)
+    if (relativePath) yield [source, renderSpriteXml(entries, relativePath)]
+  }
 }
 
 /** Save one source sheet plus XML rectangles. Old pixel edits are compared before
@@ -85,8 +110,9 @@ export async function compactSourceSprites(document: AtlasDocument): Promise<Atl
         }
       }
     }
-    if (asset.thumbnail && !candidates.has(asset.thumbnail) && candidates.size) {
-      const [source, frame] = candidates.entries().next().value!
+    const source = animationSources[0]
+    const previewFrame = source && (candidates.get(source) || readSpriteFrame(source))
+    if (asset.thumbnail && !candidates.has(asset.thumbnail) && previewFrame) {
       const first = await load(source)
       const trial = canvas(first.naturalWidth, first.naturalHeight)
       const ctx = trial.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -101,10 +127,12 @@ export async function compactSourceSprites(document: AtlasDocument): Promise<Atl
       if (right >= left && bottom >= top) {
         left = Math.max(0, left - 1); top = Math.max(0, top - 1)
         right = Math.min(first.naturalWidth, right + 2); bottom = Math.min(first.naturalHeight, bottom + 2)
-        candidates.set(asset.thumbnail, { ...frame, x: frame.x + left, y: frame.y + top, width: right - left, height: bottom - top })
+        candidates.set(asset.thumbnail, { ...previewFrame, x: previewFrame.x + left, y: previewFrame.y + top, width: right - left, height: bottom - top })
+      } else {
+        candidates.set(asset.thumbnail, previewFrame)
       }
     }
-    let reusable = !!candidates.size && sheets.length === 1
+    let reusable = candidates.size > 0 && sheets.length > 0
     if (reusable) for (const source of sources) {
       const existing = readSpriteFrame(source)
       const frame = existing || candidates.get(source)
@@ -123,6 +151,10 @@ export async function compactSourceSprites(document: AtlasDocument): Promise<Atl
       // Ignore RGB values underneath fully transparent pixels.
       if (actual.some((v, i) => (i % 4 === 3 || actual[i - i % 4 + 3] !== 0) && v !== expected[i])) { reusable = false; break }
       replacements.set(source, spriteFrame(frame.source, frame.x, frame.y, frame.width, frame.height))
+    }
+    if (reusable && sheets.length > 1) {
+      assets.push(mapStrings(asset, replacements))
+      continue
     }
     let sheetSource = sheets[0]?.src || ''
     let sheetWidth = 0, sheetHeight = 0
