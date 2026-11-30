@@ -41,6 +41,7 @@ describe.skipIf(process.platform !== 'win32')('selective application updates', {
   const prepare = () => run('Backup', { PayloadDir: payload })
   const apply = () => run('Apply', { PayloadDir: payload })
   const snapshot = () => JSON.parse(readFileSync(path.join(backup, 'snapshot.json'), 'utf8').replace(/^\uFEFF/, ''))
+  const backupStatus = () => JSON.parse(run('GetApplicationBackup'))
   const withLockedFile = async (file: string, work: () => void) => {
     const helper = path.join(root, 'lock.ps1')
     writeFileSync(helper, 'param([string]$Path)\n$stream = [IO.File]::Open($Path, "Open", "Read", "None")\ntry { [Console]::WriteLine("ready"); $null = [Console]::ReadLine() } finally { $stream.Dispose() }')
@@ -139,6 +140,58 @@ describe.skipIf(process.platform !== 'win32')('selective application updates', {
     prepare(); apply(); run('Restore')
     expect(readFileSync(path.join(app, 'Lira.exe'), 'utf8')).toBe('new exe')
     expect(readFileSync(path.join(app, 'resources/new.bin'), 'utf8')).toBe('new file')
+  })
+
+  it('restores a committed application backup without replacing newer maps or settings', () => {
+    expect(backupStatus()).toMatchObject({ exists: false, busy: false, version: null })
+    prepare(); apply()
+    expect(backupStatus()).toMatchObject({ exists: true, busy: true, version: null })
+    run('Commit')
+    expect(backupStatus()).toMatchObject({ exists: true, busy: false, version: '1.0.0' })
+
+    put(profile, 'data/nativeSpaces.json', 'updated space metadata')
+    put(profile, 'data/spaces/map.json', 'updated map')
+    put(profile, 'Local Storage/setting', 'updated setting')
+    expect(run('RestoreApplicationBackup').trim()).toBe('1.0.0')
+    expect(readFileSync(path.join(app, 'Lira.exe'), 'utf8')).toBe('old exe')
+    expect(readFileSync(path.join(app, 'obsolete.dll'), 'utf8')).toBe('removed file')
+    expect(existsSync(path.join(app, 'resources/new.bin'))).toBe(false)
+    expect(readFileSync(path.join(profile, 'data/nativeSpaces.json'), 'utf8')).toBe('updated space metadata')
+    expect(readFileSync(path.join(profile, 'data/spaces/map.json'), 'utf8')).toBe('updated map')
+    expect(readFileSync(path.join(profile, 'Local Storage/setting'), 'utf8')).toBe('updated setting')
+    expect(backupStatus()).toMatchObject({ version: null })
+    expect(existsSync(path.join(root, 'lira.update-pending.json'))).toBe(false)
+  })
+
+  it('clears a backup without touching the live installation, profile or staged update', () => {
+    put(backup, 'app/resources/app.asar', 'backup bytes')
+    const stage = path.join(root, 'lira.update-stage')
+    put(stage, 'payload/next.exe', 'staged update')
+    expect(backupStatus()).toMatchObject({ exists: true, busy: false, version: null })
+
+    run('ClearUpdateBackups')
+    run('ClearUpdateBackups')
+    expect(backupStatus()).toMatchObject({ exists: false, busy: false, version: null })
+    expect(readFileSync(path.join(app, 'Lira.exe'), 'utf8')).toBe('old exe')
+    expect(readFileSync(path.join(profile, 'data/nativeSpaces.json'), 'utf8')).toBe('original save')
+    expect(readFileSync(path.join(stage, 'payload/next.exe'), 'utf8')).toBe('staged update')
+  })
+
+  it.each(['lira.update-pending.json', 'lira.update-applying.lock'])('preserves the backup while %s exists', (marker) => {
+    put(backup, 'app/Lira.exe', 'backup exe')
+    put(root, marker, '{}')
+
+    expect(backupStatus()).toMatchObject({ exists: true, busy: true, version: null })
+    expect(() => run('ClearUpdateBackups')).toThrow('An update or recovery is in progress.')
+    expect(readFileSync(path.join(backup, 'app/Lira.exe'), 'utf8')).toBe('backup exe')
+  })
+
+  it('refuses a corrupt committed backup before publishing a restoration journal', () => {
+    prepare(); apply(); run('Commit')
+    put(backup, 'app/resources/app.asar', 'corrupted backup')
+    expect(() => run('RestoreApplicationBackup')).toThrow()
+    expect(readFileSync(path.join(app, 'Lira.exe'), 'utf8')).toBe('new exe')
+    expect(existsSync(path.join(root, 'lira.update-pending.json'))).toBe(false)
   })
 
   it('rejects a corrupt incoming file before touching the app or previous backup', () => {

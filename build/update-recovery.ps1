@@ -1,6 +1,6 @@
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('Backup', 'Apply', 'DeltaUpdate', 'SparseDeltaUpdate', 'Verify', 'Restore', 'Commit', 'Cleanup')]
+  [ValidateSet('Backup', 'Apply', 'DeltaUpdate', 'SparseDeltaUpdate', 'Verify', 'Restore', 'Commit', 'Cleanup', 'GetApplicationBackup', 'RestoreApplicationBackup', 'ClearUpdateBackups')]
   [string]$Action,
   [Parameter(Mandatory = $true)]
   [string]$InstallDir,
@@ -12,7 +12,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-if ($Action -in @('Backup', 'Apply', 'DeltaUpdate', 'SparseDeltaUpdate', 'Verify', 'Restore', 'Commit')) { . "$PSScriptRoot\update-io.ps1" }
+if ($Action -notin @('Cleanup', 'GetApplicationBackup')) { . "$PSScriptRoot\update-io.ps1" }
 
 function Get-ManagedPath([string]$Target) {
   $absolute = [IO.Path]::GetFullPath($Target).TrimEnd('\')
@@ -486,6 +486,24 @@ trap {
   break
 }
 
+$recoveryMutex = $null
+$recoveryLocked = $false
+# Keep the backup and journal stable while checking whether the backup can be removed.
+# The full installer and the incremental applier both use this script.
+try {
+  if ($Action -notin @('GetApplicationBackup', 'Verify')) {
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try {
+      $key = [Convert]::ToBase64String($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($parent.FullName.ToUpperInvariant()))).Replace('/', '_')
+    } finally { $hash.Dispose() }
+    $recoveryMutex = [Threading.Mutex]::new($false, "Global\LiraUpdateRecovery-$key")
+    try {
+      $recoveryLocked = $recoveryMutex.WaitOne(0)
+    } catch [Threading.AbandonedMutexException] {
+      $recoveryLocked = $true
+    }
+    if (-not $recoveryLocked) { throw 'Another update operation is in progress.' }
+  }
 switch ($Action) {
   'Backup' {
     if ($PayloadDir) {
@@ -579,6 +597,47 @@ switch ($Action) {
     $manifest = Read-DeltaManifest $installPath
     Assert-DeltaFilesOnDisk $installPath $manifest.Files
     $null = Get-DeltaDescriptor $installPath 'Uninstall Lira.exe'
+  }
+  'GetApplicationBackup' {
+    foreach ($target in @($backupPath, $pendingPath, $applyingLockPath)) { Assert-RegularPath $target }
+    $exists = Test-Path -LiteralPath $backupPath -PathType Container
+    $busy = (Test-Path -LiteralPath $pendingPath) -or (Test-Path -LiteralPath $applyingLockPath)
+    $version = $null
+    if ($exists -and -not $busy) {
+      try {
+        $backup = Get-ApplicationBackup
+        if ($null -ne $backup) { $version = $backup.Version }
+      } catch { Write-Verbose "Could not inspect application backup: $($_.Exception.GetBaseException().Message)" }
+    }
+    @{ exists = $exists; busy = $busy; version = $version } | ConvertTo-Json -Compress
+  }
+  'ClearUpdateBackups' {
+    foreach ($target in @($pendingPath, $applyingLockPath, $backupPath)) { Assert-RegularPath $target }
+    if ((Test-Path -LiteralPath $pendingPath) -or (Test-Path -LiteralPath $applyingLockPath)) {
+      throw 'An update or recovery is in progress.'
+    }
+    if (Test-Path -LiteralPath $backupPath -PathType Container) { Remove-UpdateTree $backupPath }
+  }
+  'RestoreApplicationBackup' {
+    Assert-RegularPath $pendingPath
+    $startRestore = -not (Test-Path -LiteralPath $pendingPath)
+    if ($startRestore) {
+      $backup = Get-ApplicationBackup
+      if ($null -eq $backup) { throw 'No compatible application backup was found.' }
+      $snapshot = $backup.Snapshot
+      $journal = [pscustomobject]@{
+        FormatVersion = 6; TransactionId = $snapshot.TransactionId; InstallDir = $installPath; UserDataDir = $userDataPath
+        BackupDir = $backupPath; Phase = 'RestoringApplication'
+      }
+      $recovery = [pscustomobject]@{ Journal = $journal; Snapshot = $snapshot; Directory = $backupPath; Preparing = $false }
+    } else {
+      $recovery = Read-Recovery
+      if ($recovery.Snapshot.FormatVersion -ne 6 -or $recovery.Journal.Phase -ne 'RestoringApplication') {
+        throw 'An unfinished update must be recovered first.'
+      }
+    }
+    Restore-Delta $recovery -StartApplicationRestore:$startRestore
+    (Read-DeltaManifest $installPath).Version
   }
   'Restore' {
     Assert-RegularTree $pendingPath
@@ -695,4 +754,8 @@ switch ($Action) {
     if (Test-Path -LiteralPath $applyingLockPath) { Remove-Item -LiteralPath $applyingLockPath -Force }
     if (Test-Path -LiteralPath $launchAfterFlagPath) { Remove-Item -LiteralPath $launchAfterFlagPath -Force }
   }
+}
+} finally {
+  if ($recoveryLocked) { $recoveryMutex.ReleaseMutex() }
+  if ($null -ne $recoveryMutex) { $recoveryMutex.Dispose() }
 }

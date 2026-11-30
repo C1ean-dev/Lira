@@ -19,6 +19,12 @@ export interface UpdateProgress {
   total: number
 }
 
+export interface UpdateBackupStatus {
+  exists: boolean
+  busy: boolean
+  version: string | null
+}
+
 export interface ProcessAudioCaptureResult {
   ok: boolean
   error?: string
@@ -74,6 +80,9 @@ export interface IElectronAPI extends GStreamerCaptureAPI {
   checkForUpdates: () => Promise<UpdateInfo>
   downloadUpdate: (downloadUrl: string, targetVersion?: string) => Promise<boolean>
   applyUpdate: (targetVersion?: string) => Promise<boolean>
+  getUpdateBackup: () => Promise<{ supported: false } | ({ supported: true } & UpdateBackupStatus)>
+  restoreUpdateBackup: (version: string) => Promise<boolean>
+  clearUpdateBackups: () => Promise<boolean>
   isUpdateDownloaded: (targetVersion?: string) => Promise<boolean>
   onUpdateDownloaded: (callback: (payload?: { installerPath?: string; version?: string }) => void) => () => void
   downloadAndInstallUpdate: (downloadUrl: string, targetVersion?: string) => Promise<boolean>
@@ -204,6 +213,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   checkForUpdates: () => ipcRenderer.invoke('check-update'),
   downloadUpdate: (downloadUrl: string, targetVersion?: string) => ipcRenderer.invoke('download-update', downloadUrl, targetVersion),
   applyUpdate: (targetVersion?: string) => ipcRenderer.invoke('apply-update', targetVersion),
+  getUpdateBackup: () => ipcRenderer.invoke('get-update-backup'),
+  restoreUpdateBackup: (version: string) => ipcRenderer.invoke('restore-update-backup', version),
+  clearUpdateBackups: () => ipcRenderer.invoke('clear-update-backups'),
   isUpdateDownloaded: (targetVersion?: string) => ipcRenderer.invoke('is-update-downloaded', targetVersion),
   onUpdateDownloaded: (callback: (payload?: { installerPath?: string; version?: string }) => void) => {
     const handler = (_event: any, payload: any) => callback(payload)

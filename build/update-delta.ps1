@@ -111,10 +111,10 @@ function Write-DeltaSnapshot($Snapshot, [string]$Directory) {
   [LiraUpdateIO]::PublishFile("$file.tmp", $file)
 }
 
-function Assert-DeltaSnapshot($Snapshot, [string]$Directory, [switch]$SkipTreeHash) {
+function Assert-DeltaSnapshot($Snapshot, [string]$Directory, [switch]$SkipTreeHash, [switch]$ApplicationOnly) {
   Assert-ManifestIdentity $Snapshot
   if ($Snapshot.Application.Storage -ne 'delta' -or -not $Snapshot.Application.Existed) { throw 'Invalid differential backup.' }
-  Assert-RegularTree $Directory
+  if (-not $ApplicationOnly) { Assert-RegularTree $Directory }
   Assert-DeltaFiles $Snapshot.Application.Files
   Assert-DeltaFiles $Snapshot.NewFiles
   Assert-DeltaFiles $Snapshot.PreviousFiles
@@ -141,6 +141,7 @@ function Assert-DeltaSnapshot($Snapshot, [string]$Directory, [switch]$SkipTreeHa
   if (-not $SkipTreeHash) {
     Assert-TreeSnapshot $Snapshot.Application (Join-Path $Directory 'app')
   }
+  if ($ApplicationOnly) { return }
   $names = @{}
   foreach ($profile in $Snapshot.Profiles) {
     $null = Get-ProfilePath $profile.Name
@@ -154,6 +155,42 @@ function Assert-DeltaSnapshot($Snapshot, [string]$Directory, [switch]$SkipTreeHa
     }
   }
   if (-not $names.ContainsKey($profileName)) { throw 'Missing primary profile snapshot.' }
+}
+
+function Get-DeltaManifestHash([string]$File) {
+  # Backup status runs without the compiled update helper or optional PowerShell modules.
+  $sha256 = [Security.Cryptography.SHA256]::Create()
+  try {
+    $stream = [IO.File]::OpenRead($File)
+    try {
+      return [BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-', '')
+    } finally { $stream.Dispose() }
+  } finally { $sha256.Dispose() }
+}
+
+function Get-ApplicationBackup {
+  Assert-RegularPath $pendingPath
+  if (Test-Path -LiteralPath $pendingPath) { return }
+  $file = Join-Path $backupPath 'snapshot.json'
+  Assert-RegularPath $file
+  if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return }
+  $snapshot = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($snapshot.PSObject.Properties.Name -notcontains 'FormatVersion' -or $snapshot.FormatVersion -ne 6) { return }
+  Assert-ManifestIdentity $snapshot
+
+  # A committed backup is usable only over the manifest installed by that update.
+  $incoming = @($snapshot.NewFiles | Where-Object { $_.Name -eq $deltaManifestName })
+  $previous = @($snapshot.Application.Files | Where-Object { $_.Name -eq $deltaManifestName })
+  if ($incoming.Count -ne 1 -or $previous.Count -ne 1 -or $incoming[0].Hash -eq $previous[0].Hash) { return }
+  $currentPath = Get-DeltaPath $installPath $deltaManifestName
+  $backupApp = Join-Path $backupPath 'app'
+  $previousPath = Get-DeltaPath $backupApp $deltaManifestName
+  if (-not (Test-Path -LiteralPath $currentPath -PathType Leaf) -or -not (Test-Path -LiteralPath $previousPath -PathType Leaf)) { return }
+  if ((Get-DeltaManifestHash $currentPath) -ne $incoming[0].Hash -or
+      (Get-DeltaManifestHash $previousPath) -ne $previous[0].Hash) { return }
+  $version = (Read-DeltaManifest $backupApp).Version
+  if ($version -notmatch '^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$') { return }
+  return [pscustomobject]@{ Version = $version; Snapshot = $snapshot }
 }
 
 function Assert-DeltaSpace([string]$Directory, [long]$Bytes) {
@@ -458,7 +495,7 @@ function Invoke-SparseDeltaUpdate([string]$PayloadRoot) {
   Report-Progress 'Atualizacao incremental aplicada' $true
 }
 
-function Restore-Delta($Recovery) {
+function Restore-Delta($Recovery, [switch]$StartApplicationRestore) {
   $snapshot = $Recovery.Snapshot
   if ($Recovery.Preparing) {
     # No application or live profile writes occur during preparation.
@@ -466,7 +503,22 @@ function Restore-Delta($Recovery) {
     Remove-Item -LiteralPath $pendingPath -Force
     return
   }
-  Assert-DeltaSnapshot $snapshot $Recovery.Directory
+  $applicationOnly = $Recovery.Journal.Phase -eq 'RestoringApplication'
+  Assert-DeltaSnapshot $snapshot $Recovery.Directory -ApplicationOnly:$applicationOnly
+  if ($StartApplicationRestore) {
+    $largestFile = ($snapshot.Application.Files | Measure-Object -Property Length -Maximum).Maximum
+    Assert-DeltaSpace $installPath ($largestFile + 1MB)
+    $incoming = @{}
+    foreach ($file in $snapshot.NewFiles) { $incoming[$file.Name] = $file }
+    foreach ($op in $snapshot.Operations) {
+      if ($op.Kind -eq 'Remove') {
+        if (Test-Path -LiteralPath (Get-DeltaPath $installPath $op.Name)) { throw "Backup conflicts with an existing file: $($op.Name)" }
+      } elseif ($op.Kind -eq 'Replace') {
+        Assert-DeltaFile $installPath $incoming[$op.Name]
+      }
+    }
+    Write-Pending $Recovery.Journal
+  }
   if ($Recovery.Directory -eq $stagingPath) {
     Remove-UpdateTree $backupPath
     Move-UpdateTree $stagingPath $backupPath
@@ -480,12 +532,14 @@ function Restore-Delta($Recovery) {
     Remove-Item -LiteralPath $pendingPath -Force
     return
   }
-  Remove-UpdateTree $profileStagingPath
-  foreach ($profile in $snapshot.Profiles) {
-    Assert-ProfileChangeTargets $profile
-    Copy-SnapshotTree $profile (Join-Path (Join-Path $Recovery.Directory 'user-data') $profile.Name) (Join-Path $profileStagingPath $profile.Name) 'Restaurando saves'
+  if (-not $applicationOnly) {
+    Remove-UpdateTree $profileStagingPath
+    foreach ($profile in $snapshot.Profiles) {
+      Assert-ProfileChangeTargets $profile
+      Copy-SnapshotTree $profile (Join-Path (Join-Path $Recovery.Directory 'user-data') $profile.Name) (Join-Path $profileStagingPath $profile.Name) 'Restaurando saves'
+    }
+    $Recovery.Journal.Phase = 'Restoring'; Write-Pending $Recovery.Journal
   }
-  $Recovery.Journal.Phase = 'Restoring'; Write-Pending $Recovery.Journal
   foreach ($op in $snapshot.Operations) {
     $target = Get-DeltaPath $installPath $op.Name
     $temporary = "$target.lira-new-$($snapshot.TransactionId)"
@@ -505,12 +559,14 @@ function Restore-Delta($Recovery) {
   foreach ($file in $snapshot.Application.Files | Sort-Object { $_.Name -eq $deltaManifestName }) {
     Publish-DeltaFile (Join-Path $Recovery.Directory 'app') $file $snapshot.TransactionId
   }
-  foreach ($profile in $snapshot.Profiles) { Restore-ProfileChanges $profile (Get-SnapshotChild $profileStagingPath $profile.Name) }
+  if (-not $applicationOnly) {
+    foreach ($profile in $snapshot.Profiles) { Restore-ProfileChanges $profile (Get-SnapshotChild $profileStagingPath $profile.Name) }
+    Remove-UpdateTree $profileStagingPath
+  }
   foreach ($name in $snapshot.CreatedDirectories | Sort-Object Length -Descending) {
     $directory = Get-DeltaPath $installPath $name
     if ((Test-Path -LiteralPath $directory -PathType Container) -and @(Get-ChildItem -LiteralPath $directory -Force).Count -eq 0) { [IO.Directory]::Delete($directory, $false) }
   }
-  Remove-UpdateTree $profileStagingPath
   Remove-Item -LiteralPath $pendingPath -Force
   Report-Progress 'Lira restaurado' $true
 }

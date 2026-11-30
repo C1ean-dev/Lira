@@ -10,6 +10,7 @@ import {
   type IncrementalStageResult,
 } from './incrementalUpdater'
 import type { UpdateInfo } from '../src/services/updateCheck'
+import type { UpdateBackupStatus } from './preload'
 import type { AppSettings } from './traySettings'
 
 export const STARTUP_UPDATE_ARG = '--startup-update'
@@ -105,6 +106,7 @@ export interface LaunchIncrementalApplierOptions {
   silentBoot?: boolean
   forceKill?: boolean
   startupTimeoutMs?: number
+  restoreBackup?: boolean
 }
 
 /** Quotes an argument for Win32 `CommandLineToArgvW` parsing. */
@@ -205,19 +207,29 @@ export async function launchIncrementalApplier(options: LaunchIncrementalApplier
   if (process.platform !== 'win32') return false
   const installDir = path.resolve(options.installDir)
   const stageDir = path.resolve(options.stageDir || getIncrementalStageDir(installDir))
-  if (checkAndSignalActiveApplier(installDir, { requestLaunchAfter: options.launchAfter })) {
-    return true
+  if (checkAndSignalActiveApplier(installDir, { requestLaunchAfter: options.launchAfter && !options.restoreBackup })) {
+    return !options.restoreBackup
   }
 
-  const plan = await readStagedIncrementalPlan(stageDir, options.targetVersion)
-  if (!plan) return false
-  if (path.resolve(plan.InstallDir).toLowerCase() !== installDir.toLowerCase()) return false
+  let targetVersion = ''
+  if (!options.restoreBackup) {
+    const plan = await readStagedIncrementalPlan(stageDir, options.targetVersion)
+    if (!plan || path.resolve(plan.InstallDir).toLowerCase() !== installDir.toLowerCase()) return false
+    targetVersion = plan.TargetVersion
+  }
   if (!hasUpdaterScripts(options.resourcesPath)) return false
 
   // Copy updater scripts into stageDir so resources/updater/* is never locked if those scripts themselves update.
   const srcScriptsDir = getUpdaterScriptsDir(options.resourcesPath)
-  const stagedScriptsDir = path.join(stageDir, 'scripts')
-  await fsp.mkdir(stagedScriptsDir, { recursive: true })
+  let stagedScriptsDir = path.join(stageDir, 'scripts')
+  if (options.restoreBackup) {
+    if (stageDir !== getIncrementalStageDir(installDir)) return false
+    await fsp.mkdir(stageDir, { recursive: true })
+    if ((await fsp.lstat(stageDir)).isSymbolicLink()) return false
+    stagedScriptsDir = await fsp.mkdtemp(path.join(stageDir, 'restore-'))
+  } else {
+    await fsp.mkdir(stagedScriptsDir, { recursive: true })
+  }
   for (const name of UPDATER_SCRIPTS) {
     await fsp.copyFile(path.join(srcScriptsDir, name), path.join(stagedScriptsDir, name))
   }
@@ -236,9 +248,9 @@ export async function launchIncrementalApplier(options: LaunchIncrementalApplier
     path.resolve(options.userDataDir),
     '-StageDir',
     stageDir,
-    '-TargetVersion',
-    plan.TargetVersion,
   ]
+  if (options.restoreBackup) psArgs.push('-RestoreBackup')
+  else psArgs.push('-TargetVersion', targetVersion)
   if (options.waitPid && options.waitPid > 0) {
     psArgs.push('-WaitPid', String(options.waitPid))
   }
@@ -246,9 +258,7 @@ export async function launchIncrementalApplier(options: LaunchIncrementalApplier
   if (options.silentBoot) psArgs.push('-SilentBoot')
   if (options.forceKill) psArgs.push('-ForceKill')
 
-  const systemRoot = process.env.SystemRoot || 'C:\\Windows'
-  const powershellExe = path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-  const executable = fs.existsSync(powershellExe) ? powershellExe : 'powershell.exe'
+  const executable = getWindowsPowerShell()
   const cwd = path.dirname(installDir)
 
   const launcherScript = buildDetachedPowerShellLauncherScript({ executable, args: psArgs, cwd })
@@ -263,6 +273,44 @@ export async function launchIncrementalApplier(options: LaunchIncrementalApplier
     waitPid: options.waitPid,
     timeoutMs: options.startupTimeoutMs ?? 15_000,
   })
+}
+
+function getWindowsPowerShell(): string {
+  const systemRoot = process.env.SystemRoot || 'C:\\Windows'
+  const powershell = path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  return fs.existsSync(powershell) ? powershell : 'powershell.exe'
+}
+
+async function runUpdateBackupAction(
+  action: 'GetApplicationBackup' | 'ClearUpdateBackups',
+  installDir: string,
+  userDataDir: string,
+  resourcesPath: string,
+): Promise<string> {
+  const script = path.join(getUpdaterScriptsDir(resourcesPath), 'update-recovery.ps1')
+  return await new Promise((resolve, reject) => {
+    execFile(getWindowsPowerShell(), [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script,
+      '-Action', action, '-InstallDir', installDir, '-UserDataDir', userDataDir,
+    ], { windowsHide: true, timeout: action === 'GetApplicationBackup' ? 10_000 : 0 }, (error, stdout) => {
+      if (error) {
+        reject(error)
+        return
+      }
+      resolve(stdout)
+    })
+  })
+}
+
+export async function getUpdateBackupStatus(installDir: string, userDataDir: string, resourcesPath: string): Promise<UpdateBackupStatus> {
+  checkAndSignalActiveApplier(installDir)
+  const status = await runUpdateBackupAction('GetApplicationBackup', installDir, userDataDir, resourcesPath)
+  return JSON.parse(status)
+}
+
+export async function clearUpdateBackups(installDir: string, userDataDir: string, resourcesPath: string): Promise<void> {
+  if (checkAndSignalActiveApplier(installDir)) throw new Error('An update is in progress.')
+  await runUpdateBackupAction('ClearUpdateBackups', installDir, userDataDir, resourcesPath)
 }
 
 export type StartupUpdateOutcome =
