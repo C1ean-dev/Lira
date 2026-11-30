@@ -26,6 +26,14 @@ describe('PNG/XML format', () => {
     expect(() => parseAtlasDocument(xml.replace('liraVersion="1"', 'liraVersion="2"'), String)).toThrow()
     expect(() => parseAtlasDocument(xml, () => { throw new Error('missing') })).toThrow('missing')
   })
+  it('requires a single metadata tree and preserves legacy multiline text', () => {
+    const multiline = 'linha 1\r\nlinha 2\n  '
+    const xml = serializeAtlas({ assets: [], categories: [multiline] }, [], new Map(), 'library.png')
+    expect(parseAtlasDocument(xml, String).categories).toEqual([multiline])
+    const tree = xml.match(/<LiraAssets>[\s\S]*?<\/LiraAssets>/)![0]
+    expect(() => parseAtlasDocument(xml.replace(tree, tree + tree), String)).toThrow()
+    expect(() => parseAtlasDocument(xml.replace(tree, `<wrapper>${tree}</wrapper>`), String)).toThrow()
+  })
   it('packs variable-sized frames without overlaps or changing their dimensions', () => {
     const sizes = [{ name: 'wide', width: 190, height: 20 }, { name: 'tall', width: 7, height: 230 }, { name: 'small', width: 16, height: 16 }]
     const { rects, width, height } = layoutSprites(sizes)

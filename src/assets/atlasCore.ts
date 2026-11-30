@@ -3,10 +3,10 @@ import { loadRasterImage } from '../utils/loadRasterImage'
 import { canvasToPngDataUrl } from '../utils/canvasPng'
 import { isLibraryImageSource } from './individualLibrary'
 import type { CustomAsset } from '../types/customAsset'
-import { AvatarAtlasManager } from '../engine/avatar/AvatarAtlasManager'
 import { cropContentDataUrl } from '../engine/avatar/avatarBakeService'
 import { bakeLayersToDataUrl } from '../utils/imageResize'
-import { layoutSprites, parseAtlasDocument, serializeAtlas, type AtlasDocument, type PersistedAtlas } from './atlasFormat'
+import { layoutSprites, parseAtlasFile, serializeAtlas, type AtlasDocument, type PersistedAtlas } from './atlasFormat'
+import { readTextureAtlas } from './atlasXml'
 import { normalizeAssetActivityAnimations } from '../utils/avatarActivityAnimations'
 import { materializeSpriteDocument } from '../utils/rasterImageSource'
 
@@ -111,8 +111,9 @@ export async function buildAtlas(assets: CustomAsset[], categories: string[] = [
 export async function readAtlas(pair: PersistedAtlas): Promise<AtlasDocument> {
   if (!pair || typeof pair.xml !== 'string' || typeof pair.png !== 'string' || !pair.png.startsWith('data:image/png;base64,')) throw new Error('Par PNG + XML inválido')
   // Parse metadata before decoding potentially large PNGs.
-  parseAtlasDocument(pair.xml, name => name)
-  const atlas = AvatarAtlasManager.parseAtlasXml(pair.xml)
+  const { root, readDocument } = parseAtlasFile(pair.xml)
+  readDocument(name => name)
+  const atlas = readTextureAtlas(root)
   const image = await loadAtlasImage(pair.png)
   if (image.naturalWidth > 16384 || image.naturalHeight > 16384) throw new Error('Atlas excede o limite de tamanho')
   const frames = new Map<string, string>()
@@ -122,7 +123,7 @@ export async function readAtlas(pair: PersistedAtlas): Promise<AtlasDocument> {
     ctx.drawImage(image, r.x, r.y, r.width, r.height, 0, 0, r.width, r.height)
     frames.set(r.name, (await canvasToPngDataUrl(canvas)))
   }
-  const doc = parseAtlasDocument(pair.xml, name => {
+  const doc = readDocument(name => {
     const frame = frames.get(name)
     if (!frame) throw new Error(`Recorte ausente: ${name}`)
     return frame

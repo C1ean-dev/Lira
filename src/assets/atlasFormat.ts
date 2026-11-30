@@ -1,11 +1,12 @@
+import type { Element } from '@xmldom/xmldom'
 import type { CustomAsset } from '../types/customAsset'
 import { readSpriteFrame, spriteFrame } from './spriteFrame'
+import { parseTextureAtlasRoot, parseXmlRoot, xmlEscape } from './atlasXml'
 
 export interface AtlasRect { name: string; x: number; y: number; width: number; height: number }
 export interface PersistedAtlas { xml: string; png: string }
 export interface AtlasDocument { assets: CustomAsset[]; categories: string[]; deletedAssetIds?: string[] }
-export const xmlEscape = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
-const unescape = (s: string): string => s.replace(/&(amp|lt|gt|quot|apos);/g, (_, n: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[n]!))
+export { xmlEscape }
 
 // A typed XML tree preserves editor metadata without embedding a second JSON catalog.
 export function encodeValue(value: unknown, images: Map<string, string>): string {
@@ -26,76 +27,78 @@ export function encodeValue(value: unknown, images: Map<string, string>): string
   return `<Object>${Object.entries(value).filter(([, v]) => v !== undefined).map(([k, v]) => `<Entry key="${xmlEscape(k)}">${encodeValue(v, images)}</Entry>`).join('')}</Object>`
 }
 
-export function decodeValue(xml: string, image: (name: string) => string): unknown {
-  let at = 0
-  const spriteRe = /<Sprite image="([^"<]+)" x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"\/>/y
-  const openRe = /<(Null\/|String|Number|Boolean|Image|Array|Object)>/y
-  const entryRe = /<Entry key="([^"<]*)">/y
-  const read = (): unknown => {
-    spriteRe.lastIndex = at
-    const sprite = spriteRe.exec(xml)
-    if (sprite) {
-      at = spriteRe.lastIndex
-      return spriteFrame(image(unescape(sprite[1])), Number(sprite[2]), Number(sprite[3]), Number(sprite[4]), Number(sprite[5]))
-    }
-    openRe.lastIndex = at
-    const open = openRe.exec(xml)
-    if (!open) throw new Error('Metadados XML inválidos')
-    at = openRe.lastIndex
-    const type = open[1]
-    if (type === 'Null/') return null
-    let result: unknown
-    if (type === 'Array') {
-      const values: unknown[] = []
-      while (!xml.startsWith('</Array>', at)) values.push(read())
-      result = values
-    } else if (type === 'Object') {
-      const obj: Record<string, unknown> = Object.create(null)
-      while (!xml.startsWith('</Object>', at)) {
-        entryRe.lastIndex = at
-        const entry = entryRe.exec(xml)
-        if (!entry) throw new Error('Entrada XML inválida')
-        at = entryRe.lastIndex
-        const key = unescape(entry[1])
-        if (['__proto__', 'prototype', 'constructor'].includes(key) || Object.prototype.hasOwnProperty.call(obj, key)) throw new Error('Chave XML inválida')
-        obj[key] = read()
-        if (!xml.startsWith('</Entry>', at)) throw new Error('Entrada XML incompleta')
-        at += 8
-      }
-      result = obj
-    } else {
-      const end = xml.indexOf(`<`, at)
-      if (end < 0) throw new Error('Valor XML incompleto')
-      const value = unescape(xml.slice(at, end))
-      at = end
-      if (type === 'Number') {
-        result = Number(value)
-        if (!value || !Number.isFinite(result)) throw new Error('Número XML inválido')
-      } else if (type === 'Boolean') {
-        if (value !== 'true' && value !== 'false') throw new Error('Booleano XML inválido')
-        result = value === 'true'
-      } else result = type === 'Image' ? image(value) : value
-    }
-    const close = `</${type}>`
-    if (!xml.startsWith(close, at)) throw new Error('XML incompleto')
-    at += close.length
-    return result
+function elementChildren(element: Element): Element[] {
+  const children: Element[] = []
+  for (const child of Array.from(element.childNodes)) {
+    if (child.nodeType === child.ELEMENT_NODE) children.push(child as Element)
+    else if (child.nodeType !== child.TEXT_NODE || child.textContent?.trim()) throw new Error('Metadados XML inválidos')
   }
-  const result = read()
-  if (at !== xml.length) throw new Error('Conteúdo XML inesperado')
-  return result
+  return children
+}
+
+function decodeElement(element: Element, image: (name: string) => string): unknown {
+  switch (element.tagName) {
+    case 'Array':
+      return elementChildren(element).map(child => decodeElement(child, image))
+    case 'Object': {
+      const object: Record<string, unknown> = Object.create(null)
+      for (const entry of elementChildren(element)) {
+        const key = entry.getAttribute('key')
+        if (entry.tagName !== 'Entry' || key === null || ['__proto__', 'prototype', 'constructor'].includes(key)
+          || Object.prototype.hasOwnProperty.call(object, key)) throw new Error('Chave XML inválida')
+        const children = elementChildren(entry)
+        if (children.length !== 1) throw new Error('Entrada XML inválida')
+        object[key] = decodeElement(children[0], image)
+      }
+      return object
+    }
+    case 'Sprite': {
+      const source = element.getAttribute('image')
+      const coordinates = ['x', 'y', 'width', 'height'].map(key => element.getAttribute(key) ?? '')
+      if (!source || !coordinates.every(value => /^\d+$/.test(value)) || element.hasChildNodes()) throw new Error('Recorte XML inválido')
+      const [x, y, width, height] = coordinates.map(Number)
+      return spriteFrame(image(source), x, y, width, height)
+    }
+    case 'Null':
+      if (element.hasChildNodes()) throw new Error('Metadados XML inválidos')
+      return null
+    default: {
+      if (Array.from(element.childNodes).some(child => child.nodeType !== child.TEXT_NODE)) throw new Error('Metadados XML inválidos')
+      const value = element.textContent ?? ''
+      if (element.tagName === 'String') return value
+      if (element.tagName === 'Image') return image(value)
+      if (element.tagName === 'Number' && value && Number.isFinite(Number(value))) return Number(value)
+      if (element.tagName === 'Boolean' && (value === 'true' || value === 'false')) return value === 'true'
+      throw new Error('Metadados XML inválidos')
+    }
+  }
+}
+
+export function decodeValue(xml: string, image: (name: string) => string): unknown {
+  return decodeElement(parseXmlRoot(xml), image)
 }
 
 export function serializeAtlas(document: AtlasDocument, rects: AtlasRect[], images: Map<string, string>, imagePath: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<TextureAtlas imagePath="${xmlEscape(imagePath)}" liraVersion="1">\n${rects.map(r => `  <SubTexture name="${xmlEscape(r.name)}" x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}"/>`).join('\n')}\n<LiraAssets>${encodeValue(document, images)}</LiraAssets>\n</TextureAtlas>\n`
 }
 
+export function parseAtlasFile(xml: string) {
+  if (xml.includes('<!') || !xml.trimStart().startsWith('<?xml')) throw new Error('Estrutura XML do atlas inválida')
+  const root = parseTextureAtlasRoot(xml)
+  if (root.getAttribute('liraVersion') !== '1') throw new Error('Versão do atlas inválida')
+  const metadata = elementChildren(root).filter(child => child.tagName === 'LiraAssets')
+  const values = metadata.length === 1 ? elementChildren(metadata[0]) : []
+  if (values.length !== 1) throw new Error('Metadados do atlas inválidos')
+  return {
+    root,
+    readDocument(image: (name: string) => string): AtlasDocument {
+      return validateAtlasDocument(decodeElement(values[0], image) as AtlasDocument)
+    },
+  }
+}
+
 export function parseAtlasDocument(xml: string, image: (name: string) => string): AtlasDocument {
-  if (typeof DOMParser !== 'undefined' && new DOMParser().parseFromString(xml, 'application/xml').querySelector('parsererror')) throw new Error('XML malformado')
-  if (xml.includes('<!') || !/^<\?xml[^>]*\?>\s*<TextureAtlas\b[^>]*\bliraVersion="1"[^>]*>/.test(xml.trim()) || !xml.trim().endsWith('</TextureAtlas>')) throw new Error('Versão ou estrutura do atlas inválida')
-  const metadata = /<LiraAssets>([\s\S]*?)<\/LiraAssets>/.exec(xml)
-  if (!metadata) throw new Error('Atlas sem metadados')
-  return validateAtlasDocument(decodeValue(metadata[1], image) as AtlasDocument)
+  return parseAtlasFile(xml).readDocument(image)
 }
 
 /** Validate the catalog structure without copying image bytes into XML. */
