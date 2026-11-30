@@ -2,6 +2,8 @@ import type { Breadcrumb } from './breadcrumbs'
 import type { ErrorReport, ReportedError } from './errorReport'
 import type { StackFrame } from './stackFrames'
 
+export const BUNDLE_MAX_BYTES = 64 * 1024 * 1024
+
 export interface ReportGroup {
   fingerprint: string
   occurrences: number

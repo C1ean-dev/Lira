@@ -55,6 +55,21 @@ describe('AvatarAtlasManager - Sparrow XML Parsing and Caching', () => {
     expect(emptyAtlas.subTextures.size).toBe(0)
   })
 
+  it('decodes XML entities in sprite names and PNG paths without browser DOM APIs', () => {
+    const atlas = AvatarAtlasManager.parseAtlasXml(`<TextureAtlas imagePath='roupa &amp; chapéu.png'>
+      <SubTexture name='left &amp; right' x='0' y='0' width='32' height='32'/>
+    </TextureAtlas>`)
+
+    expect(atlas.imagePath).toBe('roupa & chapéu.png')
+    expect(atlas.subTextures.get('left & right')).toMatchObject({ width: 32, height: 32 })
+  })
+
+  it('does not load frames out of a malformed or DTD-bearing document', () => {
+    const xml = '<TextureAtlas imagePath="hair.png"><SubTexture name="a" x="0" y="0" width="1" height="1"/>'
+    expect(AvatarAtlasManager.parseAtlasXml(xml).subTextures.size).toBe(0)
+    expect(AvatarAtlasManager.parseAtlasXml(`<!DOCTYPE TextureAtlas SYSTEM "local.dtd">${xml}</TextureAtlas>`).imagePath).toBe('')
+  })
+
   it('should skip subtextures with missing or invalid numeric coordinates', () => {
     const xmlWithInvalidAttrs = `
       <TextureAtlas imagePath="test.png">

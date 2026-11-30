@@ -1,37 +1,10 @@
 import fs from 'fs';
-import zlib from 'zlib';
+import zlib from 'node:zlib';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
-// CRC32 implementation
-function makeCrcTable() {
-  const cTable = [];
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) {
-      if (c & 1) {
-        c = 0xedb88320 ^ (c >>> 1);
-      } else {
-        c = c >>> 1;
-      }
-    }
-    cTable[n] = c;
-  }
-  return cTable;
-}
-
-const crcTable = makeCrcTable();
-
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) {
-    c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
 
 function createPngChunk(type, data) {
   const typeBuf = Buffer.from(type, 'ascii');
@@ -39,7 +12,7 @@ function createPngChunk(type, data) {
   lenBuf.writeUInt32BE(data.length, 0);
 
   const body = Buffer.concat([typeBuf, data]);
-  const crc = crc32(body);
+  const crc = zlib.crc32(body);
   const crcBuf = Buffer.alloc(4);
   crcBuf.writeUInt32BE(crc, 0);
 

@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { formatDigest, formatReport, groupReports, parseReportLines } from '../src/utils/reportDigest'
+import { BUNDLE_MAX_BYTES, formatDigest, formatReport, groupReports, parseReportLines } from '../src/utils/reportDigest'
 import { ZipEntry, buildZip } from './zipWriter'
 
 export interface LogFileInfo {
@@ -31,7 +31,7 @@ export interface LogBundleResult {
 }
 
 export const BUNDLE_DAYS = 3
-export const BUNDLE_MAX_BYTES = 64 * 1024 * 1024
+export { BUNDLE_MAX_BYTES }
 const FULL_REPORTS_IN_SUMMARY = 10
 
 const KINDS = ['lira-reports', 'lira-errors', 'lira', 'call-debug']

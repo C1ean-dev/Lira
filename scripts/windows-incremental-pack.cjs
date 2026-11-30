@@ -5,6 +5,7 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 const util = require('node:util')
 const zlib = require('node:zlib')
+const { getRawHeader } = require('@electron/asar')
 
 const gzipAsync = util.promisify(zlib.gzip)
 const gunzipAsync = util.promisify(zlib.gunzip)
@@ -105,20 +106,12 @@ async function hashSlice(handle, position, length, wholeFileHash, sharedBuffer) 
 async function parseAsarLayout(asarPath) {
   const stat = await fsp.stat(asarPath)
   if (stat.size < 16) throw new Error('ASAR archive too small')
+  const { header, headerSize } = getRawHeader(asarPath)
+  const dataOffset = 8 + headerSize
   const handle = await fsp.open(asarPath, 'r')
   try {
-    const preamble = await readExact(handle, 16, 0)
-    const headerSizeField = preamble.readUInt32LE(0)
-    const headerPickleSize = preamble.readUInt32LE(4)
-    const headerStringLength = preamble.readUInt32LE(12)
-    const dataOffset = 8 + headerPickleSize
-    if (headerSizeField !== 4 || dataOffset < 16 || dataOffset > stat.size || 16 + headerStringLength > dataOffset) {
-      throw new Error('Invalid ASAR header framing')
-    }
-
     const headerBytes = await readExact(handle, dataOffset, 0)
     const headerHash = crypto.createHash('sha256').update(headerBytes).digest('hex').toUpperCase()
-    const headerJson = JSON.parse(headerBytes.subarray(16, 16 + headerStringLength).toString('utf8'))
 
     const seen = new Map()
     function visit(node, prefix = '') {
@@ -149,7 +142,7 @@ async function parseAsarLayout(asarPath) {
         }
       }
     }
-    visit(headerJson)
+    visit(header)
 
     const sorted = [...seen.values()].sort((a, b) => a.offset - b.offset)
     const dataLength = stat.size - dataOffset

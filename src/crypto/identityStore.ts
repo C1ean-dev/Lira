@@ -4,6 +4,7 @@ import {
   generateIdentityKeyPair,
 } from './primitives'
 import { useSecurityStore } from '../store/useSecurityStore'
+import { readStoredKey, storeKeyIfMissing } from './keyDatabase'
 
 export interface LocalIdentity {
   publicKey: CryptoKey
@@ -13,91 +14,17 @@ export interface LocalIdentity {
 }
 
 const DB_NAME = 'lira-e2ee-identity-v1'
-const STORE_NAME = 'keys'
 const KEY_ID = 'local-identity'
-
-interface StoredRecord {
-  publicKey: CryptoKey
-  privateKey: CryptoKey
-  publicKeyB64: string
-  fingerprint: string
-}
 
 let cachedIdentity: LocalIdentity | null = null
 let pendingLoad: Promise<LocalIdentity> | null = null
 
-async function readFromIdb(): Promise<StoredRecord | null> {
-  if (typeof globalThis.indexedDB === 'undefined') return null
-  return new Promise((resolve) => {
-    try {
-      const req = globalThis.indexedDB.open(DB_NAME, 1)
-      req.onupgradeneeded = () => {
-        const db = req.result
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME)
-        }
-      }
-      req.onerror = () => resolve(null)
-      req.onsuccess = () => {
-        const db = req.result
-        try {
-          const tx = db.transaction(STORE_NAME, 'readonly')
-          const getReq = tx.objectStore(STORE_NAME).get(KEY_ID)
-          getReq.onsuccess = () => {
-            const val = getReq.result as StoredRecord | undefined
-            if (val?.publicKey && val?.privateKey && typeof val.publicKeyB64 === 'string' && typeof val.fingerprint === 'string') {
-              resolve(val)
-            } else {
-              resolve(null)
-            }
-          }
-          getReq.onerror = () => resolve(null)
-          tx.oncomplete = () => { try { db.close() } catch {} }
-        } catch {
-          try { db.close() } catch {}
-          resolve(null)
-        }
-      }
-    } catch {
-      resolve(null)
-    }
-  })
-}
-
-async function writeToIdb(record: StoredRecord): Promise<void> {
-  if (typeof globalThis.indexedDB === 'undefined') return
-  return new Promise((resolve) => {
-    try {
-      const req = globalThis.indexedDB.open(DB_NAME, 1)
-      req.onupgradeneeded = () => {
-        const db = req.result
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME)
-        }
-      }
-      req.onerror = () => resolve()
-      req.onsuccess = () => {
-        const db = req.result
-        try {
-          const tx = db.transaction(STORE_NAME, 'readwrite')
-          tx.objectStore(STORE_NAME).put(record, KEY_ID)
-          tx.oncomplete = () => {
-            try { db.close() } catch {}
-            resolve()
-          }
-          tx.onerror = () => {
-            try { db.close() } catch {}
-            resolve()
-          }
-        } catch {
-          try { db.close() } catch {}
-          resolve()
-        }
-      }
-    } catch {
-      resolve()
-    }
-  })
+function decodeIdentity(value: unknown): LocalIdentity | null {
+  if (!value || typeof value !== 'object') return null
+  const identity = value as Partial<LocalIdentity>
+  if (!identity.publicKey || !identity.privateKey || typeof identity.publicKeyB64 !== 'string'
+    || typeof identity.fingerprint !== 'string') return null
+  return identity as LocalIdentity
 }
 
 export async function createEphemeralIdentityForTests(): Promise<LocalIdentity> {
@@ -117,13 +44,12 @@ export async function getLocalIdentity(): Promise<LocalIdentity> {
   if (pendingLoad) return pendingLoad
 
   pendingLoad = (async () => {
-    const stored = await readFromIdb()
+    const stored = decodeIdentity(await readStoredKey(DB_NAME, KEY_ID))
     if (stored) {
       cachedIdentity = stored
     } else {
       const created = await createEphemeralIdentityForTests()
-      cachedIdentity = created
-      await writeToIdb(created)
+      cachedIdentity = await storeKeyIfMissing(DB_NAME, KEY_ID, created, decodeIdentity) ?? created
     }
     try {
       useSecurityStore.getState().setLocalIdentity(cachedIdentity.publicKeyB64, cachedIdentity.fingerprint)

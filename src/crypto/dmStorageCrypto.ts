@@ -1,5 +1,6 @@
 import { fromBase64Url, randomBytes, toBase64Url, utf8Bytes, utf8Decode } from './primitives'
 import { getLocalStorage } from '../store/persistedState'
+import { readStoredKey, storeKeyIfMissing } from './keyDatabase'
 
 export interface EncryptedDmStorageEnvelope {
   __liraEncV: 1
@@ -9,7 +10,6 @@ export interface EncryptedDmStorageEnvelope {
 }
 
 const DB_NAME = 'lira-e2ee-dm-storage-v1'
-const STORE_NAME = 'keys'
 const KEY_ID = 'dm-rest-key'
 const LOCAL_STORAGE_KEY_NAME = 'lira_dm_rest_key'
 const DM_STORAGE_AAD = utf8Bytes('lira-dm-rest-v1')
@@ -44,74 +44,8 @@ export function isEncryptedDmEnvelope(value: unknown): value is EncryptedDmStora
   return true
 }
 
-async function readKeyFromIdb(): Promise<CryptoKey | null> {
-  if (typeof globalThis.indexedDB === 'undefined') return null
-  return new Promise((resolve) => {
-    try {
-      const req = globalThis.indexedDB.open(DB_NAME, 1)
-      req.onupgradeneeded = () => {
-        const db = req.result
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME)
-        }
-      }
-      req.onerror = () => resolve(null)
-      req.onsuccess = () => {
-        const db = req.result
-        try {
-          const tx = db.transaction(STORE_NAME, 'readonly')
-          const getReq = tx.objectStore(STORE_NAME).get(KEY_ID)
-          getReq.onsuccess = () => {
-            const val = getReq.result
-            resolve(val && typeof val === 'object' ? (val as CryptoKey) : null)
-          }
-          getReq.onerror = () => resolve(null)
-          tx.oncomplete = () => { try { db.close() } catch {} }
-        } catch {
-          try { db.close() } catch {}
-          resolve(null)
-        }
-      }
-    } catch {
-      resolve(null)
-    }
-  })
-}
-
-async function writeKeyToIdb(key: CryptoKey): Promise<boolean> {
-  if (typeof globalThis.indexedDB === 'undefined') return false
-  return new Promise((resolve) => {
-    try {
-      const req = globalThis.indexedDB.open(DB_NAME, 1)
-      req.onupgradeneeded = () => {
-        const db = req.result
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME)
-        }
-      }
-      req.onerror = () => resolve(false)
-      req.onsuccess = () => {
-        const db = req.result
-        try {
-          const tx = db.transaction(STORE_NAME, 'readwrite')
-          tx.objectStore(STORE_NAME).put(key, KEY_ID)
-          tx.oncomplete = () => {
-            try { db.close() } catch {}
-            resolve(true)
-          }
-          tx.onerror = () => {
-            try { db.close() } catch {}
-            resolve(false)
-          }
-        } catch {
-          try { db.close() } catch {}
-          resolve(false)
-        }
-      }
-    } catch {
-      resolve(false)
-    }
-  })
+function decodeKey(value: unknown): CryptoKey | null {
+  return value && typeof value === 'object' ? value as CryptoKey : null
 }
 
 async function importRawAesKey(rawBytes: Uint8Array): Promise<CryptoKey> {
@@ -129,23 +63,10 @@ async function getOrCreateWebCryptoRestKey(): Promise<CryptoKey> {
   if (pendingRestKey) return pendingRestKey
 
   pendingRestKey = (async () => {
-    const idbKey = await readKeyFromIdb()
+    const idbKey = decodeKey(await readStoredKey(DB_NAME, KEY_ID))
     if (idbKey) {
       cachedRestKey = idbKey
       return idbKey
-    }
-
-    if (typeof globalThis.indexedDB !== 'undefined') {
-      const generated = await getSubtle().generateKey(
-        { name: 'AES-GCM', length: 256 },
-        false,
-        ['encrypt', 'decrypt']
-      )
-      const persisted = await writeKeyToIdb(generated)
-      if (persisted) {
-        cachedRestKey = generated
-        return generated
-      }
     }
 
     const storage = getLocalStorage()
@@ -159,6 +80,19 @@ async function getOrCreateWebCryptoRestKey(): Promise<CryptoKey> {
           return imported
         }
       } catch {}
+    }
+
+    if (typeof globalThis.indexedDB !== 'undefined') {
+      const generated = await getSubtle().generateKey(
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      )
+      const persisted = await storeKeyIfMissing(DB_NAME, KEY_ID, generated, decodeKey)
+      if (persisted) {
+        cachedRestKey = persisted
+        return persisted
+      }
     }
 
     const rawBytes = randomBytes(32)

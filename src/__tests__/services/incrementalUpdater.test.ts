@@ -24,7 +24,7 @@ import {
 
 const require = createRequire(import.meta.url)
 const { writeUpdateManifest } = require('../../../scripts/windows-update-package.cjs')
-const { buildIncrementalReleaseArtifacts } = require('../../../scripts/windows-incremental-pack.cjs')
+const { buildIncrementalReleaseArtifacts, parseAsarLayout } = require('../../../scripts/windows-incremental-pack.cjs')
 
 const tempRoots: string[] = []
 const servers: http.Server[] = []
@@ -167,6 +167,20 @@ async function startRangeServer(
 }
 
 describe('incremental ASAR + file pack updater', () => {
+  it('rejects an ASAR whose Pickle contains a non-directory root', async () => {
+    const root = makeTempDir('lira-invalid-asar-')
+    const source = path.join(root, 'source')
+    const archive = path.join(root, 'app.asar')
+    await fsp.mkdir(source)
+    await fsp.writeFile(path.join(source, 'asset.txt'), 'sprite')
+    await createPackage(source, archive)
+    const bytes = await fsp.readFile(archive)
+    Buffer.from('"wrong"').copy(bytes, bytes.indexOf('"files"'))
+    await fsp.writeFile(archive, bytes)
+
+    await expect(parseAsarLayout(archive)).rejects.toThrow(/root header/)
+  })
+
   it('coalesces nearby pack ranges into bounded windows and keeps large items isolated', () => {
     const windows = planByteRanges(
       [
