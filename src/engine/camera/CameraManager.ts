@@ -2,10 +2,12 @@ import { TILE_SIZE } from '../Constants'
 import { useMapStore } from '../../store/useMapStore'
 import { useGameStore } from '../../store/useGameStore'
 
+export const DEFAULT_CAMERA_ZOOM = 2.4
+
 export class CameraManager {
   public x: number = 34 * TILE_SIZE
   public y: number = 20 * TILE_SIZE
-  public zoom: number = 1.6
+  public zoom: number = DEFAULT_CAMERA_ZOOM
 
   constructor() {
     const local = useGameStore.getState().localPlayer

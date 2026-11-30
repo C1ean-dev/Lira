@@ -172,7 +172,7 @@ interface GameStore {
 }
 
 const MAP_VIEW_STORAGE_KEY = 'lira_map_view_mode'
-const CAMERA_ZOOM_STORAGE_KEY = 'lira_camera_zoom'
+const CAMERA_ZOOM_STORAGE_KEY = 'lira_camera_zoom_v2'
 const MIN_CAMERA_ZOOM = 0.4
 const MAX_CAMERA_ZOOM = 4.0
 
