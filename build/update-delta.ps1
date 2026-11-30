@@ -157,6 +157,17 @@ function Assert-DeltaSnapshot($Snapshot, [string]$Directory, [switch]$SkipTreeHa
   if (-not $names.ContainsKey($profileName)) { throw 'Missing primary profile snapshot.' }
 }
 
+function Get-DeltaManifestHash([string]$File) {
+  # Backup status runs without the compiled update helper or optional PowerShell modules.
+  $sha256 = [Security.Cryptography.SHA256]::Create()
+  try {
+    $stream = [IO.File]::OpenRead($File)
+    try {
+      return [BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-', '')
+    } finally { $stream.Dispose() }
+  } finally { $sha256.Dispose() }
+}
+
 function Get-ApplicationBackup {
   Assert-RegularPath $pendingPath
   if (Test-Path -LiteralPath $pendingPath) { return }
@@ -175,8 +186,8 @@ function Get-ApplicationBackup {
   $backupApp = Join-Path $backupPath 'app'
   $previousPath = Get-DeltaPath $backupApp $deltaManifestName
   if (-not (Test-Path -LiteralPath $currentPath -PathType Leaf) -or -not (Test-Path -LiteralPath $previousPath -PathType Leaf)) { return }
-  if ((Get-FileHash -LiteralPath $currentPath).Hash -ne $incoming[0].Hash -or
-      (Get-FileHash -LiteralPath $previousPath).Hash -ne $previous[0].Hash) { return }
+  if ((Get-DeltaManifestHash $currentPath) -ne $incoming[0].Hash -or
+      (Get-DeltaManifestHash $previousPath) -ne $previous[0].Hash) { return }
   $version = (Read-DeltaManifest $backupApp).Version
   if ($version -notmatch '^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$') { return }
   return [pscustomobject]@{ Version = $version; Snapshot = $snapshot }
