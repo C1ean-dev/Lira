@@ -4,6 +4,7 @@ import {
   observeVoiceRoute,
   DIRECT_ATTEMPT_MS,
   RELAY_ATTEMPT_MS,
+  TURN_ICE_RESTART_TIMEOUT_MS,
   forceDegradedUpgrade,
   switchConnectionTransport,
   setConnectionTransportAuto,
@@ -604,6 +605,71 @@ describe('automatic relay for sustained voice packet loss', () => {
 })
 
 describe('manual Direct / TURN transport switching', () => {
+  it('negotiates an in-place Cloudflare restart when the answering side detects the outage first', async () => {
+    const caller = fixture(false, [], 'media')
+    const callee = fixture(true, [], 'media')
+    await switchConnectionTransport(caller.conn, 'turn')
+    await callee.peer._handleMessage({ ...caller.send.mock.lastCall![0], src: 'remote' })
+    setConnectionTransportAuto(caller.conn)
+    for (const side of [caller, callee]) {
+      side.pc.connectionState = 'connected'
+      side.pc.change('completed')
+      side.pc.createOffer.mockClear()
+      side.send.mockClear()
+    }
+    appTrail.clear()
+
+    callee.pc.change('disconnected')
+    expect(callee.send).toHaveBeenCalledTimes(1)
+    caller.peer._handleMessage({ ...callee.send.mock.lastCall![0], src: 'remote' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(caller.pc.createOffer).toHaveBeenCalledExactlyOnceWith({ iceRestart: true })
+    const offer = caller.send.mock.lastCall![0]
+    expect(offer).toMatchObject({ type: 'OFFER', payload: {
+      connectionId: 'dc_test', liraIceRestart: 'cloudflare', liraIceForceRelay: 1, liraTurnIceRecovery: 1,
+    } })
+    await callee.peer._handleMessage({ ...offer, src: 'remote' })
+    expect(callee.pc.createOffer).not.toHaveBeenCalled()
+    expect(callee.send.mock.lastCall![0]).toMatchObject({ type: 'ANSWER', payload: {
+      connectionId: 'dc_test', liraIceRestart: 'cloudflare', liraIceForceRelay: 1,
+    } })
+    expect(callee.pc.setConfiguration).toHaveBeenLastCalledWith({
+      iceServers: cloudflare, iceTransportPolicy: 'relay',
+    })
+
+    for (const side of [caller, callee]) side.pc.change('completed')
+    await vi.advanceTimersByTimeAsync(TURN_ICE_RESTART_TIMEOUT_MS)
+    for (const side of [caller, callee]) {
+      expect(side.conn.close).not.toHaveBeenCalled()
+      expect(getConnectionTransportInfo(side.conn)?.relayTier).toBe('cloudflare')
+      expect(getConnectionTransportInfo(side.conn)?.iceRestartPending).toBeUndefined()
+    }
+    expect(getConnectionTransportInfo(caller.conn)?.manualOverride).toBeUndefined()
+    expect(getConnectionTransportInfo(callee.conn)?.manualOverride).toBe('turn')
+    expect(appTrail.list()).toContainEqual(expect.objectContaining({
+      event: 'rtc.turn-ice-restart',
+      data: expect.objectContaining({ trigger: 'ice=disconnected', phase: 'recovered' }),
+    }))
+    expect(JSON.stringify(appTrail.list())).not.toContain('cloudflare')
+  })
+
+  it('does not send a restart offer after the original TURN route recovers while credentials are pending', async () => {
+    const f = fixture(false, metered, 'media')
+    await switchConnectionTransport(f.conn, 'turn')
+    f.pc.connectionState = 'connected'
+    f.pc.change('completed')
+    f.send.mockClear()
+    let deliverServers!: (servers: typeof cloudflare) => void
+    f.load.mockImplementationOnce(() => new Promise(resolve => { deliverServers = resolve }))
+
+    f.pc.change('disconnected')
+    f.pc.change('completed')
+    deliverServers(cloudflare)
+    await vi.advanceTimersByTimeAsync(TURN_ICE_RESTART_TIMEOUT_MS)
+    expect(f.send).not.toHaveBeenCalled()
+    expect(f.conn.close).not.toHaveBeenCalled()
+  })
+
   it('switches repeatedly between Direct and TURN without cooldown limits and clears switching on ICE connect', async () => {
     const f = fixture(false, metered, 'media')
     f.pc.change('connected')
