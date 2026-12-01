@@ -52,3 +52,27 @@ _Avoid_: Stream, broadcast
 Fluxo de microfone e webcam do próprio usuário após processamento de áudio, sempre com uma trilha de áudio e uma de vídeo.
 _Avoid_: Stream do mic
 
+### Interface & Primitivos de UI
+
+Contrato completo dos componentes, z-index e portais em `docs/ui-primitives.md`.
+
+**Primitivos de UI (`src/components/ui/`)**:
+Wrappers centralizados sobre `@radix-ui/*` (`Dialog`, `Popover`, `DropdownMenu`, `Tabs`, `Switch`, `Slider`, `Tooltip`) com portais seguros para SSR e tokens `lira-*`.
+_Avoid_: Modais manuais com `fixed inset-0`, `createPortal` avulso ou listeners manuais de overlay
+
+**PointMenu**:
+Wrapper baseado em `Popover` + `PopoverAnchor` com `virtualRef` e colisão automática de viewport para menus abertos por coordenada `{ x, y }`.
+_Avoid_: `placeContextMenu`, cálculo manual de `getBoundingClientRect` ou menus `{ x, y }` artesanais
+
+**CustomDropdown**:
+Seletor único padronizado sobre `@radix-ui/react-select` em `src/components/common/CustomDropdown.tsx`.
+_Avoid_: `<select>` nativo ou dropdowns manuais
+
+**ScalarSlider**:
+Adaptador fino de `Slider` (`@radix-ui/react-slider`) para controles escalares (`value: number`, `onValueChange`, `onValueCommit`), incluindo suporte a trilhos customizados via `trackStyle`.
+_Avoid_: `<input type="range">` artesanal
+
+**Switch e Tabs Radix**:
+Primitivos `Switch` (`@radix-ui/react-switch`) e `Tabs` (`@radix-ui/react-tabs`) para alternadores binários e grupos de abas com suporte a teclado.
+_Avoid_: Toggles `sr-only peer` ou seletores manuais de aba sem `Tabs`
+

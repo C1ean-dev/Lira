@@ -49,6 +49,8 @@ O editor de pixels usado para roupas, avatares e pets continua disponível nesse
 fluxos. A importação de atlas e o fatiamento de várias imagens continuam como
 ferramentas especializadas da biblioteca.
 
+A interface do estúdio (`CustomElementModal.tsx`) e dos editores auxiliares segue os padrões definidos em [Primitivos de UI](./ui-primitives.md): `Dialog` com proteção contra fechamento acidental por clique externo durante edição em canvas, `Tabs`, `Switch` e `ScalarSlider`.
+
 A validação automatizada cobre desenho, histórico, tamanho, edição de quadros,
 compatibilidade com elementos antigos, colisões, assentos e salvamento. Ela não
 substitui uma revisão visual no aplicativo, que exige autorização conforme o
