@@ -1,5 +1,5 @@
 import type { FriendProfile } from '../types/game'
-import type { HouseInteriorSpace, MapData, PlacedFurniture } from '../types/map'
+import type { FloorType, HouseInteriorSpace, MapData, PlacedFurniture, WallType } from '../types/map'
 
 export interface PlayerIdentityLike {
   id?: string | null
@@ -397,8 +397,63 @@ function restoreProtectedHouses(
   }
 
   if (rejectedUnauthorizedChange) {
+    let expandedWidth = nextMap.width
+    let expandedHeight = nextMap.height
+    let expandedFloors = nextMap.floors
+    let expandedWalls = nextMap.walls
+
+    let maxProtectedX = 0
+    let maxProtectedY = 0
+    for (const furn of protectedFurns.values()) {
+      if (furn.x > maxProtectedX) maxProtectedX = furn.x
+      if (furn.y > maxProtectedY) maxProtectedY = furn.y
+    }
+
+    if (
+      protectedFurns.size > 0 &&
+      (maxProtectedX + 6 >= nextMap.width || maxProtectedY + 6 >= nextMap.height)
+    ) {
+      const targetW = Math.max(nextMap.width, authoritativeMap.width || 0, Math.ceil(maxProtectedX) + 6)
+      const targetH = Math.max(nextMap.height, authoritativeMap.height || 0, Math.ceil(maxProtectedY) + 6)
+      const oldW = nextMap.width
+      const oldH = nextMap.height
+      const fillFloor: FloorType = nextMap.defaultFloor || 'wood_parquet'
+      const borderWall: WallType | null = nextMap.walls?.[0]?.[0] ?? 'drywall_white'
+
+      const floors: FloorType[][] = []
+      const walls: (WallType | null)[][] = []
+      for (let y = 0; y < targetH; y++) {
+        const floorRow: FloorType[] = []
+        const wallRow: (WallType | null)[] = []
+        for (let x = 0; x < targetW; x++) {
+          const existingFloor = y < oldH && x < oldW ? nextMap.floors?.[y]?.[x] : undefined
+          floorRow.push(existingFloor ?? fillFloor)
+
+          const isNewPerimeter = y === 0 || y === targetH - 1 || x === 0 || x === targetW - 1
+          if (isNewPerimeter) {
+            wallRow.push(borderWall)
+          } else if (y < oldH && x < oldW) {
+            const wasOldBottomOrRightPerimeter = x === oldW - 1 || y === oldH - 1
+            wallRow.push(wasOldBottomOrRightPerimeter ? null : (nextMap.walls?.[y]?.[x] ?? null))
+          } else {
+            wallRow.push(null)
+          }
+        }
+        floors.push(floorRow)
+        walls.push(wallRow)
+      }
+      expandedWidth = targetW
+      expandedHeight = targetH
+      expandedFloors = floors
+      expandedWalls = walls
+    }
+
     nextMap = {
       ...nextMap,
+      width: expandedWidth,
+      height: expandedHeight,
+      floors: expandedFloors,
+      walls: expandedWalls,
       furniture: nextFurniture,
       ...(Object.keys(nextInteriors).length > 0 ? { houseInteriors: nextInteriors } : { houseInteriors: undefined }),
     }

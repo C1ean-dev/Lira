@@ -3,6 +3,7 @@ import React from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createVillagePackAssets } from '../../assets/villagePackAssets'
+import { CallControlsBar } from '../../components/grid/CallControlsBar'
 import { MiniCallOverlay } from '../../components/MiniCallOverlay'
 import { PeerManager } from '../../p2p/PeerManager'
 import { useCustomAssetsStore } from '../../store/useCustomAssetsStore'
@@ -208,5 +209,32 @@ describe('MiniCallOverlay "Sair da chamada" teleport-to-owned-house button', () 
 
     expect(useMapStore.getState().activeHouseId).toBe('house-alice')
     expect(useGameStore.getState().localPlayer.currentHouseId).toBe('house-alice')
+  })
+
+  it('renders icon-only "Sair da chamada" in CallControlsBar (full-screen grid) and teleports user to their house', () => {
+    useMapStore.getState().addFurniture({ id: 'house-alice', defId: 'lira_house_village_red_v1', x: 18, y: 12 })
+    useMapStore.getState().setHouseOwner('house-alice', { ownerId: 'u-alice', ownerName: 'Alice' })
+
+    const endCallsSpy = vi.spyOn(PeerManager.getInstance(), 'endAllZoneMediaCalls').mockImplementation(() => {})
+    const sendUpdateSpy = vi.spyOn(PeerManager.getInstance(), 'sendPlayerUpdate').mockImplementation(() => {})
+    useMediaStore.setState({ isGridCallOpen: true })
+
+    render(<CallControlsBar onToggleScreenShare={() => {}} onLeaveCall={() => {}} />)
+
+    const leaveBtn = screen.getByRole('button', { name: 'Sair da chamada' })
+    expect(leaveBtn.textContent?.trim()).toBe('')
+    fireEvent.click(leaveBtn)
+
+    expect(endCallsSpy).toHaveBeenCalledTimes(1)
+    expect(useMediaStore.getState().isGridCallOpen).toBe(false)
+    expect(useMapStore.getState().activeHouseId).toBe('house-alice')
+    expect(useGameStore.getState().localPlayer.currentHouseId).toBe('house-alice')
+    expect(sendUpdateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentHouseId: 'house-alice',
+        currentZoneId: houseZoneIdForFurniture('house-alice'),
+      })
+    )
+    expect(screen.queryByRole('button', { name: 'Sair da chamada' })).toBeNull()
   })
 })

@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createVillagePackAssets } from '../../assets/villagePackAssets'
-import { sanitizeHouseOwnerships } from '../../engine/houseOwnership'
+import { createEmptyWorkspace } from '../../editor/templates'
+import { preserveOtherOwnersHouses, sanitizeHouseOwnerships } from '../../engine/houseOwnership'
 import { processNetworkMessage } from '../../p2p/messageHandlers'
 import { enterHouse } from '../../services/houseNavigation'
 import { useCustomAssetsStore } from '../../store/useCustomAssetsStore'
 import { useGameStore } from '../../store/useGameStore'
 import { houseZoneIdForFurniture, useMapStore } from '../../store/useMapStore'
+import { useSavedSpacesStore } from '../../store/useSavedSpacesStore'
 import type { Player } from '../../types/game'
 import { compressMapDataForStorage, hydrateMapData } from '../../utils/mapSerialization'
 import { storedMapSchema } from '../../validation/schemas'
@@ -14,6 +16,7 @@ const originalAssets = useCustomAssetsStore.getState()
 const originalMap = useMapStore.getState().mapData
 const originalLocalPlayer = useGameStore.getState().localPlayer
 const originalRemotePlayers = useGameStore.getState().remotePlayers
+const originalSavedSpaces = useSavedSpacesStore.getState()
 
 function makePlayer(id: string, name: string): Player {
   return {
@@ -51,7 +54,11 @@ describe('House ownership & owner-only editing system', () => {
     useGameStore.setState({
       localPlayer: originalLocalPlayer,
       remotePlayers: originalRemotePlayers,
+      roomId: null,
+      isHost: false,
+      isOwner: false,
     })
+    useSavedSpacesStore.setState(originalSavedSpaces)
     vi.restoreAllMocks()
   })
 
@@ -308,5 +315,210 @@ describe('House ownership & owner-only editing system', () => {
     expect(broadcast).toHaveBeenCalledTimes(1)
     expect(broadcast.mock.calls[0][1]).toBeUndefined()
     expect(houseZoneIdForFurniture('h-owned')).toBe('house-zone-h-owned')
+  })
+
+  it('does not overwrite an unrelated saved space when a guest claims a house in another room', () => {
+    const previousMap = createEmptyWorkspace()
+    previousMap.id = 'previous-local-map'
+    previousMap.name = 'Meu Espaço Anterior'
+
+    const saveCurrentMapSpy = vi.fn()
+    const createSavedSpaceSpy = vi.fn()
+
+    useSavedSpacesStore.setState({
+      activeSpaceId: 'space-prev',
+      savedSpaces: [
+        {
+          id: 'space-prev',
+          roomCode: 'MYROOM01',
+          name: 'Meu Espaço Anterior',
+          createdAt: 1,
+          updatedAt: 1,
+          mapData: previousMap,
+        },
+      ],
+      saveCurrentMapToSpace: saveCurrentMapSpy,
+      createSavedSpace: createSavedSpaceSpy,
+    })
+
+    useGameStore.setState({
+      roomId: 'HOST9999',
+      isHost: false,
+      isOwner: false,
+    })
+
+    useMapStore.getState().addFurniture({ id: 'h-guest-room', defId: 'lira_house_village_red_v1', x: 10, y: 10 })
+    const res = useMapStore.getState().setHouseOwner('h-guest-room', { ownerId: 'u-user1', ownerName: 'Alice' })
+    expect(res.ok).toBe(true)
+    expect(saveCurrentMapSpy).not.toHaveBeenCalled()
+    expect(createSavedSpaceSpy).not.toHaveBeenCalled()
+  })
+
+  it('attributes relayed P2P MAP_EDIT on non-host guests to msg.senderId while host still trusts peerId', () => {
+    useMapStore.getState().addFurniture({ id: 'h-alice', defId: 'lira_house_village_red_v1', x: 10, y: 10 })
+    useMapStore.getState().setHouseOwner('h-alice', { ownerId: 'u-user1', ownerName: 'Alice' })
+    useMapStore.getState().ensureHouseInterior('h-alice')
+
+    const broadcast = vi.fn()
+    const removePeer = vi.fn()
+    const checkZone = vi.fn()
+
+    // Guest 3 (Charlie) receives a MAP_EDIT relayed by the host (peerId = 'lira-room-host')
+    // whose original author is Alice (msg.senderId = 'peer-alice' with gameId = 'u-user1').
+    useGameStore.setState({
+      localPlayer: makePlayer('u-user3', 'Charlie'),
+      remotePlayers: {
+        'lira-room-host': makePlayer('u-host', 'Host'),
+        'peer-alice': { ...makePlayer('u-user1', 'Alice'), id: 'peer-alice', gameId: 'u-user1' },
+      },
+    })
+
+    processNetworkMessage(
+      {
+        type: 'MAP_EDIT',
+        senderId: 'peer-alice',
+        timestamp: Date.now(),
+        payload: {
+          action: 'add_furniture',
+          data: {
+            houseId: 'h-alice',
+            furniture: { id: 'relayed-sofa', defId: 'chair_blue', x: 4, y: 4 },
+          },
+        },
+      },
+      'lira-room-host',
+      false,
+      broadcast,
+      removePeer,
+      checkZone
+    )
+
+    expect(
+      useMapStore.getState().mapData.houseInteriors?.['h-alice']?.furniture.some((f) => f.id === 'relayed-sofa')
+    ).toBe(true)
+
+    // Meanwhile, a host receiving a spoofed senderId from non-owner peer-bob must still reject it.
+    useGameStore.setState({
+      localPlayer: makePlayer('u-host', 'Host'),
+      remotePlayers: {
+        'peer-bob': { ...makePlayer('u-user2', 'Bob'), id: 'peer-bob', gameId: 'u-user2' },
+        'peer-alice': { ...makePlayer('u-user1', 'Alice'), id: 'peer-alice', gameId: 'u-user1' },
+      },
+    })
+
+    processNetworkMessage(
+      {
+        type: 'MAP_EDIT',
+        senderId: 'peer-alice',
+        timestamp: Date.now(),
+        payload: {
+          action: 'add_furniture',
+          data: {
+            houseId: 'h-alice',
+            furniture: { id: 'spoofed-chair', defId: 'chair_blue', x: 5, y: 5 },
+          },
+        },
+      },
+      'peer-bob',
+      true,
+      broadcast,
+      removePeer,
+      checkZone
+    )
+
+    expect(
+      useMapStore.getState().mapData.houseInteriors?.['h-alice']?.furniture.some((f) => f.id === 'spoofed-chair')
+    ).toBe(false)
+    expect(broadcast).not.toHaveBeenCalled()
+  })
+
+  it('auto-saves the new map (not the previous map) when setMapData closes the editor on ownership change', () => {
+    useMapStore.getState().addFurniture({ id: 'h-claimed', defId: 'lira_house_village_red_v1', x: 10, y: 10 })
+    useMapStore.getState().setActiveHouseId('h-claimed')
+    useMapStore.getState().setEditorOpen(true)
+    expect(useMapStore.getState().isEditorOpen).toBe(true)
+
+    const saveCurrentMapSpy = vi.fn()
+    useSavedSpacesStore.setState({
+      activeSpaceId: 'space-host',
+      savedSpaces: [
+        {
+          id: 'space-host',
+          roomCode: 'ROOM1234',
+          name: 'Espaço Host',
+          createdAt: 1,
+          updatedAt: 1,
+          mapData: useMapStore.getState().mapData,
+        },
+      ],
+      saveCurrentMapToSpace: saveCurrentMapSpy,
+    })
+    useGameStore.setState({
+      roomId: 'ROOM1234',
+      isHost: true,
+      isOwner: true,
+    })
+
+    const incomingMap = {
+      ...useMapStore.getState().mapData,
+      furniture: useMapStore.getState().mapData.furniture.map((f) =>
+        f.id === 'h-claimed' ? { ...f, houseOwnerId: 'u-user2', houseOwnerName: 'Bob' } : f
+      ),
+      houseInteriors: {
+        ...useMapStore.getState().mapData.houseInteriors,
+        'h-claimed': {
+          ...useMapStore.getState().mapData.houseInteriors!['h-claimed'],
+          ownerId: 'u-user2',
+          ownerName: 'Bob',
+        },
+      },
+    }
+
+    useMapStore.getState().setMapData(incomingMap)
+
+    expect(useMapStore.getState().isEditorOpen).toBe(false)
+    expect(saveCurrentMapSpy).toHaveBeenCalledTimes(1)
+    const savedMapArg = saveCurrentMapSpy.mock.calls[0][1]
+    expect(savedMapArg.furniture.find((f: any) => f.id === 'h-claimed')?.houseOwnerId).toBe('u-user2')
+    expect(savedMapArg.houseInteriors?.['h-claimed']?.ownerId).toBe('u-user2')
+  })
+
+  it('expands reset map bounds when preserving another owner house positioned beyond default workspace dimensions', () => {
+    const baseLarge = createEmptyWorkspace()
+    const largeMap = {
+      ...baseLarge,
+      width: 100,
+      height: 60,
+      floors: Array.from({ length: 60 }, () => Array.from({ length: 100 }, () => 'wood_parquet' as const)),
+      walls: Array.from({ length: 60 }, (_, y) =>
+        Array.from({ length: 100 }, (_, x) =>
+          y === 0 || y === 59 || x === 0 || x === 99 ? ('drywall_white' as const) : null
+        )
+      ),
+    }
+
+    useMapStore.getState().setMapData(largeMap)
+    useGameStore.getState().setLocalPlayer(makePlayer('u-user2', 'Bob'))
+    useMapStore.getState().addFurniture({ id: 'h-far', defId: 'lira_house_village_red_v1', x: 80, y: 45 })
+    useMapStore.getState().setHouseOwner('h-far', { ownerId: 'u-user2', ownerName: 'Bob' })
+
+    // Alice (not owner of h-far) resets map to createEmptyWorkspace() (68x40)
+    useGameStore.getState().setLocalPlayer(makePlayer('u-user1', 'Alice'))
+    const resetResult = preserveOtherOwnersHouses(
+      useMapStore.getState().mapData,
+      createEmptyWorkspace(),
+      useGameStore.getState().localPlayer
+    )
+
+    const preserved = resetResult.furniture.find((f) => f.id === 'h-far')
+    expect(preserved).toBeDefined()
+    expect(preserved?.x).toBe(80)
+    expect(preserved?.y).toBe(45)
+    expect(resetResult.width).toBeGreaterThanOrEqual(86)
+    expect(resetResult.height).toBeGreaterThanOrEqual(51)
+    expect(resetResult.floors[45][80]).toBe('wood_parquet')
+    // Old 68x40 perimeter walls at x=67 / y=39 must not bisect the expanded playable area
+    expect(resetResult.walls[20][67]).toBeNull()
+    expect(resetResult.walls[39][20]).toBeNull()
   })
 })

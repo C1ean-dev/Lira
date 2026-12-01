@@ -89,18 +89,43 @@ function isPeerIdentityMatch(candidateId: unknown, peerId: string, remote?: Part
   )
 }
 
-function resolveSenderIdentity(peerId: string, msgSenderId?: string): PlayerIdentityLike {
+function resolveSenderIdentity(peerId: string, msgSenderId: string | undefined, isHost: boolean): PlayerIdentityLike {
   const state = useGameStore.getState()
-  const remote =
-    state.remotePlayers[peerId] ||
-    (msgSenderId ? state.remotePlayers[msgSenderId] : undefined) ||
-    Object.values(state.remotePlayers).find(
-      (p) => p.id === peerId || (msgSenderId && (p.id === msgSenderId || p.gameId === msgSenderId))
+  const findRemote = (id?: string) => {
+    if (!id) return undefined
+    return (
+      state.remotePlayers[id] ||
+      Object.values(state.remotePlayers).find((p) => p.id === id || p.gameId === id)
     )
+  }
+
+  // On host, trust the authenticated connection peerId so guests cannot spoof senderId.
+  if (isHost) {
+    const remote = findRemote(peerId)
+    if (remote) {
+      return { id: remote.id, gameId: remote.gameId, name: remote.name }
+    }
+    return { id: peerId || msgSenderId || '' }
+  }
+
+  // On non-host guests, peerId is the relaying host while msgSenderId carries the original author.
+  if (msgSenderId) {
+    const local = state.localPlayer
+    if (msgSenderId === local.id || (local.gameId && msgSenderId === local.gameId)) {
+      return { id: local.id, gameId: local.gameId, name: local.name }
+    }
+    const author = findRemote(msgSenderId)
+    if (author) {
+      return { id: author.id, gameId: author.gameId, name: author.name }
+    }
+    return { id: msgSenderId }
+  }
+
+  const remote = findRemote(peerId)
   if (remote) {
     return { id: remote.id, gameId: remote.gameId, name: remote.name }
   }
-  return { id: peerId || msgSenderId || '' }
+  return { id: peerId || '' }
 }
 
 function resolveDmTargetPeerId(
@@ -535,7 +560,7 @@ export function processNetworkMessage(
     case 'MAP_SYNC': {
       if (msg.payload.mapData) {
         const currentMap = useMapStore.getState().mapData
-        const sender = resolveSenderIdentity(peerId, msg.senderId)
+        const sender = resolveSenderIdentity(peerId, msg.senderId, isHost)
         const { mapData: nextMap, rejectedUnauthorizedChange } = isHost
           ? enforceHouseOwnershipOnMapSync(currentMap, msg.payload.mapData, sender)
           : { mapData: sanitizeHouseOwnerships(msg.payload.mapData), rejectedUnauthorizedChange: false }
@@ -676,7 +701,7 @@ export function processNetworkMessage(
       if (action === 'consume_furniture') {
         if (!data || !applyConsumptionChange(data.mapId, data.id, data.expected, targetHouseId)) return
       } else {
-        const sender = resolveSenderIdentity(peerId, msg.senderId)
+        const sender = resolveSenderIdentity(peerId, msg.senderId, isHost)
         const currentMap = useMapStore.getState().mapData
         if (targetHouseId) {
           if (!canPlayerEditHouse(currentMap, targetHouseId, sender)) return
