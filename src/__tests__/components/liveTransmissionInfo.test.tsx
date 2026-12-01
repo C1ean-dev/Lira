@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import React from 'react'
+import React, { useState } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -154,5 +154,41 @@ describe('transmission information', () => {
     expect(screen.getByRole('region', { name: 'Estatísticas da transmissão' })).toBeDefined()
     await user.click(screen.getByRole('button', { name: 'Fora' }))
     expect(screen.queryByRole('region', { name: 'Estatísticas da transmissão' })).toBeNull()
+  })
+
+  it('portals inside portalContainer and isolates first Escape from window dialog listeners', async () => {
+    const user = userEvent.setup()
+    const onWindowEscape = vi.fn()
+
+    function TheaterHarness() {
+      const [container, setContainer] = useState<HTMLDivElement | null>(null)
+      return (
+        <div ref={setContainer} role="dialog" aria-label="Transmissão em tela cheia">
+          <LiveTransmissionInfo {...baseProps} portalContainer={container} />
+        </div>
+      )
+    }
+
+    const listener = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onWindowEscape()
+    }
+    window.addEventListener('keydown', listener)
+    try {
+      render(<TheaterHarness />)
+      const dialog = screen.getByRole('dialog', { name: 'Transmissão em tela cheia' })
+      await user.click(screen.getByRole('button', { name: 'Informações da transmissão' }))
+
+      const panel = screen.getByRole('region', { name: 'Estatísticas da transmissão' })
+      expect(dialog.contains(panel)).toBe(true)
+
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('region', { name: 'Estatísticas da transmissão' })).toBeNull()
+      expect(onWindowEscape).not.toHaveBeenCalled()
+
+      await user.keyboard('{Escape}')
+      expect(onWindowEscape).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener('keydown', listener)
+    }
   })
 })
