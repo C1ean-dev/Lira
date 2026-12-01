@@ -6,6 +6,7 @@ import { useMediaStore } from '../store/useMediaStore'
 import { MediaManager } from '../media/MediaManager'
 import { PeerManager } from '../p2p/PeerManager'
 import { enterHouse } from '../services/houseNavigation'
+import { getHouseOwner, isPlayerHouseOwner, resolveHouseOwnerDisplayName } from '../engine/houseOwnership'
 import { PrivateZone } from '../types/map'
 import { Player } from '../types/game'
 import { knockOnLockedDoor } from '../utils/doorKnockHelper'
@@ -15,6 +16,8 @@ import { findSafePlayerPosition } from '../engine/physics/safePlayerPosition'
 interface SimplifiedHouseCard {
   houseId: string
   name: string
+  ownerId?: string
+  ownerName?: string
   x: number
   y: number
   width: number
@@ -202,14 +205,22 @@ export const SimplifiedMapView = React.memo(function SimplifiedMapView() {
   const houses = useMemo<SimplifiedHouseCard[]>(() => {
     if (!furniture?.length || !customAssets?.length) return []
     const assetById = new Map(customAssets.map((a) => [a.id, a]))
+    const { friendProfiles } = useGameStore.getState()
+    const rootMap = useMapStore.getState().mapData
     const result: SimplifiedHouseCard[] = []
     for (const furn of furniture) {
       const asset = assetById.get(furn.defId)
       if (!asset?.houseShell) continue
       const interior = houseInteriors?.[furn.id]
+      const owner = getHouseOwner(rootMap, furn.id)
+      const ownerName = owner
+        ? resolveHouseOwnerDisplayName(owner, localPlayer, remotePlayers, friendProfiles)
+        : undefined
       result.push({
         houseId: furn.id,
         name: furn.houseName || interior?.name || asset.name || 'Casa',
+        ownerId: owner?.ownerId,
+        ownerName,
         x: furn.x,
         y: furn.y,
         width: asset.width,
@@ -217,7 +228,7 @@ export const SimplifiedMapView = React.memo(function SimplifiedMapView() {
       })
     }
     return result
-  }, [furniture, customAssets, houseInteriors])
+  }, [furniture, customAssets, houseInteriors, localPlayer, remotePlayers])
 
   const { playersByZone, playersByHouse } = useMemo(() => {
     const byZone = new Map<string | null, Player[]>()
@@ -267,6 +278,7 @@ export const SimplifiedMapView = React.memo(function SimplifiedMapView() {
     ...houses.map((house) => {
       const isLocalInside = localPlayer.currentHouseId === house.houseId
       const occupants = playersByHouse.get(house.houseId) || []
+      const isOwnedByLocal = isPlayerHouseOwner(house.ownerId, localPlayer)
       return {
         key: `house:${house.houseId}`,
         isHouse: true,
@@ -277,11 +289,13 @@ export const SimplifiedMapView = React.memo(function SimplifiedMapView() {
         height: house.height,
         isLocked: false,
         isAuthorized: true,
-        showCrown: false,
+        showCrown: isOwnedByLocal,
         icon: <span>🏠</span>,
         isLocalInside,
         occupants,
-        title: `${house.name} - Clique para entrar`,
+        title: house.ownerName
+          ? `${house.name} (Dono: ${house.ownerName}) - Clique para entrar`
+          : `${house.name} - Clique para entrar`,
         onClick: (e: React.MouseEvent) => handleHouseClick(house, e),
       }
     }),

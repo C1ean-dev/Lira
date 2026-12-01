@@ -128,7 +128,7 @@ const furnitureLightSchema = z.object({
   intensity: finite.min(0).max(1.5),
   flicker: optionalBool,
 }).passthrough()
-const furnitureWireSchema = z.object({ id, defId: id, x: finite, y: finite, rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional(), direction: directionSchema.optional(), tintColor: text.optional(), houseName: text.optional(), consumptionStage: finite.int().min(0).max(3).optional(), light: furnitureLightSchema.optional() }).passthrough()
+const furnitureWireSchema = z.object({ id, defId: id, x: finite, y: finite, rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional(), direction: directionSchema.optional(), tintColor: text.optional(), houseName: text.optional(), houseOwnerId: id.optional(), houseOwnerName: text.optional(), consumptionStage: finite.int().min(0).max(3).optional(), light: furnitureLightSchema.optional() }).passthrough()
 const furniture = domain<PlacedFurniture>(furnitureWireSchema)
 const zoneWireSchema = z.object({ id, name: text, color: text.optional(), x: finite, y: finite, width: finite.positive(), height: finite.positive(), description: text.optional(), maxCapacity: optionalFinite, hasWalls: optionalBool, wallType: text.optional(), admins: z.array(id).optional(), members: z.array(id).optional(), authorizedPeers: z.array(id).optional(), isLocked: optionalBool, allowKnock: optionalBool, welcomeMessage: text.optional() }).passthrough()
 const zone = domain<PrivateZone>(zoneWireSchema)
@@ -144,6 +144,8 @@ const innerMapWireSchema = z.object({
 const houseInteriorWireSchema = innerMapWireSchema.omit({ id: true }).extend({
   houseId: id,
   defId: text,
+  ownerId: id.optional(),
+  ownerName: text.optional(),
   exitDoor: z.object({ x: finite, y: finite, width: finite.positive() }),
   accentColor: text.optional(),
 })
@@ -163,6 +165,8 @@ const storedFurnitureSchema = furnitureWireSchema.extend({
 const storedHouseInteriorSchema = domain<StoredHouseInteriorSpace>(innerMapWireSchema.partial().omit({ id: true }).extend({
   houseId: id.optional(),
   defId: text.optional(),
+  ownerId: id.optional(),
+  ownerName: text.optional(),
   exitDoor: z.object({ x: finite, y: finite, width: finite.positive() }).optional(),
   accentColor: text.optional(),
   furniture: z.array(storedFurnitureSchema).optional(),
