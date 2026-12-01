@@ -119,6 +119,8 @@ export const useUpdateStore = create<UpdateStore>((set, get) => ({
 
         if (unsubProgress) unsubProgress()
         unsubProgress = UpdateService.onProgress((p) => {
+          const prev = get().progress
+          if (prev.percent === p.percent && prev.downloaded === p.downloaded && prev.total === p.total) return
           set({ progress: p })
         })
 
@@ -217,8 +219,11 @@ export const useUpdateStore = create<UpdateStore>((set, get) => ({
 
       if (unsubProgress) unsubProgress()
       unsubProgress = UpdateService.onProgress((p) => {
-        set({ progress: p })
-        if (p.percent >= 100) {
+        const prev = get().progress
+        if (prev.percent !== p.percent || prev.downloaded !== p.downloaded || prev.total !== p.total) {
+          set({ progress: p })
+        }
+        if (p.percent >= 100 && get().status !== 'installing') {
           set({ status: 'installing' })
         }
       })

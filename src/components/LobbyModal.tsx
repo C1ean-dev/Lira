@@ -62,12 +62,13 @@ export const LobbyModal: React.FC<Props> = ({
 }) => {
   const updateInfo = useUpdateStore((s) => s.updateInfo)
   const updateStatus = useUpdateStore((s) => s.status)
-  const updateProgress = useUpdateStore((s) => s.progress)
+  const updatePercent = useUpdateStore((s) =>
+    Math.round(Math.max(0, Math.min(100, Number.isFinite(s.progress.percent) ? s.progress.percent : 0)))
+  )
   const hasUpdate = hasUpdateProp ?? !!updateInfo?.hasUpdate
   const readyFromStore = updateStatus === 'ready'
   const isAndroidPlatform = isAndroid()
   const isDownloadingUpdate = updateStatus === 'downloading'
-  const updatePercent = Math.round(Math.max(0, Math.min(100, Number.isFinite(updateProgress.percent) ? updateProgress.percent : 0)))
   const isReadyToInstall = isUpdateReady ?? readyFromStore
   const showUpdateAction = hasUpdate && (isAndroidPlatform || isDownloadingUpdate || isReadyToInstall)
   const updateActionLabel = isDownloadingUpdate
@@ -183,6 +184,26 @@ export const LobbyModal: React.FC<Props> = ({
 
   const enterGuardRef = useRef(createEnterGuard())
 
+  const setUpdateDownloadPaused = (paused: boolean) => {
+    if (typeof window === 'undefined') return
+    void window.electronAPI?.setUpdateDownloadPaused?.(paused)?.catch?.(() => {})
+  }
+
+  const tryBeginRoomEntry = useCallback(() => {
+    if (!enterGuardRef.current.tryEnter()) return false
+    setUpdateDownloadPaused(true)
+    return true
+  }, [])
+
+  const finishRoomEntry = useCallback(() => {
+    enterGuardRef.current.release()
+    setUpdateDownloadPaused(false)
+  }, [])
+
+  useEffect(() => () => {
+    setUpdateDownloadPaused(false)
+  }, [])
+
   useEffect(() => {
     if (activeTab === 'available_rooms') {
       const hub = PublicRoomsService.getInstance()
@@ -237,7 +258,7 @@ export const LobbyModal: React.FC<Props> = ({
       setActiveTab('connect')
       return
     }
-    if (!enterGuardRef.current.tryEnter()) return
+    if (!tryBeginRoomEntry()) return
 
     setLoading(true)
     setError(null)
@@ -277,7 +298,7 @@ export const LobbyModal: React.FC<Props> = ({
       console.error(err)
       setError(err?.message || `Não foi possível conectar à sala "${room.name}". Tente novamente em instantes.`)
     } finally {
-      enterGuardRef.current.release()
+      finishRoomEntry()
       setLoading(false)
     }
   }
@@ -288,7 +309,7 @@ export const LobbyModal: React.FC<Props> = ({
       setActiveTab('connect')
       return
     }
-    if (!enterGuardRef.current.tryEnter()) return
+    if (!tryBeginRoomEntry()) return
 
     setLoading(true)
     setError(null)
@@ -342,7 +363,7 @@ export const LobbyModal: React.FC<Props> = ({
       console.error(err)
       setError(err?.message || 'Não foi possível conectar à sala. Tente novamente em instantes.')
     } finally {
-      enterGuardRef.current.release()
+      finishRoomEntry()
       setLoading(false)
     }
   }
@@ -359,23 +380,23 @@ export const LobbyModal: React.FC<Props> = ({
   }, [pendingRoomCode, loading])
 
   const beginDirectJoin = useCallback(() => {
-    if (!enterGuardRef.current.tryEnter()) return false
+    if (!tryBeginRoomEntry()) return false
     setLoading(true)
     setError(null)
     return true
-  }, [])
+  }, [tryBeginRoomEntry])
 
   const endDirectJoin = useCallback(() => {
-    enterGuardRef.current.release()
+    finishRoomEntry()
     setLoading(false)
-  }, [])
+  }, [finishRoomEntry])
 
   const handleCreateSpace = async () => {
     if (!userName.trim()) {
       setError('Por favor, informe seu nickname.')
       return
     }
-    if (!enterGuardRef.current.tryEnter()) return
+    if (!tryBeginRoomEntry()) return
 
     setLoading(true)
     setError(null)
@@ -447,7 +468,7 @@ export const LobbyModal: React.FC<Props> = ({
       console.error(err)
       setError(err?.message || 'Não foi possível criar o espaço. Tente novamente em instantes.')
     } finally {
-      enterGuardRef.current.release()
+      finishRoomEntry()
       setLoading(false)
     }
   }
@@ -458,13 +479,13 @@ export const LobbyModal: React.FC<Props> = ({
       setActiveTab('connect')
       return
     }
-    if (!enterGuardRef.current.tryEnter()) return
+    if (!tryBeginRoomEntry()) return
 
     const spaceId = targetSpaceId || selectedSpaceId
     const latestSpaces = useSavedSpacesStore.getState().savedSpaces
     const targetSpace = latestSpaces.find((s) => s.id === spaceId) || latestSpaces[0]
     if (!targetSpace) {
-      enterGuardRef.current.release()
+      finishRoomEntry()
       setError('Nenhum espaço salvo encontrado.')
       return
     }
@@ -563,7 +584,7 @@ export const LobbyModal: React.FC<Props> = ({
       })
       setError(err instanceof Error ? err.message : 'Não foi possível carregar o espaço.')
     } finally {
-      enterGuardRef.current.release()
+      finishRoomEntry()
       setLoading(false)
     }
   }

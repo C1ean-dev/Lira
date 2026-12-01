@@ -51,7 +51,7 @@ import type { SpotifyPlaybackCommand } from '../src/types/spotifyPlayback'
 import { SpotifyWindowHost } from './spotifyWindowHost'
 import { SpotifyNativeWindowBridge } from './spotifyNativeWindow'
 import { resolveSpotifyDjIconPath } from './spotifyDjIcon'
-import { singleFlightDownload } from './updateDownload'
+import { createThrottledProgressEmitter, createUpdateDownloadGate, singleFlightDownload } from './updateDownload'
 import { checkCachedUpdate } from '../src/services/updateCheck'
 import { downloadUpdateFile, updateDownloadErrorMessage } from './updateFileDownload'
 import {
@@ -877,11 +877,18 @@ function createWindow() {
 
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     stopAllNativeLives()
+    updateDownloadGate.resume()
     logProcessGone('renderer', details)
   })
   mainWindow.webContents.on('will-navigate', stopAllNativeLives)
-  mainWindow.webContents.on('did-start-loading', stopAllNativeLives)
-  mainWindow.webContents.once('destroyed', stopAllNativeLives)
+  mainWindow.webContents.on('did-start-loading', () => {
+    stopAllNativeLives()
+    updateDownloadGate.resume()
+  })
+  mainWindow.webContents.once('destroyed', () => {
+    stopAllNativeLives()
+    updateDownloadGate.resume()
+  })
 
   const loadApp = () => {
     if (process.env.VITE_DEV_SERVER_URL) {
@@ -1007,6 +1014,7 @@ let incrementalApplyFailedThisSession = false
 let maintainingUpdateBackup = false
 let applyingUpdate = false
 let activeUpdateDownloads = 0
+const updateDownloadGate = createUpdateDownloadGate({ defaultMaxPauseMs: 15_000 })
 
 function getInstallerPath(version?: string): string {
   const tempDir = app.getPath('temp')
@@ -1167,6 +1175,12 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
     return true
   }
 
+  const sendDownloadProgress = createThrottledProgressEmitter((payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('update-download-progress', payload)
+    }
+  }, { minIntervalMs: 150 })
+
   if (canUseIncrementalUpdater() && targetVersion && /^v?\d+\.\d+\.\d+$/.test(targetVersion.trim())) {
     try {
       const installDir = getCurrentInstallDir()
@@ -1174,11 +1188,8 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
         installDir,
         targetVersion: ver,
         fullInstallerSize: latestAssetExpectedSize,
-        onProgress: (percent, downloaded, total) => {
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('update-download-progress', { percent, downloaded, total })
-          }
-        },
+        onProgress: sendDownloadProgress,
+        pauseGate: updateDownloadGate,
       })
       if (incremental.ok) {
         console.log(
@@ -1205,11 +1216,10 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
         try { fs.unlinkSync(tempInstallerPath) } catch {}
       }
 
-      await downloadUpdateFile(downloadUrl, tempInstallerPath, (percent, downloaded, total) => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('update-download-progress', { percent, downloaded, total })
-        }
-      }, { expectedSize: latestAssetExpectedSize })
+      await downloadUpdateFile(downloadUrl, tempInstallerPath, sendDownloadProgress, {
+        expectedSize: latestAssetExpectedSize,
+        pauseGate: updateDownloadGate,
+      })
 
       if (fs.existsSync(installerPath)) {
         try { fs.unlinkSync(installerPath) } catch {}
@@ -1259,6 +1269,7 @@ function exitForUpdate() {
 
 async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
   if (maintainingUpdateBackup || applyingUpdate) return false
+  updateDownloadGate.resume()
   applyingUpdate = true
   try {
     if (canUseIncrementalUpdater()) {
@@ -1529,6 +1540,12 @@ ipcMain.handle('clear-update-backups', async (event) => {
 
 ipcMain.handle('download-update', async (_event, downloadUrl: string, targetVersion?: string) => {
   return await performDownloadUpdate(downloadUrl, targetVersion)
+})
+
+ipcMain.handle('set-update-download-paused', (_event, paused: boolean) => {
+  if (paused) updateDownloadGate.pause()
+  else updateDownloadGate.resume()
+  return true
 })
 
 ipcMain.handle('apply-update', async (_event, targetVersion?: string) => {
