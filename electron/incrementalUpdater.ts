@@ -7,7 +7,17 @@ import crypto from 'node:crypto'
 import zlib from 'node:zlib'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { promisify } from 'node:util'
 import { GITHUB_REPO } from '../src/services/updateCheck'
+import type { UpdateDownloadGate } from './updateDownload'
+
+const gunzipAsync = promisify(zlib.gunzip)
+const yieldToEventLoop = () => new Promise<void>(resolve => setImmediate(resolve))
+
+async function cooperativeYield(pauseGate?: UpdateDownloadGate): Promise<void> {
+  if (pauseGate?.paused) await pauseGate.waitIfPaused()
+  await yieldToEventLoop()
+}
 
 // Electron monkey-patches node:fs so paths ending in ".asar" behave like virtual directories.
 // Use Electron's unpatched "original-fs" whenever running under Electron so raw .asar files can
@@ -168,6 +178,7 @@ export interface IncrementalStageOptions {
   attempts?: number
   onProgress?: (percent: number, downloaded: number, total: number) => void
   delay?: (ms: number) => Promise<void>
+  pauseGate?: UpdateDownloadGate
 }
 
 type RequestFailure = Error & { code?: string; status?: number }
@@ -436,33 +447,54 @@ async function openHttpResponse(
   headers: Record<string, string>,
   timeoutMs: number,
   redirects = 0,
+  pauseGate?: UpdateDownloadGate,
 ): Promise<IncomingMessage> {
   if (redirects > 10) throw makeFailure('Too many redirects', 'UPDATE_REDIRECTS')
   const target = new URL(url)
   if (target.protocol !== 'http:' && target.protocol !== 'https:') {
     throw makeFailure('Invalid update URL protocol', 'UPDATE_URL')
   }
+  let cleanupGate: (() => void) | undefined
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
     let received: IncomingMessage | undefined
+    let settled = false
     const client = target.protocol === 'https:' ? https : http
     const req = client.get(
       target,
       { headers: { 'User-Agent': 'lira-incremental-updater', ...headers } },
       res => {
         received = res
+        settled = true
+        const detach = () => {
+          cleanupGate?.()
+          cleanupGate = undefined
+        }
+        res.once('end', detach)
+        res.once('close', detach)
         resolve(res)
       },
     )
+    req.once('timeout', () => req.destroy(makeFailure('Incremental update request timeout', 'ETIMEDOUT')))
+    const applyTimeout = (paused: boolean) => {
+      if (!req.destroyed) req.setTimeout(paused ? 0 : timeoutMs)
+    }
+    cleanupGate = pauseGate?.subscribe(applyTimeout)
+    applyTimeout(Boolean(pauseGate?.paused))
     req.on('error', err => {
+      if (!settled) {
+        cleanupGate?.()
+        cleanupGate = undefined
+      }
       received?.destroy(err)
       reject(err)
     })
-    req.setTimeout(timeoutMs, () => req.destroy(makeFailure('Incremental update request timeout', 'ETIMEDOUT')))
   })
   const status = response.statusCode || 0
   if (status >= 300 && status < 400 && response.headers.location) {
+    cleanupGate?.()
+    cleanupGate = undefined
     response.resume()
-    return openHttpResponse(new URL(response.headers.location, url).toString(), headers, timeoutMs, redirects + 1)
+    return openHttpResponse(new URL(response.headers.location, url).toString(), headers, timeoutMs, redirects + 1, pauseGate)
   }
   return response
 }
@@ -500,9 +532,16 @@ async function withRetries<T>(
   throw new Error('Retry loop exhausted')
 }
 
-async function fetchBuffer(url: string, timeoutMs: number, attempts: number, delay: (ms: number) => Promise<void>): Promise<Buffer> {
+async function fetchBuffer(
+  url: string,
+  timeoutMs: number,
+  attempts: number,
+  delay: (ms: number) => Promise<void>,
+  pauseGate?: UpdateDownloadGate,
+): Promise<Buffer> {
   return withRetries(async () => {
-    const res = await openHttpResponse(url, { Accept: 'application/octet-stream' }, timeoutMs)
+    await pauseGate?.waitIfPaused()
+    const res = await openHttpResponse(url, { Accept: 'application/octet-stream' }, timeoutMs, 0, pauseGate)
     const status = res.statusCode || 0
     if (status !== 200) {
       res.resume()
@@ -541,6 +580,7 @@ async function downloadWindowRange(
   attempts: number,
   delay: (ms: number) => Promise<void>,
   onBytes: (delta: number) => void,
+  pauseGate?: UpdateDownloadGate,
 ): Promise<void> {
   const expectedWindowBytes = window.end - window.start + 1
 
@@ -549,10 +589,13 @@ async function downloadWindowRange(
     const item = window.items[0]
     await withRetries(async () => {
       let attemptBytes = 0
+      await pauseGate?.waitIfPaused()
       const res = await openHttpResponse(
         packUrl,
         { Accept: 'application/octet-stream', Range: `bytes=${window.start}-${window.end}` },
         timeoutMs,
+        0,
+        pauseGate,
       )
       const status = res.statusCode || 0
       if (status !== 206) {
@@ -567,6 +610,12 @@ async function downloadWindowRange(
         transform(chunk: Buffer, _enc, cb) {
           attemptBytes += chunk.length
           onBytes(chunk.length)
+          if (pauseGate?.paused) {
+            void pauseGate.waitIfPaused().then(() => {
+              if (!countDownload.destroyed) cb(null, chunk)
+            })
+            return
+          }
           cb(null, chunk)
         },
       })
@@ -604,10 +653,13 @@ async function downloadWindowRange(
   // Coalesced bounded window (<= 12 MB): read once, slice each item, verify SHA-256, persist to disk.
   const windowBuffer = await withRetries(async () => {
     let attemptBytes = 0
+    await pauseGate?.waitIfPaused()
     const res = await openHttpResponse(
       packUrl,
       { Accept: 'application/octet-stream', Range: `bytes=${window.start}-${window.end}` },
       timeoutMs,
+      0,
+      pauseGate,
     )
     const status = res.statusCode || 0
     if (status !== 206) {
@@ -621,6 +673,7 @@ async function downloadWindowRange(
         attemptBytes += buf.length
         onBytes(buf.length)
         chunks.push(buf)
+        if (pauseGate?.paused) await pauseGate.waitIfPaused()
       }
       if (attemptBytes !== expectedWindowBytes) {
         throw makeFailure('Range response truncated', 'UPDATE_INCOMPLETE')
@@ -633,9 +686,10 @@ async function downloadWindowRange(
   }, attempts, delay)
 
   for (const item of window.items) {
+    await cooperativeYield(pauseGate)
     const relStart = item.packOffset - window.start
     const slice = windowBuffer.subarray(relStart, relStart + item.packLength)
-    const raw = item.compression === 'gzip' ? zlib.gunzipSync(slice) : slice
+    const raw = item.compression === 'gzip' ? await gunzipAsync(slice) : slice
     await writeVerifiedBytes(item.destinationPath, raw, item.rawLength, item.hash)
   }
 }
@@ -663,6 +717,7 @@ async function copySliceWithHash(
   length: number,
   outputStream: nodeFs.WriteStream,
   wholeHash: crypto.Hash,
+  pauseGate?: UpdateDownloadGate,
 ): Promise<string> {
   const blockHash = crypto.createHash('sha256')
   const buffer = Buffer.allocUnsafe(Math.min(1024 * 1024, Math.max(1, length)))
@@ -678,6 +733,7 @@ async function copySliceWithHash(
     await writeChunkToStream(outputStream, Buffer.from(view))
     cursor += bytesRead
     remaining -= bytesRead
+    await cooperativeYield(pauseGate)
   }
   return blockHash.digest('hex').toUpperCase()
 }
@@ -689,6 +745,7 @@ async function assembleAsar({
   headerBlobPath,
   blobsDir,
   targetAsarPath,
+  pauseGate,
 }: {
   localAsarPath: string
   localIndex: LocalAsarBlockIndex | null
@@ -696,6 +753,7 @@ async function assembleAsar({
   headerBlobPath: string
   blobsDir: string
   targetAsarPath: string
+  pauseGate?: UpdateDownloadGate
 }): Promise<void> {
   await fsp.mkdir(path.dirname(targetAsarPath), { recursive: true })
   const tempAsarPath = `${targetAsarPath}.tmp`
@@ -718,7 +776,7 @@ async function assembleAsar({
     for (const block of asarMeta.Blocks) {
       const localBlock = localIndex?.byHash.get(block.Hash)
       if (localHandle && localBlock && localBlock.length === block.Length) {
-        const copiedHash = await copySliceWithHash(localHandle, localBlock.fileOffset, block.Length, outStream, wholeHash)
+        const copiedHash = await copySliceWithHash(localHandle, localBlock.fileOffset, block.Length, outStream, wholeHash, pauseGate)
         if (copiedHash !== block.Hash) {
           throw new Error(`Local ASAR block corrupted for hash ${block.Hash}`)
         }
@@ -727,7 +785,7 @@ async function assembleAsar({
         const blobPath = path.join(blobsDir, `${block.Hash}.bin`)
         const blobHandle = await fsp.open(blobPath, 'r')
         try {
-          const copiedHash = await copySliceWithHash(blobHandle, 0, block.Length, outStream, wholeHash)
+          const copiedHash = await copySliceWithHash(blobHandle, 0, block.Length, outStream, wholeHash, pauseGate)
           if (copiedHash !== block.Hash) {
             throw new Error(`Downloaded ASAR block integrity mismatch for hash ${block.Hash}`)
           }
@@ -762,6 +820,7 @@ async function assembleAsar({
 async function indexLocalFileChunks(
   filePath: string,
   chunkSize: number,
+  pauseGate?: UpdateDownloadGate,
 ): Promise<Map<string, { fileOffset: number; length: number }> | null> {
   let stat: nodeFs.Stats
   try {
@@ -790,6 +849,7 @@ async function indexLocalFileChunks(
         byHash.set(hash, { fileOffset: offset, length: filled })
       }
       offset += filled
+      await cooperativeYield(pauseGate)
     }
     return byHash
   } catch {
@@ -805,12 +865,14 @@ async function assembleChunkedFile({
   fileMeta,
   blobsDir,
   targetPath,
+  pauseGate,
 }: {
   localFilePath: string
   localChunks: Map<string, { fileOffset: number; length: number }> | null
   fileMeta: PackedFileDescriptor
   blobsDir: string
   targetPath: string
+  pauseGate?: UpdateDownloadGate
 }): Promise<void> {
   const chunks = fileMeta.Chunks
   if (!chunks || chunks.length === 0) throw new Error(`Missing chunk list for ${fileMeta.Name}`)
@@ -825,7 +887,7 @@ async function assembleChunkedFile({
     for (const chunk of chunks) {
       const localMatch = localChunks?.get(chunk.Hash)
       if (localHandle && localMatch && localMatch.length === chunk.Length) {
-        const copiedHash = await copySliceWithHash(localHandle, localMatch.fileOffset, chunk.Length, outStream, wholeHash)
+        const copiedHash = await copySliceWithHash(localHandle, localMatch.fileOffset, chunk.Length, outStream, wholeHash, pauseGate)
         if (copiedHash !== chunk.Hash) {
           throw new Error(`Local chunk corrupted for ${fileMeta.Name} at offset ${chunk.Offset}`)
         }
@@ -834,7 +896,7 @@ async function assembleChunkedFile({
         const blobPath = path.join(blobsDir, `${chunk.Hash}.bin`)
         const blobHandle = await fsp.open(blobPath, 'r')
         try {
-          const copiedHash = await copySliceWithHash(blobHandle, 0, chunk.Length, outStream, wholeHash)
+          const copiedHash = await copySliceWithHash(blobHandle, 0, chunk.Length, outStream, wholeHash, pauseGate)
           if (copiedHash !== chunk.Hash) {
             throw new Error(`Downloaded chunk integrity mismatch for ${fileMeta.Name} at offset ${chunk.Offset}`)
           }
@@ -916,6 +978,7 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
   const attempts = options.attempts || 3
   const delay = options.delay || (ms => new Promise(resolve => setTimeout(resolve, ms)))
   const onProgress = options.onProgress || (() => {})
+  const pauseGate = options.pauseGate
 
   const localManifest = await readLocalUpdateManifest(installDir)
   if (!localManifest) {
@@ -928,8 +991,8 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
   let manifest: IncrementalManifest
   try {
     onProgress(0, 0, 0)
-    const compressed = await fetchBuffer(manifestUrl, timeoutMs, attempts, delay)
-    const jsonText = zlib.gunzipSync(compressed).toString('utf8')
+    const compressed = await fetchBuffer(manifestUrl, timeoutMs, attempts, delay, pauseGate)
+    const jsonText = (await gunzipAsync(compressed)).toString('utf8')
     manifest = validateIncrementalManifest(JSON.parse(jsonText), options.targetVersion)
   } catch (error) {
     const err = error as RequestFailure
@@ -954,7 +1017,11 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
   // 1. Diff non-ASAR external files against local manifest (plus check on-disk presence & size).
   const externalToDownload: PackedFileDescriptor[] = []
   let externalFilesKept = 0
-  for (const file of manifest.Files) {
+  for (let i = 0; i < manifest.Files.length; i++) {
+    if (pauseGate?.paused || (i > 0 && i % 32 === 0)) {
+      await cooperativeYield(pauseGate)
+    }
+    const file = manifest.Files[i]
     const prev = localByName.get(file.Name.toLowerCase())
     if (
       prev &&
@@ -1042,7 +1109,7 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
     if (file.Chunks && file.Chunks.length > 0) {
       const localPath = path.join(installDir, file.Name)
       const chunkSize = file.Chunks[0].Length
-      const localChunks = await indexLocalFileChunks(localPath, chunkSize)
+      const localChunks = await indexLocalFileChunks(localPath, chunkSize, pauseGate)
       for (const chunk of file.Chunks) {
         const localMatch = localChunks?.get(chunk.Hash)
         if (localMatch && localMatch.length === chunk.Length) {
@@ -1129,10 +1196,11 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
   try {
     emitDownloadProgress()
     for (const window of windows) {
+      await cooperativeYield(pauseGate)
       await downloadWindowRange(packUrl, window, timeoutMs, attempts, delay, delta => {
         downloadedBytes += delta
         emitDownloadProgress()
-      })
+      }, pauseGate)
     }
 
     for (const emptyFile of zeroByteExternalFiles) {
@@ -1148,6 +1216,7 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
           fileMeta: chunkPlan.file,
           blobsDir,
           targetPath: path.join(payloadDir, chunkPlan.file.Name),
+          pauseGate,
         })
       }
     }
@@ -1161,6 +1230,7 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
         headerBlobPath,
         blobsDir,
         targetAsarPath: path.join(payloadDir, ASAR_RELATIVE_NAME),
+        pauseGate,
       })
     }
 
