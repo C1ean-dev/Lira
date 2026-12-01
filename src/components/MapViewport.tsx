@@ -132,8 +132,9 @@ export const MapViewport: React.FC = () => {
     if (!isEditorOpen || activeTool !== 'place_furniture') return
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase()
-      if (tag === 'input' || tag === 'textarea') return
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName?.toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || target?.closest?.('input, textarea, [role="slider"]')) return
 
       if (e.key === 'r' || e.key === 'R') {
         e.preventDefault()

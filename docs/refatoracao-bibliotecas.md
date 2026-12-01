@@ -405,3 +405,11 @@ verificar a API. Não instancia o serviço nem abre broker, navegador ou Electro
 - A suíte completa não foi repetida nesta correção; as verificações acima cobrem
   os consumidores alterados e a falha real de importação. A abertura visual do
   aplicativo continua pendente de consulta ao usuário conforme `AGENTS.md`.
+
+## Continuação — Onda 2 (UI Radix e Menus de Contexto)
+
+A padronização dos primitivos de interface (`Dialog`, `Popover`, `PointMenu`,
+`Tabs`, `Switch`, `Slider`/`ScalarSlider`) está registrada em
+[Refatoração gradual do Lira com bibliotecas — Onda 2](./refatoracao-bibliotecas-onda2.md)
+e consolidada como contrato permanente em [Primitivos e padrões de UI](./ui-primitives.md).
+

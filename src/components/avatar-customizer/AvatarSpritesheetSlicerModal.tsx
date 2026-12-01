@@ -2,6 +2,9 @@ import { CharacterAnimationTabs } from './CharacterAnimationTabs'
 import { characterAnimationTabs, activityTextureName } from '../../utils/characterAnimations'
 import { RasterImage } from '../common/RasterImage'
 import { setRasterImageSource } from '../../utils/rasterImageSource'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/Dialog'
+import { Switch } from '../ui/Switch'
+import { ScalarSlider } from '../ui/Slider'
 import React, { useState, useRef, useEffect, useCallback } from 'react'
 import {
   X,
@@ -594,16 +597,6 @@ export const AvatarSpritesheetSlicerModal: React.FC<Props> = ({
     }
     setIsPickingColor((prev) => !prev)
   }
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isPickingColor) {
-        setIsPickingColor(false)
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isPickingColor])
 
   useEffect(() => {
     if (!isPlayingWalk) {
@@ -1295,37 +1288,60 @@ export const AvatarSpritesheetSlicerModal: React.FC<Props> = ({
   }))
 
   return (
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-lira-ground/80 p-4 select-none font-mono text-lira-ink"
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <div className="bg-lira-panel border border-dashed border-lira-rule w-full max-w-7xl h-[92vh] rounded-[12px] flex flex-col overflow-hidden">
-        <div className="px-6 py-3 border-b border-dashed border-lira-rule/60 flex items-center justify-between bg-lira-sidebar">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-[8px] bg-lira-surface border border-lira-rule flex items-center justify-center text-lira-accent">
-              <Scissors className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-display font-bold text-lira-accent flex items-center gap-2">
-                {editingAsset ? `Editar: ${editingAsset.name}` : 'Fatiador com Seletor Livre (Qualquer Tamanho)'}
-                <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-[6px] bg-lira-surface text-lira-accent border border-lira-rule">
-                  {CATEGORY_LABELS[category]}
-                </span>
-                {editingAsset && (
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-[6px] bg-lira-ground text-lira-accent border border-lira-rule">
-                    Modo Edição
+    <>
+      <Dialog
+        open={isOpen}
+        onOpenChange={(open) => {
+          if (!open && !isSaving && !isAddingSheets && !showXmlModal && !isPixelStudioOpen) onClose()
+        }}
+      >
+        <DialogContent
+          hideCloseButton
+          overlayClassName="z-[120]"
+          className="z-[120] w-[calc(100vw-2rem)] max-w-7xl h-[92vh] p-0 bg-lira-panel border border-dashed border-lira-rule rounded-[12px] flex flex-col overflow-hidden select-none font-mono text-lira-ink"
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onContextMenu={(e) => e.preventDefault()}
+          onPointerDownOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => {
+            if (showXmlModal || isPixelStudioOpen) {
+              e.preventDefault()
+              return
+            }
+            if (isPickingColor) {
+              e.preventDefault()
+              setIsPickingColor(false)
+              return
+            }
+            if (isSaving || isAddingSheets) {
+              e.preventDefault()
+            }
+          }}
+        >
+          <div className="px-6 py-3 border-b border-dashed border-lira-rule/60 flex items-center justify-between bg-lira-sidebar">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-[8px] bg-lira-surface border border-lira-rule flex items-center justify-center text-lira-accent">
+                <Scissors className="w-5 h-5" />
+              </div>
+              <div>
+                <DialogTitle className="text-base font-display font-bold text-lira-accent flex items-center gap-2">
+                  {editingAsset ? `Editar: ${editingAsset.name}` : 'Fatiador com Seletor Livre (Qualquer Tamanho)'}
+                  <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-[6px] bg-lira-surface text-lira-accent border border-lira-rule">
+                    {CATEGORY_LABELS[category]}
                   </span>
-                )}
-              </h2>
-              <p className="text-xs font-mono text-lira-muted">
-                {editingAsset
-                  ? 'Reorganize frames, recorte novos passos da folha ou ajuste as direções deste personagem.'
-                  : 'Recorte sprites de qualquer dimensão (16×16, 32×32, 64×64, 128×128 ou o tamanho máximo da folha).'}
-              </p>
+                  {editingAsset && (
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-[6px] bg-lira-ground text-lira-accent border border-lira-rule">
+                      Modo Edição
+                    </span>
+                  )}
+                </DialogTitle>
+                <DialogDescription className="text-xs font-mono text-lira-muted">
+                  {editingAsset
+                    ? 'Reorganize frames, recorte novos passos da folha ou ajuste as direções deste personagem.'
+                    : 'Recorte sprites de qualquer dimensão (16×16, 32×32, 64×64, 128×128 ou o tamanho máximo da folha).'}
+                </DialogDescription>
+              </div>
             </div>
-          </div>
 
           <div className="flex items-center gap-2">
             <button
@@ -1361,8 +1377,11 @@ export const AvatarSpritesheetSlicerModal: React.FC<Props> = ({
             <div className="w-px h-6 bg-lira-quiet mx-1" />
 
             <button
+              type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-[8px] bg-lira-surface border border-lira-rule hover:border-lira-accent text-lira-muted hover:text-lira-ink flex items-center justify-center transition-colors"
+              disabled={isSaving || isAddingSheets}
+              aria-label="Fechar"
+              className="w-8 h-8 rounded-[8px] bg-lira-surface border border-lira-rule hover:border-lira-accent text-lira-muted hover:text-lira-ink flex items-center justify-center transition-colors disabled:opacity-50"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1500,15 +1519,11 @@ export const AvatarSpritesheetSlicerModal: React.FC<Props> = ({
                     Remoção de Fundo
                   </span>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={enableBgRemoval}
-                    onChange={(e) => setEnableBgRemoval(e.target.checked)}
-                    className="sr-only peer"
-                  />
-                  <div className="w-8 h-4 bg-lira-ground border border-lira-rule peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-lira-ground after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-lira-ink peer-checked:after:bg-lira-ground after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-lira-accent"></div>
-                </label>
+                <Switch
+                  checked={enableBgRemoval}
+                  onCheckedChange={setEnableBgRemoval}
+                  aria-label="Remoção de Fundo"
+                />
               </div>
 
               {enableBgRemoval && (
@@ -1556,13 +1571,14 @@ export const AvatarSpritesheetSlicerModal: React.FC<Props> = ({
 
                   <div className="flex items-center justify-between text-xs font-mono text-lira-ink bg-lira-ground px-2.5 py-1.5 rounded-[8px] border border-lira-quiet">
                     <span className="text-[11px] font-mono font-semibold text-lira-muted">Tolerância:</span>
-                    <input
-                      type="range"
+                    <ScalarSlider
+                      size="sm"
                       min={0}
                       max={100}
                       value={tolerance}
-                      onChange={(e) => setTolerance(parseInt(e.target.value))}
-                      className="w-28 accent-[#d1b5ff] cursor-pointer"
+                      onValueChange={setTolerance}
+                      aria-label="Tolerância de remoção de fundo"
+                      className="w-28"
                     />
                     <span className="font-mono font-bold text-lira-ink w-8 text-right tabular-nums">{tolerance}%</span>
                   </div>
@@ -1666,13 +1682,14 @@ export const AvatarSpritesheetSlicerModal: React.FC<Props> = ({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <input
-                    type="range"
+                  <ScalarSlider
+                    size="sm"
                     min={1}
                     max={Math.min(512, Math.max(64, sourceImg ? Math.min(sourceImg.naturalWidth, sourceImg.naturalHeight) : 64))}
                     value={gridSnapSize}
-                    onChange={(e) => handleUpdateGridSize(parseInt(e.target.value) || 1)}
-                    className="flex-1 accent-[#d1b5ff] cursor-pointer h-1.5"
+                    onValueChange={(val) => handleUpdateGridSize(Math.round(val) || 1)}
+                    aria-label="Tamanho da grade"
+                    className="flex-1"
                     title="Ajuste fino da grade (sincroniza o seletor)"
                   />
                   <span className="text-[9px] font-mono text-lira-muted min-w-[32px] text-right tabular-nums">
@@ -2096,48 +2113,65 @@ export const AvatarSpritesheetSlicerModal: React.FC<Props> = ({
             </div>
           </div>
         </div>
-      </div>
+        </DialogContent>
+      </Dialog>
 
-      {showXmlModal && (
-        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-lira-ground/80 p-4 font-mono">
-          <div className="bg-lira-panel border border-dashed border-lira-rule w-full max-w-xl rounded-[12px] flex flex-col overflow-hidden max-h-[80vh]">
-            <div className="px-6 py-4 border-b border-dashed border-lira-rule/60 flex items-center justify-between bg-lira-sidebar">
-              <div className="flex items-center gap-2">
-                <FileCode className="w-5 h-5 text-lira-accent" />
-                <h3 className="text-sm font-display font-bold text-lira-accent">Sparrow TextureAtlas XML Gerado</h3>
-              </div>
-              <button
-                onClick={() => setShowXmlModal(false)}
-                className="w-7 h-7 rounded-[6px] bg-lira-surface border border-lira-rule text-lira-muted hover:text-lira-ink flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      <Dialog
+        open={showXmlModal}
+        onOpenChange={(open) => {
+          if (!open) setShowXmlModal(false)
+        }}
+      >
+        <DialogContent
+          hideCloseButton
+          overlayClassName="z-[130]"
+          className="z-[130] w-[calc(100vw-2rem)] max-w-xl max-h-[80vh] p-0 bg-lira-panel border border-dashed border-lira-rule rounded-[12px] flex flex-col overflow-hidden font-mono text-lira-ink"
+        >
+          <div className="px-6 py-4 border-b border-dashed border-lira-rule/60 flex items-center justify-between bg-lira-sidebar">
+            <div className="flex items-center gap-2">
+              <FileCode className="w-5 h-5 text-lira-accent" />
+              <DialogTitle className="text-sm font-display font-bold text-lira-accent">
+                Sparrow TextureAtlas XML Gerado
+              </DialogTitle>
+              <DialogDescription className="sr-only">
+                Visualização do XML Sparrow TextureAtlas gerado.
+              </DialogDescription>
             </div>
-
-            <div className="p-4 overflow-y-auto">
-              <pre className="text-[11px] font-mono bg-lira-ground p-4 rounded-[8px] border border-lira-quiet text-lira-online overflow-x-auto select-text">
-                {generateXmlString()}
-              </pre>
-            </div>
-
-            <div className="px-6 py-3 border-t border-dashed border-lira-rule/60 bg-lira-sidebar flex items-center justify-end gap-2">
-              <button
-                onClick={() => setShowXmlModal(false)}
-                className="px-4 py-2 rounded-[8px] text-xs font-mono font-semibold text-lira-muted hover:text-lira-ink bg-lira-surface border border-lira-rule"
-              >
-                Fechar
-              </button>
-              <button
-                onClick={handleDownloadXml}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-[8px] text-xs font-mono font-bold bg-lira-accent text-lira-ground hover:bg-lira-ink cursor-pointer"
-              >
-                <Download className="w-4 h-4" />
-                <span>Baixar Arquivo .xml</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowXmlModal(false)}
+              aria-label="Fechar XML"
+              className="w-7 h-7 rounded-[6px] bg-lira-surface border border-lira-rule text-lira-muted hover:text-lira-ink flex items-center justify-center"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-        </div>
-      )}
+
+          <div className="p-4 overflow-y-auto">
+            <pre className="text-[11px] font-mono bg-lira-ground p-4 rounded-[8px] border border-lira-quiet text-lira-online overflow-x-auto select-text">
+              {generateXmlString()}
+            </pre>
+          </div>
+
+          <div className="px-6 py-3 border-t border-dashed border-lira-rule/60 bg-lira-sidebar flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowXmlModal(false)}
+              className="px-4 py-2 rounded-[8px] text-xs font-mono font-semibold text-lira-muted hover:text-lira-ink bg-lira-surface border border-lira-rule"
+            >
+              Fechar
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadXml}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-[8px] text-xs font-mono font-bold bg-lira-accent text-lira-ground hover:bg-lira-ink cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Baixar Arquivo .xml</span>
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {isPixelStudioOpen && (() => {
         const studioDims = getStudioDimensions()
@@ -2158,6 +2192,6 @@ export const AvatarSpritesheetSlicerModal: React.FC<Props> = ({
           />
         )
       })()}
-    </div>
+    </>
   )
 }

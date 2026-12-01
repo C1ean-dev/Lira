@@ -10,7 +10,7 @@ describe('slicer selection controls', () => {
       <AvatarSpritesheetSlicerModal isOpen onClose={() => {}} imageSrc="test.png" category="hair" />,
     )
     expect(html).toContain('Grade / Snap:')
-    expect(html).toContain('type="range"')
+    expect(html).toContain('role="slider"')
     expect(html).toContain('Ajusta a grade para 16px')
     expect(html).not.toContain('Folha Máxima')
     expect(html).not.toMatch(/>\s*(?:1×1|16×32|32×64|256×256)\s*</)

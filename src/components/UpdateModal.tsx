@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import { UpdateInfo, UpdateService, UpdateProgress } from '../services/updateService'
 import { UpdateStatus } from '../store/useUpdateStore'
-import { Button, Badge, Card } from './ui'
+import { Button, Badge, Dialog, DialogContent, DialogDescription, DialogTitle } from './ui'
 
 interface Props {
   updateInfo: UpdateInfo | null
@@ -66,14 +66,25 @@ export const UpdateModal: React.FC<Props> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-lira-ground/85 p-4 select-none font-mono text-lira-ink">
-      <Card variant="dashed" className="w-full max-w-md overflow-hidden flex flex-col">
+    <Dialog open onOpenChange={(next) => { if (!next && !isInstalling) onClose(true) }}>
+      <DialogContent
+        hideCloseButton
+        overlayClassName="z-[130] bg-lira-ground/85"
+        className="z-[130] max-w-md p-0 overflow-hidden flex flex-col select-none font-mono text-lira-ink"
+        onEscapeKeyDown={(e) => { if (isInstalling) e.preventDefault() }}
+        onPointerDownOutside={(e) => { if (isInstalling) e.preventDefault() }}
+      >
         <div className="bg-lira-surface border-b border-dashed border-lira-rule/60 p-6 text-center relative overflow-hidden">
           <div className="relative z-10 flex flex-col items-center">
             <div className="w-12 h-12 rounded-[12px] bg-lira-ground border border-lira-rule flex items-center justify-center text-lira-accent mb-2">
               <Rocket className="w-6 h-6 text-lira-accent" />
             </div>
-            <h2 className="font-display text-lg font-bold text-lira-accent tracking-tight">Nova Atualização Disponível!</h2>
+            <DialogTitle className="font-display text-lg font-bold text-lira-accent tracking-tight">
+              Nova Atualização Disponível!
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Atualização disponível da versão {updateInfo.currentVersion} para {updateInfo.latestVersion}
+            </DialogDescription>
             <Badge variant="default" className="mt-1 gap-2 px-3 py-1">
               <span className="text-lira-muted">Atual: v{updateInfo.currentVersion}</span>
               <span>➔</span>
@@ -191,7 +202,7 @@ export const UpdateModal: React.FC<Props> = ({
             </div>
           </div>
         </div>
-      </Card>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

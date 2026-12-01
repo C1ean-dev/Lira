@@ -8,6 +8,7 @@ import { MultiEngineAudioPlayer } from './MultiEngineAudioPlayer'
 import { ProcessedSampleInfo } from '../../media/MicCalibrator'
 import { MIN_RECOMMENDED_MANUAL_PERCENT } from '../../media/autoGate'
 import { resolveNoiseProcessorPreference, noiseSuppressionDisplay } from '../../media/noiseSuppressionStatus'
+import { Switch } from '../ui/Switch'
 
 export const AdvancedAudioTab: React.FC = () => {
   const echoCancellation = useMediaStore((s) => s.echoCancellation)
@@ -566,18 +567,16 @@ export const AdvancedAudioTab: React.FC = () => {
               Filtra ventiladores, cliques de teclado e zumbidos elétricos
             </div>
           </div>
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isNoiseSuppressionEnabled}
-              onChange={() => {
+          <Switch
+            checked={isNoiseSuppressionEnabled}
+            onCheckedChange={(checked) => {
+              if (checked !== isNoiseSuppressionEnabled) {
                 toggleNoiseSuppression()
-                MediaManager.getInstance().updateNoiseSuppression(!isNoiseSuppressionEnabled)
-              }}
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-lira-surface border border-lira-rule peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-lira-ground after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-lira-ink peer-checked:after:bg-lira-ground after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lira-accent peer-checked:border-lira-accent"></div>
-          </label>
+                MediaManager.getInstance().updateNoiseSuppression(checked)
+              }
+            }}
+            aria-label="Supressor de Ruído DSP"
+          />
         </div>
 
         <div className="flex items-center justify-between py-1 border-t border-dashed border-lira-rule/60">
@@ -587,18 +586,14 @@ export const AdvancedAudioTab: React.FC = () => {
               Evita que o som dos alto-falantes retorne para o microfone
             </div>
           </div>
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              checked={echoCancellation}
-              onChange={(e) => {
-                setEchoCancellation(e.target.checked)
-                void MediaManager.getInstance().updateCaptureProcessing()
-              }}
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-lira-surface border border-lira-rule peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-lira-ground after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-lira-ink peer-checked:after:bg-lira-ground after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lira-accent peer-checked:border-lira-accent"></div>
-          </label>
+          <Switch
+            checked={echoCancellation}
+            onCheckedChange={(checked) => {
+              setEchoCancellation(checked)
+              void MediaManager.getInstance().updateCaptureProcessing()
+            }}
+            aria-label="Cancelamento de Eco Acústico (AEC)"
+          />
         </div>
 
         <div className="flex items-center justify-between py-1 border-t border-dashed border-lira-rule/60">
@@ -608,18 +603,14 @@ export const AdvancedAudioTab: React.FC = () => {
               Nivela vozes baixas e altas automaticamente para um volume confortável
             </div>
           </div>
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              checked={autoGainControl}
-              onChange={(e) => {
-                setAutoGainControl(e.target.checked)
-                void MediaManager.getInstance().updateCaptureProcessing()
-              }}
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-lira-surface border border-lira-rule peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-lira-ground after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-lira-ink peer-checked:after:bg-lira-ground after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lira-accent peer-checked:border-lira-accent"></div>
-          </label>
+          <Switch
+            checked={autoGainControl}
+            onCheckedChange={(checked) => {
+              setAutoGainControl(checked)
+              void MediaManager.getInstance().updateCaptureProcessing()
+            }}
+            aria-label="Controle Automático de Ganho (AGC)"
+          />
         </div>
       </div>
     </div>

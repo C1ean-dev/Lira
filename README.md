@@ -587,6 +587,10 @@ O projeto é estruturado segundo princípios de modularidade e separação de re
 
   - `useMapStore.ts`, `useChatStore.ts`, `useGameStore.ts`, `useCustomAssetsStore.ts`: Estado reativo centralizado via Zustand.
 
+- **Interface e Primitivos de UI (`src/components/ui/` e `src/components/common/`)**:
+
+  - Primitivos acessíveis sobre `@radix-ui/*` (`Dialog`, `Popover`, `PointMenu`, `DropdownMenu`, `CustomDropdown` via `@radix-ui/react-select`, `Tabs`, `Switch`, `Slider`/`ScalarSlider` e `Tooltip`) com portais seguros para SSR e tokens `lira-*`. Consulte [padrões e contratos de UI](docs/ui-primitives.md), [roteiro Onda 1](docs/refatoracao-bibliotecas.md) e [roteiro Onda 2](docs/refatoracao-bibliotecas-onda2.md).
+
 - **Camada Nativa Desktop (`native/` e `electron/`)**:
 
   - `native/process-audio-capture/`: Módulo em C++ para captura WASAPI Loopback em nível de processo no Windows.
@@ -607,7 +611,7 @@ O projeto é estruturado segundo princípios de modularidade e separação de re
 
 | :--- | :--- | :--- |
 
-| **Interface do Usuário (UI/UX)** | React 18.3, TypeScript 5.7, TailwindCSS 3.4, Lucide Icons | Componentes declarativos, modais acessíveis, gavetas redimensionáveis, temas responsivos e tipagem estrita |
+| **Interface do Usuário (UI/UX)** | React 18.3, TypeScript 5.7, TailwindCSS 3.4, Radix UI (`@radix-ui/*`), Lucide Icons | Componentes declarativos e primitivos acessíveis (`Dialog`, `Popover`, `PointMenu`, `Select`, `Tabs`, `Switch`, `Slider`, `Tooltip`), gavetas redimensionáveis e temas responsivos |
 
 | **Motor de Renderização 2D** | HTML5 Canvas 2D Engine | Pixel art fluido a 60 FPS com dynamic viewport culling, ordenação por profundidade Y, paredes direcionais e static layer cache |
 
@@ -625,7 +629,9 @@ O projeto é estruturado segundo princípios de modularidade e separação de re
 
 | **Triagem & Resolução por IA** | Google Gemini (`gemini-3.8-flash`), DeepSeek V4.1 Flash, NVIDIA Nemotron 3 Ultra | Cascata inteligente em 3 camadas no GitHub Actions para diagnóstico, planejamento de arquitetura e triagem de issues |
 
-| **Gerenciamento de Estado** | Zustand 5.0 | Stores atômicos desacoplados (`useGameStore`, `useMediaStore`, `useMapStore`, `useChatStore`, etc.) |
+| **Gerenciamento de Estado e Dados** | Zustand 5.0 (`persist`), Zod 4.6, `idb` | Stores atômicos com persistência compatível, validação estrutural de contratos/mensagens e acesso transacional ao IndexedDB |
+
+| **Colaboração, Rede e Diagnóstico** | `@excalidraw/excalidraw`, `mqtt`, `fflate`, `semver`, `electron-log`, `@jridgewell/trace-mapping` | [Quadro colaborativo v2](docs/collaboration.md), descoberta MQTT, [armazenamento e recuperação](docs/armazenamento.md), [logs rotacionados, ZIP e source maps](docs/logs.md) |
 
 | **Testes Automatizados & Qualidade** | Vitest 4.1, Playwright 1.64, Node Test Runner, Python unittest | **387 arquivos de teste**, mais de **3.550 testes automatizados**, testes E2E em Chromium, testes Electron e benchmarks acústicos (MS-SNSD) |
 

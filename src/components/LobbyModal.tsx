@@ -24,7 +24,7 @@ import { SavedSpacesTab } from './lobby/SavedSpacesTab'
 import { FriendsTab } from './lobby/FriendsTab'
 import { LobbyChatModal } from './lobby/LobbyChatModal'
 import { LiraLogo } from './LiraLogo'
-import { Button, Badge, Card } from './ui'
+import { Button, Badge, Card, Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
 import { UpdateDownloadIndicator } from './common/UpdateDownloadIndicator'
 import { UpdateChangelogHover } from './common/UpdateChangelogHover'
 import { useUpdateStore, versionBadgeLabel } from '../store/useUpdateStore'
@@ -688,199 +688,187 @@ export const LobbyModal: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="flex border-b border-dashed border-lira-rule/60 bg-lira-sidebar px-3 sm:px-6 pt-2.5 sm:pt-3 gap-1.5 sm:gap-2.5 shrink-0 overflow-x-auto justify-start sm:justify-center font-mono">
-          <button
-            type="button"
-            onClick={() => setActiveTab('connect')}
-            className={`pb-2.5 px-3 text-xs font-bold transition-colors border-b-2 flex items-center gap-2 shrink-0 whitespace-nowrap ${
-              activeTab === 'connect'
-                ? 'border-lira-accent text-lira-accent'
-                : 'border-transparent text-lira-muted hover:text-lira-ink'
-            }`}
-          >
-            <DoorOpen className="w-3.5 h-3.5" />
-            <span>Conectar</span>
-          </button>
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as 'connect' | 'available_rooms' | 'friends' | 'saved_rooms')}
+          className="flex flex-col flex-1 min-h-0 overflow-hidden"
+        >
+          <TabsList className="flex rounded-none border-0 border-b border-dashed border-lira-rule/60 bg-lira-sidebar px-3 sm:px-6 pt-2.5 sm:pt-3 pb-0 gap-1.5 sm:gap-2.5 shrink-0 overflow-x-auto justify-start sm:justify-center font-mono h-auto">
+            <TabsTrigger
+              value="connect"
+              className="rounded-none border-0 pb-2.5 pt-0 px-3 text-xs font-bold transition-colors border-b-2 border-transparent flex items-center gap-2 shrink-0 whitespace-nowrap text-lira-muted hover:text-lira-ink data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent"
+            >
+              <DoorOpen className="w-3.5 h-3.5" />
+              <span>Conectar</span>
+            </TabsTrigger>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('available_rooms')}
-            className={`pb-2.5 px-3 text-xs font-bold transition-colors border-b-2 flex items-center gap-2 shrink-0 whitespace-nowrap relative ${
-              activeTab === 'available_rooms'
-                ? 'border-lira-accent text-lira-accent'
-                : 'border-transparent text-lira-muted hover:text-lira-ink'
-            }`}
-          >
-            <Globe className="w-3.5 h-3.5 text-lira-accent" />
-            <span>Salas Disponíveis (Hub)</span>
-            <Badge variant="online" className="text-[10px] px-1.5 py-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-lira-online" />
-              {publicRooms.length}
-            </Badge>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('friends')}
-            className={`pb-2.5 px-3 text-xs font-bold transition-colors border-b-2 flex items-center gap-2 shrink-0 whitespace-nowrap relative ${
-              activeTab === 'friends'
-                ? 'border-lira-accent text-lira-accent'
-                : totalUnreadDMs > 0
-                ? 'border-lira-error text-lira-error font-extrabold bg-lira-error/10 rounded-t-[8px]'
-                : 'border-transparent text-lira-muted hover:text-lira-ink'
-            }`}
-          >
-            <div className="relative flex items-center">
-              <Users className={`w-3.5 h-3.5 ${totalUnreadDMs > 0 ? 'text-lira-error' : ''}`} />
-              {totalUnreadDMs > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 w-2.5 h-2.5 rounded-full bg-lira-error ring-2 ring-lira-sidebar" />
-              )}
-            </div>
-            <span>Amigos</span>
-            <Badge variant="default" className="text-[10px] px-1.5 py-0">
-              {onlineFriendsCount > 0 && (
+            <TabsTrigger
+              value="available_rooms"
+              className="rounded-none border-0 pb-2.5 pt-0 px-3 text-xs font-bold transition-colors border-b-2 border-transparent flex items-center gap-2 shrink-0 whitespace-nowrap relative text-lira-muted hover:text-lira-ink data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent"
+            >
+              <Globe className="w-3.5 h-3.5 text-lira-accent" />
+              <span>Salas Disponíveis (Hub)</span>
+              <Badge variant="online" className="text-[10px] px-1.5 py-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-lira-online" />
-              )}
-              {friends.length}
-            </Badge>
-            {totalUnreadDMs > 0 && (
-              <Badge
-                variant="error"
-                className="text-[10px] px-2 py-0.5 font-extrabold"
-                title={`${totalUnreadDMs} nova(s) mensagem(ns)`}
-              >
-                <MessageSquare className="w-2.5 h-2.5 fill-current" />
-                <span>{totalUnreadDMs} nova{totalUnreadDMs > 1 ? 's' : ''}</span>
+                {publicRooms.length}
               </Badge>
-            )}
-          </button>
+            </TabsTrigger>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('saved_rooms')}
-            className={`pb-2.5 px-3 text-xs font-bold transition-colors border-b-2 flex items-center gap-2 shrink-0 whitespace-nowrap ${
-              activeTab === 'saved_rooms'
-                ? 'border-lira-accent text-lira-accent'
-                : 'border-transparent text-lira-muted hover:text-lira-ink'
-            }`}
-          >
-            <LayoutGrid className="w-3.5 h-3.5" />
-            <span>Salas Salvas</span>
-            <Badge variant="default" className="text-[10px] px-1.5 py-0">
-              {savedSpaces.length}
-            </Badge>
-          </button>
-        </div>
+            <TabsTrigger
+              value="friends"
+              className={`rounded-none border-0 pb-2.5 pt-0 px-3 text-xs font-bold transition-colors border-b-2 flex items-center gap-2 shrink-0 whitespace-nowrap relative data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent ${
+                totalUnreadDMs > 0
+                  ? 'border-lira-error text-lira-error font-extrabold bg-lira-error/10 rounded-t-[8px]'
+                  : 'border-transparent text-lira-muted hover:text-lira-ink'
+              }`}
+            >
+              <div className="relative flex items-center">
+                <Users className={`w-3.5 h-3.5 ${totalUnreadDMs > 0 ? 'text-lira-error' : ''}`} />
+                {totalUnreadDMs > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 w-2.5 h-2.5 rounded-full bg-lira-error ring-2 ring-lira-sidebar" />
+                )}
+              </div>
+              <span>Amigos</span>
+              <Badge variant="default" className="text-[10px] px-1.5 py-0">
+                {onlineFriendsCount > 0 && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-lira-online" />
+                )}
+                {friends.length}
+              </Badge>
+              {totalUnreadDMs > 0 && (
+                <Badge
+                  variant="error"
+                  className="text-[10px] px-2 py-0.5 font-extrabold"
+                  title={`${totalUnreadDMs} nova(s) mensagem(ns)`}
+                >
+                  <MessageSquare className="w-2.5 h-2.5 fill-current" />
+                  <span>{totalUnreadDMs} nova{totalUnreadDMs > 1 ? 's' : ''}</span>
+                </Badge>
+              )}
+            </TabsTrigger>
 
-        {activeTab === 'connect' && (
-          <DirectConnectTab
-            userName={userName}
-            setUserName={(name) => {
-              setUserName(name)
-              setLocalPlayer({ name: name.trim() })
-              FriendsPresenceService.getInstance().broadcastPresence()
-              if (createRoomName === `Espaço de ${localPlayer.name || 'Trabalho'}`) {
-                setCreateRoomName(`Espaço de ${name}`)
-              }
-            }}
-            onOpenAvatarCustomizer={onOpenAvatarCustomizer}
-            createRoomName={createRoomName}
-            setCreateRoomName={setCreateRoomName}
-            roomInput={roomInput}
-            setRoomInput={code => { setRoomInput(code); setDirectFallback(null) }}
-            directFallback={directFallback?.code === roomInput.trim() ? directFallback.offer : undefined}
-            error={error}
-            loading={loading}
-            onCreate={handleCreateSpace}
-            onJoin={handleJoinByCode}
-            onJoined={onJoined}
-            beginDirectJoin={beginDirectJoin}
-            endDirectJoin={endDirectJoin}
-          />
-        )}
+            <TabsTrigger
+              value="saved_rooms"
+              className="rounded-none border-0 pb-2.5 pt-0 px-3 text-xs font-bold transition-colors border-b-2 border-transparent flex items-center gap-2 shrink-0 whitespace-nowrap text-lira-muted hover:text-lira-ink data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Salas Salvas</span>
+              <Badge variant="default" className="text-[10px] px-1.5 py-0">
+                {savedSpaces.length}
+              </Badge>
+            </TabsTrigger>
+          </TabsList>
 
-        {activeTab === 'available_rooms' && (
-          <PublicRoomsTab
-            publicRooms={publicRooms}
-            filteredPublicRooms={filteredPublicRooms}
-            searchQuery={searchQuery}
-            setSearchQuery={setSearchQuery}
-            handleManualRefresh={handleManualRefresh}
-            copiedRoomCode={copiedRoomCode}
-            handleCopyCode={handleCopyCode}
-            handleJoinPublicRoom={handleJoinPublicRoom}
-            handleJoinByCode={handleJoinByCode}
-            loading={loading}
-            error={error}
-            setError={setError}
-          />
-        )}
-
-        {activeTab === 'friends' && (
-          <FriendsTab
-            onOpenChat={(friend) => setChatFriend(friend)}
-            onJoinRoom={handleJoinByCode}
-          />
-        )}
-
-        {activeTab === 'saved_rooms' && (
-          <SavedSpacesTab
-            savedSpaces={savedSpaces}
-            selectedSpaceId={selectedSpaceId}
-            setSelectedSpaceId={setSelectedSpaceId}
-            editingSpaceId={editingSpaceId}
-            editingSpaceName={editingSpaceName}
-            setEditingSpaceName={setEditingSpaceName}
-            handleStartEditingSpace={handleStartEditingSpace}
-            handleSaveEditingSpace={handleSaveEditingSpace}
-            setEditingSpaceId={setEditingSpaceId}
-            handleEnterSavedSpace={handleEnterSavedSpace}
-            handleCreateNewSpace={handleCreateNewSpace}
-            duplicateSavedSpace={duplicateSavedSpace}
-            deleteSavedSpace={deleteSavedSpace}
-            copiedRoomCode={copiedRoomCode}
-            handleCopyCode={handleCopyCode}
-            loading={loading}
-            error={error}
-            handleRegenerateCode={(spaceId) => {
-              const freshCode = generateUUID()
-              updateSavedSpace(spaceId, { roomCode: freshCode })
-              setError(null)
-            }}
-            onExportSpace={async (spaceId) => {
-              try {
-                const exported = await exportSavedSpace(spaceId)
-                if (!exported) return
-                const blob = new Blob([exported.bytes as BlobPart], { type: exported.mimeType })
-                const url = URL.createObjectURL(blob)
-                const link = document.createElement('a')
-                link.href = url
-                link.download = exported.filename
-                document.body.appendChild(link)
-                link.click()
-                link.remove()
-                URL.revokeObjectURL(url)
-                setError(null)
-              } catch (err: any) {
-                setError(err?.message || 'Não foi possível exportar o espaço.')
-              }
-            }}
-            onImportSpacesFile={async (file) => {
-              try {
-                const bytes = new Uint8Array(await file.arrayBuffer())
-                const { imported } = await importSpacesFromBytes(bytes)
-                if (imported.length === 0) {
-                  setError('Nenhum espaço válido encontrado no arquivo selecionado.')
-                  return
+          <TabsContent value="connect" className="mt-0 flex-1 min-h-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
+            <DirectConnectTab
+              userName={userName}
+              setUserName={(name) => {
+                setUserName(name)
+                setLocalPlayer({ name: name.trim() })
+                FriendsPresenceService.getInstance().broadcastPresence()
+                if (createRoomName === `Espaço de ${localPlayer.name || 'Trabalho'}`) {
+                  setCreateRoomName(`Espaço de ${name}`)
                 }
-                setSelectedSpaceId(imported[0].id)
+              }}
+              onOpenAvatarCustomizer={onOpenAvatarCustomizer}
+              createRoomName={createRoomName}
+              setCreateRoomName={setCreateRoomName}
+              roomInput={roomInput}
+              setRoomInput={code => { setRoomInput(code); setDirectFallback(null) }}
+              directFallback={directFallback?.code === roomInput.trim() ? directFallback.offer : undefined}
+              error={error}
+              loading={loading}
+              onCreate={handleCreateSpace}
+              onJoin={handleJoinByCode}
+              onJoined={onJoined}
+              beginDirectJoin={beginDirectJoin}
+              endDirectJoin={endDirectJoin}
+            />
+          </TabsContent>
+
+          <TabsContent value="available_rooms" className="mt-0 flex-1 min-h-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
+            <PublicRoomsTab
+              publicRooms={publicRooms}
+              filteredPublicRooms={filteredPublicRooms}
+              searchQuery={searchQuery}
+              setSearchQuery={setSearchQuery}
+              handleManualRefresh={handleManualRefresh}
+              copiedRoomCode={copiedRoomCode}
+              handleCopyCode={handleCopyCode}
+              handleJoinPublicRoom={handleJoinPublicRoom}
+              handleJoinByCode={handleJoinByCode}
+              loading={loading}
+              error={error}
+              setError={setError}
+            />
+          </TabsContent>
+
+          <TabsContent value="friends" className="mt-0 flex-1 min-h-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
+            <FriendsTab
+              onOpenChat={(friend) => setChatFriend(friend)}
+              onJoinRoom={handleJoinByCode}
+            />
+          </TabsContent>
+
+          <TabsContent value="saved_rooms" className="mt-0 flex-1 min-h-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
+            <SavedSpacesTab
+              savedSpaces={savedSpaces}
+              selectedSpaceId={selectedSpaceId}
+              setSelectedSpaceId={setSelectedSpaceId}
+              editingSpaceId={editingSpaceId}
+              editingSpaceName={editingSpaceName}
+              setEditingSpaceName={setEditingSpaceName}
+              handleStartEditingSpace={handleStartEditingSpace}
+              handleSaveEditingSpace={handleSaveEditingSpace}
+              setEditingSpaceId={setEditingSpaceId}
+              handleEnterSavedSpace={handleEnterSavedSpace}
+              handleCreateNewSpace={handleCreateNewSpace}
+              duplicateSavedSpace={duplicateSavedSpace}
+              deleteSavedSpace={deleteSavedSpace}
+              copiedRoomCode={copiedRoomCode}
+              handleCopyCode={handleCopyCode}
+              loading={loading}
+              error={error}
+              handleRegenerateCode={(spaceId) => {
+                const freshCode = generateUUID()
+                updateSavedSpace(spaceId, { roomCode: freshCode })
                 setError(null)
-              } catch (err: any) {
-                setError(err?.message || 'Arquivo de espaço inválido.')
-              }
-            }}
-          />
-        )}
+              }}
+              onExportSpace={async (spaceId) => {
+                try {
+                  const exported = await exportSavedSpace(spaceId)
+                  if (!exported) return
+                  const blob = new Blob([exported.bytes as BlobPart], { type: exported.mimeType })
+                  const url = URL.createObjectURL(blob)
+                  const link = document.createElement('a')
+                  link.href = url
+                  link.download = exported.filename
+                  document.body.appendChild(link)
+                  link.click()
+                  link.remove()
+                  URL.revokeObjectURL(url)
+                  setError(null)
+                } catch (err: any) {
+                  setError(err?.message || 'Não foi possível exportar o espaço.')
+                }
+              }}
+              onImportSpacesFile={async (file) => {
+                try {
+                  const bytes = new Uint8Array(await file.arrayBuffer())
+                  const { imported } = await importSpacesFromBytes(bytes)
+                  if (imported.length === 0) {
+                    setError('Nenhum espaço válido encontrado no arquivo selecionado.')
+                    return
+                  }
+                  setSelectedSpaceId(imported[0].id)
+                  setError(null)
+                } catch (err: any) {
+                  setError(err?.message || 'Arquivo de espaço inválido.')
+                }
+              }}
+            />
+          </TabsContent>
+        </Tabs>
       </Card>
 
       {chatFriend && (

@@ -16,6 +16,14 @@ import { SafetyNumberModal } from '../../components/security/SafetyNumberModal'
 import { VideoTile } from '../../components/MiniCallOverlay'
 import { SecurityAlertBanner } from '../../components/security/SecurityAlertBanner'
 
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+
 describe('Phase 4 — Security UI & Encrypted DM Storage at Rest', () => {
   beforeEach(() => {
     cleanup()

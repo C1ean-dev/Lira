@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Minimize2, Volume2, Volume1, VolumeX, EyeOff, Crop } from 'lucide-react'
 import { ParticipantData } from './GridParticipantTile'
 import { useMediaStore } from '../../store/useMediaStore'
@@ -8,6 +8,7 @@ import { useLiveGate } from '../../hooks/useLiveGate'
 import { useLiveViewBox } from '../../hooks/useLiveViewBox'
 import { LiveTransmissionInfo } from './LiveTransmissionInfo'
 import { useLiveFrameFit } from '../../hooks/useLiveFrameFit'
+import { ScalarSlider } from '../ui/Slider'
 
 interface Props {
   user: ParticipantData
@@ -18,8 +19,15 @@ export const FullScreenLiveOverlay: React.FC<Props> = ({ user, onClose }) => {
   const theaterVideoRef = useRef<HTMLVideoElement | null>(null)
   const frameRef = useRef<HTMLDivElement | null>(null)
   const theaterContainerRef = useRef<HTMLDivElement | null>(null)
+  const [theaterContainer, setTheaterContainer] = useState<HTMLDivElement | null>(null)
   const [controlsVisible, setControlsVisible] = useState(true)
   const [infoOpen, setInfoOpen] = useState(false)
+  const infoOpenRef = useRef(infoOpen)
+  infoOpenRef.current = infoOpen
+  const setTheaterContainerRef = useCallback((node: HTMLDivElement | null) => {
+    theaterContainerRef.current = node
+    setTheaterContainer(node)
+  }, [])
   const hideTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const isInteractingWithVolumeRef = useRef(false)
 
@@ -93,7 +101,9 @@ export const FullScreenLiveOverlay: React.FC<Props> = ({ user, onClose }) => {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
       if (e.key === 'Escape') {
+        if (infoOpenRef.current) return
         onClose()
       } else if (e.key === 'm' || e.key === 'M') {
         if (rawVolumeRef.current > 0) {
@@ -139,7 +149,7 @@ export const FullScreenLiveOverlay: React.FC<Props> = ({ user, onClose }) => {
       role="dialog"
       aria-modal="true"
       aria-label="Transmissão em tela cheia"
-      ref={theaterContainerRef}
+      ref={setTheaterContainerRef}
       onMouseMove={handleMouseMove}
       className="fixed inset-0 z-[100] bg-lira-ground flex items-center justify-center overflow-hidden select-none cursor-default font-mono"
     >
@@ -179,7 +189,13 @@ export const FullScreenLiveOverlay: React.FC<Props> = ({ user, onClose }) => {
         }`}
       >
         <div className="flex items-center gap-3 bg-lira-panel/95 px-4 py-2 rounded-[12px] border border-dashed border-lira-rule">
-          <LiveTransmissionInfo stream={activeStream} local={!!user.isLocal} peerName={user.name} onOpenChange={setInfoOpen} />
+          <LiveTransmissionInfo
+            stream={activeStream}
+            local={!!user.isLocal}
+            peerName={user.name}
+            onOpenChange={setInfoOpen}
+            portalContainer={theaterContainer}
+          />
           <div className="text-sm font-bold text-lira-ink flex items-center gap-2">
             <span className="font-display text-base text-lira-accent">{user.name}</span>
             <span className="text-lira-muted font-mono font-normal text-xs">• Transmissão em Tela Cheia</span>
@@ -222,19 +238,23 @@ export const FullScreenLiveOverlay: React.FC<Props> = ({ user, onClose }) => {
                 )}
               </button>
 
-              <input
-                type="range"
-                min="0"
-                max="200"
+              <ScalarSlider
+                size="sm"
+                min={0}
+                max={200}
                 value={rawVolume}
-                onChange={(e) => handleVolumeChange(Number(e.target.value))}
-                onMouseDown={() => {
+                onValueChange={handleVolumeChange}
+                onPointerDown={() => {
                   isInteractingWithVolumeRef.current = true
                 }}
-                onMouseUp={() => {
+                onPointerUp={() => {
                   isInteractingWithVolumeRef.current = false
                 }}
-                className="w-24 sm:w-28 h-1.5 bg-lira-surface rounded-[4px] appearance-none cursor-pointer accent-lira-accent"
+                onValueCommit={() => {
+                  isInteractingWithVolumeRef.current = false
+                }}
+                className="w-24 sm:w-28"
+                aria-label="Volume da Transmissão"
                 title={`Volume da Transmissão: ${rawVolume}% (Use ↑/↓)`}
               />
 

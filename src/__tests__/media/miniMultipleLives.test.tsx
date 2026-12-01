@@ -9,6 +9,14 @@ import { useMediaStore } from '../../store/useMediaStore'
 
 vi.mock('../../components/common/RemoteAudio', () => ({ RemoteAudio: () => null }))
 vi.mock('../../data/nativeAssets.json', () => ({ default: { categories: [], assets: [] } }))
+
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
 vi.mock('../../components/ScreenShareModal', () => ({ ScreenShareModal: () => null }))
 vi.mock('../../components/RoomSettingsModal', () => ({ RoomSettingsModal: () => null }))
 vi.mock('../../components/common/PlayerAvatar', () => ({ PlayerAvatar: ({ name }: { name: string }) => <span>avatar {name}</span> }))

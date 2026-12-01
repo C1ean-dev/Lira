@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
-import { createPortal } from 'react-dom'
+import React, { useState, useEffect, useRef, useMemo } from 'react'
 import {
   Bug,
   Copy,
@@ -42,6 +41,7 @@ import { ReportIssueModal } from './ReportIssueModal'
 import { createSpaceInviteLink } from '../utils/spaceInviteLink'
 import { canPlayerEditHouse, getHouseOwner, resolveHouseOwnerDisplayName } from '../engine/houseOwnership'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/Tooltip'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/Popover'
 
 interface Props {
   onOpenAvatarModal: () => void
@@ -134,9 +134,9 @@ export const TopNavBar: React.FC<Props> = ({
   const [autoSavedNotice, setAutoSavedNotice] = useState(false)
   const [isRoomMenuOpen, setIsRoomMenuOpen] = useState(false)
   const [isReportIssueOpen, setIsReportIssueOpen] = useState(false)
-  const [popoverTop, setPopoverTop] = useState<number>(12)
 
   const prevEditorOpenRef = useRef(isEditorOpen)
+  const wasReportIssueOpenRef = useRef(false)
   const roomButtonRef = useRef<HTMLButtonElement>(null)
   const reportIssueButtonRef = useRef<HTMLButtonElement>(null)
   const directConnectionDialogRef = useRef<HTMLDialogElement>(null)
@@ -153,29 +153,6 @@ export const TopNavBar: React.FC<Props> = ({
     }
     prevEditorOpenRef.current = isEditorOpen
   }, [isEditorOpen])
-
-  const updatePopoverPosition = useCallback(() => {
-    if (typeof window === 'undefined') return
-    const anchorTop = roomButtonRef.current?.getBoundingClientRect().top ?? 12
-    const maxTop = Math.max(12, window.innerHeight - 360)
-    setPopoverTop(Math.min(Math.max(12, anchorTop), maxTop))
-  }, [])
-
-  useEffect(() => {
-    if (!isRoomMenuOpen || typeof window === 'undefined') return
-    updatePopoverPosition()
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || directConnectionDialogRef.current?.open) return
-      setIsRoomMenuOpen(false)
-      roomButtonRef.current?.focus()
-    }
-    window.addEventListener('resize', updatePopoverPosition)
-    document.addEventListener('keydown', closeOnEscape)
-    return () => {
-      window.removeEventListener('resize', updatePopoverPosition)
-      document.removeEventListener('keydown', closeOnEscape)
-    }
-  }, [isRoomMenuOpen, updatePopoverPosition])
 
   const currentZone = mapZones.find((z) => z.id === localPlayerCurrentZoneId)
   const currentZoneName = currentZone
@@ -251,8 +228,14 @@ export const TopNavBar: React.FC<Props> = ({
 
   const closeReportIssue = () => {
     setIsReportIssueOpen(false)
-    reportIssueButtonRef.current?.focus()
   }
+
+  useEffect(() => {
+    if (wasReportIssueOpenRef.current && !isReportIssueOpen) {
+      reportIssueButtonRef.current?.focus()
+    }
+    wasReportIssueOpenRef.current = isReportIssueOpen
+  }, [isReportIssueOpen])
 
   const roomStatusDotClass = !isRoomPublic
     ? 'bg-lira-muted/70'
@@ -260,20 +243,8 @@ export const TopNavBar: React.FC<Props> = ({
     ? 'bg-lira-online'
     : 'bg-lira-amber'
 
-  const roomPopover = isRoomMenuOpen ? (
+  const roomPopoverBody = (
     <>
-      <div
-        className="fixed inset-0 z-[84] bg-transparent"
-        aria-hidden="true"
-        onClick={() => setIsRoomMenuOpen(false)}
-      />
-      <div
-        id="space-room-popover"
-        role="region"
-        aria-label="Sala e convites"
-        style={{ top: `${popoverTop}px` }}
-        className="fixed left-[calc(var(--rail-width)+8px)] z-[95] w-80 max-w-[calc(100vw-var(--rail-width)-16px)] max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain rounded-[12px] border border-dashed border-lira-rule bg-lira-panel p-3.5 flex flex-col gap-3 font-mono text-lira-ink shadow-xl select-none"
-      >
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-dashed border-lira-rule/60">
           <div className="flex items-center gap-2 min-w-0">
             <Share2 className="w-4 h-4 text-lira-accent shrink-0" />
@@ -434,9 +405,8 @@ export const TopNavBar: React.FC<Props> = ({
             )}
           </div>
         )}
-      </div>
     </>
-  ) : null
+  )
 
   return (
     <TooltipProvider delayDuration={180} skipDelayDuration={100}>
@@ -617,44 +587,70 @@ export const TopNavBar: React.FC<Props> = ({
           <div className="flex flex-col items-center gap-1.5 shrink-0">
             <CollaborationButtons orientation="vertical" onAction={() => setIsRoomMenuOpen(false)} />
 
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  ref={roomButtonRef}
-                  type="button"
-                  onClick={() => {
-                    updatePopoverPosition()
-                    setIsRoomMenuOpen((open) => !open)
-                  }}
-                  aria-label="Sala e convites"
-                  aria-expanded={isRoomMenuOpen}
-                  aria-controls="space-room-popover"
-                  className={`${RAIL_ICON_BTN} ${
-                    isRoomMenuOpen
-                      ? 'bg-lira-accent text-lira-ground border-lira-accent font-bold'
-                      : 'bg-lira-surface border-lira-quiet text-lira-accent hover:border-lira-accent hover:text-lira-ink'
-                  }`}
-                >
-                  <Share2 className="w-4 h-4" />
-                  {roomId && (
-                    <span
-                      aria-hidden="true"
-                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-lira-sidebar ${roomStatusDotClass}`}
-                    />
-                  )}
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="right">
-                <div className="flex flex-col">
-                  <span className="font-bold">Sala e convites</span>
-                  {roomId && (
-                    <span className="text-[10px] text-lira-muted">
-                      {isRoomPublic ? 'Sala Pública' : 'Sala Privada'}
-                    </span>
-                  )}
-                </div>
-              </TooltipContent>
-            </Tooltip>
+            <Popover open={isRoomMenuOpen} onOpenChange={setIsRoomMenuOpen}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <button
+                      ref={roomButtonRef}
+                      type="button"
+                      aria-label="Sala e convites"
+                      aria-expanded={isRoomMenuOpen}
+                      aria-controls="space-room-popover"
+                      className={`${RAIL_ICON_BTN} ${
+                        isRoomMenuOpen
+                          ? 'bg-lira-accent text-lira-ground border-lira-accent font-bold'
+                          : 'bg-lira-surface border-lira-quiet text-lira-accent hover:border-lira-accent hover:text-lira-ink'
+                      }`}
+                    >
+                      <Share2 className="w-4 h-4" />
+                      {roomId && (
+                        <span
+                          aria-hidden="true"
+                          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-lira-sidebar ${roomStatusDotClass}`}
+                        />
+                      )}
+                    </button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="right">
+                  <div className="flex flex-col">
+                    <span className="font-bold">Sala e convites</span>
+                    {roomId && (
+                      <span className="text-[10px] text-lira-muted">
+                        {isRoomPublic ? 'Sala Pública' : 'Sala Privada'}
+                      </span>
+                    )}
+                  </div>
+                </TooltipContent>
+              </Tooltip>
+              <PopoverContent
+                id="space-room-popover"
+                role="region"
+                aria-label="Sala e convites"
+                side="right"
+                align="start"
+                sideOffset={8}
+                collisionPadding={12}
+                onEscapeKeyDown={(event) => {
+                  if (directConnectionDialogRef.current?.open) {
+                    event.preventDefault()
+                    return
+                  }
+                  roomButtonRef.current?.focus()
+                }}
+                onPointerDownOutside={(event) => {
+                  if (directConnectionDialogRef.current?.open) event.preventDefault()
+                }}
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault()
+                  roomButtonRef.current?.focus()
+                }}
+                className="z-[95] w-80 max-w-[calc(100vw-var(--rail-width)-16px)] max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain p-3.5 flex flex-col gap-3 font-mono text-lira-ink shadow-xl select-none"
+              >
+                {roomPopoverBody}
+              </PopoverContent>
+            </Popover>
 
             {connectionStatus === 'reconnecting' && (
               <div
@@ -815,8 +811,6 @@ export const TopNavBar: React.FC<Props> = ({
           </div>
         </div>
 
-        {roomPopover && (typeof document !== 'undefined' ? createPortal(roomPopover, document.body) : roomPopover)}
-
         {showDirectConnection && (
           <dialog
             ref={directConnectionDialogRef}
@@ -846,9 +840,7 @@ export const TopNavBar: React.FC<Props> = ({
           </dialog>
         )}
 
-        {isReportIssueOpen &&
-          typeof document !== 'undefined' &&
-          createPortal(<ReportIssueModal isOpen onClose={closeReportIssue} />, document.body)}
+        {isReportIssueOpen && <ReportIssueModal isOpen onClose={closeReportIssue} />}
       </aside>
     </TooltipProvider>
   )

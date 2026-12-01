@@ -1,6 +1,7 @@
-import React, { useEffect, useRef } from 'react'
+import React from 'react'
 import { UserPlus, UserMinus, Clock, Copy, UserCircle } from 'lucide-react'
 import { ChatUserFriendState } from '../../utils/chatUserActions'
+import { PointMenu } from '../ui/PointMenu'
 
 interface Props {
   x: number
@@ -15,9 +16,6 @@ interface Props {
   onCopyName?: () => void
   onClose: () => void
 }
-
-const MENU_WIDTH = 224
-const MENU_HEIGHT = 150
 
 const itemClass =
   'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-mono font-semibold transition-colors'
@@ -35,29 +33,6 @@ export const ChatUserContextMenu: React.FC<Props> = ({
   onCopyName,
   onClose,
 }) => {
-  const menuRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const onMouseDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) onClose()
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('mousedown', onMouseDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onMouseDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [onClose])
-
-  const menuHeight = onCopySelection ? 190 : MENU_HEIGHT
-  const viewportW = typeof window !== 'undefined' ? window.innerWidth : x + MENU_WIDTH + 20
-  const viewportH = typeof window !== 'undefined' ? window.innerHeight : y + menuHeight + 20
-  const left = Math.min(Math.max(10, x), viewportW - MENU_WIDTH - 10)
-  const top = Math.min(Math.max(10, y), viewportH - menuHeight - 10)
-
   const run = (action: () => void) => (e: React.MouseEvent) => {
     e.stopPropagation()
     action()
@@ -65,13 +40,13 @@ export const ChatUserContextMenu: React.FC<Props> = ({
   }
 
   return (
-    <div
-      ref={menuRef}
+    <PointMenu
+      x={x}
+      y={y}
+      onClose={onClose}
       role="menu"
-      style={{ left, top }}
-      className="fixed z-[100] w-56 bg-lira-panel border border-dashed border-lira-rule rounded-xl p-2 select-none text-lira-ink font-mono"
-      onClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.preventDefault()}
+      onOpenAutoFocus={(e) => e.preventDefault()}
+      onCloseAutoFocus={(e) => e.preventDefault()}
     >
       <div className="px-2.5 py-1.5 mb-1 border-b border-dashed border-lira-rule/60 text-xs font-display font-bold text-lira-accent truncate">
         {friendState === 'self' ? `${name} (Você)` : name}
@@ -129,6 +104,6 @@ export const ChatUserContextMenu: React.FC<Props> = ({
           <span>Copiar nome</span>
         </button>
       ) : null}
-    </div>
+    </PointMenu>
   )
 }

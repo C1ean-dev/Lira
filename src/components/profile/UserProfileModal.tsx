@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import {
   X,
   MessageSquare,
@@ -33,6 +33,8 @@ import { PlayerAvatar } from '../common/PlayerAvatar'
 import { MoonPhaseIcon } from '../common/MoonPhaseIcon'
 import { SpotifyIcon } from '../common/SpotifyIcon'
 import { MedalBadgeList } from './MedalBadgeList'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/Dialog'
 import { ProfileMuralSection } from './ProfileMuralSection'
 import { NameplateArtwork } from './ProfileBar'
 import { InlineEditorKind, ProfileInlineEditorSheet } from './ProfileInlineEditorSheet'
@@ -150,20 +152,6 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
 
   const activeEditorKind = isLocal ? mapSectionToInlineKind(editorSection) : null
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (activeEditorKind) {
-          setEditorSection(null)
-        } else {
-          closeProfile()
-        }
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeEditorKind, setEditorSection, closeProfile])
-
   if (!target) return null
 
   const commitLocalChanges = (changes: {
@@ -255,22 +243,25 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
       : STATUS_META[effectiveStatus as PresenceStatus] || STATUS_META.available
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Perfil de ${effectiveName}`}
-      onClick={closeProfile}
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 animate-in fade-in duration-150 select-none"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
+    <Dialog open onOpenChange={(next) => { if (!next) closeProfile() }}>
+      <DialogContent
+        hideCloseButton
+        aria-label={`Perfil de ${effectiveName}`}
+        overlayClassName="z-[110] bg-black/80 backdrop-blur-md"
         style={{
           backgroundColor: themePrimary,
           borderColor: `${themeAccent}55`,
           boxShadow: `0 24px 80px rgba(0,0,0,0.75), 0 0 0 1px ${themeAccent}30`,
         }}
-        className="relative w-full max-w-4xl overflow-hidden rounded-3xl border flex flex-col max-h-[92vh] transition-all"
+        className="z-[110] max-w-4xl p-0 overflow-hidden rounded-3xl border border-solid flex flex-col max-h-[92vh] transition-all select-none"
+        onEscapeKeyDown={(e) => {
+          if (isLocal && activeEditorKind) {
+            e.preventDefault()
+            setEditorSection(null)
+          }
+        }}
       >
+        <DialogDescription className="sr-only">Perfil de {effectiveName}</DialogDescription>
         <button
           type="button"
           onClick={closeProfile}
@@ -382,9 +373,9 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
                     }`}
                     title={isLocal ? 'Clique para editar nome e @handle' : undefined}
                   >
-                    <h2 className="text-xl font-extrabold text-white tracking-tight leading-tight">
+                    <DialogTitle className="text-xl font-extrabold text-white tracking-tight leading-tight">
                       {effectiveName}
-                    </h2>
+                    </DialogTitle>
                     {isLocal && (
                       <Pencil className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover/name:opacity-100 transition-opacity" />
                     )}
@@ -686,36 +677,30 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
           </div>
 
           {/* RIGHT COLUMN: Mural (Jogos que eu jogo) / Activity */}
-          <div className="flex-1 min-w-0 flex flex-col bg-[#0b0c10]/90 md:overflow-hidden">
+          <Tabs
+            value={activeTab}
+            onValueChange={(v) => setActiveTab(v as 'mural' | 'activity')}
+            className="flex-1 min-w-0 flex flex-col bg-[#0b0c10]/90 md:overflow-hidden"
+          >
             <div className="px-5 pt-4 border-b border-white/[0.08] flex items-center justify-between gap-4 shrink-0 pr-14">
-              <div className="flex items-center gap-5">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('mural')}
-                  className={`pb-3 text-xs font-extrabold border-b-2 transition-colors ${
-                    activeTab === 'mural'
-                      ? 'border-white text-white'
-                      : 'border-transparent text-slate-400 hover:text-slate-200'
-                  }`}
+              <TabsList className="flex items-center gap-5 bg-transparent border-0 p-0 rounded-none h-auto">
+                <TabsTrigger
+                  value="mural"
+                  className="rounded-none border-0 border-b-2 border-transparent px-0 pt-0 pb-3 text-xs font-extrabold text-slate-400 hover:text-slate-200 data-[state=active]:border-white data-[state=active]:text-white data-[state=active]:bg-transparent"
                 >
                   Mural
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('activity')}
-                  className={`pb-3 text-xs font-extrabold border-b-2 transition-colors ${
-                    activeTab === 'activity'
-                      ? 'border-white text-white'
-                      : 'border-transparent text-slate-400 hover:text-slate-200'
-                  }`}
+                </TabsTrigger>
+                <TabsTrigger
+                  value="activity"
+                  className="rounded-none border-0 border-b-2 border-transparent px-0 pt-0 pb-3 text-xs font-extrabold text-slate-400 hover:text-slate-200 data-[state=active]:border-white data-[state=active]:text-white data-[state=active]:bg-transparent"
                 >
                   Atividade
-                </button>
-              </div>
+                </TabsTrigger>
+              </TabsList>
             </div>
 
             <div ref={rightScrollRef} className="flex-1 overflow-y-auto p-5 space-y-4">
-              {activeTab === 'mural' && (
+              <TabsContent value="mural" className="mt-0">
                 <ProfileMuralSection
                   games={effectiveProfile.games || []}
                   isLocal={isLocal}
@@ -723,9 +708,9 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
                   onToggleGame={isLocal ? handleToggleGame : undefined}
                   onClearGames={isLocal ? () => commitLocalChanges({ profile: { games: [] } }) : undefined}
                 />
-              )}
+              </TabsContent>
 
-              {activeTab === 'activity' && (
+              <TabsContent value="activity" className="mt-0">
                 <div className="space-y-3.5">
                   <div className="rounded-2xl bg-[#131419] border border-white/[0.08] p-4 space-y-3">
                     <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
@@ -809,9 +794,9 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
                     </div>
                   </div>
                 </div>
-              )}
+              </TabsContent>
             </div>
-          </div>
+          </Tabs>
         </div>
 
         {/* Focused click-in-place editor popover */}
@@ -827,7 +812,7 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
             onClose={() => setEditorSection(null)}
           />
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

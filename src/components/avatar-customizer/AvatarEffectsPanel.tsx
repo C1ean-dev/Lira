@@ -24,6 +24,8 @@ import {
   type ParticleShape,
 } from '../../engine/avatarEffects'
 import { AvatarEffectCreatorModal } from './AvatarEffectCreatorModal'
+import { Switch } from '../ui/Switch'
+import { ScalarSlider } from '../ui/Slider'
 
 interface Props {
   kind: 'aura' | 'steps'
@@ -417,32 +419,28 @@ export const AvatarEffectsPanel: React.FC<Props> = ({ kind, avatar, onChangeAvat
             <div className="mt-3 pt-3 border-t border-dashed border-lira-rule/60 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-mono font-bold text-lira-ink">Círculo no chão</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={currentGroundCircle}
-                  onClick={() => handleUpdateGroundCircle(!currentGroundCircle)}
-                  className={`px-2.5 py-1 rounded-[8px] text-[11px] font-mono font-extrabold border transition-colors ${
-                    currentGroundCircle
-                      ? 'bg-lira-accent border-lira-accent text-lira-ground'
-                      : 'bg-lira-ground border-lira-quiet text-lira-muted hover:text-lira-ink'
-                  }`}
-                >
-                  {currentGroundCircle ? 'Ativado' : 'Desativado'}
-                </button>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono font-bold text-lira-muted">
+                    {currentGroundCircle ? 'Ativado' : 'Desativado'}
+                  </span>
+                  <Switch
+                    checked={currentGroundCircle}
+                    onCheckedChange={(checked) => handleUpdateGroundCircle(checked)}
+                    aria-label="Círculo no chão"
+                  />
+                </div>
               </div>
               {currentGroundCircle && (
                 <div className="flex items-center gap-3">
                   <span className="text-[11px] font-mono text-lira-muted shrink-0">Tamanho</span>
-                  <input
-                    type="range"
+                  <ScalarSlider
                     min={MIN_AURA_GROUND_CIRCLE_SIZE}
                     max={MAX_AURA_GROUND_CIRCLE_SIZE}
                     step={2}
                     value={currentGroundCircleSize}
-                    onChange={(e) => handleUpdateGroundCircle(true, Number(e.target.value))}
+                    onValueChange={(val) => handleUpdateGroundCircle(true, val)}
                     aria-label="Tamanho do círculo no chão"
-                    className="flex-1 accent-lira-accent cursor-pointer"
+                    className="flex-1"
                   />
                   <span className="text-[11px] font-mono font-bold text-lira-accent w-11 text-right">
                     {currentGroundCircleSize}px

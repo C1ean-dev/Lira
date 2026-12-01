@@ -19,6 +19,8 @@ import { PrivateZone, WallType } from '../types/map'
 import { useMapStore, autoSaveCurrentSpace } from '../store/useMapStore'
 import { useGameStore } from '../store/useGameStore'
 import { PeerManager } from '../p2p/PeerManager'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/Dialog'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/Tabs'
 
 interface Props {
   zone: PrivateZone
@@ -180,8 +182,12 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
   }
 
   return (
-    <div className="fixed inset-0 z-[105] flex items-center justify-center p-4 bg-lira-ground/80 font-mono">
-      <div className="relative w-full max-w-lg bg-lira-panel border border-dashed border-lira-rule rounded-xl overflow-hidden flex flex-col max-h-[90vh] text-lira-ink">
+    <Dialog open onOpenChange={(next) => { if (!next) onClose() }}>
+      <DialogContent
+        hideCloseButton
+        overlayClassName="z-[105] bg-lira-ground/80"
+        className="z-[105] max-w-lg p-0 rounded-xl overflow-hidden flex flex-col max-h-[90vh] text-lira-ink font-mono"
+      >
         <div className="flex items-center justify-between px-6 py-4 border-b border-dashed border-lira-rule/60 bg-lira-sidebar">
           <div className="flex items-center gap-3">
             <div
@@ -189,7 +195,7 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
               style={{ backgroundColor: color }}
             />
             <div>
-              <h2 className="text-base font-display font-bold text-lira-accent flex items-center gap-2">
+              <DialogTitle className="text-base font-display font-bold text-lira-accent flex items-center gap-2">
                 <span>Configurar Sala Privada</span>
                 {isLocked ? (
                   <span className="flex items-center gap-1 text-[10px] font-mono bg-lira-error/15 text-lira-error px-2 py-0.5 rounded border border-lira-error/40">
@@ -200,10 +206,10 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
                     <Unlock className="w-2.5 h-2.5" /> Livre
                   </span>
                 )}
-              </h2>
-              <p className="text-[11px] text-lira-muted">
+              </DialogTitle>
+              <DialogDescription className="text-[11px] text-lira-muted">
                 Gerencie o nome, permissões de ADM e regras de acesso
-              </p>
+              </DialogDescription>
             </div>
           </div>
           <button
@@ -214,40 +220,36 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
           </button>
         </div>
 
-        <div className="flex border-b border-dashed border-lira-rule/60 bg-lira-ground px-6">
-          <button
-            onClick={() => setActiveTab('general')}
-            className={`flex items-center gap-2 py-3 px-4 text-xs font-mono font-semibold border-b-2 transition-colors ${
-              activeTab === 'general'
-                ? 'border-lira-accent text-lira-accent bg-lira-surface'
-                : 'border-transparent text-lira-muted hover:text-lira-ink'
-            }`}
-          >
-            <Palette className="w-3.5 h-3.5" />
-            <span>Geral & Identificação</span>
-          </button>
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as 'general' | 'permissions')}
+          className="flex flex-col flex-1 min-h-0 overflow-hidden"
+        >
+          <TabsList className="flex justify-start gap-0 rounded-none border-0 border-b border-dashed border-lira-rule/60 bg-lira-ground px-6 py-0 h-auto shrink-0">
+            <TabsTrigger
+              value="general"
+              className="flex items-center gap-2 rounded-none border-0 border-b-2 border-transparent py-3 px-4 text-xs font-mono font-semibold text-lira-muted hover:text-lira-ink data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-lira-surface"
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>Geral & Identificação</span>
+            </TabsTrigger>
 
-          <button
-            onClick={() => setActiveTab('permissions')}
-            className={`flex items-center gap-2 py-3 px-4 text-xs font-mono font-semibold border-b-2 transition-colors ${
-              activeTab === 'permissions'
-                ? 'border-lira-accent text-lira-accent bg-lira-surface'
-                : 'border-transparent text-lira-muted hover:text-lira-ink'
-            }`}
-          >
-            <Shield className="w-3.5 h-3.5" />
-            <span>Permissões & Membros</span>
-            {(admins.length > 0 || members.length > 0) && (
-              <span className="text-[10px] bg-lira-accent/20 text-lira-accent px-1.5 py-0.2 rounded">
-                {admins.length + members.length}
-              </span>
-            )}
-          </button>
-        </div>
+            <TabsTrigger
+              value="permissions"
+              className="flex items-center gap-2 rounded-none border-0 border-b-2 border-transparent py-3 px-4 text-xs font-mono font-semibold text-lira-muted hover:text-lira-ink data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-lira-surface"
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>Permissões & Membros</span>
+              {(admins.length > 0 || members.length > 0) && (
+                <span className="text-[10px] bg-lira-accent/20 text-lira-accent px-1.5 py-0.2 rounded">
+                  {admins.length + members.length}
+                </span>
+              )}
+            </TabsTrigger>
+          </TabsList>
 
-        <div className="p-6 overflow-y-auto space-y-5 flex-1 custom-scrollbar text-xs">
-          {activeTab === 'general' ? (
-            <>
+          <div className="p-6 overflow-y-auto space-y-5 flex-1 custom-scrollbar text-xs">
+            <TabsContent value="general" className="mt-0 space-y-5">
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-lira-ink">
                   Nome da Sala Privada
@@ -306,9 +308,8 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
                   className="w-full bg-lira-ground border border-lira-rule rounded-lg px-3.5 py-2 text-xs text-lira-ink placeholder-lira-muted/60 focus:outline-none focus:border-lira-accent resize-none"
                 />
               </div>
-            </>
-          ) : (
-            <>
+            </TabsContent>
+            <TabsContent value="permissions" className="mt-0 space-y-5">
               <div className="p-4 bg-lira-surface border border-lira-quiet rounded-lg space-y-3">
                 <div className="text-xs font-bold text-lira-ink flex items-center gap-2">
                   <Lock className="w-4 h-4 text-lira-accent" />
@@ -534,9 +535,9 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
                   )}
                 </div>
               </div>
-            </>
-          )}
-        </div>
+            </TabsContent>
+          </div>
+        </Tabs>
 
         <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-dashed border-lira-rule/60 bg-lira-sidebar">
           <button
@@ -555,7 +556,7 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
             <span>Salvar Configurações</span>
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

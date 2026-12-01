@@ -18,7 +18,14 @@ export class InputHandler {
   }
 
   private handleKeyDown = (e: KeyboardEvent) => {
-    if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
+    const target = e.target as HTMLElement | null
+    const tag = target?.tagName?.toUpperCase()
+    if (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      target?.getAttribute?.('role') === 'slider' ||
+      Boolean(target?.closest?.('input, textarea, [role="slider"]'))
+    ) {
       return
     }
 

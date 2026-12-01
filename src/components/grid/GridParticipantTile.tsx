@@ -15,6 +15,7 @@ import { useLiveViewBox } from '../../hooks/useLiveViewBox'
 import { LiveTransmissionInfo } from './LiveTransmissionInfo'
 import { useLiveFrameFit } from '../../hooks/useLiveFrameFit'
 import { PeerSecurityIconButton } from '../security/PeerSecurityIconButton'
+import { ScalarSlider } from '../ui/Slider'
 
 export interface ParticipantData {
   id: string
@@ -450,16 +451,13 @@ export const GridParticipantTile: React.FC<Props> = ({
               </button>
 
               <div className="w-0 group-hover/vol:w-32 transition-all duration-200 overflow-hidden flex items-center gap-1.5">
-                <input
-                  type="range"
-                  min="0"
-                  max="200"
+                <ScalarSlider
+                  size="sm"
+                  min={0}
+                  max={200}
                   value={rawVolume}
-                  onChange={(e) => {
-                    const val = Number(e.target.value)
-                    setVolume(val)
-                  }}
-                  className="w-16 h-1 bg-lira-surface rounded-[4px] appearance-none cursor-pointer accent-lira-accent"
+                  onValueChange={setVolume}
+                  className="w-16"
                   aria-label={isLive ? 'Volume da live' : 'Volume da voz'}
                   title={`${isLive ? 'Volume da live' : 'Volume da voz'}: ${rawVolume}%`}
                 />
