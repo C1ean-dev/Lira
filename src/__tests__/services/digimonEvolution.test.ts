@@ -306,4 +306,204 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     expect(gabumon.careMistakes).toBe(1)
     expect(thirdTick.some((m) => m.botEmbed?.title.includes('Cuidado negligenciado'))).toBe(true)
   })
+
+  it('binds micro-events to the originating partner UID and rejects stale event instances', async () => {
+    await processDigibotMessage({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'ev-bind-pick',
+      senderId: 'u-bind',
+      senderName: 'Sora',
+      content: '/pick agumon',
+      now: 1000,
+      rng: () => 0.5,
+      skipDescriptionFetch: true,
+    })
+
+    const state = getDigibotSpaceState(ROOM_ID)
+    const tamer = state.tamers['u-bind']
+    tamer.bits = 200
+    await processDigibotMessage({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'ev-bind-buy',
+      senderId: 'u-bind',
+      senderName: 'Sora',
+      content: '/buy digitama_classic',
+      now: 1200,
+      skipDescriptionFetch: true,
+    })
+    await processDigibotMessage({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'ev-bind-hatch',
+      senderId: 'u-bind',
+      senderName: 'Sora',
+      content: '/hatch digitama_classic',
+      now: 1400,
+      rng: () => 0.25, // Tsunomon
+      skipDescriptionFetch: true,
+    })
+
+    const agumon = tamer.digimons[0]
+    const tsunomon = tamer.digimons[1]
+    expect(tamer.selectedDigimonUid).toBe(agumon.uid)
+
+    // Abre micro-evento com Agumon selecionado (rng 0 -> corrupted_data; escolha 1 dá light+12, bond+8, xp+12)
+    const evPrompt = await processDigibotMessage({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'ev-bind-open',
+      senderId: 'u-bind',
+      senderName: 'Sora',
+      content: '/event',
+      now: 400_000,
+      rng: () => 0.0,
+      skipDescriptionFetch: true,
+    })
+    const instanceCmd = evPrompt[0].botEmbed?.actions?.[0]?.command ?? ''
+    expect(instanceCmd).toMatch(/^\/event ev-/)
+
+    // Troca o parceiro selecionado para Tsunomon antes de responder ao evento original
+    await processDigibotMessage({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'ev-bind-switch',
+      senderId: 'u-bind',
+      senderName: 'Sora',
+      content: '/select 2',
+      now: 401_000,
+      skipDescriptionFetch: true,
+    })
+    expect(tamer.selectedDigimonUid).toBe(tsunomon.uid)
+
+    const tsunomonLightBefore = tsunomon.emotions.light
+    const tsunomonBondBefore = tsunomon.bond
+    const agumonLightBefore = agumon.emotions.light
+    const agumonBondBefore = agumon.bond
+
+    // Responde ao evento original clicando no botão (contém o instanceId)
+    const res = await processDigibotMessage({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'ev-bind-answer',
+      senderId: 'u-bind',
+      senderName: 'Sora',
+      content: instanceCmd,
+      now: 402_000,
+      skipDescriptionFetch: true,
+    })
+    expect(res[0].botEmbed?.footer).toContain('Agumon')
+    expect(agumon.emotions.light).toBe(agumonLightBefore + 12)
+    expect(agumon.bond).toBe(agumonBondBefore + 8)
+    expect(tsunomon.emotions.light).toBe(tsunomonLightBefore)
+    expect(tsunomon.bond).toBe(tsunomonBondBefore)
+
+    // Reutilizar o mesmo instanceId depois de respondido é recusado sem alterar ninguém
+    const stale = await processDigibotMessage({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'ev-bind-stale',
+      senderId: 'u-bind',
+      senderName: 'Sora',
+      content: instanceCmd,
+      now: 403_000,
+      skipDescriptionFetch: true,
+    })
+    expect(stale[0].content).toContain('já foi respondido ou expirou')
+    expect(agumon.emotions.light).toBe(agumonLightBefore + 12)
+    expect(tsunomon.emotions.light).toBe(tsunomonLightBefore)
+  })
+
+  it('strictly blocks MetalGreymon -> WarGreymon when bond is below 25 until bond requirement is met', async () => {
+    await processDigibotMessage({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'strict-pick',
+      senderId: 'u-strict',
+      senderName: 'Tai',
+      content: '/pick agumon',
+      now: 1000,
+      rng: () => 0.5,
+      skipDescriptionFetch: true,
+    })
+    const state = getDigibotSpaceState(ROOM_ID)
+    const partner = state.tamers['u-strict'].digimons[0]
+    partner.speciesId = 4 // MetalGreymon
+    partner.evolutionHistory = [2, 3, 4]
+    partner.level = 44
+    partner.xp = 1120
+    partner.maxXp = 1125
+    partner.bond = 10 // WarGreymon exige Vínculo >= 25
+    partner.careMistakes = 0
+
+    processDigibotCallTick({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      participants: [{ id: 'u-strict', name: 'Tai' }],
+      now: 70_000,
+      rng: () => 0.9,
+    })
+    expect(partner.level).toBe(45)
+    expect(partner.speciesId).toBe(4) // Continua MetalGreymon sem furar o requisito de vínculo
+
+    // Quando cumpre Vínculo >= 25 e recebe XP de chamada, evolui normalmente para WarGreymon
+    partner.bond = 25
+    processDigibotCallTick({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      participants: [{ id: 'u-strict', name: 'Tai' }],
+      now: 140_000,
+      rng: () => 0.9,
+    })
+    expect(partner.speciesId).toBe(5) // WarGreymon
+  })
+
+  it('prevents releasing the sole partner and prevents claiming starter bonus twice', async () => {
+    await processDigibotMessage({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'once-pick',
+      senderId: 'u-once',
+      senderName: 'Joe',
+      content: '/pick patamon',
+      now: 1000,
+      rng: () => 0.5,
+      skipDescriptionFetch: true,
+    })
+    const state = getDigibotSpaceState(ROOM_ID)
+    const tamer = state.tamers['u-once']
+    expect(tamer.starterClaimed).toBe(true)
+    expect(tamer.bits).toBe(100)
+
+    const releaseAlone = await processDigibotMessage({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'once-release',
+      senderId: 'u-once',
+      senderName: 'Joe',
+      content: '/release 1',
+      now: 2000,
+      skipDescriptionFetch: true,
+    })
+    expect(releaseAlone[0].content).toContain('não pode liberar seu único parceiro')
+    expect(tamer.digimons).toHaveLength(1)
+    expect(tamer.bits).toBe(100)
+
+    // Mesmo se a equipe ficasse vazia por outro motivo, starterClaimed impede novo bônus inicial
+    tamer.digimons = []
+    const repick = await processDigibotMessage({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'once-repick',
+      senderId: 'u-once',
+      senderName: 'Joe',
+      content: '/pick agumon',
+      now: 3000,
+      skipDescriptionFetch: true,
+    })
+    expect(repick[0].content).toContain('já resgatou seu parceiro inicial')
+    expect(tamer.digimons).toHaveLength(0)
+    expect(tamer.bits).toBe(100)
+  })
 })

@@ -457,19 +457,6 @@ export function evaluateEvolutionRoutes(
     })
   }
 
-  // Fallback de segurança: nunca deixar um Digimon sem saída se todas as rotas não-catalisador forem bloqueadas
-  const hasAnyEligibleNonCatalyst = results.some((r) => r.eligible && !r.route.requiresCatalyst)
-  if (!hasAnyEligibleNonCatalyst) {
-    const fallback = results
-      .filter((r) => !r.route.requiresCatalyst)
-      .sort((a, b) => a.route.minLevel - b.route.minLevel || b.score - a.score)[0]
-    if (fallback) {
-      fallback.eligible = true
-      fallback.blockedReason = undefined
-      fallback.reasons.push('Rota alternativa padrão')
-    }
-  }
-
   return results.sort((a, b) => {
     if (a.eligible !== b.eligible) return a.eligible ? -1 : 1
     return b.score - a.score || a.route.minLevel - b.route.minLevel

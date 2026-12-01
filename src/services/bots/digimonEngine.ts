@@ -47,6 +47,7 @@ import {
   getDigibotSpaceState,
   getOrCreateTamer,
   getSelectedDigimon,
+  grantDigimonXp,
   grantSelectedDigimonXp,
   registerDigimonCatch,
   rollDigimonIvs,
@@ -327,6 +328,7 @@ function buildXpNotificationReply(
 function buildMicroEventReply(
   channelId: string,
   ev: DigibotMicroEvent,
+  instanceId: string,
   partnerName: string,
   timestamp: number,
   replyTarget: BotMentionTarget
@@ -338,14 +340,14 @@ function buildMicroEventReply(
       title: `Micro-Evento: ${ev.title}`,
       description:
         `${ev.prompt}\n\n` +
-        `Parceiro ativo: **${partnerName}**\n` +
+        `Parceiro vinculado: **${partnerName}**\n` +
         ev.choices.map((c, idx) => `**${idx + 1}.** ${c.label}`).join('\n'),
       color: '#fab005',
       footer: 'Escolha uma opção abaixo ou use /event <1|2|3>',
       actions: ev.choices.map((c, idx) => ({
         id: `event-choice-${idx + 1}`,
         label: c.label,
-        command: `/event ${idx + 1}`,
+        command: `/event ${instanceId} ${idx + 1}`,
         variant: idx === 0 ? 'primary' : 'secondary',
         autoSubmit: true,
       })),
@@ -403,6 +405,7 @@ export interface ProcessDigibotInput {
   channelId: string
   messageId: string
   senderId: string
+  tamerId?: string
   senderName: string
   content: string
   mentions?: ChatMention[]
@@ -416,9 +419,10 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
 
   const now = input.now ?? Date.now()
   const rng = input.rng ?? Math.random
+  const resolvedTamerId = input.tamerId || input.senderId
   const state: DigibotSpaceState = getDigibotSpaceState(input.roomId)
-  const tamer = getOrCreateTamer(state, input.senderId, input.senderName)
-  const replyTarget: BotMentionTarget = { id: input.senderId, name: input.senderName }
+  const tamer = getOrCreateTamer(state, resolvedTamerId, input.senderName)
+  const replyTarget: BotMentionTarget = { id: resolvedTamerId, name: input.senderName }
   const replies: ChatMessage[] = []
 
   const invocation = parseDigibotInvocation(input.content, input.mentions)
@@ -571,6 +575,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       const description = input.skipDescriptionFetch ? null : await fetchDigimonDescription(species.apiId)
       const [hp, atk, def, spa, spd, spe] = species.baseStats
       const canConfirmStarter =
+        !tamer.starterClaimed &&
         tamer.digimons.length === 0 &&
         ALLOWED_PICK_STARTER_IDS.includes(species.id as (typeof ALLOWED_PICK_STARTER_IDS)[number])
 
@@ -635,11 +640,11 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
     }
 
     if (command === 'pick') {
-      if (tamer.digimons.length > 0) {
+      if (tamer.starterClaimed || tamer.digimons.length > 0) {
         replies.push(
           makeBotReply(
             input.channelId,
-            `Você já escolheu seu parceiro! Use \`/digimon\` para ver seu time.`,
+            `Você já resgatou seu parceiro inicial! Use \`/digimon\` para ver seu time ou compre um DigiTama em \`/shop\`.`,
             undefined,
             now + 1,
             replyTarget
@@ -665,6 +670,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       const { ivs, ivPercent } = rollDigimonIvs(rng)
       const starter = createCaughtDigimon({ speciesId: species.id, rareData: false, level: 5, ivs, ivPercent, now })
       registerDigimonCatch(tamer, starter)
+      tamer.starterClaimed = true
       tamer.bits += 100
       saveDigibotSpaceState(input.roomId, state)
 
@@ -1237,6 +1243,19 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
     }
 
     if (command === 'release') {
+      if (tamer.digimons.length <= 1) {
+        replies.push(
+          makeBotReply(
+            input.channelId,
+            `Você não pode liberar seu único parceiro! Choque outro DigiTama com \`/hatch\` antes de liberar este.`,
+            undefined,
+            now + 1,
+            replyTarget
+          )
+        )
+        saveDigibotSpaceState(input.roomId, state)
+        return replies
+      }
       const num = Number.parseInt(args, 10)
       if (!Number.isFinite(num) || num < 1 || num > tamer.digimons.length) {
         replies.push(
@@ -1513,34 +1532,59 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
     }
 
     if (command === 'event') {
-      const selected = getSelectedDigimon(tamer)
-      if (!selected) {
-        replies.push(
-          makeBotReply(input.channelId, `Você precisa de um Digimon selecionado para participar de micro-eventos.`, undefined, now + 1, replyTarget)
-        )
-        saveDigibotSpaceState(input.roomId, state)
-        return replies
+      const eventParts = args ? args.split(/\s+/).filter(Boolean) : []
+      let requestedInstanceId: string | null = null
+      let rawChoice: string | undefined
+      if (eventParts.length >= 2) {
+        requestedInstanceId = eventParts[0]
+        rawChoice = eventParts[1]
+      } else if (eventParts.length === 1) {
+        rawChoice = eventParts[0]
       }
-      const species = getDigimonSpeciesById(selected.speciesId)!
-      const choiceNum = Number.parseInt(args, 10)
+      const choiceNum = rawChoice ? Number.parseInt(rawChoice, 10) : Number.NaN
 
-      if (tamer.pendingEvent && Number.isFinite(choiceNum) && choiceNum >= 1 && choiceNum <= 3) {
-        const ev = getMicroEventById(tamer.pendingEvent.eventId)
+      if (requestedInstanceId || (Number.isFinite(choiceNum) && choiceNum >= 1 && choiceNum <= 3)) {
+        if (!tamer.pendingEvent) {
+          saveDigibotSpaceState(input.roomId, state)
+          replies.push(makeBotReply(input.channelId, `Este micro-evento já foi respondido ou expirou. Use \`/event\` para gerar um novo.`, undefined, now + 1, replyTarget))
+          return replies
+        }
+        if (requestedInstanceId && tamer.pendingEvent.instanceId !== requestedInstanceId) {
+          saveDigibotSpaceState(input.roomId, state)
+          replies.push(makeBotReply(input.channelId, `Este micro-evento já foi substituído por outro ou expirou.`, undefined, now + 1, replyTarget))
+          return replies
+        }
+        if (!Number.isFinite(choiceNum) || choiceNum < 1 || choiceNum > 3) {
+          saveDigibotSpaceState(input.roomId, state)
+          replies.push(makeBotReply(input.channelId, `Escolha inválida. Informe \`1\`, \`2\` ou \`3\`.`, undefined, now + 1, replyTarget))
+          return replies
+        }
+
+        const pending = tamer.pendingEvent
+        const ev = getMicroEventById(pending.eventId)
+        const targetDigimon = tamer.digimons.find((d) => d.uid === pending.digimonUid)
         tamer.pendingEvent = undefined
+
         if (!ev) {
           saveDigibotSpaceState(input.roomId, state)
           replies.push(makeBotReply(input.channelId, `Evento expirado. Use \`/event\` para gerar um novo.`, undefined, now + 1, replyTarget))
           return replies
         }
+        if (!targetDigimon) {
+          saveDigibotSpaceState(input.roomId, state)
+          replies.push(makeBotReply(input.channelId, `O parceiro vinculado a este micro-evento não está mais no seu Digivice.`, undefined, now + 1, replyTarget))
+          return replies
+        }
 
+        const targetSpecies = getDigimonSpeciesById(targetDigimon.speciesId)!
         const choice = ev.choices[choiceNum - 1]
-        if (choice.emotions) applyEmotionDelta(selected, choice.emotions)
-        if (choice.bond) adjustBond(selected, choice.bond)
-        if (choice.stress) adjustStress(selected, choice.stress)
-        if (choice.careMistakes) selected.careMistakes += choice.careMistakes
+        if (choice.emotions) applyEmotionDelta(targetDigimon, choice.emotions)
+        if (choice.bond) adjustBond(targetDigimon, choice.bond)
+        if (choice.stress) adjustStress(targetDigimon, choice.stress)
+        if (choice.careMistakes) targetDigimon.careMistakes += choice.careMistakes
         if (choice.bits) tamer.bits += choice.bits
 
-        const xpResult = choice.xp ? grantSelectedDigimonXp(tamer, choice.xp, now, { bypassCooldown: true }) : null
+        const xpResult = choice.xp ? grantDigimonXp(tamer, targetDigimon, choice.xp, now, { bypassCooldown: true }) : null
         saveDigibotSpaceState(input.roomId, state)
 
         const bonuses: string[] = []
@@ -1558,7 +1602,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               title: `${ev.title} — Resultado`,
               description: `${choice.outcomeText}` + (bonuses.length ? `\n\n**Efeitos:** ${bonuses.join(' • ')}` : ''),
               color: '#40c057',
-              footer: `Parceiro: ${species.name} • Saldo: ${tamer.bits} Bits`,
+              footer: `Parceiro: ${formatDigimonDisplayName(targetSpecies, targetDigimon)} • Saldo: ${tamer.bits} Bits`,
             },
             now + 1,
             replyTarget
@@ -1573,13 +1617,34 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
 
       if (tamer.pendingEvent) {
         const pendingEv = getMicroEventById(tamer.pendingEvent.eventId)
-        if (pendingEv) {
-          replies.push(buildMicroEventReply(input.channelId, pendingEv, species.name, now + 1, replyTarget))
+        const pendingPartner = tamer.digimons.find((d) => d.uid === tamer.pendingEvent!.digimonUid)
+        if (pendingEv && pendingPartner) {
+          const pendingSpecies = getDigimonSpeciesById(pendingPartner.speciesId)!
+          replies.push(
+            buildMicroEventReply(
+              input.channelId,
+              pendingEv,
+              tamer.pendingEvent.instanceId,
+              formatDigimonDisplayName(pendingSpecies, pendingPartner),
+              now + 1,
+              replyTarget
+            )
+          )
           saveDigibotSpaceState(input.roomId, state)
           return replies
         }
         tamer.pendingEvent = undefined
       }
+
+      const selected = getSelectedDigimon(tamer)
+      if (!selected) {
+        replies.push(
+          makeBotReply(input.channelId, `Você precisa de um Digimon selecionado para participar de micro-eventos.`, undefined, now + 1, replyTarget)
+        )
+        saveDigibotSpaceState(input.roomId, state)
+        return replies
+      }
+      const species = getDigimonSpeciesById(selected.speciesId)!
 
       if (now - tamer.lastEventAt < MANUAL_EVENT_COOLDOWN_MS) {
         const waitSec = Math.ceil((MANUAL_EVENT_COOLDOWN_MS - (now - tamer.lastEventAt)) / 1000)
@@ -1591,10 +1656,11 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       }
 
       const ev = pickRandomMicroEvent(rng)
-      tamer.pendingEvent = { eventId: ev.id, createdAt: now }
+      const instanceId = `ev-${Math.random().toString(36).slice(2, 8)}`
+      tamer.pendingEvent = { instanceId, eventId: ev.id, digimonUid: selected.uid, createdAt: now }
       tamer.lastEventAt = now
       saveDigibotSpaceState(input.roomId, state)
-      replies.push(buildMicroEventReply(input.channelId, ev, species.name, now + 1, replyTarget))
+      replies.push(buildMicroEventReply(input.channelId, ev, instanceId, formatDigimonDisplayName(species, selected), now + 1, replyTarget))
       return replies
     }
 
@@ -1937,10 +2003,12 @@ export function processDigibotCallTick(input: ProcessDigibotCallTickInput): Chat
       rng() < 0.45
     ) {
       const ev = pickRandomMicroEvent(rng)
-      tamer.pendingEvent = { eventId: ev.id, createdAt: now }
+      const instanceId = `ev-${Math.random().toString(36).slice(2, 8)}`
+      tamer.pendingEvent = { instanceId, eventId: ev.id, digimonUid: selected.uid, createdAt: now }
       tamer.lastEventAt = now
-      const currentSpeciesName = getDigimonSpeciesById(selected.speciesId)?.name ?? 'Parceiro'
-      replies.push(buildMicroEventReply(input.channelId, ev, currentSpeciesName, now + 3, replyTarget))
+      const currentSpecies = getDigimonSpeciesById(selected.speciesId)
+      const currentName = currentSpecies ? formatDigimonDisplayName(currentSpecies, selected) : 'Parceiro'
+      replies.push(buildMicroEventReply(input.channelId, ev, instanceId, currentName, now + 3, replyTarget))
     }
   }
 

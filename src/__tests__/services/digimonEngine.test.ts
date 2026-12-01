@@ -18,6 +18,7 @@ describe('digimon catalog & DigiBot engine', () => {
   const ROOM_ID = 'ROOM-DIGI-TEST'
 
   beforeEach(() => {
+    vi.restoreAllMocks()
     resetDigibotSpaceState(ROOM_ID)
     clearProcessedDigibotMessages()
   })
@@ -451,6 +452,7 @@ describe('digimon catalog & DigiBot engine', () => {
       localPlayer: {
         ...useGameStore.getState().localPlayer,
         id: 'local-solo',
+        gameId: 'u-local-solo-persist',
         name: 'Tai',
         currentZoneId: null,
         currentHouseId: null,
@@ -461,16 +463,119 @@ describe('digimon catalog & DigiBot engine', () => {
     })
     expect(collectInCallParticipants()).toEqual([])
 
-    // Sozinho em uma zona de chamada
+    // Sozinho em uma zona de chamada (usa ID persistente do jogador)
     useGameStore.setState({
       localPlayer: {
         ...useGameStore.getState().localPlayer,
         id: 'local-solo',
+        gameId: 'u-local-solo-persist',
         name: 'Tai',
         currentZoneId: 'zone-office-1',
       },
     })
-    expect(collectInCallParticipants()).toEqual([{ id: 'local-solo', name: 'Tai' }])
+    expect(collectInCallParticipants()).toEqual([{ id: 'u-local-solo-persist', name: 'Tai' }])
+  })
+
+  it('keeps the same tamer profile when a guest rejoins with a new peerId under the same gameId', async () => {
+    useGameStore.setState({
+      roomId: ROOM_ID,
+      isHost: true,
+      isOwner: true,
+      localPlayer: {
+        ...useGameStore.getState().localPlayer,
+        id: 'host-peer',
+        gameId: 'u-host-id',
+        name: 'Host',
+        currentZoneId: null,
+        currentHouseId: null,
+      },
+      remotePlayers: {
+        'lira-ROOM-DIGI-TEST-peer-11111': {
+          id: 'lira-ROOM-DIGI-TEST-peer-11111',
+          gameId: 'u-guest-persist',
+          name: 'Convidado',
+          x: 0,
+          y: 0,
+          direction: 'down',
+          isMoving: false,
+          currentZoneId: 'zone-1',
+          avatar: {} as any,
+          status: 'available',
+          lastUpdated: 1000,
+        },
+      },
+      proximityPeerIds: [],
+      callStates: {},
+    })
+    useChatStore.getState().resetRoomChannels()
+    useChatStore.setState({ messages: [] })
+    const sendSpy = vi.spyOn(PeerManager.getInstance(), 'sendChatMessage').mockImplementation(() => {})
+    const bcastSpy = vi.spyOn(PeerManager.getInstance(), 'broadcastDigibotState').mockImplementation(() => {})
+
+    await handleRoomChatMessageForBots({
+      id: 'guest-pick-1',
+      senderId: 'lira-ROOM-DIGI-TEST-peer-11111',
+      senderName: 'Convidado',
+      channelId: DIGIBOT_CHANNEL_ID,
+      content: '/pick agumon',
+      timestamp: 1000,
+    })
+
+    // Convidado sai e volta com outro peerId de conexão, mantendo o mesmo gameId
+    useGameStore.setState({
+      remotePlayers: {
+        'lira-ROOM-DIGI-TEST-peer-99999': {
+          id: 'lira-ROOM-DIGI-TEST-peer-99999',
+          gameId: 'u-guest-persist',
+          name: 'Convidado',
+          x: 0,
+          y: 0,
+          direction: 'down',
+          isMoving: false,
+          currentZoneId: 'zone-1',
+          avatar: {} as any,
+          status: 'available',
+          lastUpdated: 2000,
+        },
+      },
+    })
+
+    expect(collectInCallParticipants()).toEqual([{ id: 'u-guest-persist', name: 'Convidado' }])
+
+    await handleRoomChatMessageForBots({
+      id: 'guest-info-2',
+      senderId: 'lira-ROOM-DIGI-TEST-peer-99999',
+      senderName: 'Convidado',
+      channelId: DIGIBOT_CHANNEL_ID,
+      content: '/info',
+      timestamp: 3000,
+    })
+
+    const lastMsg = useChatStore.getState().messages.at(-1)
+    expect(lastMsg?.botEmbed?.title).toContain('Agumon')
+    expect(Object.keys(getDigibotSpaceState(ROOM_ID).tamers)).toEqual(['u-guest-persist'])
+    sendSpy.mockRestore()
+    bcastSpy.mockRestore()
+  })
+
+  it('ignores bot execution when local user is owner but no longer the active host', async () => {
+    useGameStore.setState({ roomId: ROOM_ID, isHost: false, isOwner: true })
+    useChatStore.getState().resetRoomChannels()
+    useChatStore.setState({ messages: [] })
+    const sendSpy = vi.spyOn(PeerManager.getInstance(), 'sendChatMessage').mockImplementation(() => {})
+
+    await handleRoomChatMessageForBots({
+      id: 'non-host-owner-msg',
+      senderId: 'u-1',
+      senderName: 'Tai',
+      channelId: DIGIBOT_CHANNEL_ID,
+      content: '/anomaly',
+      timestamp: 60_000,
+    })
+
+    expect(useChatStore.getState().messages).toHaveLength(0)
+    expect(sendSpy).not.toHaveBeenCalled()
+    sendSpy.mockRestore()
   })
 
   it('ignores messages outside the dedicated bot channel', async () => {

@@ -18,7 +18,9 @@ export interface DigimonEmotions {
 }
 
 export interface PendingMicroEvent {
+  instanceId: string
   eventId: string
+  digimonUid: string
   createdAt: number
 }
 
@@ -60,6 +62,7 @@ export interface TamerProfile {
   id: string
   name: string
   bits: number
+  starterClaimed: boolean
   selectedDigimonUid?: string
   digimons: CaughtDigimon[]
   digidexIds: number[]
@@ -78,6 +81,7 @@ export interface DigibotSpaceState {
   nextSpawnAtCount: number
   lastSpawnAt: number
   lastManualSpawnAt: number
+  updatedAt: number
   tamers: Record<string, TamerProfile>
 }
 
@@ -94,6 +98,7 @@ function createDefaultSpaceState(rng: () => number = Math.random): DigibotSpaceS
     nextSpawnAtCount: 5 + Math.floor(rng() * 4),
     lastSpawnAt: 0,
     lastManualSpawnAt: 0,
+    updatedAt: 0,
     tamers: {},
   }
 }
@@ -175,12 +180,32 @@ function normalizeCaughtDigimon(raw: Partial<CaughtDigimon>): CaughtDigimon {
 }
 
 function normalizeTamerProfile(id: string, raw: Partial<TamerProfile>): TamerProfile {
+  const digimons = Array.isArray(raw.digimons) ? raw.digimons.map((d) => normalizeCaughtDigimon(d)) : []
+  const selectedUid = typeof raw.selectedDigimonUid === 'string' ? raw.selectedDigimonUid : undefined
+  const pendingRaw = raw.pendingEvent
+  const pendingEvent: PendingMicroEvent | undefined =
+    pendingRaw && typeof pendingRaw.eventId === 'string'
+      ? {
+          instanceId:
+            typeof pendingRaw.instanceId === 'string' && pendingRaw.instanceId
+              ? pendingRaw.instanceId
+              : `ev-${pendingRaw.createdAt ?? 0}`,
+          eventId: pendingRaw.eventId,
+          digimonUid:
+            typeof pendingRaw.digimonUid === 'string' && pendingRaw.digimonUid
+              ? pendingRaw.digimonUid
+              : selectedUid || digimons[0]?.uid || '',
+          createdAt: typeof pendingRaw.createdAt === 'number' ? pendingRaw.createdAt : 0,
+        }
+      : undefined
+
   return {
     id: raw.id || id,
     name: raw.name || 'Digiescolhido',
     bits: typeof raw.bits === 'number' ? raw.bits : 0,
-    ...(typeof raw.selectedDigimonUid === 'string' ? { selectedDigimonUid: raw.selectedDigimonUid } : {}),
-    digimons: Array.isArray(raw.digimons) ? raw.digimons.map((d) => normalizeCaughtDigimon(d)) : [],
+    starterClaimed: typeof raw.starterClaimed === 'boolean' ? raw.starterClaimed : digimons.length > 0,
+    ...(selectedUid ? { selectedDigimonUid: selectedUid } : {}),
+    digimons,
     digidexIds: Array.isArray(raw.digidexIds) ? raw.digidexIds.filter((n): n is number => typeof n === 'number') : [],
     lastXpAt: typeof raw.lastXpAt === 'number' ? raw.lastXpAt : 0,
     inventory: raw.inventory && typeof raw.inventory === 'object' ? { ...raw.inventory } : {},
@@ -188,9 +213,30 @@ function normalizeTamerProfile(id: string, raw: Partial<TamerProfile>): TamerPro
     lastCallTickAt: typeof raw.lastCallTickAt === 'number' ? raw.lastCallTickAt : 0,
     lastEventAt: typeof raw.lastEventAt === 'number' ? raw.lastEventAt : 0,
     lastCareAt: typeof raw.lastCareAt === 'number' ? raw.lastCareAt : 0,
-    ...(raw.pendingEvent && typeof raw.pendingEvent.eventId === 'string'
-      ? { pendingEvent: { eventId: raw.pendingEvent.eventId, createdAt: raw.pendingEvent.createdAt ?? 0 } }
-      : {}),
+    ...(pendingEvent ? { pendingEvent } : {}),
+  }
+}
+
+function normalizeSpaceStateObject(existing: Partial<DigibotSpaceState> | null | undefined): DigibotSpaceState {
+  if (!existing || typeof existing !== 'object') {
+    return createDefaultSpaceState()
+  }
+  const rawTamers = existing.tamers && typeof existing.tamers === 'object' ? existing.tamers : {}
+  const normalizedTamers: Record<string, TamerProfile> = {}
+  for (const [tId, rawProfile] of Object.entries(rawTamers)) {
+    if (rawProfile && typeof rawProfile === 'object') {
+      normalizedTamers[tId] = normalizeTamerProfile(tId, rawProfile)
+    }
+  }
+
+  return {
+    activeSpawn: existing.activeSpawn ?? null,
+    messageCounter: typeof existing.messageCounter === 'number' ? existing.messageCounter : 0,
+    nextSpawnAtCount: typeof existing.nextSpawnAtCount === 'number' ? existing.nextSpawnAtCount : 6,
+    lastSpawnAt: typeof existing.lastSpawnAt === 'number' ? existing.lastSpawnAt : 0,
+    lastManualSpawnAt: typeof existing.lastManualSpawnAt === 'number' ? existing.lastManualSpawnAt : 0,
+    updatedAt: typeof existing.updatedAt === 'number' ? existing.updatedAt : 0,
+    tamers: normalizedTamers,
   }
 }
 
@@ -200,25 +246,7 @@ export function getDigibotSpaceState(roomId?: string | null): DigibotSpaceState 
   if (cached) return cached
 
   const all = readAllStoredSpaces()
-  const existing = all[key]
-  const rawTamers = existing?.tamers && typeof existing.tamers === 'object' ? existing.tamers : {}
-  const normalizedTamers: Record<string, TamerProfile> = {}
-  for (const [tId, rawProfile] of Object.entries(rawTamers)) {
-    if (rawProfile && typeof rawProfile === 'object') {
-      normalizedTamers[tId] = normalizeTamerProfile(tId, rawProfile)
-    }
-  }
-
-  const state: DigibotSpaceState = existing && typeof existing === 'object'
-    ? {
-        activeSpawn: existing.activeSpawn ?? null,
-        messageCounter: typeof existing.messageCounter === 'number' ? existing.messageCounter : 0,
-        nextSpawnAtCount: typeof existing.nextSpawnAtCount === 'number' ? existing.nextSpawnAtCount : 6,
-        lastSpawnAt: typeof existing.lastSpawnAt === 'number' ? existing.lastSpawnAt : 0,
-        lastManualSpawnAt: typeof existing.lastManualSpawnAt === 'number' ? existing.lastManualSpawnAt : 0,
-        tamers: normalizedTamers,
-      }
-    : createDefaultSpaceState()
+  const state = normalizeSpaceStateObject(all[key])
 
   memorySpaces.set(key, state)
   return state
@@ -226,10 +254,35 @@ export function getDigibotSpaceState(roomId?: string | null): DigibotSpaceState 
 
 export function saveDigibotSpaceState(roomId: string | null | undefined, state: DigibotSpaceState): void {
   const key = roomId || DEFAULT_ROOM_KEY
+  state.updatedAt = Math.max((state.updatedAt || 0) + 1, Date.now())
   memorySpaces.set(key, state)
   const all = readAllStoredSpaces()
   all[key] = state
   writeAllStoredSpaces(all)
+}
+
+export function exportDigibotSpaceState(roomId?: string | null): DigibotSpaceState {
+  const state = getDigibotSpaceState(roomId)
+  return JSON.parse(JSON.stringify(state)) as DigibotSpaceState
+}
+
+export function importDigibotSpaceState(roomId: string | null | undefined, incoming: unknown): boolean {
+  if (!incoming || typeof incoming !== 'object') return false
+  const key = roomId || DEFAULT_ROOM_KEY
+  const current = getDigibotSpaceState(roomId)
+  const normalized = normalizeSpaceStateObject(incoming as Partial<DigibotSpaceState>)
+  const currentHasTamers = Object.keys(current.tamers).length > 0
+  const incomingHasTamers = Object.keys(normalized.tamers).length > 0
+
+  if (normalized.updatedAt < current.updatedAt && (currentHasTamers || !incomingHasTamers)) {
+    return false
+  }
+
+  memorySpaces.set(key, normalized)
+  const all = readAllStoredSpaces()
+  all[key] = normalized
+  writeAllStoredSpaces(all)
+  return true
 }
 
 export function clearDigibotSpaceSpawn(roomId?: string | null): void {
@@ -304,6 +357,7 @@ export function getOrCreateTamer(state: DigibotSpaceState, tamerId: string, tame
     id: tamerId,
     name: tamerName || 'Digiescolhido',
     bits: 0,
+    starterClaimed: false,
     digimons: [],
     digidexIds: [],
     lastXpAt: 0,
@@ -383,13 +437,48 @@ export interface DigimonXpGainResult {
   isDarkEvolution?: boolean
 }
 
-export function grantSelectedDigimonXp(
+function tryEvolveDigimon(tamer: TamerProfile, digimon: CaughtDigimon): {
+  evolvedFromName?: string
+  evolvedToSpeciesId?: number
+  evolutionReasons?: string[]
+  isDarkEvolution?: boolean
+} | null {
+  const currentSpecies = getDigimonSpeciesById(digimon.speciesId)
+  if (!currentSpecies) return null
+
+  const chosenEvo = pickNextEvolution(digimon, currentSpecies)
+  if (!chosenEvo) return null
+
+  const evolvedFromName = currentSpecies.name
+  digimon.speciesId = chosenEvo.targetSpecies.id
+  if (!digimon.evolutionHistory.includes(chosenEvo.targetSpecies.id)) {
+    digimon.evolutionHistory.push(chosenEvo.targetSpecies.id)
+  }
+  if (chosenEvo.consumedCatalyst) {
+    digimon.equippedCatalyst = undefined
+  }
+  digimon.stress = Math.max(0, digimon.stress - 20)
+  digimon.highStressTicks = 0
+  digimon.careMistakes = Math.floor(digimon.careMistakes / 2)
+  if (!tamer.digidexIds.includes(chosenEvo.targetSpecies.id)) {
+    tamer.digidexIds.push(chosenEvo.targetSpecies.id)
+  }
+
+  return {
+    evolvedFromName,
+    evolvedToSpeciesId: chosenEvo.targetSpecies.id,
+    evolutionReasons: chosenEvo.reasons,
+    isDarkEvolution: Boolean(chosenEvo.route.isDark),
+  }
+}
+
+export function grantDigimonXp(
   tamer: TamerProfile,
+  digimon: CaughtDigimon,
   xpAmount: number,
   now: number,
   options?: { bypassCooldown?: boolean }
 ): DigimonXpGainResult | null {
-  const digimon = getSelectedDigimon(tamer)
   if (!digimon || digimon.level >= 100) return null
   if (!options?.bypassCooldown && now - tamer.lastXpAt < 4000) return null
 
@@ -408,28 +497,23 @@ export function grantSelectedDigimonXp(
     digimon.maxXp = calcMaxXpForLevel(digimon.level)
     leveledUpTo = digimon.level
 
-    const currentSpecies = getDigimonSpeciesById(digimon.speciesId)
-    if (!currentSpecies) continue
+    const evo = tryEvolveDigimon(tamer, digimon)
+    if (evo) {
+      if (!evolvedFromName) evolvedFromName = evo.evolvedFromName
+      evolvedToSpeciesId = evo.evolvedToSpeciesId
+      evolutionReasons = evo.evolutionReasons
+      isDarkEvolution = evo.isDarkEvolution
+    }
+  }
 
-    const chosenEvo = pickNextEvolution(digimon, currentSpecies)
-    if (chosenEvo) {
-      if (!evolvedFromName) evolvedFromName = currentSpecies.name
-      digimon.speciesId = chosenEvo.targetSpecies.id
-      if (!digimon.evolutionHistory.includes(chosenEvo.targetSpecies.id)) {
-        digimon.evolutionHistory.push(chosenEvo.targetSpecies.id)
-      }
-      evolvedToSpeciesId = chosenEvo.targetSpecies.id
-      evolutionReasons = chosenEvo.reasons
-      isDarkEvolution = Boolean(chosenEvo.route.isDark)
-      if (chosenEvo.consumedCatalyst) {
-        digimon.equippedCatalyst = undefined
-      }
-      digimon.stress = Math.max(0, digimon.stress - 20)
-      digimon.highStressTicks = 0
-      digimon.careMistakes = Math.floor(digimon.careMistakes / 2)
-      if (!tamer.digidexIds.includes(chosenEvo.targetSpecies.id)) {
-        tamer.digidexIds.push(chosenEvo.targetSpecies.id)
-      }
+  // Se o Digimon já atingiu o nível mínimo anteriormente e acaba de cumprir vínculo/catalisador/erros
+  if (!evolvedToSpeciesId) {
+    const postEvo = tryEvolveDigimon(tamer, digimon)
+    if (postEvo) {
+      evolvedFromName = postEvo.evolvedFromName
+      evolvedToSpeciesId = postEvo.evolvedToSpeciesId
+      evolutionReasons = postEvo.evolutionReasons
+      isDarkEvolution = postEvo.isDarkEvolution
     }
   }
 
@@ -441,6 +525,17 @@ export function grantSelectedDigimonXp(
     evolutionReasons,
     isDarkEvolution,
   }
+}
+
+export function grantSelectedDigimonXp(
+  tamer: TamerProfile,
+  xpAmount: number,
+  now: number,
+  options?: { bypassCooldown?: boolean }
+): DigimonXpGainResult | null {
+  const digimon = getSelectedDigimon(tamer)
+  if (!digimon) return null
+  return grantDigimonXp(tamer, digimon, xpAmount, now, options)
 }
 
 const STAGE_BASE_LEVEL: Record<DigimonStage, number> = {

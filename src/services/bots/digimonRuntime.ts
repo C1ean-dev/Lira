@@ -3,6 +3,7 @@ import { PeerManager } from '../../p2p/PeerManager'
 import { useChatStore } from '../../store/useChatStore'
 import { useGameStore } from '../../store/useGameStore'
 import { isWithinProximityCall } from '../../engine/proximityCall'
+import { getPlayerUserId } from '../../utils/userId'
 import { DIGIBOT_ID } from '../../utils/roomChannels'
 import { getDigimonArtworkUrl, getDigimonSpeciesById } from './digimonCatalog'
 import {
@@ -10,6 +11,24 @@ import {
   processDigibotMessage,
   type InCallParticipant,
 } from './digimonEngine'
+import { getDigibotSpaceState } from './digimonStore'
+
+export function resolvePersistentPlayerId(senderId: string): string {
+  const { localPlayer, remotePlayers } = useGameStore.getState()
+  if (senderId === localPlayer.id || (localPlayer.gameId && senderId === localPlayer.gameId)) {
+    return getPlayerUserId(localPlayer)
+  }
+  const directRemote = remotePlayers[senderId]
+  if (directRemote) {
+    return getPlayerUserId(directRemote)
+  }
+  for (const remote of Object.values(remotePlayers)) {
+    if (remote.id === senderId || (remote.gameId && remote.gameId === senderId)) {
+      return getPlayerUserId(remote)
+    }
+  }
+  return senderId
+}
 
 export function collectInCallParticipants(): InCallParticipant[] {
   const game = useGameStore.getState()
@@ -23,19 +42,22 @@ export function collectInCallParticipants(): InCallParticipant[] {
     Object.values(callStates).some((state) => state === 'connected')
 
   if (isLocalInCall && localPlayer.id) {
-    seen.add(localPlayer.id)
-    participants.push({ id: localPlayer.id, name: localPlayer.name || 'Você' })
+    const persistentId = getPlayerUserId(localPlayer)
+    seen.add(persistentId)
+    participants.push({ id: persistentId, name: localPlayer.name || 'Você' })
   }
 
   const allHumans = [localPlayer, ...Object.values(remotePlayers).filter((p) => !p.isDjBot && !p.id.startsWith('dj-'))]
   for (const remote of Object.values(remotePlayers)) {
-    if (!remote?.id || remote.isDjBot || remote.id.startsWith('dj-') || seen.has(remote.id)) continue
+    if (!remote?.id || remote.isDjBot || remote.id.startsWith('dj-')) continue
+    const persistentId = getPlayerUserId(remote)
+    if (seen.has(persistentId)) continue
     const inZone = Boolean(remote.currentZoneId)
     const connected = remote.callState === 'connected' || callStates[remote.id] === 'connected'
     const nearAnyHuman = allHumans.some((other) => other.id !== remote.id && isWithinProximityCall(remote, other, false))
     if (inZone || connected || nearAnyHuman) {
-      seen.add(remote.id)
-      participants.push({ id: remote.id, name: remote.name || 'Digiescolhido' })
+      seen.add(persistentId)
+      participants.push({ id: persistentId, name: remote.name || 'Digiescolhido' })
     }
   }
 
@@ -44,7 +66,7 @@ export function collectInCallParticipants(): InCallParticipant[] {
 
 export async function runDigibotCallTickNow(now = Date.now()): Promise<void> {
   const game = useGameStore.getState()
-  if (!game.roomId || (!game.isHost && !game.isOwner)) return
+  if (!game.roomId || !game.isHost) return
 
   const channel = useChatStore.getState().channels.find((c) => c.type === 'bot' && c.botId === DIGIBOT_ID)
   if (!channel) return
@@ -52,18 +74,24 @@ export async function runDigibotCallTickNow(now = Date.now()): Promise<void> {
   const participants = collectInCallParticipants()
   if (!participants.length) return
 
+  const prevUpdatedAt = getDigibotSpaceState(game.roomId).updatedAt
   const replies = processDigibotCallTick({
     roomId: game.roomId,
     channelId: channel.id,
     participants,
     now,
   })
+  const nextUpdatedAt = getDigibotSpaceState(game.roomId).updatedAt
 
   for (const reply of replies) {
     const currentChannel = useChatStore.getState().channels.find((c) => c.id === reply.channelId && c.botId === DIGIBOT_ID)
     if (!currentChannel) continue
     useChatStore.getState().addMessage(reply)
     PeerManager.getInstance().sendChatMessage(reply)
+  }
+
+  if (nextUpdatedAt !== prevUpdatedAt) {
+    PeerManager.getInstance().broadcastDigibotState?.(game.roomId)
   }
 }
 
@@ -80,21 +108,26 @@ export async function handleRoomChatMessageForBots(msg: ChatMessage): Promise<vo
   }
 
   const game = useGameStore.getState()
-  if (!game.roomId || (!game.isHost && !game.isOwner)) return
+  if (!game.roomId || !game.isHost) return
 
   const channel = useChatStore.getState().channels.find((c) => c.id === msg.channelId)
   if (!channel || channel.type !== 'bot' || channel.botId !== DIGIBOT_ID) return
+
+  const persistentId = resolvePersistentPlayerId(msg.senderId)
+  const prevUpdatedAt = getDigibotSpaceState(game.roomId).updatedAt
 
   const replies = await processDigibotMessage({
     roomId: game.roomId,
     channelId: channel.id,
     messageId: msg.id,
-    senderId: msg.senderId,
+    tamerId: persistentId,
+    senderId: persistentId,
     senderName: msg.senderName,
     content: msg.content || '',
     mentions: msg.mentions,
     now: msg.timestamp,
   })
+  const nextUpdatedAt = getDigibotSpaceState(game.roomId).updatedAt
 
   for (const reply of replies) {
     const currentChannel = useChatStore.getState().channels.find((c) => c.id === reply.channelId && c.botId === DIGIBOT_ID)
@@ -102,11 +135,15 @@ export async function handleRoomChatMessageForBots(msg: ChatMessage): Promise<vo
     useChatStore.getState().addMessage(reply)
     PeerManager.getInstance().sendChatMessage(reply)
   }
+
+  if (nextUpdatedAt !== prevUpdatedAt) {
+    PeerManager.getInstance().broadcastDigibotState?.(game.roomId)
+  }
 }
 
 export function sendBotWelcomeMessage(channelId: string): void {
   const game = useGameStore.getState()
-  if (!game.roomId || (!game.isHost && !game.isOwner)) return
+  if (!game.roomId || !game.isHost) return
   const channel = useChatStore.getState().channels.find((c) => c.id === channelId && c.botId === DIGIBOT_ID)
   if (!channel) return
 
