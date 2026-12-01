@@ -1,8 +1,6 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { TERRA_IMAGE_DATA_URL } from '../../generated/terraImage'
-import { LUA_ROXA_IMAGE_DATA_URL } from '../../generated/luaRoxaImage'
-import { AUSENTE_IMAGE_DATA_URL } from '../../generated/ausenteImage'
-import { MARTE_IMAGE_DATA_URL } from '../../generated/marteImage'
 
 const imageForStatus = vi.fn()
 
@@ -42,11 +40,29 @@ const player = (over: Record<string, unknown> = {}) =>
 const count = (calls: Call[], name: string) => calls.filter((c) => c.name === name).length
 
 describe('getStatusIconSrc', () => {
-  it('maps each presence status to its planet image', () => {
-    expect(getStatusIconSrc('available')).toBe(TERRA_IMAGE_DATA_URL)
-    expect(getStatusIconSrc('focusing')).toBe(LUA_ROXA_IMAGE_DATA_URL)
-    expect(getStatusIconSrc('away')).toBe(AUSENTE_IMAGE_DATA_URL)
-    expect(getStatusIconSrc('busy')).toBe(MARTE_IMAGE_DATA_URL)
+  it('maps each presence status to its planet image in public/assets/status', () => {
+    const expected = {
+      available: '/assets/status/terra.png',
+      focusing: '/assets/status/lua_roxa.png',
+      away: '/assets/status/ausente.png',
+      busy: '/assets/status/marte.png',
+    } as const
+
+    for (const [status, src] of Object.entries(expected)) {
+      expect(getStatusIconSrc(status)).toBe(src)
+      const assetPath = path.resolve(process.cwd(), 'public', src.replace(/^\//, ''))
+      expect(fs.existsSync(assetPath)).toBe(true)
+    }
+  })
+
+  it('uses a relative base under file: protocol or explicit relative base', () => {
+    expect(getStatusIconSrc('available', './')).toBe('./assets/status/terra.png')
+    vi.stubGlobal('window', { location: { protocol: 'file:' } })
+    try {
+      expect(getStatusIconSrc('available')).toBe('./assets/status/terra.png')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('has no image for offline or unknown statuses', () => {
