@@ -141,12 +141,25 @@ interface MapStore {
 export const autoSaveCurrentSpace = () => {
   try {
     const currentMap = useMapStore.getState().mapData
+    const { roomId, isHost, isOwner, roomName } = useGameStore.getState()
+    const { activeSpaceId, savedSpaces, saveCurrentMapToSpace, createSavedSpace } = useSavedSpacesStore.getState()
+
+    const normalizedRoomId = roomId ? roomId.trim().toUpperCase() : null
+    const activeSpace = activeSpaceId ? savedSpaces.find((s) => s.id === activeSpaceId) : undefined
+    const activeSpaceCode = activeSpace?.roomCode ? activeSpace.roomCode.trim().toUpperCase() : null
+
+    if (normalizedRoomId && !isHost && !isOwner) {
+      if (!activeSpace || activeSpaceCode !== normalizedRoomId) {
+        return
+      }
+    }
+
     saveMap(currentMap)
 
-    const { activeSpaceId, saveCurrentMapToSpace, createSavedSpace } = useSavedSpacesStore.getState()
-    const roomName = useGameStore.getState().roomName
-
     if (activeSpaceId) {
+      if (normalizedRoomId && activeSpaceCode && activeSpaceCode !== normalizedRoomId) {
+        return
+      }
       saveCurrentMapToSpace(activeSpaceId, currentMap)
     } else {
       createSavedSpace(roomName || currentMap.name || 'Meu Espaço', currentMap)
@@ -245,13 +258,13 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
       get().ensureHouseInterior(houseId)
       const state = get()
       if (!canPlayerEditHouse(state.mapData, houseId, useGameStore.getState().localPlayer) && state.isEditorOpen) {
-        autoSaveCurrentSpace()
         baseSet({
           activeHouseId: houseId,
           isEditorOpen: false,
           selectedPlacedFurnitureId: null,
           isMovingFurniture: false,
         })
+        autoSaveCurrentSpace()
         return
       }
     }
@@ -433,12 +446,12 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
         : null
     const localPlayer = useGameStore.getState().localPlayer
     const lockEditor = Boolean(keepHouse && !canPlayerEditHouse(mapData, keepHouse, localPlayer) && get().isEditorOpen)
-    if (lockEditor) {
-      autoSaveCurrentSpace()
-    }
     const extra = lockEditor ? { isEditorOpen: false, selectedPlacedFurnitureId: null, isMovingFurniture: false } : {}
     if (recordHistory) set({ mapData, activeHouseId: keepHouse, ...extra })
     else { get().clearHistory(); baseSet({ mapData, activeHouseId: keepHouse, ...extra }) }
+    if (lockEditor) {
+      autoSaveCurrentSpace()
+    }
   },
 
   isEditorOpen: false,
