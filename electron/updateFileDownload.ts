@@ -4,28 +4,68 @@ import { createWriteStream } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import type { UpdateDownloadGate } from './updateDownload'
 
-type Options = { attempts?: number; timeoutMs?: number; expectedSize?: number; delay?: (ms: number) => Promise<void> }
+type Options = {
+  attempts?: number
+  timeoutMs?: number
+  expectedSize?: number
+  delay?: (ms: number) => Promise<void>
+  pauseGate?: UpdateDownloadGate
+}
 type Failure = Error & { code?: string; status?: number }
 function failure(message: string, code: string): Failure { return Object.assign(new Error(message), { code }) }
 
-async function responseFor(url: string, timeoutMs: number, redirects = 0): Promise<IncomingMessage> {
+async function responseFor(
+  url: string,
+  timeoutMs: number,
+  redirects = 0,
+  pauseGate?: UpdateDownloadGate,
+): Promise<IncomingMessage> {
   if (redirects > 10) throw failure('Too many update redirects', 'UPDATE_REDIRECTS')
   const target = new URL(url)
   if (!['http:', 'https:'].includes(target.protocol)) throw failure('Invalid download protocol', 'UPDATE_URL')
+  let cleanupGate: (() => void) | undefined
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
     let received: IncomingMessage | undefined
+    let settled = false
     const request = (target.protocol === 'https:' ? https : http).get(target,
-      { headers: { 'User-Agent': 'lira-updater', Accept: 'application/octet-stream' } }, res => { received = res; resolve(res) })
-    request.on('error', error => { received?.destroy(error); reject(error) })
-    request.setTimeout(timeoutMs, () => request.destroy(failure('Update download timeout', 'ETIMEDOUT')))
+      { headers: { 'User-Agent': 'lira-updater', Accept: 'application/octet-stream' } }, res => {
+        received = res
+        settled = true
+        const detach = () => {
+          cleanupGate?.()
+          cleanupGate = undefined
+        }
+        res.once('end', detach)
+        res.once('close', detach)
+        resolve(res)
+      })
+    request.once('timeout', () => request.destroy(failure('Update download timeout', 'ETIMEDOUT')))
+    const applyTimeout = (paused: boolean) => {
+      if (!request.destroyed) request.setTimeout(paused ? 0 : timeoutMs)
+    }
+    cleanupGate = pauseGate?.subscribe(applyTimeout)
+    applyTimeout(Boolean(pauseGate?.paused))
+    request.on('error', error => {
+      if (!settled) {
+        cleanupGate?.()
+        cleanupGate = undefined
+      }
+      received?.destroy(error)
+      reject(error)
+    })
   })
   const status = response.statusCode || 0
   if (status >= 300 && status < 400 && response.headers.location) {
+    cleanupGate?.()
+    cleanupGate = undefined
     response.resume()
-    return responseFor(new URL(response.headers.location, url).toString(), timeoutMs, redirects + 1)
+    return responseFor(new URL(response.headers.location, url).toString(), timeoutMs, redirects + 1, pauseGate)
   }
   if (status !== 200) {
+    cleanupGate?.()
+    cleanupGate = undefined
     response.resume()
     throw Object.assign(new Error(`Update server returned HTTP ${status}`), { status })
   }
@@ -41,18 +81,31 @@ export async function downloadUpdateFile(url: string, file: string,
   progress: (percent: number, downloaded: number, total: number) => void, options: Options = {}): Promise<void> {
   const attempts = Math.max(1, Math.min(3, options.attempts || 3))
   const delay = options.delay || (ms => new Promise(resolve => setTimeout(resolve, ms)))
+  const pauseGate = options.pauseGate
   for (let attempt = 0; attempt < attempts; attempt++) {
     let opened = false
     try {
       progress(0, 0, options.expectedSize || 0)
-      const response = await responseFor(url, options.timeoutMs || 60_000)
+      await pauseGate?.waitIfPaused()
+      const response = await responseFor(url, options.timeoutMs || 60_000, 0, pauseGate)
       const declaredSize = Number(response.headers['content-length']) || 0
       const total = options.expectedSize || declaredSize
       let downloaded = 0
       const count = new Transform({ transform(chunk: Buffer, _encoding, done) {
         downloaded += chunk.length
-        try { progress(total ? Math.min(99, Math.floor(downloaded / total * 100)) : 0, downloaded, total); done(null, chunk) }
-        catch (error) { done(error as Error) }
+        try {
+          progress(total ? Math.min(99, Math.floor(downloaded / total * 100)) : 0, downloaded, total)
+        } catch (error) {
+          done(error as Error)
+          return
+        }
+        if (pauseGate?.paused) {
+          void pauseGate.waitIfPaused().then(() => {
+            if (!count.destroyed) done(null, chunk)
+          })
+          return
+        }
+        done(null, chunk)
       } })
       opened = true
       // Pipeline waits for the file to close and tears down every stream on failure.
