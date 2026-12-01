@@ -16,6 +16,7 @@ import {
 import { useAppSettings } from '../../hooks/useAppSettings'
 import { useFirewallStatus } from '../../hooks/useFirewallStatus'
 import { useMediaStore } from '../../store/useMediaStore'
+import { Switch } from '../ui/Switch'
 
 export const SystemSettingsTab: React.FC = () => {
   const { settings, isElectron, updateSettings, minimizeToTray, quitApp } = useAppSettings()
@@ -51,15 +52,11 @@ export const SystemSettingsTab: React.FC = () => {
             </div>
           </div>
 
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              checked={settings.openAtLogin}
-              onChange={(e) => updateSettings({ openAtLogin: e.target.checked })}
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-lira-surface border border-lira-rule peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-lira-ground after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-lira-ink peer-checked:after:bg-lira-ground after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lira-accent peer-checked:border-lira-accent"></div>
-          </label>
+          <Switch
+            checked={settings.openAtLogin}
+            onCheckedChange={(checked) => updateSettings({ openAtLogin: checked })}
+            aria-label="Inicialização Automática"
+          />
         </div>
 
         <div className="pt-3 border-t border-dashed border-lira-rule/60 flex items-center justify-between">
@@ -72,15 +69,12 @@ export const SystemSettingsTab: React.FC = () => {
             </div>
           </div>
 
-          <label className="relative inline-flex items-center cursor-pointer shrink-0">
-            <input
-              type="checkbox"
-              checked={settings.autoUpdateAtLogin}
-              onChange={(e) => updateSettings({ autoUpdateAtLogin: e.target.checked })}
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-lira-surface border border-lira-rule peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-lira-ground after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-lira-ink peer-checked:after:bg-lira-ground after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lira-accent peer-checked:border-lira-accent"></div>
-          </label>
+          <Switch
+            checked={settings.autoUpdateAtLogin}
+            onCheckedChange={(checked) => updateSettings({ autoUpdateAtLogin: checked })}
+            aria-label="Atualizar automaticamente ao ligar o PC"
+            className="shrink-0"
+          />
         </div>
       </div>
 
@@ -107,15 +101,12 @@ export const SystemSettingsTab: React.FC = () => {
             </div>
           </div>
 
-          <label className="relative inline-flex items-center cursor-pointer shrink-0">
-            <input
-              type="checkbox"
-              checked={settings.closeToTray}
-              onChange={(e) => updateSettings({ closeToTray: e.target.checked })}
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-lira-surface border border-lira-rule peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-lira-ground after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-lira-ink peer-checked:after:bg-lira-ground after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lira-accent peer-checked:border-lira-accent"></div>
-          </label>
+          <Switch
+            checked={settings.closeToTray}
+            onCheckedChange={(checked) => updateSettings({ closeToTray: checked })}
+            aria-label="Manter rodando nos ícones ocultos ao fechar (X)"
+            className="shrink-0"
+          />
         </div>
 
         <div className="pt-3 border-t border-dashed border-lira-rule/60 flex items-center justify-between">
@@ -128,15 +119,12 @@ export const SystemSettingsTab: React.FC = () => {
             </div>
           </div>
 
-          <label className="relative inline-flex items-center cursor-pointer shrink-0">
-            <input
-              type="checkbox"
-              checked={settings.minimizeToTray}
-              onChange={(e) => updateSettings({ minimizeToTray: e.target.checked })}
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-lira-surface border border-lira-rule peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-lira-ground after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-lira-ink peer-checked:after:bg-lira-ground after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lira-accent peer-checked:border-lira-accent"></div>
-          </label>
+          <Switch
+            checked={settings.minimizeToTray}
+            onCheckedChange={(checked) => updateSettings({ minimizeToTray: checked })}
+            aria-label="Minimizar para a bandeja ao clicar em minimizar"
+            className="shrink-0"
+          />
         </div>
 
         {isElectron && (
@@ -188,15 +176,12 @@ export const SystemSettingsTab: React.FC = () => {
             </div>
           </div>
 
-          <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-4">
-            <input
-              type="checkbox"
-              checked={isHardwareAccelerationEnabled}
-              onChange={(e) => setHardwareAccelerationEnabled(e.target.checked)}
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-lira-surface border border-lira-rule peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-lira-ground after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-lira-ink peer-checked:after:bg-lira-ground after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lira-online peer-checked:border-lira-online"></div>
-          </label>
+          <Switch
+            checked={isHardwareAccelerationEnabled}
+            onCheckedChange={setHardwareAccelerationEnabled}
+            aria-label="Aceleração por Hardware GPU (Live & Vídeo)"
+            className="shrink-0 ml-4 data-[state=checked]:border-lira-online data-[state=checked]:bg-lira-online"
+          />
         </div>
 
         <div className="text-[11.5px] text-lira-muted pl-1 pt-1 leading-relaxed">

@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import { PointMenu } from '../ui/PointMenu'
+import { ScalarSlider } from '../ui/Slider'
 import {
   VolumeX,
   Volume2,
@@ -78,7 +80,6 @@ interface Props {
 }
 
 export const ParticipantContextMenu: React.FC<Props> = ({ user, x, y, onClose }) => {
-  const menuRef = useRef<HTMLDivElement>(null)
   const [isSubmittingSwitch, setIsSubmittingSwitch] = useState(false)
   const [switchError, setSwitchError] = useState<string | null>(null)
 
@@ -156,28 +157,6 @@ export const ParticipantContextMenu: React.FC<Props> = ({ user, x, y, onClose })
     }
   }, [showConnectionControls, hasActiveCall, targetPeerId])
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose()
-      }
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [onClose])
-
-  const menuWidth = 260
-  const menuHeight = user.isLocal ? 150 : (isLive ? 530 : 450) + (showConnectionControls ? 130 : 0)
-  const clampedX = Math.min(Math.max(10, x), window.innerWidth - menuWidth - 10)
-  const clampedY = Math.max(10, Math.min(y, window.innerHeight - menuHeight - 10))
-
   const handleSwitchTransport = async (e: React.MouseEvent, target: TransportPreference) => {
     e.stopPropagation()
     if (!peerManager || typeof peerManager.switchPeerConnectionTransport !== 'function' || isSwitching) return
@@ -225,12 +204,14 @@ export const ParticipantContextMenu: React.FC<Props> = ({ user, x, y, onClose })
   }
 
   return (
-    <div
-      ref={menuRef}
-      style={{ left: clampedX, top: clampedY, maxHeight: 'calc(100vh - 20px)' }}
-      className="fixed z-[100] w-64 overflow-y-auto bg-lira-panel border border-dashed border-lira-rule rounded-[12px] p-2 select-none text-lira-ink font-mono"
-      onClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.preventDefault()}
+    <PointMenu
+      x={x}
+      y={y}
+      onClose={onClose}
+      aria-label={`Opções de ${user.name}`}
+      style={{ maxHeight: 'calc(100vh - 20px)' }}
+      className="w-64 overflow-y-auto rounded-[12px]"
+      onCloseAutoFocus={(e) => e.preventDefault()}
     >
       <div className="flex items-center gap-2.5 px-2.5 py-2 mb-1.5 border-b border-dashed border-lira-rule/60">
         <div
@@ -287,18 +268,14 @@ export const ParticipantContextMenu: React.FC<Props> = ({ user, x, y, onClose })
             </div>
 
             <div className="flex items-center gap-2">
-              <input
-                type="range"
+              <ScalarSlider
+                size="sm"
                 aria-label={control.label}
-                min="0"
-                max="200"
-                step="1"
+                min={0}
+                max={200}
+                step={1}
                 value={currentVol}
-                onChange={(e) => {
-                  const val = Number(e.target.value)
-                  control.setVolume(val)
-                }}
-                className="w-full h-1.5 bg-lira-ground rounded-[4px] appearance-none cursor-pointer accent-lira-accent"
+                onValueChange={control.setVolume}
               />
             </div>
 
@@ -664,6 +641,6 @@ export const ParticipantContextMenu: React.FC<Props> = ({ user, x, y, onClose })
           </button>
         </div>
       )}
-    </div>
+    </PointMenu>
   )
 }

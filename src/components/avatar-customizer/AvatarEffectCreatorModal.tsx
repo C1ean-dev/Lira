@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Check, Eraser, Grid3X3, Paintbrush, Sparkles, Trash2, X } from 'lucide-react'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/Dialog'
+import { Switch } from '../ui/Switch'
+import { ScalarSlider } from '../ui/Slider'
 import type {
   AvatarConfig,
   AvatarEffectDensity,
@@ -301,22 +304,32 @@ export const AvatarEffectCreatorModal: React.FC<Props> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-lira-ground/80 p-3 select-none font-mono text-lira-ink">
-      <div className="bg-lira-panel border border-dashed border-lira-rule rounded-[12px] w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <DialogContent
+        hideCloseButton
+        overlayClassName="z-[120]"
+        className="z-[120] w-[calc(100vw-1.5rem)] max-w-2xl max-h-[90vh] p-0 bg-lira-panel border border-dashed border-lira-rule rounded-[12px] flex flex-col overflow-hidden select-none font-mono text-lira-ink"
+        onPointerDownOutside={(e) => e.preventDefault()}
+      >
         <div className="flex items-center justify-between px-4 py-3 border-b border-dashed border-lira-rule/60 bg-lira-sidebar">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-[8px] bg-lira-ground border border-lira-quiet flex items-center justify-center overflow-hidden">
               <canvas ref={previewRef} width={40} height={40} className="w-10 h-10 pixelated" />
             </div>
             <div>
-              <h3 className="text-sm font-display font-bold text-lira-accent">
+              <DialogTitle className="text-sm font-display font-bold text-lira-accent">
                 {initial
                   ? isAura ? 'Editar Aura Personalizada' : 'Editar Passos Personalizados'
                   : isAura ? 'Criar Nova Aura' : 'Criar Novo Efeito de Passos'}
-              </h3>
-              <p className="text-[11px] font-mono text-lira-muted">
+              </DialogTitle>
+              <DialogDescription className="text-[11px] font-mono text-lira-muted">
                 Misture partículas prontas ou desenhe seu próprio sprite em pixel art (9×9).
-              </p>
+              </DialogDescription>
             </div>
           </div>
           <button
@@ -529,19 +542,16 @@ export const AvatarEffectCreatorModal: React.FC<Props> = ({
                       Anel luminoso embaixo dos pés do personagem
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={groundCircle}
-                    onClick={() => setGroundCircle((v) => !v)}
-                    className={`px-3 py-1 rounded-[8px] text-[11px] font-mono font-extrabold border transition-colors shrink-0 ${
-                      groundCircle
-                        ? 'bg-lira-accent border-lira-accent text-lira-ground'
-                        : 'bg-lira-ground border-lira-quiet text-lira-muted hover:text-lira-ink'
-                    }`}
-                  >
-                    {groundCircle ? 'Ativado' : 'Desativado'}
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[11px] font-mono font-bold text-lira-muted">
+                      {groundCircle ? 'Ativado' : 'Desativado'}
+                    </span>
+                    <Switch
+                      checked={groundCircle}
+                      onCheckedChange={setGroundCircle}
+                      aria-label="Círculo no chão"
+                    />
+                  </div>
                 </div>
 
                 {groundCircle && (
@@ -550,15 +560,13 @@ export const AvatarEffectCreatorModal: React.FC<Props> = ({
                       <span className="font-bold text-lira-ink">Tamanho do círculo</span>
                       <span className="font-extrabold text-lira-accent">{groundCircleSize}px</span>
                     </div>
-                    <input
-                      type="range"
+                    <ScalarSlider
                       min={MIN_AURA_GROUND_CIRCLE_SIZE}
                       max={MAX_AURA_GROUND_CIRCLE_SIZE}
                       step={2}
                       value={groundCircleSize}
-                      onChange={(e) => setGroundCircleSize(clampAuraGroundCircleSize(Number(e.target.value)))}
+                      onValueChange={(val) => setGroundCircleSize(clampAuraGroundCircleSize(val))}
                       aria-label="Tamanho do círculo no chão"
-                      className="w-full accent-lira-accent cursor-pointer"
                     />
                     <div className="flex flex-wrap gap-1.5">
                       {(
@@ -686,7 +694,7 @@ export const AvatarEffectCreatorModal: React.FC<Props> = ({
             <span>{initial ? 'Salvar alterações' : 'Criar e aplicar'}</span>
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

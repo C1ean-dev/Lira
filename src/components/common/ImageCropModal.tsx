@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
 import { ZoomIn, ZoomOut, RotateCcw, Check, X, Crop, Move } from 'lucide-react'
 import { cropImageToSquare } from '../../utils/avatarUtils'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/Dialog'
+import { ScalarSlider } from '../ui/Slider'
 
 export interface ImageCropModalProps {
   isOpen: boolean
@@ -139,24 +141,24 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-lira-ground/80 select-none"
-      role="dialog"
-      aria-modal="true"
-    >
-      <div className="bg-lira-panel border border-dashed border-lira-rule rounded-[12px] w-full max-w-sm sm:max-w-md p-5 flex flex-col gap-4 text-lira-ink font-mono">
+    <Dialog open onOpenChange={(next) => { if (!next) onCancel() }}>
+      <DialogContent
+        hideCloseButton
+        overlayClassName="z-50 bg-lira-ground/80"
+        className="z-50 max-w-sm sm:max-w-md p-5 flex flex-col gap-4 text-lira-ink font-mono select-none"
+      >
         <div className="flex items-center justify-between pb-3 border-b border-dashed border-lira-quiet">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-[8px] bg-lira-surface text-lira-accent flex items-center justify-center border border-lira-rule">
               <Crop className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-display text-base font-bold text-lira-accent">
+              <DialogTitle className="font-display text-base font-bold text-lira-accent">
                 Recortar Foto de Perfil
-              </h3>
-              <p className="text-[11px] text-lira-muted">
+              </DialogTitle>
+              <DialogDescription className="text-[11px] text-lira-muted">
                 Arraste a imagem e ajuste o zoom para centralizar
-              </p>
+              </DialogDescription>
             </div>
           </div>
           <button
@@ -219,14 +221,14 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
             <ZoomOut className="w-4 h-4" />
           </button>
 
-          <input
-            type="range"
-            min="1"
-            max="3.5"
-            step="0.05"
+          <ScalarSlider
+            min={1}
+            max={3.5}
+            step={0.05}
             value={zoom}
-            onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
-            className="flex-1 accent-[#d1b5ff] h-1.5 bg-lira-ground rounded-lg cursor-pointer"
+            onValueChange={handleZoomChange}
+            aria-label="Zoom da imagem"
+            className="flex-1"
           />
 
           <button
@@ -266,7 +268,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
             <span>Confirmar Recorte</span>
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

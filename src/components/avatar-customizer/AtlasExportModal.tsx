@@ -14,6 +14,7 @@ import { AvatarComponentSlot } from '../../types/game'
 import { CustomAsset } from '../../types/customAsset'
 import { PixelArtThumbnail } from '../../editor/PixelArtThumbnail'
 import { RasterImage } from '../common/RasterImage'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/Dialog'
 import {
   exportCategoryAtlas,
   filterCategoryAssets,
@@ -118,17 +119,6 @@ export const AtlasExportModal: React.FC<Props> = ({
     }
   }, [])
 
-  useEffect(() => {
-    if (!isOpen) return
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isExporting) {
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, isExporting, onClose])
-
   const visibleAssets = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
     return categoryAssets.filter((asset) => {
@@ -211,18 +201,23 @@ export const AtlasExportModal: React.FC<Props> = ({
   const safePreviewName = sanitizeAtlasFileBaseName(fileBaseName, category)
 
   return (
-    <div
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-lira-ground/80 p-4 font-mono text-lira-ink select-none"
-      onClick={() => {
-        if (!isExporting) onClose()
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open && !isExporting) onClose()
       }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
+      <DialogContent
+        hideCloseButton
+        overlayClassName="z-[110]"
         aria-labelledby="atlas-export-modal-title"
-        onClick={(e) => e.stopPropagation()}
-        className="bg-lira-panel border border-dashed border-lira-rule w-full max-w-2xl rounded-[12px] flex flex-col overflow-hidden max-h-[85vh]"
+        className="z-[110] w-[calc(100vw-2rem)] max-w-2xl max-h-[85vh] p-0 bg-lira-panel border border-dashed border-lira-rule rounded-[12px] flex flex-col overflow-hidden font-mono text-lira-ink select-none"
+        onEscapeKeyDown={(e) => {
+          if (isExporting) e.preventDefault()
+        }}
+        onPointerDownOutside={(e) => {
+          if (isExporting) e.preventDefault()
+        }}
       >
         <div className="px-5 py-4 border-b border-dashed border-lira-rule/60 flex items-center justify-between bg-lira-sidebar">
           <div className="flex items-center gap-3 min-w-0">
@@ -230,7 +225,7 @@ export const AtlasExportModal: React.FC<Props> = ({
               <Download className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2
+              <DialogTitle
                 id="atlas-export-modal-title"
                 className="text-base font-display font-bold text-lira-accent flex items-center gap-2 flex-wrap"
               >
@@ -238,12 +233,12 @@ export const AtlasExportModal: React.FC<Props> = ({
                 <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-[6px] bg-lira-surface text-lira-accent border border-lira-rule">
                   {CATEGORY_NAMES[category] || category}
                 </span>
-              </h2>
-              <p className="text-xs font-mono text-lira-muted">
+              </DialogTitle>
+              <DialogDescription className="text-xs font-mono text-lira-muted">
                 Escolha quais objetos deseja incluir nos arquivos{' '}
                 <strong className="text-lira-ink">.png</strong> e{' '}
                 <strong className="text-lira-ink">.xml</strong>.
-              </p>
+              </DialogDescription>
             </div>
           </div>
 
@@ -535,7 +530,7 @@ export const AtlasExportModal: React.FC<Props> = ({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

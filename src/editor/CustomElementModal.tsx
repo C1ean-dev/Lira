@@ -3,6 +3,8 @@ import { AssetDrawingStudio } from './custom-element/AssetDrawingStudio'
 import { applyPixelLayer, frameLayersWithActiveEdits, hydrateStudioFrames, type PixelLayerEdit } from './custom-element/assetStudioDraft'
 import { generateUUID } from '../utils/uuid'
 import { setRasterImageSource } from '../utils/rasterImageSource'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/Dialog'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/Tabs'
 import React, { useState, useRef, useEffect } from 'react'
 import {
   X,
@@ -2094,58 +2096,79 @@ export const CustomElementModal: React.FC = () => {
   if (!isCustomModalOpen) return null
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="asset-studio-title" className="fixed inset-0 z-[110] flex items-center justify-center bg-lira-ground/80 p-4 select-none font-mono text-lira-ink">
-      <div className="bg-lira-panel border border-dashed border-lira-rule rounded-[12px] w-full max-w-[1440px] overflow-hidden flex flex-col h-[94dvh] max-h-[1000px]">
+    <Dialog
+      open={isCustomModalOpen}
+      onOpenChange={(open) => {
+        if (!open && !isSaving && !isResizingCanvas) setCustomModalOpen(false)
+      }}
+    >
+      <DialogContent
+        hideCloseButton
+        overlayClassName="z-[110]"
+        aria-labelledby="asset-studio-title"
+        className="z-[110] w-[calc(100vw-2rem)] max-w-[1440px] h-[94dvh] max-h-[1000px] p-0 bg-lira-panel border border-dashed border-lira-rule rounded-[12px] overflow-hidden flex flex-col select-none font-mono text-lira-ink"
+        onPointerDownOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => {
+          if (isSaving || isResizingCanvas) {
+            e.preventDefault()
+            return
+          }
+          if (isEyedropperActive) {
+            e.preventDefault()
+            setIsEyedropperActive(false)
+          }
+        }}
+      >
+        <Tabs
+          value={studioMode}
+          onValueChange={(v) => setStudioMode(v as 'draw' | 'crop' | 'compose')}
+          className="flex flex-col flex-1 min-h-0 overflow-hidden"
+        >
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-dashed border-lira-rule/60 bg-lira-sidebar">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-[8px] bg-lira-surface border border-lira-rule flex items-center justify-center text-lira-accent font-display font-bold text-sm">
               ✦
             </div>
             <div>
-              <h2 id="asset-studio-title" className="text-sm font-display font-bold text-lira-accent">
+              <DialogTitle id="asset-studio-title" className="text-sm font-display font-bold text-lira-accent">
                 Estúdio de Elementos
-              </h2>
-              <p className="text-[11px] font-mono text-lira-muted">
+              </DialogTitle>
+              <DialogDescription className="text-[11px] font-mono text-lira-muted">
                 Desenhe, importe imagens e monte seus elementos em um único lugar
-              </p>
+              </DialogDescription>
             </div>
           </div>
 
-          <div role="tablist" aria-label="Ferramentas do estúdio" className="flex flex-wrap bg-lira-ground p-1 rounded-[8px] border border-lira-quiet">
-            <button type="button" role="tab" aria-selected={studioMode === 'draw'} onClick={() => setStudioMode('draw')}
-              className={`px-3 py-1.5 rounded-[6px] text-xs font-mono font-bold flex items-center gap-1.5 ${studioMode === 'draw' ? 'bg-lira-accent text-lira-ground' : 'text-lira-muted hover:text-lira-ink'}`}>
+          <TabsList aria-label="Ferramentas do estúdio" className="flex flex-wrap bg-lira-ground p-1 rounded-[8px] border border-lira-quiet h-auto">
+            <TabsTrigger
+              value="draw"
+              className="px-3 py-1.5 rounded-[6px] border-0 text-xs font-mono font-bold flex items-center gap-1.5 text-lira-muted hover:text-lira-ink data-[state=active]:bg-lira-accent data-[state=active]:text-lira-ground"
+            >
               <Pencil className="w-3.5 h-3.5" />Desenhar
-            </button>
-            <button
-              type="button"
-              role="tab" aria-selected={studioMode === 'crop'} onClick={() => setStudioMode('crop')}
-              className={`px-3 py-1.5 rounded-[6px] text-xs font-mono font-bold transition-colors flex items-center gap-1.5 ${
-                studioMode === 'crop'
-                  ? 'bg-lira-accent text-lira-ground'
-                  : 'text-lira-muted hover:text-lira-ink'
-              }`}
+            </TabsTrigger>
+            <TabsTrigger
+              value="crop"
+              className="px-3 py-1.5 rounded-[6px] border-0 text-xs font-mono font-bold transition-colors flex items-center gap-1.5 text-lira-muted hover:text-lira-ink data-[state=active]:bg-lira-accent data-[state=active]:text-lira-ground"
             >
               <Scissors className="w-3.5 h-3.5" />
               <span>Importar e recortar</span>
-            </button>
+            </TabsTrigger>
 
-            <button
-              type="button"
-              role="tab" aria-selected={studioMode === 'compose'} onClick={() => setStudioMode('compose')}
-              className={`px-3 py-1.5 rounded-[6px] text-xs font-mono font-bold transition-colors flex items-center gap-1.5 ${
-                studioMode === 'compose'
-                  ? 'bg-lira-accent text-lira-ground'
-                  : 'text-lira-muted hover:text-lira-ink'
-              }`}
+            <TabsTrigger
+              value="compose"
+              className="px-3 py-1.5 rounded-[6px] border-0 text-xs font-mono font-bold transition-colors flex items-center gap-1.5 text-lira-muted hover:text-lira-ink data-[state=active]:bg-lira-accent data-[state=active]:text-lira-ground"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Montagem e colisão</span>
-            </button>
-          </div>
+            </TabsTrigger>
+          </TabsList>
 
           <button
+            type="button"
             onClick={() => setCustomModalOpen(false)}
-            className="p-1.5 rounded-[8px] border border-transparent text-lira-muted hover:text-lira-ink hover:bg-lira-surface hover:border-lira-rule transition-colors"
+            disabled={isSaving || isResizingCanvas}
+            aria-label="Fechar"
+            className="p-1.5 rounded-[8px] border border-transparent text-lira-muted hover:text-lira-ink hover:bg-lira-surface hover:border-lira-rule transition-colors disabled:opacity-50"
           >
             <X className="w-5 h-5" />
           </button>
@@ -2153,88 +2176,96 @@ export const CustomElementModal: React.FC = () => {
 
         <div className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-y-auto lg:overflow-hidden">
           <div className="flex-1 min-h-[420px] min-w-0 p-4 flex flex-col gap-3 overflow-hidden">
-            {studioMode === 'draw' ? (
-              <AssetDrawingStudio key={drawingLayer?.id || newLayerId.current}
-                width={Math.max(1, Math.round(drawingLayer?.origWidth || drawingLayer?.width || blankCanvasSize.width))}
-                height={Math.max(1, Math.round(drawingLayer?.origHeight || drawingLayer?.height || blankCanvasSize.height))}
-                source={drawingLayer?.dataUrl} preservedRaster={drawingLayer?.preservedRaster} layerName={drawingLayer?.name} onChange={handlePixelChange} />
-            ) : studioMode === 'crop' ? (
-              <CropStudio
-                sourceImage={sourceImage}
-                sourceImageSrc={sourceImageSrc}
-                zoom={zoom}
-                setZoom={setZoom}
-                snapToGrid={snapToGrid}
-                setSnapToGrid={setSnapToGrid}
-                gridSnapSize={gridSnapSize}
-                setGridSnapSize={setGridSnapSize}
-                selection={selection}
-                setSelection={setSelection}
-                isEyedropperActive={isEyedropperActive}
-                mainCanvasRef={mainCanvasRef}
-                fileInputRef={fileInputRef}
-                onUploadImage={handleFileUpload}
-                onDropFile={processFile}
-                onCanvasMouseDown={handleCanvasMouseDown}
-                onCanvasMouseMove={handleCanvasMouseMove}
-                onCanvasMouseUp={handleCanvasMouseUp}
-                onCropAndSaveClip={handleSaveCurrentCropToLibrary}
-                tileWidth={tileWidth}
-                tileHeight={tileHeight}
-                pixelWidth={pixelWidth}
-                pixelHeight={pixelHeight}
-                onSetBoardSizeInTiles={setBoardSizeInTiles}
-                onSetPixelSize={setPixelSize}
-                onAutoCropToContent={handleAutoCropToContent}
-                scaleFitMode={scaleFitMode}
-              />
-            ) : (
-              <CompositionStudio
-                elementType={elementType}
-                tileWidth={tileWidth}
-                tileHeight={tileHeight}
-                pixelWidth={pixelWidth}
-                pixelHeight={pixelHeight}
-                setBoardSizeInTiles={setBoardSizeInTiles}
-                composeCanvasRef={composeCanvasRef}
-                composeTool={composeTool}
-                setComposeTool={setComposeTool}
-                composeZoom={composeZoom}
-                setComposeZoom={setComposeZoom}
-                showCollisionOverlay={showCollisionOverlay}
-                setShowCollisionOverlay={setShowCollisionOverlay}
-                collisionGrid={collisionGrid}
-                onSetAllCollision={handleSetAllCollision}
-                onSetBottomHalfCollision={handleSetBottomHalfCollision}
-                onClearSeats={() => setSeatGrid(prev => prev.map(row => row.map(() => false)))}
-                isHouse={isHouse}
-                onClearDoors={() => {
-                  const ceilW = Math.max(1, Math.ceil(tileWidth))
-                  const ceilH = Math.max(1, Math.ceil(tileHeight))
-                  const defaults = resolveHouseDoorCells(ceilW, ceilH, DEFAULT_HOUSE_SHELL)
-                  const next = Array.from({ length: ceilH }, () => Array(ceilW).fill(false))
-                  for (const d of defaults) {
-                    if (next[d.row]?.[d.col] !== undefined) next[d.row][d.col] = true
-                  }
-                  setDoorGrid(next)
-                }}
-                onFitLayersToBoard={handleFitLayersToBoard}
-                onComposeMouseDown={handleComposeCanvasMouseDown}
-                onComposeMouseMove={handleComposeCanvasMouseMove}
-                onComposeMouseUp={handleComposeCanvasMouseUp}
-                activeDirection={activeDirection}
-                onSelectDirection={handleSelectDirection}
-                directionalFramesCount={{
-                  down: (directionalFrames.down?.length || 0) + (activeDirection === 'down' && frames.length === 0 && compositeLayers.length > 0 ? 1 : 0),
-                  left: (directionalFrames.left?.length || 0) + (activeDirection === 'left' && frames.length === 0 && compositeLayers.length > 0 ? 1 : 0),
-                  up: (directionalFrames.up?.length || 0) + (activeDirection === 'up' && frames.length === 0 && compositeLayers.length > 0 ? 1 : 0),
-                  right: (directionalFrames.right?.length || 0) + (activeDirection === 'right' && frames.length === 0 && compositeLayers.length > 0 ? 1 : 0),
-                }}
-                directionalDimensions={directionalDimensions}
-                onCopyFromDownDirection={handleCopyFromDownDirection}
-                onAutoMirrorLeftRight={handleAutoMirrorLeftRight}
-              />
-            )}
+            <TabsContent value="draw" className="mt-0 flex-1 min-h-0 flex flex-col gap-3 data-[state=inactive]:hidden">
+              {studioMode === 'draw' && (
+                <AssetDrawingStudio key={drawingLayer?.id || newLayerId.current}
+                  width={Math.max(1, Math.round(drawingLayer?.origWidth || drawingLayer?.width || blankCanvasSize.width))}
+                  height={Math.max(1, Math.round(drawingLayer?.origHeight || drawingLayer?.height || blankCanvasSize.height))}
+                  source={drawingLayer?.dataUrl} preservedRaster={drawingLayer?.preservedRaster} layerName={drawingLayer?.name} onChange={handlePixelChange} />
+              )}
+            </TabsContent>
+            <TabsContent value="crop" className="mt-0 flex-1 min-h-0 flex flex-col gap-3 data-[state=inactive]:hidden">
+              {studioMode === 'crop' && (
+                <CropStudio
+                  sourceImage={sourceImage}
+                  sourceImageSrc={sourceImageSrc}
+                  zoom={zoom}
+                  setZoom={setZoom}
+                  snapToGrid={snapToGrid}
+                  setSnapToGrid={setSnapToGrid}
+                  gridSnapSize={gridSnapSize}
+                  setGridSnapSize={setGridSnapSize}
+                  selection={selection}
+                  setSelection={setSelection}
+                  isEyedropperActive={isEyedropperActive}
+                  mainCanvasRef={mainCanvasRef}
+                  fileInputRef={fileInputRef}
+                  onUploadImage={handleFileUpload}
+                  onDropFile={processFile}
+                  onCanvasMouseDown={handleCanvasMouseDown}
+                  onCanvasMouseMove={handleCanvasMouseMove}
+                  onCanvasMouseUp={handleCanvasMouseUp}
+                  onCropAndSaveClip={handleSaveCurrentCropToLibrary}
+                  tileWidth={tileWidth}
+                  tileHeight={tileHeight}
+                  pixelWidth={pixelWidth}
+                  pixelHeight={pixelHeight}
+                  onSetBoardSizeInTiles={setBoardSizeInTiles}
+                  onSetPixelSize={setPixelSize}
+                  onAutoCropToContent={handleAutoCropToContent}
+                  scaleFitMode={scaleFitMode}
+                />
+              )}
+            </TabsContent>
+            <TabsContent value="compose" className="mt-0 flex-1 min-h-0 flex flex-col gap-3 data-[state=inactive]:hidden">
+              {studioMode === 'compose' && (
+                <CompositionStudio
+                  elementType={elementType}
+                  tileWidth={tileWidth}
+                  tileHeight={tileHeight}
+                  pixelWidth={pixelWidth}
+                  pixelHeight={pixelHeight}
+                  setBoardSizeInTiles={setBoardSizeInTiles}
+                  composeCanvasRef={composeCanvasRef}
+                  composeTool={composeTool}
+                  setComposeTool={setComposeTool}
+                  composeZoom={composeZoom}
+                  setComposeZoom={setComposeZoom}
+                  showCollisionOverlay={showCollisionOverlay}
+                  setShowCollisionOverlay={setShowCollisionOverlay}
+                  collisionGrid={collisionGrid}
+                  onSetAllCollision={handleSetAllCollision}
+                  onSetBottomHalfCollision={handleSetBottomHalfCollision}
+                  onClearSeats={() => setSeatGrid(prev => prev.map(row => row.map(() => false)))}
+                  isHouse={isHouse}
+                  onClearDoors={() => {
+                    const ceilW = Math.max(1, Math.ceil(tileWidth))
+                    const ceilH = Math.max(1, Math.ceil(tileHeight))
+                    const defaults = resolveHouseDoorCells(ceilW, ceilH, DEFAULT_HOUSE_SHELL)
+                    const next = Array.from({ length: ceilH }, () => Array(ceilW).fill(false))
+                    for (const d of defaults) {
+                      if (next[d.row]?.[d.col] !== undefined) next[d.row][d.col] = true
+                    }
+                    setDoorGrid(next)
+                  }}
+                  onFitLayersToBoard={handleFitLayersToBoard}
+                  onComposeMouseDown={handleComposeCanvasMouseDown}
+                  onComposeMouseMove={handleComposeCanvasMouseMove}
+                  onComposeMouseUp={handleComposeCanvasMouseUp}
+                  activeDirection={activeDirection}
+                  onSelectDirection={handleSelectDirection}
+                  directionalFramesCount={{
+                    down: (directionalFrames.down?.length || 0) + (activeDirection === 'down' && frames.length === 0 && compositeLayers.length > 0 ? 1 : 0),
+                    left: (directionalFrames.left?.length || 0) + (activeDirection === 'left' && frames.length === 0 && compositeLayers.length > 0 ? 1 : 0),
+                    up: (directionalFrames.up?.length || 0) + (activeDirection === 'up' && frames.length === 0 && compositeLayers.length > 0 ? 1 : 0),
+                    right: (directionalFrames.right?.length || 0) + (activeDirection === 'right' && frames.length === 0 && compositeLayers.length > 0 ? 1 : 0),
+                  }}
+                  directionalDimensions={directionalDimensions}
+                  onCopyFromDownDirection={handleCopyFromDownDirection}
+                  onAutoMirrorLeftRight={handleAutoMirrorLeftRight}
+                />
+              )}
+            </TabsContent>
           </div>
 
           <div className="w-full lg:w-80 xl:w-96 bg-lira-sidebar border-l border-lira-quiet p-4 flex flex-col gap-4 overflow-y-auto shrink-0">
@@ -2385,12 +2416,15 @@ export const CustomElementModal: React.FC = () => {
 
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => setCustomModalOpen(false)}
-              className="px-4 py-2 rounded-[8px] text-xs font-mono font-bold text-lira-muted hover:text-lira-ink bg-lira-surface border border-lira-rule hover:border-lira-accent transition-colors"
+              disabled={isSaving || isResizingCanvas}
+              className="px-4 py-2 rounded-[8px] text-xs font-mono font-bold text-lira-muted hover:text-lira-ink bg-lira-surface border border-lira-rule hover:border-lira-accent transition-colors disabled:opacity-50"
             >
               Cancelar
             </button>
             <button
+              type="button"
               onClick={handleSaveAsset}
               disabled={isSaving || isResizingCanvas}
               className="px-6 py-2 rounded-[8px] text-xs font-mono font-black bg-lira-accent hover:bg-lira-ink text-lira-ground border-2 border-lira-accent hover:border-lira-ink transition-colors flex items-center gap-1.5"
@@ -2400,7 +2434,8 @@ export const CustomElementModal: React.FC = () => {
             </button>
           </div>
         </div>
-      </div>
-    </div>
+        </Tabs>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -11,6 +11,8 @@ import { SpotifyLoginControls } from './SpotifyLoginControls'
 import { useSpotifyLogin } from '../../hooks/useSpotifyLogin'
 import { stopDjForEveryone } from '../../services/stopDjForEveryone'
 import { resolveZoneDisplay } from '../../utils/resolveZoneDisplay'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/Dialog'
+import { ScalarSlider } from '../ui/Slider'
 
 export const SpotifyJamModal: React.FC = () => {
   const isModalOpen = useSpotifyJamStore((s) => s.isModalOpen)
@@ -73,13 +75,15 @@ export const SpotifyJamModal: React.FC = () => {
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="spotify-dj-title"
-      className="fixed inset-0 z-[105] flex items-center justify-center p-4 bg-lira-ground/80 select-none font-mono"
-    >
-      <div className="bg-lira-panel border border-dashed border-lira-rule rounded-xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]">
+    <Dialog open onOpenChange={(next) => { if (!next && !djLoading) handleCloseDj() }}>
+      <DialogContent
+        hideCloseButton
+        aria-labelledby="spotify-dj-title"
+        overlayClassName="z-[105] bg-lira-ground/80"
+        className="z-[105] max-w-md p-0 rounded-xl overflow-hidden flex flex-col max-h-[90vh] select-none font-mono"
+        onEscapeKeyDown={(e) => { if (djLoading) e.preventDefault() }}
+        onPointerDownOutside={(e) => { if (djLoading) e.preventDefault() }}
+      >
         <div className="px-5 py-4 border-b border-dashed border-lira-rule/60 bg-lira-sidebar flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-lira-online/15 border border-lira-online/40 text-lira-online flex items-center justify-center">
@@ -87,14 +91,14 @@ export const SpotifyJamModal: React.FC = () => {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 id="spotify-dj-title" className="text-base font-display font-bold text-lira-accent">DJ</h2>
+                <DialogTitle id="spotify-dj-title" className="text-base font-display font-bold text-lira-accent">DJ</DialogTitle>
                 {currentZone && (
                   <span className="text-[10px] px-2 py-0.5 rounded bg-lira-online/15 text-lira-online border border-lira-online/40 font-mono font-bold uppercase tracking-wider">
                     {currentZone.name}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-lira-muted">Músicas exclusivas para quem estiver nesta sala</p>
+              <DialogDescription className="text-xs text-lira-muted">Músicas exclusivas para quem estiver nesta sala</DialogDescription>
             </div>
           </div>
           <button
@@ -157,17 +161,13 @@ export const SpotifyJamModal: React.FC = () => {
                 >
                   {isMuted ? <VolumeX className="w-4 h-4 text-lira-error" /> : <Volume2 className="w-4 h-4" />}
                 </button>
-                <input
-                  type="range"
+                <ScalarSlider
+                  size="sm"
                   aria-label="Volume do DJ"
-                  min="0"
-                  max="200"
+                  min={0}
+                  max={200}
                   value={isMuted ? 0 : volume}
-                  onChange={(e) => {
-                    const v = Number(e.target.value)
-                    setVolume(v)
-                  }}
-                  className="w-full h-1 bg-lira-ground rounded-lg appearance-none cursor-pointer accent-[var(--accent)]"
+                  onValueChange={setVolume}
                 />
                 <span className="text-xs text-lira-muted font-mono tabular-nums w-8 text-right">
                   {isMuted ? '0%' : `${volume}%`}
@@ -187,7 +187,7 @@ export const SpotifyJamModal: React.FC = () => {
             Fechar
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

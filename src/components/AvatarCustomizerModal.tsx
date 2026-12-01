@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { X, Check, Eye, EyeOff } from 'lucide-react'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/Dialog'
 import { CustomDropdown } from './common/CustomDropdown'
 import { MoonPhaseIcon } from './common/MoonPhaseIcon'
 import { useGameStore } from '../store/useGameStore'
@@ -284,53 +285,74 @@ export const AvatarCustomizerModal: React.FC<Props> = ({ isOpen, onClose }) => {
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-lira-ground/80 p-2 sm:p-4 select-none font-mono text-lira-ink">
-      <div className="bg-lira-panel border border-dashed border-lira-rule rounded-[12px] w-full max-w-5xl lg:max-w-6xl overflow-hidden flex flex-col h-[94vh] sm:h-[680px]">
-        <div className="flex flex-wrap items-center justify-between px-3 sm:px-6 py-2.5 sm:py-3 border-b border-dashed border-lira-rule/60 bg-lira-sidebar gap-2">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <h2 className="text-sm sm:text-base font-display font-bold text-lira-accent tracking-tight">Editar Avatar</h2>
-            <div className="hidden sm:block h-4 w-px bg-lira-quiet" />
-            <div className="flex items-center gap-1.5 bg-lira-ground px-2.5 py-1 rounded-[8px] border border-lira-rule">
-              <span className="text-[11px] font-mono font-semibold text-lira-muted">Nome:</span>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Seu Nickname"
-                maxLength={32}
-                className="bg-transparent text-xs font-mono font-bold text-lira-ink focus:outline-none w-24 sm:w-36 md:w-48"
-              />
-            </div>
+    <>
+      <Dialog
+        open={isOpen}
+        onOpenChange={(open) => {
+          if (!open && !editingPreset?.isOpen) onClose()
+        }}
+      >
+        <DialogContent
+          hideCloseButton
+          overlayClassName="z-[100]"
+          className="z-[100] w-[calc(100vw-1rem)] sm:w-[calc(100vw-2rem)] max-w-5xl lg:max-w-6xl p-0 bg-lira-panel border border-dashed border-lira-rule rounded-[12px] overflow-hidden flex flex-col h-[94vh] sm:h-[680px] select-none font-mono text-lira-ink"
+          onEscapeKeyDown={(e) => {
+            if (editingPreset?.isOpen) e.preventDefault()
+          }}
+          onPointerDownOutside={(e) => {
+            if (editingPreset?.isOpen) e.preventDefault()
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between px-3 sm:px-6 py-2.5 sm:py-3 border-b border-dashed border-lira-rule/60 bg-lira-sidebar gap-2">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <DialogTitle className="text-sm sm:text-base font-display font-bold text-lira-accent tracking-tight">Editar Avatar</DialogTitle>
+              <DialogDescription className="sr-only">
+                Personalize aparência, nome, status, efeitos e pet do seu avatar.
+              </DialogDescription>
+              <div className="hidden sm:block h-4 w-px bg-lira-quiet" />
+              <div className="flex items-center gap-1.5 bg-lira-ground px-2.5 py-1 rounded-[8px] border border-lira-rule">
+                <span className="text-[11px] font-mono font-semibold text-lira-muted">Nome:</span>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Seu Nickname"
+                  maxLength={32}
+                  className="bg-transparent text-xs font-mono font-bold text-lira-ink focus:outline-none w-24 sm:w-36 md:w-48"
+                />
+              </div>
 
-            <CustomDropdown<PresenceStatus>
-              value={status}
-              options={statusDropdownOptions}
-              onChange={setStatus}
-              labelPrefix="Status:"
-              buttonClassName="bg-lira-surface hover:border-lira-accent border-lira-rule text-xs py-1"
-            />
-
-            <div className="hidden sm:block">
-              <CustomDropdown<'show' | 'hide'>
-                value={showNameTags ? 'show' : 'hide'}
-                options={[
-                  { value: 'show', label: 'Mostrar', icon: <Eye className="w-3.5 h-3.5 text-lira-accent" /> },
-                  { value: 'hide', label: 'Ocultar', icon: <EyeOff className="w-3.5 h-3.5 text-lira-muted" /> },
-                ]}
-                onChange={(val) => setShowNameTags(val === 'show')}
-                labelPrefix="Nomes:"
+              <CustomDropdown<PresenceStatus>
+                value={status}
+                options={statusDropdownOptions}
+                onChange={setStatus}
+                labelPrefix="Status:"
                 buttonClassName="bg-lira-surface hover:border-lira-accent border-lira-rule text-xs py-1"
-                title="Mostrar ou ocultar nomes em cima do personagem e do pet"
               />
+
+              <div className="hidden sm:block">
+                <CustomDropdown<'show' | 'hide'>
+                  value={showNameTags ? 'show' : 'hide'}
+                  options={[
+                    { value: 'show', label: 'Mostrar', icon: <Eye className="w-3.5 h-3.5 text-lira-accent" /> },
+                    { value: 'hide', label: 'Ocultar', icon: <EyeOff className="w-3.5 h-3.5 text-lira-muted" /> },
+                  ]}
+                  onChange={(val) => setShowNameTags(val === 'show')}
+                  labelPrefix="Nomes:"
+                  buttonClassName="bg-lira-surface hover:border-lira-accent border-lira-rule text-xs py-1"
+                  title="Mostrar ou ocultar nomes em cima do personagem e do pet"
+                />
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar"
+              className="p-1.5 rounded-[8px] border border-transparent text-lira-muted hover:text-lira-ink hover:bg-lira-surface hover:border-lira-rule transition-colors ml-auto sm:ml-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-[8px] border border-transparent text-lira-muted hover:text-lira-ink hover:bg-lira-surface hover:border-lira-rule transition-colors ml-auto sm:ml-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
 
         <div className="flex md:hidden overflow-x-auto p-1.5 bg-lira-sidebar border-b border-dashed border-lira-rule/60 gap-1.5 shrink-0">
           {CATEGORIES.map((cat) => {
@@ -426,6 +448,7 @@ export const AvatarCustomizerModal: React.FC<Props> = ({ isOpen, onClose }) => {
             Cancelar
           </button>
           <button
+            type="button"
             onClick={handleSave}
             className="px-6 sm:px-7 py-2 sm:py-2.5 rounded-[8px] text-xs font-mono font-extrabold bg-lira-accent hover:bg-lira-ink text-lira-ground border-2 border-lira-accent hover:border-lira-ink transition-colors flex items-center gap-1.5"
           >
@@ -433,7 +456,8 @@ export const AvatarCustomizerModal: React.FC<Props> = ({ isOpen, onClose }) => {
             <span>Feito</span>
           </button>
         </div>
-      </div>
+        </DialogContent>
+      </Dialog>
 
       {editingPreset?.isOpen && (
         <AvatarPixelArtModal
@@ -450,6 +474,6 @@ export const AvatarCustomizerModal: React.FC<Props> = ({ isOpen, onClose }) => {
           onSave={handleSavePresetFromStudio}
         />
       )}
-    </div>
+    </>
   )
 }

@@ -8,6 +8,14 @@ import { useMediaStore } from '../../store/useMediaStore'
 
 vi.mock('../../data/nativeAssets.json', () => ({ default: { categories: [], assets: [] } }))
 
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((res) => { resolve = res })
