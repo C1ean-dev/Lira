@@ -48,6 +48,8 @@ export interface PlacedFurniture {
   direction?: 'down' | 'left' | 'up' | 'right'
   tintColor?: string
   houseName?: string
+  houseOwnerId?: string
+  houseOwnerName?: string
   consumptionStage?: 0 | 1 | 2 | 3
   light?: FurnitureLightConfig
 }
@@ -91,6 +93,8 @@ export interface HouseInteriorSpace {
   houseId: string
   defId: string
   name: string
+  ownerId?: string
+  ownerName?: string
   width: number
   height: number
   tileSize: number

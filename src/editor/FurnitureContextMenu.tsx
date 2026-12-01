@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { Move, Trash2, Palette, X, Check, Pencil, RotateCw, Lightbulb, DoorOpen, Home } from 'lucide-react'
+import { Move, Trash2, Palette, X, Check, Pencil, RotateCw, Lightbulb, DoorOpen, Home, Crown, Lock } from 'lucide-react'
 import { selectActiveMapData, useMapStore } from '../store/useMapStore'
+import { useGameStore } from '../store/useGameStore'
 import { useCustomAssetsStore } from '../store/useCustomAssetsStore'
 import { FURNITURE_CATALOG } from '../engine/Constants'
 import { PeerManager } from '../p2p/PeerManager'
@@ -8,8 +9,15 @@ import { Direction } from '../types/game'
 import { DEFAULT_FURNITURE_LIGHT, DEFAULT_HOUSE_SHELL, type FurnitureLightConfig, type HouseShellConfig } from '../types/customAsset'
 import { enterHouse } from '../services/houseNavigation'
 import { findBorderWallType } from '../engine/houseInterior'
+import {
+  canPlayerEditHouse,
+  getHouseOwner,
+  isPlayerHouseOwner,
+  resolveHouseOwnerDisplayName,
+} from '../engine/houseOwnership'
 import { FurnitureLightControls } from './custom-element/FurnitureLightControls'
 import { HouseConfigControls } from './custom-element/HouseConfigControls'
+import { broadcastRootMapSync, buildHouseOwnerControlProps } from './custom-element/houseOwnerControl'
 
 const TINT_PALETTE = [
   { name: 'Original', color: undefined },
@@ -38,8 +46,13 @@ export const FurnitureContextMenu: React.FC = () => {
     updateFurniture,
     removeFurnitureById,
     updateHouseInteriorConfig,
+    setHouseOwner,
     isEditorOpen,
   } = useMapStore()
+
+  const localPlayer = useGameStore((s) => s.localPlayer)
+  const remotePlayers = useGameStore((s) => s.remotePlayers)
+  const friendProfiles = useGameStore((s) => s.friendProfiles)
 
   const [showColorPalette, setShowColorPalette] = useState<boolean>(false)
   const [showLightPanel, setShowLightPanel] = useState<boolean>(false)
@@ -48,9 +61,13 @@ export const FurnitureContextMenu: React.FC = () => {
   const selectedFurn = selectedPlacedFurnitureId
     ? activeMap.furniture.find((f) => f.id === selectedPlacedFurnitureId)
     : null
+  const customAsset = selectedFurn ? useCustomAssetsStore.getState().getAssetById(selectedFurn.defId) : undefined
+  const isHouse = Boolean(customAsset?.houseShell)
+  const houseOwner = selectedFurn && isHouse ? getHouseOwner(rootMapData, selectedFurn.id) : null
+  const canEditSelectedHouse = selectedFurn && isHouse ? canPlayerEditHouse(rootMapData, selectedFurn.id, localPlayer) : true
 
   const handleRotate = useCallback(() => {
-    if (!selectedFurn) return
+    if (!selectedFurn || (isHouse && !canEditSelectedHouse)) return
     const order: Direction[] = ['down', 'left', 'up', 'right']
     const curDir: Direction = selectedFurn.direction || (
       selectedFurn.rotation === 90 ? 'left' :
@@ -74,6 +91,7 @@ export const FurnitureContextMenu: React.FC = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       if (e.key === 'r' || e.key === 'R') {
+        if (isHouse && !canEditSelectedHouse) return
         e.preventDefault()
         handleRotate()
       } else if (e.key === 'Escape') {
@@ -84,6 +102,7 @@ export const FurnitureContextMenu: React.FC = () => {
         setShowLightPanel(false)
         setShowHousePanel(false)
       } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        if (isHouse && !canEditSelectedHouse) return
         e.preventDefault()
         const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
         const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
@@ -97,27 +116,25 @@ export const FurnitureContextMenu: React.FC = () => {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isEditorOpen, selectedFurn, handleRotate, setSelectedPlacedFurnitureId, setIsMovingFurniture, activeMap.width, activeMap.height, updateFurniture])
+  }, [isEditorOpen, selectedFurn, isHouse, canEditSelectedHouse, handleRotate, setSelectedPlacedFurnitureId, setIsMovingFurniture, activeMap.width, activeMap.height, updateFurniture])
 
   if (!isEditorOpen || !selectedPlacedFurnitureId || !selectedFurn) {
     return null
   }
 
-  const customAsset = useCustomAssetsStore.getState().getAssetById(selectedFurn.defId)
   const furnDef = customAsset || FURNITURE_CATALOG.find((f) => f.id === selectedFurn.defId)
-  const isHouse = Boolean(customAsset?.houseShell)
   const existingInterior = isHouse ? rootMapData.houseInteriors?.[selectedFurn.id] : undefined
   const furnName = selectedFurn.houseName || existingInterior?.name || furnDef?.name || 'Mobília Selecionada'
+  const ownerDisplayName = houseOwner
+    ? resolveHouseOwnerDisplayName(houseOwner, localPlayer, remotePlayers, friendProfiles)
+    : ''
+  const isLocalOwner = Boolean(houseOwner && isPlayerHouseOwner(houseOwner.ownerId, localPlayer))
 
   const handleDelete = () => {
+    if (isHouse && !canEditSelectedHouse) return
     removeFurnitureById(selectedFurn.id)
     if (isHouse) {
-      PeerManager.getInstance().broadcast({
-        type: 'MAP_SYNC',
-        senderId: 'host',
-        payload: { mapData: useMapStore.getState().mapData },
-        timestamp: Date.now(),
-      })
+      broadcastRootMapSync()
     } else {
       PeerManager.getInstance().sendMapEdit('remove_furniture', { id: selectedFurn.id, x: selectedFurn.x, y: selectedFurn.y })
     }
@@ -172,13 +189,74 @@ export const FurnitureContextMenu: React.FC = () => {
     defaultZoneColor: existingInterior?.accentColor ?? selectedFurn.tintColor ?? customAsset?.houseShell?.defaultZoneColor ?? DEFAULT_HOUSE_SHELL.defaultZoneColor,
   }
 
-  const syncRootMap = () => {
-    PeerManager.getInstance().broadcast({
-      type: 'MAP_SYNC',
-      senderId: 'host',
-      payload: { mapData: useMapStore.getState().mapData },
-      timestamp: Date.now(),
-    })
+  const ownerConfig = isHouse
+    ? buildHouseOwnerControlProps({
+        houseId: selectedFurn.id,
+        mapData: rootMapData,
+        localPlayer,
+        remotePlayers,
+        friendProfiles,
+        onSetOwner: (owner) => {
+          const res = setHouseOwner(selectedFurn.id, owner)
+          if (res.ok) broadcastRootMapSync()
+        },
+      })
+    : undefined
+
+  if (isHouse && !canEditSelectedHouse) {
+    return (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 font-mono text-lira-ink">
+        <div className="bg-lira-panel px-4 py-2.5 rounded-[12px] border border-dashed border-lira-amber/60 flex items-center gap-3">
+          <div className="flex items-center gap-2 pr-3 border-r border-dashed border-lira-rule/60">
+            <div
+              className="w-3.5 h-3.5 rounded-[4px] border border-lira-rule shrink-0"
+              style={{
+                backgroundColor: selectedFurn.tintColor || furnDef?.iconColor || '#f59e0b',
+              }}
+            />
+            <span className="text-xs font-mono font-bold text-lira-ink max-w-[140px] truncate">{furnName}</span>
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-lira-amber/15 border border-lira-amber/40 text-lira-amber text-[10px] font-bold">
+              <Crown className="w-3 h-3 shrink-0" />
+              <span>Dono: {ownerDisplayName}</span>
+            </span>
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-lira-muted">
+            <Lock className="w-3.5 h-3.5 text-lira-amber shrink-0" />
+            <span>Somente o dono pode editar</span>
+          </span>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedPlacedFurnitureId(null)
+              setShowHousePanel(false)
+              enterHouse(selectedFurn.id)
+            }}
+            className="px-3 py-1.5 rounded-[8px] bg-lira-online hover:bg-lira-ink text-lira-ground text-xs font-mono font-bold flex items-center gap-1.5 transition-colors"
+            title="Entrar nesta casa como visitante"
+          >
+            <DoorOpen className="w-3.5 h-3.5" />
+            <span>Entrar no Interior</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedPlacedFurnitureId(null)
+              setIsMovingFurniture(false)
+              setShowColorPalette(false)
+              setShowLightPanel(false)
+              setShowHousePanel(false)
+            }}
+            className="p-1.5 text-lira-muted hover:text-lira-ink rounded-[6px] hover:bg-lira-surface transition-colors ml-1"
+            title="Fechar seleção"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -201,7 +279,7 @@ export const FurnitureContextMenu: React.FC = () => {
             houseName={selectedFurn.houseName ?? existingInterior?.name ?? customAsset?.name ?? ''}
             onChangeHouseName={(name) => {
               updateHouseInteriorConfig(selectedFurn.id, { name })
-              syncRootMap()
+              broadcastRootMapSync()
             }}
             houseShell={liveHouseShell}
             onChange={(next) => {
@@ -210,8 +288,9 @@ export const FurnitureContextMenu: React.FC = () => {
                 height: next.defaultInteriorHeight,
                 wallType: next.defaultInteriorWall,
               })
-              syncRootMap()
+              broadcastRootMapSync()
             }}
+            ownerConfig={ownerConfig}
           />
           <button
             type="button"
@@ -300,6 +379,12 @@ export const FurnitureContextMenu: React.FC = () => {
             }}
           />
           <span className="text-xs font-mono font-bold text-lira-ink max-w-[140px] truncate">{furnName}</span>
+          {isHouse && isLocalOwner && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-lira-online/15 border border-lira-online/40 text-lira-online text-[10px] font-bold shrink-0">
+              <Crown className="w-2.5 h-2.5" />
+              <span>Sua casa</span>
+            </span>
+          )}
         </div>
 
         <button

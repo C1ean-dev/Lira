@@ -19,6 +19,7 @@ import {
   AudioLines,
   Zap,
   Radio,
+  PhoneOff,
 } from 'lucide-react'
 
 const NOISE_ENGINES = [
@@ -45,6 +46,8 @@ import { useChatStore } from '../../store/useChatStore'
 import { RoomSettingsModal } from '../RoomSettingsModal'
 import { noiseSuppressionDisplay, resolveNoiseProcessorPreference } from '../../media/noiseSuppressionStatus'
 import { NoiseSuppressionNotice } from '../common/NoiseSuppressionNotice'
+import { findOwnedHouse } from '../../engine/houseOwnership'
+import { enterHouse } from '../../services/houseNavigation'
 
 interface Props {
   onToggleScreenShare: () => void
@@ -89,8 +92,16 @@ export const CallControlsBar: React.FC<Props> = ({
   }
 
   const localPlayer = useGameStore((s) => s.localPlayer)
-  const zones = useMapStore((s) => s.mapData.zones)
+  const mapData = useMapStore((s) => s.mapData)
+  const zones = mapData.zones
   const currentZone = zones?.find((z) => z.id === localPlayer.currentZoneId)
+  const ownedHouse = React.useMemo(
+    () => findOwnedHouse(mapData, localPlayer),
+    [mapData, localPlayer.id, localPlayer.gameId]
+  )
+  const canLeaveCallToOwnedHouse = Boolean(
+    ownedHouse && (localPlayer.currentHouseId ?? null) !== ownedHouse.houseId
+  )
 
   const [isRoomSettingsOpen, setIsRoomSettingsOpen] = React.useState(false)
   const [isActiveStreamMenuOpen, setIsActiveStreamMenuOpen] = React.useState(false)
@@ -453,6 +464,18 @@ export const CallControlsBar: React.FC<Props> = ({
           <LogOut className="w-3.5 h-3.5" />
           <span>Minimizar</span>
         </button>
+
+        {canLeaveCallToOwnedHouse && (
+          <button
+            type="button"
+            onClick={() => ownedHouse && enterHouse(ownedHouse.houseId)}
+            aria-label="Sair da chamada"
+            title={`Sair da chamada e ir para sua casa (${ownedHouse?.name || 'Sua Casa'})`}
+            className="p-2.5 rounded-[8px] bg-lira-error/15 border border-lira-error/40 hover:bg-lira-error text-lira-error hover:text-lira-ground transition-colors shrink-0"
+          >
+            <PhoneOff className="w-4 h-4" />
+          </button>
+        )}
       </div>
     </div>
 

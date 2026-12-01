@@ -287,6 +287,8 @@ export const LobbyModal: React.FC<Props> = ({
         const spawnY = loadedMap.spawnPoint?.y ?? 20
         playerPayload.x = spawnX
         playerPayload.y = spawnY
+      } else {
+        setActiveSpaceId(null)
       }
 
       await Promise.all([
@@ -340,6 +342,8 @@ export const LobbyModal: React.FC<Props> = ({
         const spawnY = loadedMap.spawnPoint?.y ?? 20
         playerPayload.x = spawnX
         playerPayload.y = spawnY
+      } else {
+        setActiveSpaceId(null)
       }
 
       const manager = PeerManager.getInstance()
