@@ -136,14 +136,14 @@ describe('chatClickableLinks and copy message content', () => {
             senderName: 'Aravon',
             channelId: 'general',
             timestamp: 1000,
-            content: '@meow veja esse video https://youtube.com/watch?v=xyz',
-            mentions: [{ kind: 'pet', id: 'pet1', name: 'meow', start: 0, end: 5 }],
+            content: '@Ana veja esse video https://youtube.com/watch?v=xyz',
+            mentions: [{ kind: 'person', id: 'user1', name: 'Ana', start: 0, end: 4 }],
           },
         ],
       })
 
       const html = renderToStaticMarkup(<ChatDrawer />)
-      expect(html).toContain('>@meow</span>')
+      expect(html).toContain('>@Ana</span>')
       expect(html).toContain('href="https://youtube.com/watch?v=xyz"')
     })
   })

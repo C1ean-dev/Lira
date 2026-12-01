@@ -1,8 +1,7 @@
 import { useGameStore } from '../store/useGameStore'
 import { useMediaStore } from '../store/useMediaStore'
 import { PeerManager } from '../p2p/PeerManager'
-import { speakPetReply } from './petSpeech'
-import { createCallTts } from './callTtsCore'
+import { speakTtsText, createCallTts } from './callTtsCore'
 
 type Payload = { id: string; zoneId: string; text: string }
 const core = createCallTts({
@@ -22,7 +21,7 @@ const core = createCallTts({
     const local = game.localPlayer
     const remote = game.remotePlayers[senderId] || Object.values(game.remotePlayers).find(player => player.id === senderId || player.gameId === senderId)
     const volume = senderId === local.id ? media.outputVolume / 100 : media.getEffectiveParticipantVolume(senderId, remote?.name)
-    speakPetReply(text, { isDeafened: media.isDeafened, outputVolume: volume * 100 }, window.speechSynthesis, SpeechSynthesisUtterance)
+    speakTtsText(text, { isDeafened: media.isDeafened, outputVolume: volume * 100 }, window.speechSynthesis, SpeechSynthesisUtterance)
   },
 })
 
