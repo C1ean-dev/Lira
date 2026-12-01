@@ -307,6 +307,16 @@ export const AssetPalette: React.FC = () => {
     }
   }
 
+  const handleActiveTabPress = (event: React.MouseEvent | React.KeyboardEvent) => {
+    const target = event.target
+    if (!(target instanceof Element) || !target.closest('[role="tab"][aria-selected="true"]')) return
+
+    const isActivation = 'button' in event
+      ? event.button === 0 && !event.ctrlKey
+      : event.key === 'Enter' || event.key === ' '
+    if (isActivation) handleTabChange(activeTab)
+  }
+
   return (
     <>
       <input
@@ -398,7 +408,11 @@ export const AssetPalette: React.FC = () => {
               onValueChange={(v) => handleTabChange(v as 'furniture' | 'floors' | 'zones' | 'houses')}
               className="flex flex-col flex-1 min-h-0 overflow-hidden"
             >
-              <TabsList className="grid grid-cols-4 p-1.5 gap-1 bg-lira-sidebar border-0 border-b border-dashed border-lira-rule/60 rounded-none h-auto shrink-0">
+              <TabsList
+                onMouseDownCapture={handleActiveTabPress}
+                onKeyDownCapture={handleActiveTabPress}
+                className="grid grid-cols-4 p-1.5 gap-1 bg-lira-sidebar border-0 border-b border-dashed border-lira-rule/60 rounded-none h-auto shrink-0"
+              >
                 <TabsTrigger
                   value="furniture"
                   className="flex flex-col items-center py-2 px-1 rounded-[8px] text-xs font-mono font-bold transition-colors border border-transparent text-lira-muted hover:text-lira-ink hover:bg-lira-surface data-[state=active]:bg-lira-accent data-[state=active]:text-lira-ground data-[state=active]:border-lira-accent"

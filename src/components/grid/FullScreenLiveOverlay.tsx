@@ -101,6 +101,7 @@ export const FullScreenLiveOverlay: React.FC<Props> = ({ user, onClose }) => {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
       if (e.key === 'Escape') {
         if (infoOpenRef.current) return
         onClose()

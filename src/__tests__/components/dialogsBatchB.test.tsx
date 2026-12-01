@@ -265,6 +265,23 @@ describe('Dialogs Batch B jsdom integration', () => {
       await user.keyboard('{Escape}')
       expect(useProfileModalStore.getState().isOpen).toBe(false)
     })
+
+    it('places the photo crop above the profile and closes it without leaving the photo editor', async () => {
+      const user = userEvent.setup()
+      useProfileModalStore.getState().openLocalProfile('view')
+      render(<UserProfileModal />)
+
+      await user.click(screen.getByRole('button', { name: 'Editar foto e borda da imagem' }))
+      const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]')!
+      await user.upload(fileInput, new File(['photo'], 'photo.png', { type: 'image/png' }))
+
+      const crop = await screen.findByRole('dialog', { name: 'Recortar Foto de Perfil' })
+      expect(crop.classList.contains('z-[120]')).toBe(true)
+      await user.keyboard('{Escape}')
+
+      expect(screen.queryByRole('dialog', { name: 'Recortar Foto de Perfil' })).toBeNull()
+      expect(useProfileModalStore.getState().editorSection).toBe('avatar')
+    })
   })
 
   describe('Nested CustomDropdown inside Dialog', () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 vi.mock('../../data/nativeAssets.json', () => ({ default: { assets: [], categories: [] } }))
@@ -216,10 +216,22 @@ describe('Floating popovers jsdom integration', () => {
 
       await user.keyboard('{Escape}')
       expect(screen.queryByText('Ao Vivo')).toBeNull()
+      await waitFor(() => expect(document.activeElement).toBe(liveTrigger))
 
       await user.click(liveTrigger)
       expect(await screen.findByText('Ao Vivo')).toBeDefined()
       await user.click(screen.getByRole('button', { name: 'Fora' }))
+      expect(screen.queryByText('Ao Vivo')).toBeNull()
+    })
+
+    it('opens share settings from the same button while there is no active stream', async () => {
+      const user = userEvent.setup()
+      const onToggleScreenShare = vi.fn()
+      useMediaStore.setState({ isScreenSharing: false })
+      render(<CallControlsBar onToggleScreenShare={onToggleScreenShare} onLeaveCall={vi.fn()} />)
+
+      await user.click(screen.getByTitle('Compartilhar Tela / Janela'))
+      expect(onToggleScreenShare).toHaveBeenCalledTimes(1)
       expect(screen.queryByText('Ao Vivo')).toBeNull()
     })
   })

@@ -379,7 +379,7 @@ describe('DialogsBatchC — Modais dos estúdios de avatar e assets com Radix Di
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('CustomElementModal renders as z-[110] dialog, ignores outside click, and closes on Escape', async () => {
+  it('CustomElementModal preserves the draft on outside click or Escape and closes on Cancel', async () => {
     const user = userEvent.setup()
     useCustomAssetsStore.getState().openCreateModal('draw', 'Geral', 'furniture')
 
@@ -391,7 +391,14 @@ describe('DialogsBatchC — Modais dos estúdios de avatar e assets com Radix Di
     await clickOutsideOverlay(user)
     expect(useCustomAssetsStore.getState().isCustomModalOpen).toBe(true)
 
+    const name = screen.getByDisplayValue(/Nova Mob/i) as HTMLInputElement
+    await user.clear(name)
+    await user.type(name, 'Mesa nova')
     await user.keyboard('{Escape}')
+    expect(useCustomAssetsStore.getState().isCustomModalOpen).toBe(true)
+    expect(name.value).toBe('Mesa nova')
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
     expect(useCustomAssetsStore.getState().isCustomModalOpen).toBe(false)
   })
 })

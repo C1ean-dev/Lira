@@ -2096,12 +2096,7 @@ export const CustomElementModal: React.FC = () => {
   if (!isCustomModalOpen) return null
 
   return (
-    <Dialog
-      open={isCustomModalOpen}
-      onOpenChange={(open) => {
-        if (!open && !isSaving && !isResizingCanvas) setCustomModalOpen(false)
-      }}
-    >
+    <Dialog open={isCustomModalOpen}>
       <DialogContent
         hideCloseButton
         overlayClassName="z-[110]"
@@ -2109,12 +2104,8 @@ export const CustomElementModal: React.FC = () => {
         className="z-[110] w-[calc(100vw-2rem)] max-w-[1440px] h-[94dvh] max-h-[1000px] p-0 bg-lira-panel border border-dashed border-lira-rule rounded-[12px] overflow-hidden flex flex-col select-none font-mono text-lira-ink"
         onPointerDownOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => {
-          if (isSaving || isResizingCanvas) {
-            e.preventDefault()
-            return
-          }
-          if (isEyedropperActive) {
-            e.preventDefault()
+          e.preventDefault()
+          if (isEyedropperActive && !isSaving && !isResizingCanvas) {
             setIsEyedropperActive(false)
           }
         }}
