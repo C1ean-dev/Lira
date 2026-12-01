@@ -5,6 +5,7 @@ import { CanvasEngine } from '../engine/CanvasEngine'
 import { getNextAvailableZoneColor, FURNITURE_CATALOG } from '../engine/Constants'
 import { resolveFurnitureDimensions } from '../engine/rendering/furnitureRenderer'
 import { pickEditorFurniture } from '../engine/rendering/furnitureLayers'
+import { canPlayerEditHouse } from '../engine/houseOwnership'
 import { selectActiveMapData, useMapStore } from '../store/useMapStore'
 import { useGameStore } from '../store/useGameStore'
 import { useCustomAssetsStore } from '../store/useCustomAssetsStore'
@@ -315,14 +316,26 @@ export const MapViewport: React.FC = () => {
       const clickedFurn = pickEditorFurniture(mapData.furniture, customAssets, exactTile.x, exactTile.y, placing)
 
       if (clickedFurn && activeTool !== 'paint_floor' && activeTool !== 'paint_wall' && activeTool !== 'draw_zone') {
+        const isLockedHouse =
+          !activeHouseId &&
+          !canPlayerEditHouse(useMapStore.getState().mapData, clickedFurn.id, useGameStore.getState().localPlayer)
+        if (isLockedHouse) {
+          if (activeTool === 'eraser') {
+            return
+          }
+          setSelectedPlacedFurnitureId(clickedFurn.id)
+          setIsMovingFurniture(false)
+          return
+        }
         if (activeTool === 'eraser') {
           if (eraserTarget === 'furniture') {
             const clickedAsset = customAssets.find(asset => asset.id === clickedFurn.defId)
             if (clickedAsset?.houseShell) {
               useMapStore.getState().removeFurnitureById(clickedFurn.id)
-              PeerManager.getInstance().broadcast({
+              const pm = PeerManager.getInstance()
+              pm.broadcast({
                 type: 'MAP_SYNC',
-                senderId: 'host',
+                senderId: pm.getPeerId() || useGameStore.getState().localPlayer.id,
                 payload: { mapData: useMapStore.getState().mapData },
                 timestamp: Date.now(),
               })
@@ -422,9 +435,10 @@ export const MapViewport: React.FC = () => {
         }
         addFurniture(newFurn)
         if (placedAsset?.houseShell) {
-          PeerManager.getInstance().broadcast({
+          const pm = PeerManager.getInstance()
+          pm.broadcast({
             type: 'MAP_SYNC',
-            senderId: 'host',
+            senderId: pm.getPeerId() || useGameStore.getState().localPlayer.id,
             payload: { mapData: useMapStore.getState().mapData },
             timestamp: Date.now(),
           })
@@ -576,9 +590,10 @@ export const MapViewport: React.FC = () => {
         if (currentFurn) {
           const movedAsset = useCustomAssetsStore.getState().getAssetById(currentFurn.defId)
           if (movedAsset?.houseShell) {
-            PeerManager.getInstance().broadcast({
+            const pm = PeerManager.getInstance()
+            pm.broadcast({
               type: 'MAP_SYNC',
-              senderId: 'host',
+              senderId: pm.getPeerId() || useGameStore.getState().localPlayer.id,
               payload: { mapData: useMapStore.getState().mapData },
               timestamp: Date.now(),
             })
@@ -655,9 +670,10 @@ export const MapViewport: React.FC = () => {
           color: getNextAvailableZoneColor(nextZones),
         })
 
-        PeerManager.getInstance().broadcast({
+        const pm = PeerManager.getInstance()
+        pm.broadcast({
           type: 'MAP_SYNC',
-          senderId: 'host',
+          senderId: pm.getPeerId() || useGameStore.getState().localPlayer.id,
           payload: { mapData: useMapStore.getState().mapData },
           timestamp: Date.now(),
         })

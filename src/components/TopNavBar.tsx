@@ -40,6 +40,7 @@ import { useRoomPublication } from '../hooks/useRoomPublication'
 import { DirectConnectionPanel } from './lobby/DirectConnectionPanel'
 import { ReportIssueModal } from './ReportIssueModal'
 import { createSpaceInviteLink } from '../utils/spaceInviteLink'
+import { canPlayerEditHouse, getHouseOwner, resolveHouseOwnerDisplayName } from '../engine/houseOwnership'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/Tooltip'
 
 interface Props {
@@ -62,13 +63,16 @@ export const TopNavBar: React.FC<Props> = ({
   isUpdating,
   onDisconnect,
 }) => {
-  const localPlayerName = useGameStore((s) => s.localPlayer.name)
-  const localPlayerProfilePicture = useGameStore((s) => s.localPlayer.profilePicture)
-  const localPlayerAvatar = useGameStore((s) => s.localPlayer.avatar)
-  const localPlayerProfile = useGameStore((s) => s.localPlayer.profile)
-  const localPlayerStatus = useGameStore((s) => s.localPlayer.status)
-  const localPlayerStatusText = useGameStore((s) => s.localPlayer.statusText)
-  const localPlayerCurrentZoneId = useGameStore((s) => s.localPlayer.currentZoneId)
+  const localPlayer = useGameStore((s) => s.localPlayer)
+  const remotePlayers = useGameStore((s) => s.remotePlayers)
+  const friendProfiles = useGameStore((s) => s.friendProfiles)
+  const localPlayerName = localPlayer.name
+  const localPlayerProfilePicture = localPlayer.profilePicture
+  const localPlayerAvatar = localPlayer.avatar
+  const localPlayerProfile = localPlayer.profile
+  const localPlayerStatus = localPlayer.status
+  const localPlayerStatusText = localPlayer.statusText
+  const localPlayerCurrentZoneId = localPlayer.currentZoneId
   const resolvedLocalProfile = useMemo(() => resolveProfile(localPlayerProfile), [localPlayerProfile])
   const roomId = useGameStore((s) => s.roomId)
   const updateInfo = useUpdateStore((s) => s.updateInfo)
@@ -88,10 +92,16 @@ export const TopNavBar: React.FC<Props> = ({
   const remotePlayerCount = useGameStore(
     (s) => Object.values(s.remotePlayers).filter((p) => !p.isDjBot && !p.id.startsWith('dj-')).length
   )
+  const rootMapData = useMapStore((s) => s.mapData)
+  const activeHouseId = useMapStore((s) => s.activeHouseId)
   const mapZones = useMapStore((s) => selectActiveMapData(s).zones)
-  const activeInterior = useMapStore((s) =>
-    s.activeHouseId ? s.mapData.houseInteriors?.[s.activeHouseId] ?? null : null
-  )
+  const activeInterior = activeHouseId ? rootMapData.houseInteriors?.[activeHouseId] ?? null : null
+  const canEditActiveHouse = !activeHouseId || canPlayerEditHouse(rootMapData, activeHouseId, localPlayer)
+  const activeHouseOwnerName = useMemo(() => {
+    if (!activeHouseId || canEditActiveHouse) return ''
+    const owner = getHouseOwner(rootMapData, activeHouseId)
+    return owner ? resolveHouseOwnerDisplayName(owner, localPlayer, remotePlayers, friendProfiles) : ''
+  }, [activeHouseId, canEditActiveHouse, rootMapData, localPlayer, remotePlayers, friendProfiles])
   const isEditorOpen = useMapStore((s) => s.isEditorOpen)
   const toggleEditor = useMapStore((s) => s.toggleEditor)
   const isChatOpen = useChatStore((s) => s.isChatOpen)
@@ -555,15 +565,23 @@ export const TopNavBar: React.FC<Props> = ({
               <TooltipTrigger asChild>
                 <button
                   type="button"
+                  disabled={!canEditActiveHouse}
                   onClick={() => {
+                    if (!canEditActiveHouse) return
                     setIsRoomMenuOpen(false)
                     if (isGridCallOpen) setGridCallOpen(false)
                     if (isChatOpen) setChatOpen(false)
                     toggleEditor()
                   }}
-                  aria-label={isEditorOpen ? 'Fechar Editor do Espaço' : 'Editar Espaço'}
+                  aria-label={
+                    !canEditActiveHouse
+                      ? `Apenas o dono (${activeHouseOwnerName}) pode editar esta casa`
+                      : isEditorOpen
+                      ? 'Fechar Editor do Espaço'
+                      : 'Editar Espaço'
+                  }
                   aria-pressed={isEditorOpen}
-                  className={`${RAIL_ICON_BTN} ${
+                  className={`${RAIL_ICON_BTN} disabled:opacity-45 disabled:cursor-not-allowed ${
                     isEditorOpen
                       ? 'bg-lira-accent text-lira-ground border-lira-accent font-bold'
                       : 'bg-lira-surface text-lira-ink border-lira-quiet hover:border-lira-accent hover:text-lira-accent'
@@ -586,7 +604,11 @@ export const TopNavBar: React.FC<Props> = ({
                 </button>
               </TooltipTrigger>
               <TooltipContent side="right">
-                {isEditorOpen ? 'Fechar Editor do Espaço (E)' : 'Editar Espaço (E)'}
+                {!canEditActiveHouse
+                  ? `Apenas o dono (${activeHouseOwnerName}) pode editar esta casa`
+                  : isEditorOpen
+                  ? 'Fechar Editor do Espaço (E)'
+                  : 'Editar Espaço (E)'}
               </TooltipContent>
             </Tooltip>
           </nav>

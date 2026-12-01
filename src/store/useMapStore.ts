@@ -14,6 +14,14 @@ import {
   houseInteriorToMapData,
   resizeHouseInteriorSpace,
 } from '../engine/houseInterior'
+import {
+  applyHouseOwnerAssignment,
+  canPlayerEditHouse,
+  findOwnedHouseId,
+  preserveOtherOwnersHouses,
+  sanitizeHouseOwnerships,
+  type SetHouseOwnerResult,
+} from '../engine/houseOwnership'
 import { useSavedSpacesStore } from './useSavedSpacesStore'
 import { useGameStore } from './useGameStore'
 import { useCustomAssetsStore } from './useCustomAssetsStore'
@@ -69,6 +77,8 @@ interface MapStore {
   ensureHouseInterior: (houseId: string) => HouseInteriorSpace | null
   updateHouseInteriorConfig: (houseId: string, config: HouseInteriorUpdateConfig) => void
   resetActiveHouseInterior: () => void
+  canEditHouse: (houseId: string) => boolean
+  setHouseOwner: (houseId: string, owner: { ownerId: string; ownerName?: string } | null) => SetHouseOwnerResult
   historyPast: MapData[]
   historyFuture: MapData[]
   undo: () => void
@@ -171,6 +181,9 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
       const nextRoot = updater(state.mapData, null)
       return nextRoot || state.mapData
     }
+    if (!remote && !canPlayerEditHouse(state.mapData, targetHouseId, useGameStore.getState().localPlayer)) {
+      return state.mapData
+    }
     const existingInterior = state.mapData.houseInteriors?.[targetHouseId]
     if (!existingInterior) return state.mapData
     const targetAsMap = houseInteriorToMapData(existingInterior)
@@ -206,8 +219,9 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
     grouping = false; captured = false
     const state = get()
     const source = direction === 'undo' ? state.historyPast : state.historyFuture
-    const mapData = source[source.length - 1]
-    if (!mapData) return
+    const restored = source[source.length - 1]
+    if (!restored) return
+    const mapData = preserveOtherOwnersHouses(state.mapData, restored, useGameStore.getState().localPlayer)
     saveMap(mapData)
     const nextActiveHouseId =
       state.activeHouseId && mapData.furniture.some((f) => f.id === state.activeHouseId)
@@ -229,6 +243,17 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
   setActiveHouseId: (houseId) => {
     if (houseId) {
       get().ensureHouseInterior(houseId)
+      const state = get()
+      if (!canPlayerEditHouse(state.mapData, houseId, useGameStore.getState().localPlayer) && state.isEditorOpen) {
+        autoSaveCurrentSpace()
+        baseSet({
+          activeHouseId: houseId,
+          isEditorOpen: false,
+          selectedPlacedFurnitureId: null,
+          isMovingFurniture: false,
+        })
+        return
+      }
     }
     baseSet({
       activeHouseId: houseId,
@@ -266,6 +291,8 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
       houseId,
       defId: furn.defId,
       name: furn.houseName || asset?.name || 'Casa',
+      ownerId: furn.houseOwnerId,
+      ownerName: furn.houseOwnerName,
       houseShell: asset?.houseShell,
       accentColor: furn.tintColor || asset?.houseShell?.defaultZoneColor,
       tileSize: state.mapData.tileSize,
@@ -283,6 +310,9 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
   },
   updateHouseInteriorConfig: (houseId, config) =>
     set((state) => {
+      if (!remote && !canPlayerEditHouse(state.mapData, houseId, useGameStore.getState().localPlayer)) {
+        return state
+      }
       const furn = state.mapData.furniture.find((f) => f.id === houseId)
       const asset = furn ? useCustomAssetsStore.getState().getAssetById(furn.defId) : undefined
       const baseInterior =
@@ -292,6 +322,8 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
               houseId,
               defId: furn.defId,
               name: furn.houseName || asset?.name || 'Casa',
+              ownerId: furn.houseOwnerId,
+              ownerName: furn.houseOwnerName,
               houseShell: asset?.houseShell,
               accentColor: furn.tintColor || asset?.houseShell?.defaultZoneColor,
               tileSize: state.mapData.tileSize,
@@ -325,6 +357,9 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
     set((state) => {
       const activeHouseId = state.activeHouseId
       if (!activeHouseId) return state
+      if (!remote && !canPlayerEditHouse(state.mapData, activeHouseId, useGameStore.getState().localPlayer)) {
+        return state
+      }
       const existing = state.mapData.houseInteriors?.[activeHouseId]
       const furn = state.mapData.furniture.find((f) => f.id === activeHouseId)
       const asset = furn ? useCustomAssetsStore.getState().getAssetById(furn.defId) : undefined
@@ -332,6 +367,8 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
         houseId: activeHouseId,
         defId: furn?.defId || existing?.defId || '',
         name: existing?.name || furn?.houseName || asset?.name || 'Casa',
+        ownerId: existing?.ownerId ?? furn?.houseOwnerId,
+        ownerName: existing?.ownerName ?? furn?.houseOwnerName,
         width: existing?.width ?? asset?.houseShell?.defaultInteriorWidth,
         height: existing?.height ?? asset?.houseShell?.defaultInteriorHeight,
         floorType: asset?.houseShell?.defaultInteriorFloor ?? existing?.defaultFloor,
@@ -353,6 +390,29 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
       saveMap(updatedMap)
       return { mapData: updatedMap, selectedPlacedFurnitureId: null, isMovingFurniture: false }
     }),
+  canEditHouse: (houseId) => canPlayerEditHouse(get().mapData, houseId, useGameStore.getState().localPlayer),
+  setHouseOwner: (houseId, owner) => {
+    const state = get()
+    const actor = useGameStore.getState().localPlayer
+    const result = applyHouseOwnerAssignment(state.mapData, houseId, owner, actor, () => {
+      const furn = state.mapData.furniture.find((f) => f.id === houseId)
+      if (!furn) return null
+      const asset = useCustomAssetsStore.getState().getAssetById(furn.defId)
+      return createHouseInteriorSpace({
+        houseId,
+        defId: furn.defId,
+        name: furn.houseName || asset?.name || 'Casa',
+        houseShell: asset?.houseShell,
+        accentColor: furn.tintColor || asset?.houseShell?.defaultZoneColor,
+        tileSize: state.mapData.tileSize,
+      })
+    })
+    if (!result.ok) return result
+    saveMap(result.mapData)
+    set({ mapData: result.mapData })
+    autoSaveCurrentSpace()
+    return result
+  },
   historyPast: [], historyFuture: [],
   undo: () => restore('undo'), redo: () => restore('redo'),
   clearHistory: () => { grouping = false; captured = false; baseSet({ historyPast: [], historyFuture: [] }) },
@@ -363,24 +423,39 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
     try { change() } finally { remote = false; get().clearHistory() }
   },
 
-  setMapData: (mapData, recordHistory = false) => {
+  setMapData: (rawMapData, recordHistory = false) => {
+    const mapData = sanitizeHouseOwnerships(rawMapData)
     saveMap(mapData)
     const activeHouseId = get().activeHouseId
     const keepHouse = activeHouseId && mapData.furniture.some((f) => f.id === activeHouseId) ? activeHouseId : null
-    if (recordHistory) set({ mapData, activeHouseId: keepHouse })
-    else { get().clearHistory(); baseSet({ mapData, activeHouseId: keepHouse }) }
+    const localPlayer = useGameStore.getState().localPlayer
+    const lockEditor = Boolean(keepHouse && !canPlayerEditHouse(mapData, keepHouse, localPlayer) && get().isEditorOpen)
+    if (lockEditor) {
+      autoSaveCurrentSpace()
+    }
+    const extra = lockEditor ? { isEditorOpen: false, selectedPlacedFurnitureId: null, isMovingFurniture: false } : {}
+    if (recordHistory) set({ mapData, activeHouseId: keepHouse, ...extra })
+    else { get().clearHistory(); baseSet({ mapData, activeHouseId: keepHouse, ...extra }) }
   },
 
   isEditorOpen: false,
   toggleEditor: () => {
-    const wasOpen = get().isEditorOpen
+    const state = get()
+    const wasOpen = state.isEditorOpen
+    if (!wasOpen && state.activeHouseId && !canPlayerEditHouse(state.mapData, state.activeHouseId, useGameStore.getState().localPlayer)) {
+      return
+    }
     if (wasOpen) {
       autoSaveCurrentSpace()
     }
     set({ isEditorOpen: !wasOpen })
   },
   setEditorOpen: (open) => {
-    const wasOpen = get().isEditorOpen
+    const state = get()
+    const wasOpen = state.isEditorOpen
+    if (open && state.activeHouseId && !canPlayerEditHouse(state.mapData, state.activeHouseId, useGameStore.getState().localPlayer)) {
+      return
+    }
     if (wasOpen && !open) {
       autoSaveCurrentSpace()
     }
@@ -429,6 +504,15 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
     set((state) => {
       const resolvedHouseId = targetHouseId !== undefined ? targetHouseId : state.activeHouseId
       const isRoot = !resolvedHouseId
+      if (!remote && isRoot && !canPlayerEditHouse(state.mapData, id, useGameStore.getState().localPlayer)) {
+        return state
+      }
+      if (isRoot && partial.houseOwnerId) {
+        const existingOwned = findOwnedHouseId(state.mapData, partial.houseOwnerId)
+        if (existingOwned && existingOwned !== id) {
+          return state
+        }
+      }
       let updatedMap = mutateTargetMap(state, (targetMap) => {
         const updatedFurniture = targetMap.furniture.map((f) =>
           f.id === id ? { ...f, ...partial } : f
@@ -438,7 +522,15 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
           furniture: updatedFurniture,
         }
       }, resolvedHouseId)
-      if (isRoot && updatedMap.houseInteriors?.[id] && (partial.houseName !== undefined || partial.tintColor !== undefined)) {
+      if (updatedMap === state.mapData) return state
+      if (
+        isRoot &&
+        updatedMap.houseInteriors?.[id] &&
+        (partial.houseName !== undefined ||
+          partial.tintColor !== undefined ||
+          partial.houseOwnerId !== undefined ||
+          partial.houseOwnerName !== undefined)
+      ) {
         const existingInterior = updatedMap.houseInteriors[id]
         updatedMap = {
           ...updatedMap,
@@ -448,9 +540,14 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
               ...existingInterior,
               ...(partial.houseName !== undefined ? { name: partial.houseName } : {}),
               ...(partial.tintColor !== undefined ? { accentColor: partial.tintColor } : {}),
+              ...(partial.houseOwnerId !== undefined ? { ownerId: partial.houseOwnerId } : {}),
+              ...(partial.houseOwnerName !== undefined ? { ownerName: partial.houseOwnerName } : {}),
             },
           },
         }
+      }
+      if (isRoot) {
+        updatedMap = sanitizeHouseOwnerships(updatedMap)
       }
       saveMap(updatedMap)
       return { mapData: updatedMap }
@@ -458,6 +555,10 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
 
   removeFurnitureById: (id, targetHouseId) =>
     set((state) => {
+      const resolvedHouseId = targetHouseId !== undefined ? targetHouseId : state.activeHouseId
+      if (!remote && !resolvedHouseId && !canPlayerEditHouse(state.mapData, id, useGameStore.getState().localPlayer)) {
+        return state
+      }
       const updatedMap = mutateTargetMap(state, (targetMap) => {
         const updatedFurniture = targetMap.furniture.filter((f) => f.id !== id)
         const linkedZoneId = houseZoneIdForFurniture(id)
@@ -474,7 +575,8 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
           zones: updatedZones,
           ...(nextInteriors !== targetMap.houseInteriors ? { houseInteriors: nextInteriors } : {}),
         }
-      }, targetHouseId)
+      }, resolvedHouseId)
+      if (updatedMap === state.mapData) return state
       saveMap(updatedMap)
       return {
         mapData: updatedMap,
@@ -568,7 +670,22 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
       if (resolvedHouseId && asset?.houseShell) {
         return state
       }
-      const updatedMap = mutateTargetMap(state, (targetMap) => {
+      if (!remote && !resolvedHouseId) {
+        const localPlayer = useGameStore.getState().localPlayer
+        if (
+          state.mapData.furniture.some((f) => f.id === furniture.id) &&
+          !canPlayerEditHouse(state.mapData, furniture.id, localPlayer)
+        ) {
+          return state
+        }
+        if (furniture.houseOwnerId) {
+          const existingOwned = findOwnedHouseId(state.mapData, furniture.houseOwnerId)
+          if (existingOwned && existingOwned !== furniture.id) {
+            return state
+          }
+        }
+      }
+      let updatedMap = mutateTargetMap(state, (targetMap) => {
         let nextInteriors = targetMap.houseInteriors
         if (!resolvedHouseId && asset?.houseShell) {
           const existingInterior = nextInteriors?.[furniture.id]
@@ -577,6 +694,8 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
               houseId: furniture.id,
               defId: furniture.defId,
               name: furniture.houseName || asset.name,
+              ownerId: furniture.houseOwnerId,
+              ownerName: furniture.houseOwnerName,
               houseShell: asset.houseShell,
               accentColor: furniture.tintColor || asset.houseShell.defaultZoneColor,
               tileSize: targetMap.tileSize,
@@ -594,6 +713,9 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
         }
       }, resolvedHouseId)
       if (updatedMap === state.mapData) return state
+      if (!resolvedHouseId) {
+        updatedMap = sanitizeHouseOwnerships(updatedMap)
+      }
       saveMap(updatedMap)
       return { mapData: updatedMap }
     }),
@@ -603,6 +725,7 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
     set((state) => {
       const resolvedHouseId = targetHouseId !== undefined ? targetHouseId : state.activeHouseId
       const customAssets = useCustomAssetsStore.getState().customAssets
+      const localPlayer = useGameStore.getState().localPlayer
       const matchesTile = (f: PlacedFurniture) => {
         const custom = customAssets.find((a) => a.id === f.defId)
         const def = custom || FURNITURE_CATALOG.find((cat) => cat.id === f.defId)
@@ -621,7 +744,13 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
       }
 
       const updatedMap = mutateTargetMap(state, (targetMap) => {
-        const matched = targetMap.furniture.filter(matchesTile)
+        const matched = targetMap.furniture.filter((f) => {
+          if (!matchesTile(f)) return false
+          if (!remote && !resolvedHouseId && !canPlayerEditHouse(targetMap, f.id, localPlayer)) {
+            return false
+          }
+          return true
+        })
         if (matched.length === 0) return null
 
         const hasNonHouseMatch = matched.some((f) => !customAssets.find((a) => a.id === f.defId)?.houseShell)
@@ -667,8 +796,14 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
 
   removeFurnitureByDefId: (defId) => {
     set((state) => {
-      const removedIds = state.mapData.furniture.filter((f) => f.defId === defId).map((f) => f.id)
-      const remaining = state.mapData.furniture.filter((f) => f.defId !== defId)
+      const localPlayer = useGameStore.getState().localPlayer
+      const removedIds: string[] = []
+      const remaining = state.mapData.furniture.filter((f) => {
+        if (f.defId !== defId) return true
+        if (!remote && !canPlayerEditHouse(state.mapData, f.id, localPlayer)) return true
+        removedIds.push(f.id)
+        return false
+      })
       let nextInteriors = state.mapData.houseInteriors
       let changed = remaining.length !== state.mapData.furniture.length
 
@@ -683,6 +818,10 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
       if (nextInteriors) {
         const updatedInteriors: Record<string, HouseInteriorSpace> = {}
         for (const [houseId, interior] of Object.entries(nextInteriors)) {
+          if (!remote && !canPlayerEditHouse(state.mapData, houseId, localPlayer)) {
+            updatedInteriors[houseId] = interior
+            continue
+          }
           const nextInteriorFurn = interior.furniture.filter((f) => f.defId !== defId)
           if (nextInteriorFurn.length !== interior.furniture.length) {
             changed = true
@@ -710,6 +849,7 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
 
   replaceFloorGlobally: (oldFloorId, replacementFloorId = 'wood_parquet') => {
     set((state) => {
+      const localPlayer = useGameStore.getState().localPlayer
       let changed = false
       const floors = state.mapData.floors.map((row) =>
         row.map((col) => {
@@ -724,6 +864,10 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
       if (nextInteriors) {
         const updatedInteriors: Record<string, HouseInteriorSpace> = {}
         for (const [houseId, interior] of Object.entries(nextInteriors)) {
+          if (!remote && !canPlayerEditHouse(state.mapData, houseId, localPlayer)) {
+            updatedInteriors[houseId] = interior
+            continue
+          }
           let intChanged = false
           const intFloors = interior.floors.map((row) =>
             row.map((col) => {

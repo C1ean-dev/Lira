@@ -1,6 +1,7 @@
 import { MapData, StoredMapData, FloorType, WallType, FloorRectangle, HouseInteriorSpace, StoredHouseInteriorSpace } from '../types/map'
 import { createEmptyWorkspace } from '../editor/templates'
 import { generateWallsAndDoorsForZones } from '../editor/zoneWallGenerator'
+import { sanitizeHouseOwnerships } from '../engine/houseOwnership'
 
 export const DEFAULT_FLOOR: FloorType = 'wood_parquet'
 export const DEFAULT_BORDER_WALL: WallType = 'drywall_white'
@@ -195,6 +196,8 @@ export function compressMapDataForStorage(mapData: MapData): StoredMapData {
         ...rest,
         houseId: interior.houseId || houseId,
         defId: interior.defId,
+        ...(interior.ownerId ? { ownerId: interior.ownerId } : {}),
+        ...(interior.ownerId && interior.ownerName ? { ownerName: interior.ownerName } : {}),
         exitDoor: interior.exitDoor,
         ...(interior.accentColor ? { accentColor: interior.accentColor } : {}),
       }
@@ -292,6 +295,8 @@ export function hydrateMapData(raw: any): MapData {
         houseId: typeof rawInterior.houseId === 'string' && rawInterior.houseId ? rawInterior.houseId : houseId,
         defId: typeof rawInterior.defId === 'string' ? rawInterior.defId : '',
         name: base.name || 'Casa',
+        ...(typeof rawInterior.ownerId === 'string' && rawInterior.ownerId.trim() ? { ownerId: rawInterior.ownerId.trim() } : {}),
+        ...(typeof rawInterior.ownerId === 'string' && rawInterior.ownerId.trim() && typeof rawInterior.ownerName === 'string' && rawInterior.ownerName.trim() ? { ownerName: rawInterior.ownerName.trim() } : {}),
         width: base.width,
         height: base.height,
         tileSize: base.tileSize,
@@ -323,7 +328,7 @@ export function hydrateMapData(raw: any): MapData {
     }
   }
 
-  return {
+  return sanitizeHouseOwnerships({
     id: raw.id || 'custom_map',
     name: raw.name || 'Espaço',
     width,
@@ -339,5 +344,5 @@ export function hydrateMapData(raw: any): MapData {
     floorOverrides: raw.floorOverrides,
     wallOverrides: raw.wallOverrides,
     ...(houseInteriors ? { houseInteriors } : {}),
-  }
+  })
 }
