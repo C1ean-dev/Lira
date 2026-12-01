@@ -26,8 +26,7 @@ Se o armazenamento estiver cheio, o painel avisa para exportar antes de fechar.
 Iniciar outra transcrição cria uma nova reunião.
 
 Depois de finalizar a transcrição, informe uma chave OpenRouter e clique em
-**Gerar resumo com IA**. A chave da sala já configurada para Pet IA também pode
-ser usada. A chave permanece em memória. Somente essa ação envia o texto
+**Gerar resumo com IA**. A chave permanece em memória. Somente essa ação envia o texto
 transcrito à OpenRouter e ao provedor do modelo `openrouter/free`; o áudio não
 é enviado. Reuniões longas são resumidas por partes e depois consolidadas em
 resumo, decisões, tarefas com responsáveis/prazos e pendências. Falhas da IA

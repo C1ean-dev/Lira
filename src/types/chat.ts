@@ -44,7 +44,7 @@ export interface RoomInviteData {
 export type MessageDeliveryStatus = 'sent' | 'delivered' | 'read'
 
 export interface ChatMention {
-  kind: 'person' | 'pet'
+  kind: 'person'
   id: string
   name: string
   start: number
