@@ -52,6 +52,20 @@ vi.mock('../../services/friendsPresenceService', () => ({
     }),
   },
 }))
+vi.mock('../../services/publicRoomsService', () => ({
+  PublicRoomsService: {
+    getInstance: () => ({
+      subscribe: vi.fn(() => () => {}),
+      getRooms: vi.fn(() => []),
+      refresh: vi.fn(),
+      getBrokerStatus: vi.fn(() => 'disconnected'),
+      getBrokerServerHost: vi.fn(() => null),
+      getBrokerServers: vi.fn(() => []),
+      subscribeBrokerStatus: vi.fn(() => () => {}),
+      testConnection: vi.fn(async () => false),
+    }),
+  },
+}))
 
 import { SystemSettingsTab } from '../../components/settings/SystemSettingsTab'
 import { AdvancedAudioTab } from '../../components/settings/AdvancedAudioTab'
