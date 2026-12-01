@@ -766,6 +766,7 @@ export function processNetworkMessage(
       if (isHost) {
         if (msg.senderId !== peerId) return
         if (chatMsg?.senderId === 'system' || chatMsg?.senderId === 'sistema') return
+        if (chatMsg?.botId || (typeof chatMsg?.senderId === 'string' && chatMsg.senderId.startsWith('bot:'))) return
         const remote = state.remotePlayers[peerId]
         const isFriendReply = Boolean(
           chatMsg?.friendRequest &&
@@ -778,6 +779,14 @@ export function processNetworkMessage(
       } else {
         if (chatMsg?.senderId === 'system') return
         if (chatMsg?.senderId === 'sistema' && !isHostSource) return
+        if (chatMsg?.botId || (typeof chatMsg?.senderId === 'string' && chatMsg.senderId.startsWith('bot:'))) {
+          const isAuthorizedBot =
+            isHostSource &&
+            typeof chatMsg?.botId === 'string' &&
+            chatMsg?.senderId === `bot:${chatMsg.botId}` &&
+            useChatStore.getState().channels.some((c) => c.id === chatMsg.channelId && c.botId === chatMsg.botId)
+          if (!isAuthorizedBot) return
+        }
         if (!isHostSource && msg.senderId !== peerId) return
       }
 

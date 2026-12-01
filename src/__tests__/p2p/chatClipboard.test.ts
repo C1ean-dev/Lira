@@ -2,9 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   copyChatMessage,
   copyTextToClipboard,
+  downloadAttachmentFile,
   getSelectedTextWithin,
   isImageAttachment,
   dataUrlToBlob,
+  sanitizeDownloadFilename,
 } from '../../utils/chatClipboard'
 import type { ChatMessage } from '../../types/chat'
 
@@ -396,5 +398,120 @@ describe('chatClipboard - copyTextToClipboard and getSelectedTextWithin', () => 
     } as unknown as Selection
 
     expect(getSelectedTextWithin(container, selection)).toBe('texto parcial')
+  })
+})
+
+describe('chatClipboard - downloadAttachmentFile & remote image copy', () => {
+  const originalDocument = globalThis.document
+  const originalFetch = globalThis.fetch
+  const originalWindow = globalThis.window
+
+  afterEach(() => {
+    Object.defineProperty(globalThis, 'document', { value: originalDocument, writable: true, configurable: true })
+    Object.defineProperty(globalThis, 'fetch', { value: originalFetch, writable: true, configurable: true })
+    Object.defineProperty(globalThis, 'window', { value: originalWindow, writable: true, configurable: true })
+    vi.restoreAllMocks()
+  })
+
+  it('sanitizes download filenames and appends image extension when missing', () => {
+    expect(sanitizeDownloadFilename('Prévia: Agumon/1', 'image/png')).toBe('Prévia_ Agumon_1.png')
+    expect(sanitizeDownloadFilename('foto.webp', 'image/webp')).toBe('foto.webp')
+  })
+
+  it('downloads cross-origin https image via blob object URL instead of navigating directly', async () => {
+    const clickSpy = vi.fn()
+    const createdLinks: Array<{ href: string; download: string }> = []
+    Object.defineProperty(globalThis, 'document', {
+      value: {
+        createElement: () => {
+          const link = { href: '', download: '', style: {}, click: clickSpy }
+          createdLinks.push(link)
+          return link
+        },
+        body: { appendChild: vi.fn(), removeChild: vi.fn() },
+      },
+      writable: true,
+      configurable: true,
+    })
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }),
+    })
+    Object.defineProperty(globalThis, 'fetch', { value: fetchMock, writable: true, configurable: true })
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:http://localhost/agumon-1')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+
+    const ok = await downloadAttachmentFile({
+      name: 'Prévia do Parceiro — Agumon',
+      type: 'image/png',
+      dataUrl: 'https://digi-api.com/images/digimon/w/Agumon.png',
+    })
+
+    expect(ok).toBe(true)
+    expect(fetchMock).toHaveBeenCalledWith('https://digi-api.com/images/digimon/w/Agumon.png')
+    expect(createObjectUrlSpy).toHaveBeenCalledOnce()
+    expect(createdLinks[0].href).toBe('blob:http://localhost/agumon-1')
+    expect(createdLinks[0].download).toBe('Prévia do Parceiro — Agumon.png')
+    expect(clickSpy).toHaveBeenCalledOnce()
+  })
+
+  it('falls back to window.open when fetching remote image fails', async () => {
+    const openSpy = vi.fn()
+    Object.defineProperty(globalThis, 'document', {
+      value: { createElement: vi.fn(), body: { appendChild: vi.fn(), removeChild: vi.fn() } },
+      writable: true,
+      configurable: true,
+    })
+    Object.defineProperty(globalThis, 'window', {
+      value: { open: openSpy },
+      writable: true,
+      configurable: true,
+    })
+    Object.defineProperty(globalThis, 'fetch', {
+      value: vi.fn().mockRejectedValue(new Error('network error')),
+      writable: true,
+      configurable: true,
+    })
+
+    const ok = await downloadAttachmentFile({
+      name: 'Agumon',
+      type: 'image/png',
+      dataUrl: 'https://digi-api.com/images/digimon/w/Agumon.png',
+    })
+
+    expect(ok).toBe(true)
+    expect(openSpy).toHaveBeenCalledWith('https://digi-api.com/images/digimon/w/Agumon.png', '_blank', 'noopener,noreferrer')
+  })
+
+  it('copies remote https image via fetch + electronAPI.copyImage', async () => {
+    const copyImage = vi.fn().mockResolvedValue(true)
+    Object.defineProperty(globalThis, 'window', {
+      value: { electronAPI: { copyImage } },
+      writable: true,
+      configurable: true,
+    })
+    Object.defineProperty(globalThis, 'fetch', {
+      value: vi.fn().mockResolvedValue({
+        ok: true,
+        headers: { get: () => 'image/png' },
+        arrayBuffer: async () => new Uint8Array([1, 2, 3, 4]).buffer,
+      }),
+      writable: true,
+      configurable: true,
+    })
+
+    const ok = await copyChatMessage({
+      attachment: {
+        id: 'remote-1',
+        name: 'Agumon.png',
+        size: 4,
+        type: 'image/png',
+        dataUrl: 'https://digi-api.com/images/digimon/w/Agumon.png',
+      },
+    })
+
+    expect(ok).toBe(true)
+    expect(copyImage).toHaveBeenCalledWith('data:image/png;base64,AQIDBA==', undefined)
   })
 })

@@ -169,13 +169,13 @@ describe('restoreRoomChannels', () => {
   it('starts from the default channels for a space with none saved', () => {
     useChatStore.setState({ channels: [{ ...general, name: 'antigo' }, zone, dm] })
     restoreRoomChannels('ROOM-1')
-    expect(names()).toEqual(['general', 'social', 'sala-1', 'Bob'])
+    expect(names()).toEqual(['general', 'social', 'digibot', 'sala-1', 'Bob'])
   })
 
   it('starts from the default channels for a space that is not saved here', () => {
     useChatStore.setState({ channels: [{ ...general, name: 'antigo' }, zone, dm] })
     restoreRoomChannels('ROOM-UNKNOWN')
-    expect(names()).toEqual(['general', 'social', 'sala-1', 'Bob'])
+    expect(names()).toEqual(['general', 'social', 'digibot', 'sala-1', 'Bob'])
   })
 
   it('does not trust what is in the saved file', () => {
@@ -288,6 +288,6 @@ describe('CHANNELS_SYNC over the network', () => {
 
   it('leaves the default channels as they are when the host has the defaults', () => {
     receive(sync(DEFAULT_ROOM_CHANNELS), HOST, false)
-    expect(names()).toEqual(['general', 'social', 'sala-1', 'Bob'])
+    expect(names()).toEqual(['general', 'social', 'digibot', 'sala-1', 'Bob'])
   })
 })

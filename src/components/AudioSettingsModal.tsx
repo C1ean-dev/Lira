@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
-import { X, Sliders, Mic, Sparkles, Monitor, Bug, Wrench } from 'lucide-react'
+import { X, Sliders, Mic, Sparkles, Monitor, Bug, Wrench, Bot } from 'lucide-react'
 import { useMediaStore } from '../store/useMediaStore'
+import { useChatStore } from '../store/useChatStore'
 import { MediaManager } from '../media/MediaManager'
 import { ExportLogsButton } from './ExportLogsButton'
 import { ReportIssueModal } from './ReportIssueModal'
@@ -9,6 +10,7 @@ import { AudioDevicesTab } from './settings/AudioDevicesTab'
 import { AdvancedAudioTab } from './settings/AdvancedAudioTab'
 import { SystemSettingsTab } from './settings/SystemSettingsTab'
 import { MaintenanceTab } from './settings/MaintenanceTab'
+import { BotsIntegrationsTab } from './settings/BotsIntegrationsTab'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
 
 const settingsTabs = [
@@ -16,6 +18,7 @@ const settingsTabs = [
   { value: 'advanced', label: 'Anti-Eco & DSP', Icon: Sparkles },
   { value: 'system', label: 'Sistema & Inicialização', Icon: Monitor },
   { value: 'maintenance', label: 'Manutenção', Icon: Wrench },
+  { value: 'bots', label: 'Bots & Integrações', Icon: Bot },
 ]
 
 export const AudioSettingsModal: React.FC = () => {
@@ -121,7 +124,7 @@ export const AudioSettingsModal: React.FC = () => {
             <div>
               <h2 className="font-display text-lg font-bold text-lira-accent">Configurações do Espaço</h2>
               <p className="text-xs font-mono text-lira-muted">
-                Áudio, câmera, sistema e manutenção
+                Áudio, câmera, sistema, manutenção e bots
               </p>
             </div>
           </div>
@@ -136,7 +139,7 @@ export const AudioSettingsModal: React.FC = () => {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col">
-          <TabsList aria-label="Configurações do Espaço" className="grid shrink-0 grid-cols-4 items-stretch gap-1 rounded-none border-0 border-b border-dashed border-lira-rule/60 bg-lira-panel px-2 pt-2 pb-0 sm:px-6">
+          <TabsList aria-label="Configurações do Espaço" className="grid shrink-0 grid-cols-2 sm:grid-cols-5 items-stretch gap-1 rounded-none border-0 border-b border-dashed border-lira-rule/60 bg-lira-panel px-2 pt-2 pb-0 sm:px-6">
             {settingsTabs.map(({ value, label, Icon }) => (
               <TabsTrigger
                 key={value}
@@ -162,6 +165,15 @@ export const AudioSettingsModal: React.FC = () => {
             <TabsContent value="advanced" className="mt-0 space-y-6"><AdvancedAudioTab /></TabsContent>
             <TabsContent value="system" className="mt-0 space-y-6"><SystemSettingsTab /></TabsContent>
             <TabsContent value="maintenance" className="mt-0"><MaintenanceTab /></TabsContent>
+            <TabsContent value="bots" className="mt-0 space-y-6">
+              <BotsIntegrationsTab
+                onOpenBotChannel={(channelId) => {
+                  useChatStore.getState().setActiveChannel(channelId)
+                  useChatStore.getState().setChatOpen(true)
+                  handleClose()
+                }}
+              />
+            </TabsContent>
           </div>
         </Tabs>
 
