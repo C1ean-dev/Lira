@@ -12,6 +12,7 @@ import { useMapStore } from '../store/useMapStore'
 import { useMediaStore } from '../store/useMediaStore'
 import { useCustomAssetsStore } from '../store/useCustomAssetsStore'
 import { useChatStore } from '../store/useChatStore'
+import { exportDigibotSpaceState, importDigibotSpaceState } from '../services/bots/digimonStore'
 import { buildAtlas, atlasDigest } from '../assets/atlasService'
 import { CustomAsset } from '../types/customAsset'
 import { PublicRoomsService } from '../services/publicRoomsService'
@@ -2523,6 +2524,7 @@ export class PeerManager {
       this.armHostTransferTimeout(transfer, HOST_TRANSFER_PREPARE_TIMEOUT_MS)
       diagLog('room', 'host-transfer-request', { roomCode: transfer.roomCode, targetPeerId, id })
       if (this.isHost) {
+        void this.sendDigibotStateToPeer(targetPeerId)
         this.broadcast({
           type: 'HOST_TRANSFER', senderId: this.peer!.id, timestamp: Date.now(),
           payload: { kind: 'prepare', id, targetPeerId, targetGameId: transfer.targetGameId,
@@ -4435,7 +4437,10 @@ export class PeerManager {
         }
       }
       if (newSession) this.flushPendingRoomDms(payload.from)
-      if (newSession && this.isHost) void this.sendRoomChatHistoryToPeer(payload.from)
+      if (newSession && this.isHost) {
+        void this.sendRoomChatHistoryToPeer(payload.from)
+        void this.sendDigibotStateToPeer(payload.from)
+      }
       if (newSession && this.mediaE2EE) {
         void this.mediaE2EE.configurePeerKeys(payload.from, owner.id, res.session.rootKey, 0)
           .then(() => {
@@ -4847,21 +4852,34 @@ export class PeerManager {
 
   private async handleIncomingDirectEnvelope(
     senderPeerId: string,
-    envelope: DirectCipherEnvelope & { kind?: 'dm' | 'dm-receipt' | 'room-history' }
+    envelope: DirectCipherEnvelope & { kind?: 'dm' | 'dm-receipt' | 'room-history' | 'bot-state' }
   ) {
     const owner = this.peer
     if (!owner || envelope.recipientId !== owner.id || envelope.senderId !== senderPeerId) return
     if (!this.pairwiseRatchets.hasSession(senderPeerId)) return
     try {
       const decoded = await this.pairwiseRatchets.decryptJson<{
-        kind?: 'dm' | 'dm-receipt' | 'room-history'
+        kind?: 'dm' | 'dm-receipt' | 'room-history' | 'bot-state'
         message?: any
         receipt?: any
         messages?: any[]
+        roomId?: string
+        state?: any
       }>(senderPeerId, envelope)
 
       const kind = envelope.kind || decoded.kind || (decoded.receipt ? 'dm-receipt' : 'dm')
       const remote = useGameStore.getState().remotePlayers[senderPeerId]
+      if (kind === 'bot-state' && decoded.state) {
+        if (this.isHost) return
+        const isHostSender =
+          senderPeerId.endsWith('-host') ||
+          senderPeerId === useGameStore.getState().connectionHostId
+        if (!isHostSender) return
+        const activeRoomId = this.roomCode || useGameStore.getState().roomId
+        if (!activeRoomId || (decoded.roomId && decoded.roomId !== activeRoomId)) return
+        importDigibotSpaceState(activeRoomId, decoded.state)
+        return
+      }
       if (kind === 'room-history' && Array.isArray(decoded.messages)) {
         if (this.isHost) return
         const isHostSender =
@@ -5241,6 +5259,41 @@ export class PeerManager {
       } catch {
         return
       }
+    }
+  }
+
+  private async sendDigibotStateToPeer(peerId: string): Promise<void> {
+    const owner = this.peer
+    const roomId = this.roomCode || useGameStore.getState().roomId
+    if (!this.isHost || !owner || !roomId || !this.pairwiseRatchets?.hasSession(peerId)) return
+
+    const snapshot = exportDigibotSpaceState(roomId)
+    try {
+      const envelope = await this.pairwiseRatchets.encryptJson(peerId, owner.id, peerId, {
+        kind: 'bot-state',
+        roomId,
+        state: snapshot,
+      })
+      if (this.peer !== owner || !this.pairwiseRatchets?.hasSession(peerId)) return
+      const netMsg: NetworkMessage = {
+        type: 'E2EE_DIRECT_ENVELOPE',
+        senderId: owner.id,
+        payload: { ...envelope, kind: 'bot-state' },
+        timestamp: Date.now(),
+      }
+      this.sendUnicastViaTopology(peerId, netMsg)
+    } catch {
+      // Best-effort sync
+    }
+  }
+
+  public broadcastDigibotState(roomId?: string | null): void {
+    const owner = this.peer
+    if (!this.isHost || !owner) return
+    const targetRoomId = roomId || this.roomCode || useGameStore.getState().roomId
+    if (!targetRoomId) return
+    for (const peerId of this.connections.keys()) {
+      void this.sendDigibotStateToPeer(peerId)
     }
   }
 

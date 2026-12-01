@@ -348,7 +348,7 @@ export const networkPayloadSchemas = {
     envelope: directCipherEnvelopeSchema,
   }).passthrough(),
   E2EE_DIRECT_ENVELOPE: directCipherEnvelopeSchema.extend({
-    kind: z.enum(['dm', 'dm-receipt', 'room-history']).optional(),
+    kind: z.enum(['dm', 'dm-receipt', 'room-history', 'bot-state']).optional(),
   }),
   E2EE_GROUP_ENVELOPE: groupCipherEnvelopeSchema,
   E2EE_CALL_SIGNAL: z.object({
