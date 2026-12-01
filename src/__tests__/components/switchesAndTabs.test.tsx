@@ -387,6 +387,15 @@ describe('Tabs com Radix Tabs', () => {
     await user.keyboard('{ArrowRight}')
     expect(floorsTab.getAttribute('aria-selected')).toBe('true')
     expect(useMapStore.getState().activeTool).toBe('paint_floor')
+    await user.click(furnitureTab)
+
+    useMapStore.getState().setActiveTool('select')
+    await user.click(furnitureTab)
+    expect(useMapStore.getState().activeTool).toBe('place_furniture')
+
+    useMapStore.getState().setActiveTool('select')
+    await user.keyboard('{Enter}')
+    expect(useMapStore.getState().activeTool).toBe('place_furniture')
   })
 
   it('CustomElementModal navigates studio modes with ArrowRight and ArrowLeft via Radix Tabs', async () => {

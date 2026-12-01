@@ -144,8 +144,8 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     <Dialog open onOpenChange={(next) => { if (!next) onCancel() }}>
       <DialogContent
         hideCloseButton
-        overlayClassName="z-50 bg-lira-ground/80"
-        className="z-50 max-w-sm sm:max-w-md p-5 flex flex-col gap-4 text-lira-ink font-mono select-none"
+        overlayClassName="z-[120] bg-lira-ground/80"
+        className="z-[120] max-w-sm sm:max-w-md p-5 flex flex-col gap-4 text-lira-ink font-mono select-none"
       >
         <div className="flex items-center justify-between pb-3 border-b border-dashed border-lira-quiet">
           <div className="flex items-center gap-2.5">

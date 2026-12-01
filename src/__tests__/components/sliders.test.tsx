@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { useState } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 vi.mock('../../data/nativeAssets.json', () => ({ default: { categories: [], assets: [] } }))
@@ -28,6 +28,7 @@ import { ColorWheelPicker } from '../../components/common/ColorWheelPicker'
 import { FurnitureLightControls } from '../../editor/custom-element/FurnitureLightControls'
 import { TransparencyControls } from '../../editor/custom-element/TransparencyControls'
 import { AnimationTimeline } from '../../editor/custom-element/AnimationTimeline'
+import { InputHandler } from '../../engine/input/InputHandler'
 import { useMediaStore } from '../../store/useMediaStore'
 import { DEFAULT_FURNITURE_LIGHT } from '../../types/customAsset'
 
@@ -144,6 +145,47 @@ describe('Radix Slider e ScalarSlider', () => {
     rerender(<Controlled disabled={true} />)
     expect(slider.hasAttribute('data-disabled')).toBe(true)
     expect(slider.closest('[aria-disabled="true"]')).toBeTruthy()
+  })
+
+  it('continues syncing Spotify progress after releasing the thumb without moving it', () => {
+    const onCommand = vi.fn()
+    const frame = { playing: true, buttons: [], seek: { value: 25, position: 50, duration: 200 } }
+    const { rerender } = render(<SpotifyPlaybackFrame frame={frame} busy={false} onCommand={onCommand} />)
+
+    const thumb = screen.getByRole('slider')
+    vi.spyOn(thumb, 'hasPointerCapture').mockReturnValue(true)
+    const pointer = { pointerId: 1, button: 0, pointerType: 'mouse' }
+    fireEvent.pointerDown(thumb, pointer)
+    fireEvent.pointerUp(thumb, pointer)
+
+    rerender(
+      <SpotifyPlaybackFrame
+        frame={{ ...frame, seek: { ...frame.seek, value: 30, position: 60 } }}
+        busy={false}
+        onCommand={onCommand}
+      />
+    )
+    expect(thumb.getAttribute('aria-valuenow')).toBe('30')
+    expect(onCommand).not.toHaveBeenCalled()
+  })
+
+  it('adjusts a focused slider by keyboard without cancelling the avatar route', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const input = new InputHandler()
+    input.setup()
+    try {
+      const route = [{ x: 5, y: 5 }]
+      input.setPath(route)
+      render(<ScalarSlider aria-label="Volume" value={50} onValueChange={onChange} />)
+      screen.getByRole('slider', { name: 'Volume' }).focus()
+      await user.keyboard('{ArrowRight}')
+
+      expect(onChange).toHaveBeenCalledWith(51)
+      expect(input.path).toEqual(route)
+    } finally {
+      input.dispose()
+    }
   })
 
   it('AudioDevicesTab exposes Radix sliders for input, output, and sound effects volumes', async () => {

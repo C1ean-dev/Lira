@@ -45,7 +45,7 @@ import { useChatStore } from '../../store/useChatStore'
 import { RoomSettingsModal } from '../RoomSettingsModal'
 import { noiseSuppressionDisplay, resolveNoiseProcessorPreference } from '../../media/noiseSuppressionStatus'
 import { NoiseSuppressionNotice } from '../common/NoiseSuppressionNotice'
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '../ui/Popover'
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/Popover'
 
 interface Props {
   onToggleScreenShare: () => void
@@ -312,15 +312,15 @@ export const CallControlsBar: React.FC<Props> = ({
           open={isScreenSharing && isActiveStreamMenuOpen}
           onOpenChange={(next) => setIsActiveStreamMenuOpen(isScreenSharing ? next : false)}
         >
-          <PopoverAnchor asChild>
+          <PopoverTrigger asChild>
             <button
               type="button"
-              onClick={() => {
-                if (isScreenSharing) {
-                  setIsActiveStreamMenuOpen((prev) => !prev)
-                } else {
-                  onToggleScreenShare()
-                }
+              aria-haspopup={isScreenSharing ? 'dialog' : undefined}
+              aria-expanded={isScreenSharing ? isActiveStreamMenuOpen : undefined}
+              onClick={(e) => {
+                if (isScreenSharing) return
+                e.preventDefault()
+                onToggleScreenShare()
               }}
               className={`p-3 rounded-[8px] flex items-center justify-center transition-colors ${
                 isScreenSharing
@@ -331,7 +331,7 @@ export const CallControlsBar: React.FC<Props> = ({
             >
               <ScreenShare className="w-4 h-4" />
             </button>
-          </PopoverAnchor>
+          </PopoverTrigger>
 
           <PopoverContent
             side="top"

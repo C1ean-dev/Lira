@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import {
   X,
   MessageSquare,
@@ -151,20 +151,6 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
   const effectiveIsHost = isLocal ? localPlayer.isHost : liveRemote?.isHost ?? target?.isHost
 
   const activeEditorKind = isLocal ? mapSectionToInlineKind(editorSection) : null
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (activeEditorKind) {
-          setEditorSection(null)
-        } else {
-          closeProfile()
-        }
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeEditorKind, setEditorSection, closeProfile])
 
   if (!target) return null
 

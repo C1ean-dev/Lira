@@ -68,11 +68,9 @@ export const SpotifyPlaybackFrame: React.FC<{
           disabled={busy || !frame.seek || duration <= 0}
           onValueChange={setProgress}
           onPointerDown={() => { seeking.current = true }}
+          onPointerUp={() => { seeking.current = false }}
           onPointerCancel={() => { seeking.current = false }}
-          onValueCommit={(val) => {
-            seeking.current = false
-            onCommand({ action: 'seek', fraction: val / 100 })
-          }}
+          onValueCommit={(val) => onCommand({ action: 'seek', fraction: val / 100 })}
         />
         <span>{playbackTime(duration)}</span>
       </div>
