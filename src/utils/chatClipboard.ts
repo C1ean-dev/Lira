@@ -50,6 +50,100 @@ export async function dataUrlToPngBlob(dataUrl: string): Promise<Blob> {
   return blob
 }
 
+export function sanitizeDownloadFilename(name?: string, mimeType?: string): string {
+  const cleaned = (name || 'arquivo')
+    .replace(/[\\/:*?"<>|]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const base = cleaned || 'arquivo'
+  if (/\.[a-z0-9]{2,5}$/i.test(base)) return base
+  if (mimeType && mimeType.startsWith('image/')) {
+    const ext = mimeType.slice('image/'.length).split('+')[0].toLowerCase()
+    const safeExt = ext === 'jpeg' ? 'jpg' : ext || 'png'
+    return `${base}.${safeExt}`
+  }
+  return base
+}
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  const chunkSize = 0x8000
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize))
+  }
+  return btoa(binary)
+}
+
+export async function resolveImageToDataUrl(url: string): Promise<string | null> {
+  if (!url) return null
+  if (url.startsWith('data:')) return url
+  if (!/^https?:\/\//i.test(url) || typeof fetch !== 'function') return null
+  try {
+    const response = await fetch(url)
+    if (!response.ok) return null
+    const contentType = response.headers?.get?.('content-type')?.split(';')[0]?.trim() || 'image/png'
+    const buffer = await response.arrayBuffer()
+    return `data:${contentType};base64,${uint8ToBase64(new Uint8Array(buffer))}`
+  } catch {
+    return null
+  }
+}
+
+function triggerAnchorDownload(href: string, filename: string): void {
+  const link = document.createElement('a')
+  link.href = href
+  link.download = filename
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+}
+
+export async function downloadAttachmentFile(att: {
+  name?: string
+  type?: string
+  dataUrl: string
+}): Promise<boolean> {
+  if (!att?.dataUrl || typeof document === 'undefined') return false
+  const filename = sanitizeDownloadFilename(att.name, att.type)
+
+  if (att.dataUrl.startsWith('data:') || att.dataUrl.startsWith('blob:')) {
+    try {
+      triggerAnchorDownload(att.dataUrl, filename)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  if (/^https?:\/\//i.test(att.dataUrl)) {
+    try {
+      if (typeof fetch === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        const response = await fetch(att.dataUrl)
+        if (response.ok) {
+          const blob = await response.blob()
+          const resolvedName = sanitizeDownloadFilename(att.name, blob.type || att.type)
+          const objectUrl = URL.createObjectURL(blob)
+          try {
+            triggerAnchorDownload(objectUrl, resolvedName)
+            return true
+          } finally {
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000)
+          }
+        }
+      }
+    } catch {
+      // Fallback below opens externally without navigating the main app window
+    }
+    if (typeof window !== 'undefined' && typeof window.open === 'function') {
+      window.open(att.dataUrl, '_blank', 'noopener,noreferrer')
+      return true
+    }
+  }
+
+  return false
+}
+
 export async function copyChatMessage(msg: {
   content?: string
   attachment?: ChatAttachment | null
@@ -57,39 +151,42 @@ export async function copyChatMessage(msg: {
   const hasImage = Boolean(msg.attachment && isImageAttachment(msg.attachment) && msg.attachment.dataUrl)
 
   if (hasImage && msg.attachment?.dataUrl) {
-    const electronAPI = typeof window !== 'undefined' ? (window as any).electronAPI : null
-    if (electronAPI && typeof electronAPI.copyImage === 'function') {
-      try {
-        const ok = await electronAPI.copyImage(msg.attachment.dataUrl, msg.content || undefined)
-        if (ok) return true
-      } catch {}
-    }
-
-    if (
-      typeof navigator !== 'undefined' &&
-      navigator.clipboard &&
-      typeof navigator.clipboard.write === 'function' &&
-      typeof (window as any).ClipboardItem !== 'undefined'
-    ) {
-      try {
-        const pngBlob = await dataUrlToPngBlob(msg.attachment.dataUrl)
-        const ClipboardItemClass = (window as any).ClipboardItem
-        const itemRecord: Record<string, Blob> = {
-          'image/png': pngBlob,
-        }
-        if (msg.content) {
-          itemRecord['text/plain'] = new Blob([msg.content], { type: 'text/plain' })
-        }
-        await navigator.clipboard.write([new ClipboardItemClass(itemRecord)])
-        return true
-      } catch {
-        // Some browsers fail if text/plain is included alongside image/png; retry with image only
+    const resolvedDataUrl = await resolveImageToDataUrl(msg.attachment.dataUrl)
+    if (resolvedDataUrl) {
+      const electronAPI = typeof window !== 'undefined' ? (window as any).electronAPI : null
+      if (electronAPI && typeof electronAPI.copyImage === 'function') {
         try {
-          const pngBlob = await dataUrlToPngBlob(msg.attachment.dataUrl)
-          const ClipboardItemClass = (window as any).ClipboardItem
-          await navigator.clipboard.write([new ClipboardItemClass({ 'image/png': pngBlob })])
-          return true
+          const ok = await electronAPI.copyImage(resolvedDataUrl, msg.content || undefined)
+          if (ok) return true
         } catch {}
+      }
+
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.clipboard &&
+        typeof navigator.clipboard.write === 'function' &&
+        typeof (window as any).ClipboardItem !== 'undefined'
+      ) {
+        try {
+          const pngBlob = await dataUrlToPngBlob(resolvedDataUrl)
+          const ClipboardItemClass = (window as any).ClipboardItem
+          const itemRecord: Record<string, Blob> = {
+            'image/png': pngBlob,
+          }
+          if (msg.content) {
+            itemRecord['text/plain'] = new Blob([msg.content], { type: 'text/plain' })
+          }
+          await navigator.clipboard.write([new ClipboardItemClass(itemRecord)])
+          return true
+        } catch {
+          // Some browsers fail if text/plain is included alongside image/png; retry with image only
+          try {
+            const pngBlob = await dataUrlToPngBlob(resolvedDataUrl)
+            const ClipboardItemClass = (window as any).ClipboardItem
+            await navigator.clipboard.write([new ClipboardItemClass({ 'image/png': pngBlob })])
+            return true
+          } catch {}
+        }
       }
     }
   }

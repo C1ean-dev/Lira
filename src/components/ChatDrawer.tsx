@@ -1,5 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import {
+  Bell,
+  BellOff,
+  Bot,
   MessageSquare,
   Hash,
   Send,
@@ -32,7 +35,7 @@ import { useLocalPlayerDetails, useRemotePlayerDetails } from '../hooks/usePlaye
 import { useMediaStore } from '../store/useMediaStore'
 import { PeerManager } from '../p2p/PeerManager'
 import { FriendsPresenceService } from '../services/friendsPresenceService'
-import { Channel, ChatMessage, ChatAttachment, ChatMention } from '../types/chat'
+import { Channel, ChatMessage, ChatAttachment, ChatMention, ChatBotEmbedAction } from '../types/chat'
 import { FriendRequestCard } from './chat/FriendRequestCard'
 import { PlayerAvatar } from './common/PlayerAvatar'
 import { buildProfileTargetFromFriend, buildProfileTargetFromPlayer, useProfileModalStore } from '../store/useProfileModalStore'
@@ -43,9 +46,19 @@ import { DmHeaderStatus } from './chat/DmHeaderStatus'
 import { prepareTtsCommand } from '../services/callTtsCore'
 import { sendCallTts } from '../services/callTts'
 import { MentionSuggestions } from './chat/MentionSuggestions'
+import { CommandSuggestions } from './chat/CommandSuggestions'
+import { BotEmbedCard, renderBotInlineFormatting } from './chat/BotEmbedCard'
 import { findMentionQuery, insertMention, updateMentions, prepareMentionMessage, mentionSegments, type MentionCandidate } from '../utils/chatMentions'
+import {
+  applySlashCommand,
+  filterSlashCommands,
+  findSlashCommandQuery,
+  getAvailableSlashCommands,
+  type SlashCommandCandidate,
+  type SlashCommandQuery,
+} from '../utils/chatCommands'
 import { linkifyText } from '../utils/chatLinks'
-import { copyChatMessage, copyTextToClipboard, getSelectedTextWithin, isImageAttachment } from '../utils/chatClipboard'
+import { copyChatMessage, copyTextToClipboard, downloadAttachmentFile, getSelectedTextWithin, isImageAttachment } from '../utils/chatClipboard'
 import { buildMentionCandidates } from '../utils/mentionCandidates'
 import { ChatChannelList, ChannelEditing } from './chat/ChatChannelList'
 import { SpotifyIcon } from './common/SpotifyIcon'
@@ -89,6 +102,21 @@ function renderChatContent(content: string, mentions?: ChatMention[]): React.Rea
   })
 }
 
+function renderBotContent(content: string, mentions?: ChatMention[]): React.ReactNode {
+  if (!content) return null
+  const segments = mentionSegments(content, mentions)
+  return segments.map((part, index) => {
+    if (part.mention) {
+      return (
+        <span key={index} className="bg-lira-amber/15 text-lira-amber font-mono font-semibold rounded px-1">
+          {part.text}
+        </span>
+      )
+    }
+    return <React.Fragment key={index}>{renderBotInlineFormatting(part.text)}</React.Fragment>
+  })
+}
+
 const PERSON_ACTION_ICONS: Record<ChatPersonAction, React.ReactNode> = {
   message: <MessageSquare className={`${MENU_ICON} text-lira-accent`} />,
   goto: <Compass className={`${MENU_ICON} text-lira-accent`} />,
@@ -102,6 +130,7 @@ const PERSON_ACTION_ICONS: Record<ChatPersonAction, React.ReactNode> = {
 
 const CHANNEL_ACTION_ICONS: Record<ChannelAction, React.ReactNode> = {
   'mark-read': <CheckCheck className={`${MENU_ICON} text-lira-muted`} />,
+  'toggle-mute': <BellOff className={`${MENU_ICON} text-lira-amber`} />,
   rename: <Pencil className={`${MENU_ICON} text-lira-accent`} />,
   delete: <Trash2 className={`${MENU_ICON} text-lira-error`} />,
   create: <Plus className={`${MENU_ICON} text-lira-online`} />,
@@ -114,16 +143,9 @@ function formatFileSize(bytes: number): string {
 }
 
 function downloadAttachment(att: ChatAttachment) {
-  try {
-    const link = document.createElement('a')
-    link.href = att.dataUrl
-    link.download = att.name || 'arquivo'
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-  } catch (err) {
+  void downloadAttachmentFile(att).catch((err) => {
     console.error('Falha ao baixar anexo:', err)
-  }
+  })
 }
 
 function extractSpotifyLink(text: string): string | null {
@@ -211,6 +233,8 @@ const ChatDrawerInner: React.FC = () => {
     getFriendRequestStatus,
     closeDirectMessage,
     sendRoomInvite,
+    mutedChannelIds,
+    toggleChannelMute,
     roomSendNotices,
     dmHistoryNotice,
   } = useChatStore()
@@ -231,6 +255,8 @@ const ChatDrawerInner: React.FC = () => {
   const [selectedMentions, setSelectedMentions] = useState<ChatMention[]>([])
   const [mentionQuery, setMentionQuery] = useState<ReturnType<typeof findMentionQuery>>(null)
   const [mentionIndex, setMentionIndex] = useState(0)
+  const [commandQuery, setCommandQuery] = useState<SlashCommandQuery | null>(null)
+  const [commandIndex, setCommandIndex] = useState(0)
   const messageInputRef = useRef<HTMLInputElement>(null)
   const [pendingAttachment, setPendingAttachment] = useState<ChatAttachment | null>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
@@ -341,6 +367,24 @@ const ChatDrawerInner: React.FC = () => {
   const mentionSuggestions = mentionQuery
     ? mentionCandidates.filter(candidate => candidate.name.toLocaleLowerCase().includes(mentionQuery.query.trim().toLocaleLowerCase())).slice(0, 10)
     : []
+  const availableCommands = useMemo(() => getAvailableSlashCommands(activeChannel), [activeChannel])
+  const commandSuggestions = useMemo(
+    () => (commandQuery ? filterSlashCommands(availableCommands, commandQuery.query).slice(0, 10) : []),
+    [availableCommands, commandQuery]
+  )
+
+  const syncInputQueries = (value: string, caret: number) => {
+    const nextCommandQuery = findSlashCommandQuery(value, caret)
+    setCommandQuery(nextCommandQuery)
+    setCommandIndex(0)
+    if (nextCommandQuery) {
+      setMentionQuery(null)
+    } else {
+      setMentionQuery(findMentionQuery(value, caret))
+    }
+    setMentionIndex(0)
+  }
+
   const chooseMention = (candidate: MentionCandidate) => {
     if (!mentionQuery) return
     const result = insertMention(inputMessage, mentionQuery, candidate, selectedMentions)
@@ -349,6 +393,46 @@ const ChatDrawerInner: React.FC = () => {
     setMentionQuery(null)
     setMentionIndex(0)
     setTimeout(() => { messageInputRef.current?.focus(); messageInputRef.current?.setSelectionRange(result.caret, result.caret) }, 0)
+  }
+
+  const chooseCommand = (command: SlashCommandCandidate) => {
+    if (!commandQuery) return
+    const result = applySlashCommand(inputMessage, commandQuery, command)
+    setInputMessage(result.text)
+    setCommandQuery(null)
+    setCommandIndex(0)
+    setTimeout(() => {
+      messageInputRef.current?.focus()
+      messageInputRef.current?.setSelectionRange(result.caret, result.caret)
+    }, 0)
+  }
+
+  const handleBotAction = (action: ChatBotEmbedAction) => {
+    if (action.autoSubmit) {
+      if (activeChannel?.type === 'zone' && !localPlayer.currentZoneId) return
+      const newMsg: ChatMessage = {
+        id: 'msg-' + Math.random().toString(36).substring(2, 9),
+        senderId: activeChannel?.type === 'dm' ? getPlayerUserId(localPlayer) : localPlayer.id,
+        senderName: localPlayer.name,
+        channelId: activeChannelId,
+        content: action.command.trim(),
+        timestamp: Date.now(),
+        avatarConfig: localPlayer.avatar,
+        recipientId: activeChannel?.type === 'dm' ? activeChannel.recipientId : undefined,
+        status: 'sent',
+      }
+      addMessage(newMsg)
+      PeerManager.getInstance().sendChatMessage(newMsg)
+      return
+    }
+    setInputMessage(action.command)
+    setCommandQuery(null)
+    setMentionQuery(null)
+    setTimeout(() => {
+      messageInputRef.current?.focus()
+      const pos = action.command.length
+      messageInputRef.current?.setSelectionRange(pos, pos)
+    }, 0)
   }
   const filteredMessages = messages.filter((m) => {
     if (activeChannel?.type === 'zone') {
@@ -428,6 +512,9 @@ const ChatDrawerInner: React.FC = () => {
     switch (action) {
       case 'mark-read':
         if (channel) markChannelAsRead(channel.id)
+        break
+      case 'toggle-mute':
+        if (channel) toggleChannelMute(channel.id)
         break
       case 'rename':
         if (channel) startChannelEdit({ mode: 'rename', channelId: channel.id })
@@ -699,6 +786,7 @@ const ChatDrawerInner: React.FC = () => {
     setInputMessage('')
     setSelectedMentions([])
     setMentionQuery(null)
+    setCommandQuery(null)
     setPendingAttachment(null)
     setUploadError(null)
   }
@@ -805,6 +893,7 @@ const ChatDrawerInner: React.FC = () => {
           <ChatChannelList
             channels={channels.filter((c) => c.type !== 'dm')}
             activeChannelId={activeChannelId}
+            mutedChannelIds={mutedChannelIds}
             canManage={canManageChannels}
             editing={channelEditing}
             error={channelError}
@@ -884,10 +973,47 @@ const ChatDrawerInner: React.FC = () => {
                 </div>
               ) : activeChannel.type === 'zone' ? (
                 <Lock className="w-4 h-4 text-lira-online shrink-0" />
+              ) : activeChannel.type === 'bot' ? (
+                <Bot className="w-4 h-4 text-lira-amber shrink-0" />
               ) : (
                 <Hash className="w-4 h-4 text-lira-muted shrink-0" />
               )}
               <span className="text-xs font-display font-bold text-lira-ink truncate">{activeChannel.name}</span>
+              {activeChannel.type === 'bot' && (
+                <span className="text-[9px] px-1.5 py-0.2 rounded bg-lira-amber/15 text-lira-amber border border-lira-amber/40 font-bold shrink-0">
+                  BOT
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => toggleChannelMute(activeChannel.id)}
+                aria-pressed={Boolean(mutedChannelIds[activeChannel.id])}
+                aria-label={
+                  mutedChannelIds[activeChannel.id]
+                    ? `Ativar notificações de ${activeChannel.name}`
+                    : `Silenciar ${activeChannel.name}`
+                }
+                title={
+                  mutedChannelIds[activeChannel.id]
+                    ? 'Canal silenciado — só notifica quando você for marcado (clique para reativar)'
+                    : 'Silenciar canal — notificar apenas por @menção'
+                }
+                className={`p-1 rounded border transition-colors shrink-0 ${
+                  mutedChannelIds[activeChannel.id]
+                    ? 'bg-lira-amber/15 border-lira-amber/40 text-lira-amber hover:bg-lira-amber/25'
+                    : 'bg-lira-surface/60 border-transparent text-lira-muted hover:text-lira-ink hover:border-lira-rule'
+                }`}
+              >
+                {mutedChannelIds[activeChannel.id] ? <BellOff className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
+              </button>
+              {localPlayer.status === 'busy' && (
+                <span
+                  title="Seu status está Ocupado — notificações apenas quando você for marcado (@menção)"
+                  className="text-[9px] px-1.5 py-0.2 rounded bg-lira-error/15 text-lira-error border border-lira-error/40 font-bold shrink-0"
+                >
+                  Ocupado • só @menções
+                </span>
+              )}
             </div>
             {activeChannel.type === 'dm' ? (() => {
               const dmCandidateIds = [
@@ -1098,25 +1224,39 @@ const ChatDrawerInner: React.FC = () => {
                   }
                 }
 
+                const isBotMessage = Boolean(msg.botId || msg.senderId.startsWith('bot:'))
+
                 return (
                   <div key={msg.id} onContextMenu={(e) => openUserMenu(e, msg)} className="group relative flex flex-col space-y-1">
                     <div className="flex items-center justify-between">
-                      <button
-                        type="button"
-                        onClick={handleOpenSenderProfile}
-                        className="flex items-center gap-2 min-w-0 text-left hover:underline"
-                        title={`Ver perfil de ${msg.senderName}`}
-                      >
-                        <PlayerAvatar
-                          player={senderEntity}
-                          name={msg.senderName}
-                          size="xs"
-                          className="rounded-[6px]"
-                        />
-                        <span className={`text-xs font-semibold truncate ${isMine ? 'text-lira-accent' : 'text-lira-ink'}`}>
-                          {msg.senderName}
-                        </span>
-                      </button>
+                      {isBotMessage ? (
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-6 h-6 rounded-[6px] bg-lira-surface border border-lira-amber/50 flex items-center justify-center text-lira-amber shrink-0">
+                            <Bot className="w-3.5 h-3.5" />
+                          </div>
+                          <span className="text-xs font-semibold truncate text-lira-amber">{msg.senderName}</span>
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-lira-amber/15 text-lira-amber border border-lira-amber/40 font-bold shrink-0">
+                            BOT
+                          </span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleOpenSenderProfile}
+                          className="flex items-center gap-2 min-w-0 text-left hover:underline"
+                          title={`Ver perfil de ${msg.senderName}`}
+                        >
+                          <PlayerAvatar
+                            player={senderEntity}
+                            name={msg.senderName}
+                            size="xs"
+                            className="rounded-[6px]"
+                          />
+                          <span className={`text-xs font-semibold truncate ${isMine ? 'text-lira-accent' : 'text-lira-ink'}`}>
+                            {msg.senderName}
+                          </span>
+                        </button>
+                      )}
                       <div className="flex items-center gap-1 shrink-0">
                         {msg.encrypted && (
                           <span
@@ -1136,11 +1276,23 @@ const ChatDrawerInner: React.FC = () => {
                     <div className={`text-xs text-lira-ink bg-lira-surface/60 p-2.5 rounded-lg border border-lira-quiet break-words space-y-2 ${msg.content ? 'select-text' : ''}`}>
                       {msg.content && (
                         <div>
-                          <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content, msg.mentions)}</div>
+                          {isBotMessage ? (
+                            <div className="whitespace-pre-wrap select-text">{renderBotContent(msg.content, msg.mentions)}</div>
+                          ) : (
+                            <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content, msg.mentions)}</div>
+                          )}
                           {extractSpotifyLink(msg.content) && (
                             <SpotifyChatCard url={extractSpotifyLink(msg.content)!} />
                           )}
                         </div>
+                      )}
+
+                      {msg.botEmbed && (
+                        <BotEmbedCard
+                          embed={msg.botEmbed}
+                          onAction={handleBotAction}
+                          onImageClick={setLightboxImage}
+                        />
                       )}
 
                       {hasAttachment && msg.attachment && (
@@ -1249,6 +1401,7 @@ const ChatDrawerInner: React.FC = () => {
           </div>
 
           <form onSubmit={handleSendMessage} className="p-3 border-t border-dashed border-lira-rule/60 bg-lira-sidebar shrink-0">
+            <CommandSuggestions commands={commandSuggestions} selectedIndex={commandIndex} onSelect={chooseCommand} />
             <MentionSuggestions candidates={mentionSuggestions} selectedIndex={mentionIndex} onSelect={chooseMention} />
             {isDmOpen && dmHistoryNotice && (
               <p role="status" className="px-2 py-1 text-xs text-lira-amber">{dmHistoryNotice}</p>
@@ -1330,16 +1483,45 @@ const ChatDrawerInner: React.FC = () => {
                 ref={messageInputRef}
                 value={inputMessage}
                 aria-autocomplete="list"
-                aria-controls={mentionSuggestions.length ? 'chat-mention-suggestions' : undefined}
+                aria-controls={
+                  commandSuggestions.length
+                    ? 'chat-command-suggestions'
+                    : mentionSuggestions.length
+                    ? 'chat-mention-suggestions'
+                    : undefined
+                }
                 onChange={(e) => {
                   const value = e.target.value
                   setSelectedMentions(updateMentions(inputMessage, value, selectedMentions))
                   setInputMessage(value)
-                  setMentionQuery(findMentionQuery(value, e.target.selectionStart ?? value.length))
-                  setMentionIndex(0)
+                  syncInputQueries(value, e.target.selectionStart ?? value.length)
                 }}
-                onClick={(e) => { setMentionQuery(findMentionQuery(inputMessage, e.currentTarget.selectionStart ?? inputMessage.length)); setMentionIndex(0) }}
+                onClick={(e) => {
+                  syncInputQueries(inputMessage, e.currentTarget.selectionStart ?? inputMessage.length)
+                }}
                 onKeyDown={(e) => {
+                  if (commandSuggestions.length) {
+                    const activeCmd = commandSuggestions[Math.min(commandIndex, commandSuggestions.length - 1)]
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                      e.preventDefault()
+                      setCommandIndex((index) => (index + (e.key === 'ArrowDown' ? 1 : -1) + commandSuggestions.length) % commandSuggestions.length)
+                    } else if (e.key === 'Tab') {
+                      e.preventDefault()
+                      chooseCommand(activeCmd)
+                    } else if (e.key === 'Enter') {
+                      const isExactComplete = inputMessage.trim().toLowerCase() === `/${activeCmd.name.toLowerCase()}`
+                      if (!isExactComplete || activeCmd.requiresArg) {
+                        e.preventDefault()
+                        chooseCommand(activeCmd)
+                      } else {
+                        setCommandQuery(null)
+                      }
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault()
+                      setCommandQuery(null)
+                    }
+                    return
+                  }
                   if (!mentionSuggestions.length) return
                   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                     e.preventDefault()
@@ -1516,7 +1698,8 @@ const ChatDrawerInner: React.FC = () => {
       )}
 
       {channelMenu && (() => {
-        const menu = getChannelMenu(channelMenu.channel, { canManage: canManageChannels })
+        const menuChannelMuted = channelMenu.channel ? Boolean(mutedChannelIds[channelMenu.channel.id]) : false
+        const menu = getChannelMenu(channelMenu.channel, { canManage: canManageChannels, isMuted: menuChannelMuted })
         return (
           <ChatContextMenu
             x={channelMenu.x}
@@ -1527,7 +1710,12 @@ const ChatDrawerInner: React.FC = () => {
               label: item.label,
               tone: item.tone,
               disabled: item.disabled,
-              icon: CHANNEL_ACTION_ICONS[item.action],
+              icon:
+                item.action === 'toggle-mute'
+                  ? menuChannelMuted
+                    ? <Bell className={`${MENU_ICON} text-lira-online`} />
+                    : <BellOff className={`${MENU_ICON} text-lira-amber`} />
+                  : CHANNEL_ACTION_ICONS[item.action],
             }))}
             note={menu.note}
             onSelect={(action) => runChannelAction(channelMenu.channel, action as ChannelAction)}

@@ -1,4 +1,4 @@
-export type ChannelType = 'general' | 'social' | 'zone' | 'dm' | 'custom'
+export type ChannelType = 'general' | 'social' | 'zone' | 'dm' | 'custom' | 'bot'
 
 export interface Channel {
   id: string
@@ -8,12 +8,14 @@ export interface Channel {
   unreadCount: number
   recipientId?: string
   zoneId?: string
+  botId?: string
 }
 
 export interface RoomChannel {
   id: string
   name: string
   description?: string
+  botId?: string
 }
 
 export interface ChatAttachment {
@@ -44,11 +46,36 @@ export interface RoomInviteData {
 export type MessageDeliveryStatus = 'sent' | 'delivered' | 'read'
 
 export interface ChatMention {
-  kind: 'person'
+  kind: 'person' | 'bot'
   id: string
   name: string
   start: number
   end: number
+}
+
+export interface ChatBotEmbedField {
+  name: string
+  value: string
+  inline?: boolean
+}
+
+export interface ChatBotEmbedAction {
+  id: string
+  label: string
+  command: string
+  variant?: 'primary' | 'secondary'
+  autoSubmit?: boolean
+}
+
+export interface ChatBotEmbed {
+  title: string
+  description?: string
+  color?: string
+  imageUrl?: string
+  thumbnailUrl?: string
+  footer?: string
+  fields?: ChatBotEmbedField[]
+  actions?: ChatBotEmbedAction[]
 }
 
 export interface ChatMessage {
@@ -69,5 +96,7 @@ export interface ChatMessage {
   mentions?: ChatMention[]
   zoneId?: string
   encrypted?: boolean
+  botId?: string
+  botEmbed?: ChatBotEmbed
 }
 
