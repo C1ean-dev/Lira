@@ -21,6 +21,7 @@ import {
   readStagedIncrementalPlan,
   validateIncrementalManifest,
 } from '../../../electron/incrementalUpdater'
+import { createUpdateDownloadGate } from '../../../electron/updateDownload'
 
 const require = createRequire(import.meta.url)
 const { writeUpdateManifest } = require('../../../scripts/windows-update-package.cjs')
@@ -590,4 +591,48 @@ describe('incremental ASAR + file pack updater', () => {
       )
     }
   })
+
+  it('pauses incremental staging while pauseGate is active and resumes cleanly', async () => {
+    const root = makeTempDir('lira-inc-pause-')
+    const liveInstall = path.join(root, 'live')
+    const releaseDir = path.join(root, 'release')
+
+    const v1 = await createSyntheticAppInstall(root, '1.0.0', { mainCode: 'console.log("v1");\n' })
+    const v2 = await createSyntheticAppInstall(root, '1.0.1', { mainCode: 'console.log("v2-paused");\n' })
+    await fsp.cp(v1.appDir, liveInstall, { recursive: true })
+    await buildIncrementalReleaseArtifacts({
+      appOutDir: v2.appDir,
+      outputDir: releaseDir,
+      version: '1.0.1',
+      manifest: v2.manifest,
+    })
+
+    const server = await startRangeServer(releaseDir)
+    const stageDir = path.join(root, 'stage-paused')
+    const gate = createUpdateDownloadGate({ defaultMaxPauseMs: 5000 })
+    gate.pause(5000)
+
+    let finished = false
+    const pending = prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir,
+      targetVersion: '1.0.1',
+      releaseBaseUrl: server.baseUrl,
+      pauseGate: gate,
+    }).then((res) => {
+      finished = true
+      return res
+    })
+
+    await new Promise((r) => setTimeout(r, 80))
+    expect(finished).toBe(false)
+    expect(server.stats().manifestRequests).toBe(0)
+
+    gate.resume()
+    const staged = await pending
+    expect(staged.ok).toBe(true)
+    if (!staged.ok) throw new Error(staged.reason)
+    const verified = await readStagedIncrementalPlan(stageDir, '1.0.1')
+    expect(verified?.TargetVersion).toBe('1.0.1')
+  }, 60_000)
 })

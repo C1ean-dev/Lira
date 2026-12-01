@@ -73,7 +73,9 @@ export const TopNavBar: React.FC<Props> = ({
   const roomId = useGameStore((s) => s.roomId)
   const updateInfo = useUpdateStore((s) => s.updateInfo)
   const updateStatus = useUpdateStore((s) => s.status)
-  const updateProgress = useUpdateStore((s) => s.progress)
+  const updatePercent = useUpdateStore((s) =>
+    Math.round(Math.max(0, Math.min(100, Number.isFinite(s.progress.percent) ? s.progress.percent : 0)))
+  )
   const manualCheck = useUpdateStore((s) => s.manualCheck)
   const checkNow = useUpdateStore((s) => s.checkNow)
   const rawVersion = updateInfo?.currentVersion || CURRENT_APP_VERSION
@@ -176,9 +178,6 @@ export const TopNavBar: React.FC<Props> = ({
   const currentZoneColor = currentZone?.color || activeInterior?.accentColor || '#6b7280'
   const isAndroidPlatform = isAndroid()
   const isDownloadingUpdate = updateStatus === 'downloading'
-  const updatePercent = Math.round(
-    Math.max(0, Math.min(100, Number.isFinite(updateProgress.percent) ? updateProgress.percent : 0))
-  )
   const isReadyToInstall = isUpdateReady ?? updateStatus === 'ready'
   const showUpdateAction = hasUpdate && (isAndroidPlatform || isDownloadingUpdate || isReadyToInstall)
   const updateActionLabel = isDownloadingUpdate

@@ -79,6 +79,7 @@ export interface IElectronAPI extends GStreamerCaptureAPI {
   isElectron: boolean
   checkForUpdates: () => Promise<UpdateInfo>
   downloadUpdate: (downloadUrl: string, targetVersion?: string) => Promise<boolean>
+  setUpdateDownloadPaused?: (paused: boolean) => Promise<boolean>
   applyUpdate: (targetVersion?: string) => Promise<boolean>
   getUpdateBackup: () => Promise<{ supported: false } | ({ supported: true } & UpdateBackupStatus)>
   restoreUpdateBackup: (version: string) => Promise<boolean>
@@ -212,6 +213,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   isElectron: true,
   checkForUpdates: () => ipcRenderer.invoke('check-update'),
   downloadUpdate: (downloadUrl: string, targetVersion?: string) => ipcRenderer.invoke('download-update', downloadUrl, targetVersion),
+  setUpdateDownloadPaused: (paused: boolean) => ipcRenderer.invoke('set-update-download-paused', paused),
   applyUpdate: (targetVersion?: string) => ipcRenderer.invoke('apply-update', targetVersion),
   getUpdateBackup: () => ipcRenderer.invoke('get-update-backup'),
   restoreUpdateBackup: (version: string) => ipcRenderer.invoke('restore-update-backup', version),
