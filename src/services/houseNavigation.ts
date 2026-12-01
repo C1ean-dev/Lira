@@ -1,4 +1,5 @@
 import { resolveHouseExitLandingPoint } from '../engine/houseInterior'
+import { canPlayerEditHouse } from '../engine/houseOwnership'
 import { isPlayerInZone } from '../engine/physics/collision'
 import { PetManager } from '../engine/pet/PetManager'
 import { MediaManager } from '../media/MediaManager'
@@ -46,12 +47,17 @@ export function enterHouse(
   const spawnX = Math.max(1, Math.min(interior.width - 2, interior.spawnPoint.x))
   const spawnY = Math.max(1, Math.min(interior.height - 2, interior.spawnPoint.y))
 
+  if (mapStore.isEditorOpen && !canPlayerEditHouse(rootMap, houseId, gameStore.localPlayer)) {
+    mapStore.setEditorOpen(false)
+  }
+
   mapStore.setActiveHouseId(houseId)
   gameStore.setLocalPlayer({
     x: spawnX,
     y: spawnY,
     direction: 'up',
     isMoving: false,
+    seatedOn: null,
     currentHouseId: houseId,
     currentZoneId: targetZoneId,
   })
@@ -64,6 +70,7 @@ export function enterHouse(
     y: spawnY,
     direction: 'up',
     isMoving: false,
+    seatedOn: null,
     currentHouseId: houseId,
     currentZoneId: targetZoneId,
   })
