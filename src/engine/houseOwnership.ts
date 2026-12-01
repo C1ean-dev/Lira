@@ -204,6 +204,8 @@ function withInteriorOwner(interior: HouseInteriorSpace, owner: HouseOwnerInfo |
 }
 
 export function sanitizeHouseOwnerships(mapData: MapData): MapData {
+  if (!mapData || typeof mapData !== 'object') return mapData
+  const furniture = Array.isArray(mapData.furniture) ? mapData.furniture : null
   const seenOwners = new Set<string>()
   const furnitureIds = new Set<string>()
   let furnitureChanged = false
@@ -213,31 +215,33 @@ export function sanitizeHouseOwnerships(mapData: MapData): MapData {
     ? { ...mapData.houseInteriors }
     : {}
 
-  const nextFurniture = mapData.furniture.map((furn) => {
-    furnitureIds.add(furn.id)
-    const interior = mapData.houseInteriors?.[furn.id]
-    const rawOwnerId = cleanString(interior?.ownerId) || cleanString(furn.houseOwnerId)
-    const rawOwnerName = cleanString(interior?.ownerName) || cleanString(furn.houseOwnerName)
+  const nextFurniture = furniture
+    ? furniture.map((furn) => {
+        furnitureIds.add(furn.id)
+        const interior = mapData.houseInteriors?.[furn.id]
+        const rawOwnerId = cleanString(interior?.ownerId) || cleanString(furn.houseOwnerId)
+        const rawOwnerName = cleanString(interior?.ownerName) || cleanString(furn.houseOwnerName)
 
-    let resolvedOwner: HouseOwnerInfo | null = null
-    if (rawOwnerId && !seenOwners.has(rawOwnerId)) {
-      seenOwners.add(rawOwnerId)
-      resolvedOwner = rawOwnerName ? { ownerId: rawOwnerId, ownerName: rawOwnerName } : { ownerId: rawOwnerId }
-    }
+        let resolvedOwner: HouseOwnerInfo | null = null
+        if (rawOwnerId && !seenOwners.has(rawOwnerId)) {
+          seenOwners.add(rawOwnerId)
+          resolvedOwner = rawOwnerName ? { ownerId: rawOwnerId, ownerName: rawOwnerName } : { ownerId: rawOwnerId }
+        }
 
-    const updatedFurn = withFurnitureOwner(furn, resolvedOwner)
-    if (updatedFurn !== furn) furnitureChanged = true
+        const updatedFurn = withFurnitureOwner(furn, resolvedOwner)
+        if (updatedFurn !== furn) furnitureChanged = true
 
-    if (interior) {
-      const updatedInt = withInteriorOwner(interior, resolvedOwner)
-      if (updatedInt !== interior) {
-        nextInteriors[furn.id] = updatedInt
-        interiorsChanged = true
-      }
-    }
+        if (interior) {
+          const updatedInt = withInteriorOwner(interior, resolvedOwner)
+          if (updatedInt !== interior) {
+            nextInteriors[furn.id] = updatedInt
+            interiorsChanged = true
+          }
+        }
 
-    return updatedFurn
-  })
+        return updatedFurn
+      })
+    : []
 
   if (mapData.houseInteriors) {
     for (const [houseId, interior] of Object.entries(mapData.houseInteriors)) {
@@ -265,6 +269,9 @@ export function applyHouseOwnerAssignment(
   actor?: PlayerIdentityLike | null,
   ensureInterior?: () => HouseInteriorSpace | null
 ): SetHouseOwnerResult {
+  if (!mapData || !Array.isArray(mapData.furniture)) {
+    return { ok: false, reason: 'house_not_found' }
+  }
   const furnIndex = mapData.furniture.findIndex((f) => f.id === houseId)
   if (furnIndex < 0) {
     return { ok: false, reason: 'house_not_found' }
@@ -324,7 +331,8 @@ function restoreProtectedHouses(
   const protectedInteriors = new Map<string, HouseInteriorSpace | undefined>()
   const protectedOwners = new Map<string, string>()
 
-  for (const prevFurn of authoritativeMap.furniture) {
+  const authFurniture = Array.isArray(authoritativeMap?.furniture) ? authoritativeMap.furniture : []
+  for (const prevFurn of authFurniture) {
     const prevOwner = getHouseOwner(authoritativeMap, prevFurn.id)
     if (!prevOwner) continue
     if (isPlayerHouseOwner(prevOwner.ownerId, actor)) continue
@@ -337,7 +345,8 @@ function restoreProtectedHouses(
     return { mapData: nextMap, rejectedUnauthorizedChange: false }
   }
 
-  let nextFurniture = nextMap.furniture.map((furn) => {
+  const nextMapFurniture = Array.isArray(nextMap?.furniture) ? nextMap.furniture : []
+  let nextFurniture = nextMapFurniture.map((furn) => {
     const furnOwner = getHouseOwner(nextMap, furn.id)
     if (furnOwner && !protectedFurns.has(furn.id)) {
       const protectedHouseId = protectedOwners.get(furnOwner.ownerId)
