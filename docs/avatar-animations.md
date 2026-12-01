@@ -13,9 +13,7 @@ os menus. **Parar animação**, voltar a andar ou trocar para um personagem sem 
 sequência encerra a escolha. Depois disso, as animações automáticas por inatividade
 continuam funcionando. É possível reiniciar a mesma animação selecionando-a de novo.
 
-O menu fecha ao selecionar, clicar fora, pressionar Escape ou redimensionar a janela.
-Ele aparece em uma camada própria, com altura limitada, para funcionar também quando
-o painel da chamada estiver recolhido ou próximo às bordas da janela.
+O menu usa `Popover` (`src/components/ui/Popover.tsx`, em `z-[160]`), fecha ao selecionar, clicar fora ou pressionar Escape e reposiciona-se automaticamente diante das bordas e de redimensionamentos da janela (sem listener manual de `resize`). Ele funciona em portal próprio com altura limitada, inclusive quando o painel da chamada estiver recolhido ou próximo às bordas da janela (veja [Primitivos de UI](./ui-primitives.md)).
 
 No editor de spritesheets, **Nova animação** cria uma sequência independente.
 Digite o nome, confirme em **Criar animação** e adicione os recortes ou use

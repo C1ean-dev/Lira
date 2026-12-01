@@ -5,14 +5,14 @@ não inclui runtimes de macOS, Linux ou Windows ARM.
 
 O Vite copia `public` para `dist` e compila o frontend nessa mesma pasta.
 O instalador inclui somente `dist`, os bundles de `out`, `package.json`,
-o módulo `ws` usado pelo processo principal e o auxiliar nativo de captura
+os módulos externos `ws` e `electron-log` usados pelo processo principal e o auxiliar nativo de captura
 de áudio. Fontes, testes, scripts e o projeto Android permanecem no repositório.
 Os mapas sem conteúdo-fonte dos bundles continuam disponíveis para o serviço
 de diagnóstico de erros em produção.
 
-Bibliotecas do frontend são dependências de desenvolvimento: o Vite incorpora
-o código necessário aos bundles. Apenas `ws`, externalizado no processo
-principal, precisa existir em `node_modules` no aplicativo instalado.
+Bibliotecas de frontend e UI (`@radix-ui/*`, Excalidraw, Zod, `idb`, `fflate`, `mqtt`, `semver`, `lucide-react`, etc.) são dependências de desenvolvimento (`devDependencies`): o Vite incorpora
+o código necessário aos bundles. Apenas `electron-log` e `ws`, externalizados no processo
+principal, permanecem em `dependencies` e existem em `node_modules` no aplicativo instalado (consulte [Primitivos de UI](./ui-primitives.md) e [Logs](./logs.md)).
 
 `scripts/verify-production-package.cjs` inspeciona o ASAR no `afterPack` e falha
 se entrar um arquivo fora desse limite, um runtime ONNX nativo, uma dependência
