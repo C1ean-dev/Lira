@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ChevronDown, Hash, Lock, Plus } from 'lucide-react'
+import { BellOff, Bot, ChevronDown, Hash, Lock, Plus } from 'lucide-react'
 import { Channel } from '../../types/chat'
 
 export type ChannelEditing = { mode: 'create' } | { mode: 'rename'; channelId: string } | null
@@ -7,6 +7,7 @@ export type ChannelEditing = { mode: 'create' } | { mode: 'rename'; channelId: s
 interface Props {
   channels: Channel[]
   activeChannelId: string
+  mutedChannelIds?: Record<string, boolean>
   canManage: boolean
   editing: ChannelEditing
   error?: string | null
@@ -60,6 +61,7 @@ const ChannelNameEditor: React.FC<{
 export const ChatChannelList: React.FC<Props> = ({
   channels,
   activeChannelId,
+  mutedChannelIds,
   canManage,
   editing,
   error,
@@ -83,6 +85,7 @@ export const ChatChannelList: React.FC<Props> = ({
       )
     }
     const isCurrent = ch.id === activeChannelId
+    const isMuted = Boolean(mutedChannelIds?.[ch.id])
     return (
       <button
         key={ch.id}
@@ -95,16 +98,25 @@ export const ChatChannelList: React.FC<Props> = ({
         className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-xs font-mono font-medium transition-colors border ${
           isCurrent
             ? 'bg-indigo-600/30 bg-lira-surface text-lira-accent font-semibold border-lira-rule/50'
+            : isMuted
+            ? 'text-lira-muted/70 hover:text-lira-ink hover:bg-lira-surface/60 border-transparent'
             : 'text-lira-muted hover:text-lira-ink hover:bg-lira-surface/60 border-transparent'
         }`}
       >
         <div className="flex items-center gap-1.5 truncate">
           {ch.type === 'zone' ? (
             <Lock className="w-3 h-3 text-emerald-400 text-lira-online shrink-0" />
+          ) : ch.type === 'bot' ? (
+            <Bot className="w-3 h-3 text-lira-amber shrink-0" />
           ) : (
             <Hash className="w-3 h-3 shrink-0" />
           )}
           <span className="truncate">{ch.name}</span>
+          {isMuted && (
+            <span title="Canal silenciado — só notifica por @menção" className="inline-flex items-center shrink-0">
+              <BellOff className="w-2.5 h-2.5 text-lira-muted/80" />
+            </span>
+          )}
         </div>
         {ch.unreadCount > 0 && (
           <span className="bg-indigo-500 bg-lira-accent text-lira-ground text-[10px] px-1.5 py-0.2 rounded font-mono font-bold">

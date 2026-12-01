@@ -752,6 +752,24 @@ function createWindow() {
     return { action: 'deny' }
   })
 
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    try {
+      const target = new URL(url)
+      if (target.protocol === 'file:') return
+      const currentUrl = mainWindow?.webContents.getURL()
+      if (currentUrl) {
+        const currentOrigin = new URL(currentUrl).origin
+        if (target.origin === currentOrigin) return
+      }
+    } catch {
+      // Invalid URL: block navigation below
+    }
+    event.preventDefault()
+    if (/^https?:\/\//i.test(url)) {
+      shell.openExternal(url).catch(() => {})
+    }
+  })
+
 
   session.defaultSession.setPermissionCheckHandler(() => {
     return true

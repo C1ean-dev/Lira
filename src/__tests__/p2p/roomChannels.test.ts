@@ -243,6 +243,7 @@ describe('applyRoomChannels', () => {
     expect(next.map((c) => [c.id, c.type])).toEqual([
       ['general', 'general'],
       ['social', 'social'],
+      ['bot-digibot', 'bot'],
     ])
   })
 })
@@ -250,17 +251,17 @@ describe('applyRoomChannels', () => {
 describe('getChannelMenu', () => {
   it('lets the owner rename, delete and create from a custom channel', () => {
     const menu = getChannelMenu(projects, { canManage: true })
-    expect(actions(menu)).toEqual(['mark-read', 'rename', 'delete', 'create'])
+    expect(actions(menu)).toEqual(['mark-read', 'toggle-mute', 'rename', 'delete', 'create'])
     expect(menu.note).toBeUndefined()
   })
 
   it('does not offer to delete the general channel', () => {
-    expect(actions(getChannelMenu(general, { canManage: true }))).toEqual(['mark-read', 'rename', 'create'])
+    expect(actions(getChannelMenu(general, { canManage: true }))).toEqual(['mark-read', 'toggle-mute', 'rename', 'create'])
   })
 
   it('only offers a new channel from the zone channel, and says why', () => {
     const menu = getChannelMenu(zone, { canManage: true })
-    expect(actions(menu)).toEqual(['mark-read', 'create'])
+    expect(actions(menu)).toEqual(['mark-read', 'toggle-mute', 'create'])
     expect(menu.note).toMatch(/sala/)
   })
 
@@ -268,9 +269,10 @@ describe('getChannelMenu', () => {
     expect(actions(getChannelMenu(null, { canManage: true }))).toEqual(['create'])
   })
 
-  it('gives someone who is not the owner nothing to change, and says who can', () => {
-    const menu = getChannelMenu(projects, { canManage: false })
-    expect(actions(menu)).toEqual(['mark-read'])
+  it('gives someone who is not the owner only local read/mute actions, and says who manages channels', () => {
+    const menu = getChannelMenu(projects, { canManage: false, isMuted: true })
+    expect(actions(menu)).toEqual(['mark-read', 'toggle-mute'])
+    expect(menu.items.find((i) => i.action === 'toggle-mute')?.label).toContain('Ativar')
     expect(menu.note).toMatch(/dono/)
     expect(actions(getChannelMenu(null, { canManage: false }))).toEqual([])
     expect(getChannelMenu(null, { canManage: false }).note).toMatch(/dono/)

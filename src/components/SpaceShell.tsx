@@ -22,6 +22,7 @@ import { SpotifyDjAudio } from './spotify/SpotifyDjAudio'
 import { useSpotifyDjPlaybackSync } from '../hooks/useSpotifyDjPlaybackSync'
 import { useAvatarInactivity } from '../hooks/useAvatarInactivity'
 import { BedInteractionPrompt } from './BedInteractionPrompt'
+import { startDigibotCallLoop } from '../services/bots/digimonRuntime'
 
 interface Props {
   onOpenAvatarModal: () => void
@@ -49,6 +50,8 @@ export const SpaceShell: React.FC<Props> = ({
     useMapStore.getState().clearHistory()
     return () => useWhiteboardStore.getState().reset()
   }, [roomId])
+
+  useEffect(() => startDigibotCallLoop(), [roomId])
 
   return (
   <SpaceTranscriptionProvider>
