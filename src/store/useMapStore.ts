@@ -427,7 +427,10 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
     const mapData = sanitizeHouseOwnerships(rawMapData)
     saveMap(mapData)
     const activeHouseId = get().activeHouseId
-    const keepHouse = activeHouseId && mapData.furniture.some((f) => f.id === activeHouseId) ? activeHouseId : null
+    const keepHouse =
+      activeHouseId && Array.isArray(mapData?.furniture) && mapData.furniture.some((f) => f.id === activeHouseId)
+        ? activeHouseId
+        : null
     const localPlayer = useGameStore.getState().localPlayer
     const lockEditor = Boolean(keepHouse && !canPlayerEditHouse(mapData, keepHouse, localPlayer) && get().isEditorOpen)
     if (lockEditor) {
