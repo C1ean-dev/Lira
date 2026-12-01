@@ -314,8 +314,8 @@ export const AssetPalette: React.FC = () => {
   }
 
   const handleActiveTabPress = (event: React.MouseEvent | React.KeyboardEvent) => {
-    const target = event.target
-    if (!(target instanceof Element) || !target.closest('[role="tab"][aria-selected="true"]')) return
+    const target = event.target as HTMLElement | null
+    if (!target?.closest?.('[role="tab"][aria-selected="true"]')) return
 
     const isActivation = 'button' in event
       ? event.button === 0 && !event.ctrlKey
