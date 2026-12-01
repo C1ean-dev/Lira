@@ -1063,10 +1063,9 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
                   onClick={handleLeaveCallToOwnedHouse}
                   aria-label="Sair da chamada"
                   title={`Sair da chamada e ir para sua casa (${ownedHouse?.name || 'Sua Casa'})`}
-                  className="px-2 py-1 rounded-[8px] bg-lira-error/15 text-lira-error border border-lira-error/40 hover:bg-lira-error hover:text-lira-ground text-[10px] font-mono font-bold flex items-center gap-1 transition-colors shrink-0"
+                  className="p-1.5 rounded-[8px] bg-lira-error/15 text-lira-error border border-lira-error/40 hover:bg-lira-error hover:text-lira-ground text-xs font-medium transition-colors shrink-0"
                 >
-                  <PhoneOff className="w-3 h-3 shrink-0" />
-                  <span>Sair da chamada</span>
+                  <PhoneOff className="w-3.5 h-3.5" />
                 </button>
               )}
 
@@ -1511,10 +1510,9 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
                 onClick={handleLeaveCallToOwnedHouse}
                 aria-label="Sair da chamada"
                 title={`Sair da chamada e ir para sua casa (${ownedHouse?.name || 'Sua Casa'})`}
-                className="px-2.5 py-2 rounded-[8px] bg-lira-error/15 text-lira-error border border-lira-error/40 hover:bg-lira-error hover:text-lira-ground text-xs font-mono font-bold flex items-center gap-1.5 transition-colors shrink-0"
+                className="p-2 rounded-[8px] bg-lira-error/15 text-lira-error border border-lira-error/40 hover:bg-lira-error hover:text-lira-ground text-xs font-medium transition-colors shrink-0"
               >
-                <PhoneOff className="w-3.5 h-3.5 shrink-0" />
-                <span>Sair da chamada</span>
+                <PhoneOff className="w-4 h-4" />
               </button>
             )}
           </div>

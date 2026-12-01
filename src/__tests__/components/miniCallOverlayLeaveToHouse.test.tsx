@@ -131,6 +131,7 @@ describe('MiniCallOverlay "Sair da chamada" teleport-to-owned-house button', () 
     render(<MiniCallOverlay />)
     const leaveBtn = screen.getByRole('button', { name: 'Sair da chamada' })
     expect(leaveBtn).toBeTruthy()
+    expect(leaveBtn.textContent?.trim()).toBe('')
 
     fireEvent.click(leaveBtn)
 
