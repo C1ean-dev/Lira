@@ -1,9 +1,6 @@
 import React from 'react'
 import { PresenceStatus } from '../../types/game'
-import { TERRA_IMAGE_DATA_URL } from '../../generated/terraImage'
-import { LUA_ROXA_IMAGE_DATA_URL } from '../../generated/luaRoxaImage'
-import { AUSENTE_IMAGE_DATA_URL } from '../../generated/ausenteImage'
-import { MARTE_IMAGE_DATA_URL } from '../../generated/marteImage'
+import { getStatusIconSrc } from '../../engine/avatar/statusIcons'
 
 export interface MoonPhaseIconProps {
   status?: PresenceStatus | 'offline' | string
@@ -17,11 +14,13 @@ export const MoonPhaseIcon: React.FC<MoonPhaseIconProps> = ({
   className = 'w-4 h-4',
   withBackground = false,
 }) => {
+  const iconSrc = getStatusIconSrc(status) ?? ''
+
   switch (status) {
     case 'available':
       return (
         <img
-          src={TERRA_IMAGE_DATA_URL}
+          src={iconSrc}
           alt="Disponível (Terra)"
           className={`${className} rounded-full object-cover select-none pointer-events-none shrink-0`}
           style={{ imageRendering: 'pixelated' }}
@@ -35,7 +34,7 @@ export const MoonPhaseIcon: React.FC<MoonPhaseIconProps> = ({
           style={{ backgroundColor: withBackground ? '#1e162b' : undefined }}
         >
           <img
-            src={LUA_ROXA_IMAGE_DATA_URL}
+            src={iconSrc}
             alt="Em foco (Lua e silêncio)"
             className="w-full h-full object-contain p-1 select-none pointer-events-none"
             style={{ imageRendering: 'pixelated' }}
@@ -50,7 +49,7 @@ export const MoonPhaseIcon: React.FC<MoonPhaseIconProps> = ({
           style={{ backgroundColor: withBackground ? '#291f14' : undefined }}
         >
           <img
-            src={AUSENTE_IMAGE_DATA_URL}
+            src={iconSrc}
             alt="Ausente (Lua dourada)"
             className="w-full h-full object-contain select-none pointer-events-none"
             style={{ imageRendering: 'pixelated' }}
@@ -65,7 +64,7 @@ export const MoonPhaseIcon: React.FC<MoonPhaseIconProps> = ({
           style={{ backgroundColor: withBackground ? '#2d141d' : undefined }}
         >
           <img
-            src={MARTE_IMAGE_DATA_URL}
+            src={iconSrc}
             alt="Ocupado (Marte)"
             className="w-full h-full object-contain select-none pointer-events-none"
             style={{ imageRendering: 'pixelated' }}

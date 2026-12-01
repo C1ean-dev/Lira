@@ -43,7 +43,8 @@ const chatWireSchema = z.object({ id, senderId: id, senderName: text, channelId:
   recipientId: text.optional(), zoneId: text.optional(), encrypted: z.boolean().optional(),
   status: z.enum(['sent', 'delivered', 'read']).optional(),
   mentions: z.array(z.object({ kind: z.enum(['person', 'pet']), id, name: text,
-    start: finite.int().nonnegative(), end: finite.int().nonnegative() })).optional(),
+    start: finite.int().nonnegative(), end: finite.int().nonnegative() }))
+    .transform((list) => list.filter((m) => m.kind === 'person')).optional(),
 }).passthrough()
 export const chatMessageSchema = domain<ChatMessage>(chatWireSchema)
 export const publicRoomSchema = domain<PublicRoomInfo>(z.object({ id, code: id, name: text,
@@ -78,7 +79,7 @@ const avatarStepsStyleSchema = z.enum([
 ])
 const avatarSchema = z.object({
   ...Object.fromEntries(['skinTone', 'skinColor', 'skinDetail', 'eyeType', 'eyeColor', 'hairStyle', 'hairColor', 'facialHair', 'facialHairColor', 'topType', 'shirtType', 'topColor', 'shirtColor', 'jacketType', 'jacketColor', 'bottomType', 'bottomColor', 'pantsColor', 'shoesType', 'shoesColor', 'hatType', 'hatColor', 'glassesType', 'glassesColor', 'accessory', 'accessoryColor', 'otherType', 'otherColor', 'customSkinUrl', 'customAvatarId'].map(key => [key, text.optional()])),
-  pet: z.object({ type: z.enum(['none', 'dog', 'cat', 'meowth', 'slime', 'chick', 'custom']), name: text.optional(), personality: text.optional(), color: text.optional(), customAssetId: text.optional(),
+  pet: z.object({ type: z.enum(['none', 'dog', 'cat', 'meowth', 'slime', 'chick', 'custom']), name: text.optional(), color: text.optional(), customAssetId: text.optional(),
     directionalFrames: z.record(directionSchema, z.union([text, z.array(text)]).optional()).optional() }).optional(),
   aura: z.object({ style: avatarAuraStyleSchema, color: text.optional(), custom: customAvatarEffectSchema.optional(), groundCircle: optionalBool, groundCircleSize: optionalFinite }).optional(),
   steps: z.object({ style: avatarStepsStyleSchema, color: text.optional(), custom: customAvatarEffectSchema.optional() }).optional(),
@@ -293,8 +294,6 @@ export const networkPayloadSchemas = {
   SPOTIFY_DJ_SEARCH: djPayload, SPOTIFY_DJ_SEARCH_ACK: djPayload, SPOTIFY_DJ_SEARCH_RESULT: djPayload.extend({ result: domain<SpotifySearchResult>(object).optional() }),
   DJ_CALL_REQUEST: z.object({ listenerId: id }), VOICE_RELAY_CONTROL: z.object({ type: z.enum(['VOICE_RELAY_REQUEST', 'VOICE_RELAY_INSTRUCT_START', 'VOICE_RELAY_ACCEPT', 'VOICE_RELAY_STOP', 'VOICE_RELAY_INSTRUCT_STOP']), sourcePeer: id, targetPeer: id }),
   CALL_TTS: z.object({ id, zoneId: id, text: text.trim().min(1).max(2000) }),
-  PET_QUESTION: z.object({ id, targetId: id, zoneId: id, question: text.max(4000), channelId: text.optional(), askerId: text.optional() }),
-  PET_REPLY: z.object({ id, ownerId: id, askerId: text.optional(), zoneId: id, text: text.min(1).max(4000), channelId: text.optional(), error: optionalBool }),
   BED_INTERACTION: z.object({ action: z.enum(['invite', 'accept', 'decline', 'cancel', 'finish']), furnitureId: text.optional(),
     session: z.object({ id, roomId: id, furnitureId: id, initiatorId: id, targetId: id, createdAt: finite, stage: z.enum(['invited', 'active']).optional(), acceptedAt: optionalFinite }).optional(),
   }).passthrough(),

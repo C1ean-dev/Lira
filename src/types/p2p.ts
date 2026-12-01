@@ -26,8 +26,6 @@ export type NetworkMessageType =
   | 'WHITEBOARD_REQUEST'
   | 'WHITEBOARD_STATE'
   | 'CALL_TTS'
-  | 'PET_QUESTION'
-  | 'PET_REPLY'
   | 'CHAT_MESSAGE_STATUS'
   | 'CHANNELS_SYNC'
   | 'REACTION'

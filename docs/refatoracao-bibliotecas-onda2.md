@@ -87,7 +87,7 @@ Testar: `updateChangelogHover.test.tsx`, suítes dos componentes alterados e `pr
 - [x] Migrar `src/components/ConfirmModal.tsx` preservando o atalho `Enter` para confirmar e foco acessível.
 - [x] Migrar `src/components/UpdateModal.tsx` e `src/components/ReportIssueModal.tsx` (removendo o `createPortal` restante em `src/components/TopNavBar.tsx` e preservando retorno de foco ao botão `Reportar erro`).
 - [x] Migrar `src/components/security/SafetyNumberModal.tsx`.
-- [x] Migrar `src/components/common/ImageCropModal.tsx` e `src/components/pets/PetApiSettings.tsx`.
+- [x] Migrar `src/components/common/ImageCropModal.tsx` e `src/components/pets/PetApiSettings.tsx` (`PetApiSettings.tsx` removido posteriormente ao integrar `main` / PR #252).
 - [x] Manter compatibilidade com testes SSR existentes e adicionar casos `jsdom` reais em `src/__tests__/components/dialogsBatchA.test.tsx`.
 
 Testar: `reportIssueModal.test.tsx`, `safetyNumberDedup.test.tsx`, testes de `ConfirmModal`/`UpdateModal` e `productionTypes.test.ts`.

@@ -2,6 +2,7 @@ import { consumableAt } from '../services/tabletopConsumption'
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Sparkles, RotateCw, LocateFixed } from 'lucide-react'
 import { CanvasEngine } from '../engine/CanvasEngine'
+import { DEFAULT_CAMERA_ZOOM } from '../engine/camera/CameraManager'
 import { getNextAvailableZoneColor, FURNITURE_CATALOG } from '../engine/Constants'
 import { resolveFurnitureDimensions } from '../engine/rendering/furnitureRenderer'
 import { pickEditorFurniture } from '../engine/rendering/furnitureLayers'
@@ -12,23 +13,25 @@ import { PeerManager } from '../p2p/PeerManager'
 import { Direction } from '../types/game'
 import { PlacedFurniture, PrivateZone, FloorType } from '../types/map'
 import { MapControlsWidget } from './MapControlsWidget'
+import { OffscreenPlayerIndicators } from './OffscreenPlayerIndicators'
 import { SimplifiedMapView } from './SimplifiedMapView'
 import { CurrentLocationPill } from './CurrentLocationPill'
 import { FurnitureContextMenu } from '../editor/FurnitureContextMenu'
 import { Button, Badge } from './ui'
 
-function restoreZoomOrFit(engine: CanvasEngine) {
+function restoreZoomOrDefault(engine: CanvasEngine) {
   const saved = useGameStore.getState().cameraZoom
   if (saved !== null && saved !== undefined) {
     engine.camera.setZoom(saved)
   } else {
-    engine.fitToScreen(0.95)
+    engine.camera.zoom = DEFAULT_CAMERA_ZOOM
   }
 }
 
 export const MapViewport: React.FC = () => {
   const pixiHostRef = useRef<HTMLDivElement | null>(null)
   const engineRef = useRef<CanvasEngine | null>(null)
+  const [engineInstance, setEngineInstance] = useState<CanvasEngine | null>(null)
   const [renderError, setRenderError] = useState<string | null>(null)
 
   const mapViewMode = useGameStore((s) => s.mapViewMode)
@@ -104,7 +107,7 @@ export const MapViewport: React.FC = () => {
   const [hoveredFurnitureId, setHoveredFurnitureId] = useState<string | null>(null)
 
   const touchPinchDistRef = useRef<number | null>(null)
-  const touchPinchStartZoomRef = useRef<number>(1.6)
+  const touchPinchStartZoomRef = useRef<number>(DEFAULT_CAMERA_ZOOM)
   const touchStartPosRef = useRef<{ x: number; y: number; time: number } | null>(null)
   const lastTouchPosRef = useRef<{ x: number; y: number } | null>(null)
   const touchMovedRef = useRef<boolean>(false)
@@ -184,6 +187,7 @@ export const MapViewport: React.FC = () => {
     const host = pixiHostRef.current
     const engine = new CanvasEngine(host, setRenderError)
     engineRef.current = engine
+    setEngineInstance(engine)
 
     const applySize = () => {
       const w = host.clientWidth || host.parentElement?.clientWidth || window.innerWidth
@@ -201,7 +205,7 @@ export const MapViewport: React.FC = () => {
     }
 
     applySize()
-    restoreZoomOrFit(engine)
+    restoreZoomOrDefault(engine)
     window.addEventListener('resize', handleResize)
     document.addEventListener('fullscreenchange', handleResize)
     const sizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null
@@ -223,6 +227,8 @@ export const MapViewport: React.FC = () => {
       window.removeEventListener('focus', handleFocusOrVisibility)
       document.removeEventListener('visibilitychange', handleFocusOrVisibility)
       if (resizeRaf) cancelAnimationFrame(resizeRaf)
+      setEngineInstance(null)
+      engineRef.current = null
       engine.dispose()
     }
   }, [])
@@ -242,12 +248,6 @@ export const MapViewport: React.FC = () => {
   }, [])
 
   useEffect(() => {
-    if (engineRef.current) {
-      engineRef.current.fitToScreen(0.95)
-    }
-  }, [mapData.width, mapData.height])
-
-  useEffect(() => {
     if (mapViewMode === 'immersive' && engineRef.current && pixiHostRef.current) {
       const host = pixiHostRef.current
       const w = host.clientWidth || host.parentElement?.clientWidth || window.innerWidth
@@ -256,7 +256,7 @@ export const MapViewport: React.FC = () => {
       const local = useGameStore.getState().localPlayer
       engineRef.current.camera.x = (local?.x ?? 34) * 32
       engineRef.current.camera.y = (local?.y ?? 20) * 32
-      restoreZoomOrFit(engineRef.current)
+      restoreZoomOrDefault(engineRef.current)
     }
   }, [mapViewMode])
 
@@ -705,6 +705,14 @@ export const MapViewport: React.FC = () => {
     setIsCameraPanned(false)
   }
 
+  const handleSelectOffscreenPlayer = useCallback((playerId: string) => {
+    if (!engineRef.current || useMapStore.getState().isEditorOpen) return
+    const { localPlayer, remotePlayers } = useGameStore.getState()
+    const target = remotePlayers[playerId]
+    if (!target || (target.currentHouseId ?? null) !== (localPlayer.currentHouseId ?? null)) return
+    engineRef.current.setClickTarget(target.x, target.y)
+  }, [])
+
   const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
     if (!engineRef.current || !pixiHostRef.current) return
 
@@ -920,6 +928,13 @@ export const MapViewport: React.FC = () => {
           </div>
         )}
       </div>
+
+      {mapViewMode !== 'simplified' && (
+        <OffscreenPlayerIndicators
+          engine={engineInstance}
+          onSelectPlayer={handleSelectOffscreenPlayer}
+        />
+      )}
 
       {mapViewMode === 'simplified' && <SimplifiedMapView />}
 

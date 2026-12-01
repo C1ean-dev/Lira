@@ -4,24 +4,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-const petMocks = vi.hoisted(() => ({
-  key: '',
-  setRoomPetApiKey: vi.fn((_roomId: string, next: string) => {
-    petMocks.key = next
-  }),
-}))
-
-vi.mock('../../services/petApiKey', () => ({
-  getRoomPetApiKey: () => petMocks.key,
-  setRoomPetApiKey: petMocks.setRoomPetApiKey,
-}))
-
 import { ConfirmModal } from '../../components/ConfirmModal'
 import { UpdateModal } from '../../components/UpdateModal'
 import { ReportIssueModal } from '../../components/ReportIssueModal'
 import { SafetyNumberModal } from '../../components/security/SafetyNumberModal'
 import { ImageCropModal } from '../../components/common/ImageCropModal'
-import { PetApiSettings } from '../../components/pets/PetApiSettings'
 import { useSecurityStore } from '../../store/useSecurityStore'
 
 beforeAll(() => {
@@ -40,8 +27,6 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
-  petMocks.key = ''
-  petMocks.setRoomPetApiKey.mockClear()
   useSecurityStore.getState().reset()
 })
 
@@ -205,35 +190,6 @@ describe('Dialogs Batch A jsdom integration', () => {
       onCancel.mockClear()
       await user.click(screen.getByRole('button', { name: 'Cancelar' }))
       expect(onCancel).toHaveBeenCalledTimes(1)
-    })
-  })
-
-  describe('PetApiSettings', () => {
-    it('opens in document.body via portal, closes on Escape, and saves key on submit', async () => {
-      const user = userEvent.setup()
-
-      render(
-        <div data-testid="pet-root">
-          <PetApiSettings roomId="room-1" />
-        </div>
-      )
-
-      const root = screen.getByTestId('pet-root')
-      await user.click(screen.getByRole('button', { name: /Pet IA/i }))
-
-      const dialog = screen.getByRole('dialog')
-      expect(document.body.contains(dialog)).toBe(true)
-      expect(root.contains(dialog)).toBe(false)
-
-      await user.keyboard('{Escape}')
-      expect(screen.queryByRole('dialog')).toBeNull()
-
-      await user.click(screen.getByRole('button', { name: /Pet IA/i }))
-      await user.type(screen.getByLabelText('Chave OpenRouter'), 'sk-test-123')
-      await user.click(screen.getByRole('button', { name: 'Salvar chave' }))
-
-      expect(petMocks.setRoomPetApiKey).toHaveBeenCalledWith('room-1', 'sk-test-123')
-      expect(screen.queryByRole('dialog')).toBeNull()
     })
   })
 })
