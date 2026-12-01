@@ -12,15 +12,25 @@ import {
   ChevronUp,
   Home,
   ArrowLeft,
+  Crown,
 } from 'lucide-react'
 import { selectActiveMapData, useMapStore } from '../store/useMapStore'
+import { useGameStore } from '../store/useGameStore'
 import { useCustomAssetsStore } from '../store/useCustomAssetsStore'
 import { WallType, FloorType } from '../types/map'
 import { Direction } from '../types/game'
 import { CustomAsset } from '../types/customAsset'
 import { FURNITURE_CATALOG } from '../engine/Constants'
+import {
+  canPlayerEditHouse,
+  getHouseOwner,
+  isPlayerHouseOwner,
+  preserveOtherOwnersHouses,
+  resolveHouseOwnerDisplayName,
+} from '../engine/houseOwnership'
 import { exitHouse } from '../services/houseNavigation'
 import { createEmptyWorkspace } from './templates'
+import { broadcastRootMapSync } from './custom-element/houseOwnerControl'
 import { PeerManager } from '../p2p/PeerManager'
 import { ActiveItemSummary } from './palette/ActiveItemSummary'
 import { FurnitureTab } from './palette/tabs/FurnitureTab'
@@ -173,9 +183,14 @@ export const AssetPalette: React.FC = () => {
     return allFurniture.filter((f) => f.category === effectiveCategory)
   }, [allFurniture, effectiveCategory])
 
+  const localPlayer = useGameStore((s) => s.localPlayer)
+  const remotePlayers = useGameStore((s) => s.remotePlayers)
+  const friendProfiles = useGameStore((s) => s.friendProfiles)
+  const canEditActiveHouse = !activeHouseId || canPlayerEditHouse(mapData, activeHouseId, localPlayer)
+
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false)
 
-  if (!isEditorOpen) return null
+  if (!isEditorOpen || !canEditActiveHouse) return null
 
   const handleDeleteZone = (id: string) => {
     removeZone(id)
@@ -185,23 +200,14 @@ export const AssetPalette: React.FC = () => {
   const handleConfirmReset = () => {
     setIsResetConfirmOpen(false)
     if (activeHouseId) {
+      if (!canEditActiveHouse) return
       useMapStore.getState().resetActiveHouseInterior()
-      PeerManager.getInstance().broadcast({
-        type: 'MAP_SYNC',
-        senderId: 'host',
-        payload: { mapData: useMapStore.getState().mapData },
-        timestamp: Date.now(),
-      })
+      broadcastRootMapSync()
       return
     }
-    const emptyMap = createEmptyWorkspace()
+    const emptyMap = preserveOtherOwnersHouses(mapData, createEmptyWorkspace(), localPlayer)
     useMapStore.getState().setMapData(emptyMap, true)
-    PeerManager.getInstance().broadcast({
-      type: 'MAP_SYNC',
-      senderId: 'host',
-      payload: { mapData: emptyMap },
-      timestamp: Date.now(),
-    })
+    broadcastRootMapSync()
   }
 
   const handleResetWorkspace = () => {
@@ -374,11 +380,29 @@ export const AssetPalette: React.FC = () => {
           </div>
         </div>
 
-        {activeInterior && (
+        {activeInterior && (() => {
+          const activeOwner = activeHouseId ? getHouseOwner(mapData, activeHouseId) : null
+          const activeIsLocalOwner = Boolean(activeOwner && isPlayerHouseOwner(activeOwner.ownerId, localPlayer))
+          const activeOwnerName = activeOwner
+            ? resolveHouseOwnerDisplayName(activeOwner, localPlayer, remotePlayers, friendProfiles)
+            : ''
+          return (
           <div className="px-3 py-2 bg-lira-amber/10 border-b border-dashed border-lira-amber/40 flex items-center justify-between gap-2 text-[11px] font-mono">
             <div className="flex items-center gap-1.5 min-w-0 text-lira-amber font-bold">
               <Home className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">{activeInterior.name} ({activeInterior.width}×{activeInterior.height})</span>
+              {activeOwner && (
+                <span
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded-[4px] border text-[9px] font-bold shrink-0 ${
+                    activeIsLocalOwner
+                      ? 'bg-lira-online/15 text-lira-online border-lira-online/40'
+                      : 'bg-lira-amber/15 text-lira-amber border-lira-amber/40'
+                  }`}
+                >
+                  <Crown className="w-2.5 h-2.5 shrink-0" />
+                  <span>{activeIsLocalOwner ? 'Sua casa' : activeOwnerName}</span>
+                </span>
+              )}
             </div>
             <button
               type="button"
@@ -389,7 +413,8 @@ export const AssetPalette: React.FC = () => {
               <span>Voltar ao Mapa</span>
             </button>
           </div>
-        )}
+          )
+        })()}
         <ActiveItemSummary
           activeTool={activeTool}
           zoneDraft={zoneDraft}
