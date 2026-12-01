@@ -31,6 +31,7 @@ import { smartRescalePixelArt, smartRescaleDataUrl } from '../../utils/imageResi
 import { spriteCollisionFromFrames, type SpriteCollision } from '../../utils/spriteHitbox'
 import { centerOffset, clampedSizeText, composeFrameSource, parseSizeInput, trimStudioFrames } from '../../utils/studioResize'
 import { loadRasterImage } from '../../utils/loadRasterImage'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/Dialog'
 
 export type DrawTool = 'pencil' | 'eraser' | 'bucket' | 'picker' | 'move'
 
@@ -1949,14 +1950,32 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
       : previewDataUrl
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-lira-ground/80 p-4 font-mono text-lira-ink">
-      <div
-        className="relative w-full max-w-6xl h-[92vh] max-h-[860px] bg-lira-panel border border-dashed border-lira-rule rounded-[12px] flex flex-col overflow-hidden text-lira-ink"
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open && !isTrimming) onClose()
+      }}
+    >
+      <DialogContent
+        hideCloseButton
+        overlayClassName="z-[130]"
+        className="z-[130] w-[calc(100vw-2rem)] max-w-6xl h-[92vh] max-h-[860px] p-0 bg-lira-panel border border-dashed border-lira-rule rounded-[12px] flex flex-col overflow-hidden font-mono text-lira-ink"
         aria-busy={isTrimming}
         onKeyDownCapture={event => {
           if (isTrimming) {
             event.preventDefault()
             event.stopPropagation()
+          }
+        }}
+        onPointerDownOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => {
+          if (isTrimming) {
+            e.preventDefault()
+            return
+          }
+          if (showColorWheel) {
+            e.preventDefault()
+            setShowColorWheel(false)
           }
         }}
       >
@@ -1967,9 +1986,12 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-display font-bold text-lira-ink flex items-center gap-2">
+              <DialogTitle className="text-base font-display font-bold text-lira-ink flex items-center gap-2">
                 Estúdio Pixel Art: <span className="text-lira-accent">{CATEGORY_LABELS[category]}</span>
-              </h2>
+              </DialogTitle>
+              <DialogDescription className="sr-only">
+                Estúdio para desenhar, animar e ajustar sprites em pixel art.
+              </DialogDescription>
             </div>
           </div>
           
@@ -2089,8 +2111,10 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
               className="bg-lira-ground border border-lira-rule rounded-[8px] px-3 py-1.5 text-xs font-mono text-lira-ink placeholder-lira-muted focus:outline-none focus:border-lira-accent w-48"
             />
             <button
+              type="button"
               onClick={onClose}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-lira-surface hover:border-lira-accent text-lira-muted hover:text-lira-ink text-xs font-mono font-semibold border border-lira-rule transition-colors cursor-pointer"
+              disabled={isTrimming}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-lira-surface hover:border-lira-accent text-lira-muted hover:text-lira-ink text-xs font-mono font-semibold border border-lira-rule transition-colors cursor-pointer disabled:opacity-50"
               title="Cancelar e descartar alterações"
             >
               <X className="w-4 h-4" /> Cancelar
@@ -2902,7 +2926,7 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

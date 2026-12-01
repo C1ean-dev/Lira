@@ -22,6 +22,7 @@ import { formatShortFingerprint } from '../../crypto/primitives'
 import { getLocalIdentity } from '../../crypto/identityStore'
 import { acceptChangedPeerKey, markPeerVerified, unverifyPeer } from '../../crypto/trustActions'
 import { findFriendKey } from '../../utils/userId'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/Dialog'
 
 function statusBannerInfo(status: PeerSecurityStatus): {
   title: string
@@ -202,27 +203,23 @@ export const SafetyNumberModal: React.FC = () => {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 font-mono"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Verificação de Segurança E2EE"
-      onClick={closeInspection}
-    >
-      <div
-        className="w-full max-w-lg bg-lira-panel border border-dashed border-lira-rule rounded-[16px] shadow-2xl overflow-hidden text-lira-ink"
-        onClick={(e) => e.stopPropagation()}
+    <Dialog open onOpenChange={(next) => { if (!next) closeInspection() }}>
+      <DialogContent
+        hideCloseButton
+        aria-label="Verificação de Segurança E2EE"
+        overlayClassName="z-[100] bg-black/70 backdrop-blur-sm"
+        className="z-[100] max-w-lg p-0 rounded-[16px] shadow-2xl overflow-hidden text-lira-ink font-mono"
       >
         <div className="flex items-center justify-between px-4 py-3 bg-lira-sidebar border-b border-dashed border-lira-rule/70">
           <div className="flex items-center gap-2 min-w-0">
             <ShieldCheck className="w-4 h-4 text-lira-online shrink-0" />
             <div className="min-w-0">
-              <h2 className="text-sm font-display font-bold text-lira-ink truncate">
+              <DialogTitle className="text-sm font-display font-bold text-lira-ink truncate">
                 Verificação de Segurança (E2EE)
-              </h2>
-              <p className="text-[11px] text-lira-muted truncate">
+              </DialogTitle>
+              <DialogDescription className="text-[11px] text-lira-muted truncate">
                 Contato: <span className="text-lira-ink font-semibold">{displayName}</span>
-              </p>
+              </DialogDescription>
             </div>
           </div>
           <button
@@ -448,7 +445,7 @@ export const SafetyNumberModal: React.FC = () => {
             Fechar
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

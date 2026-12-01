@@ -1,6 +1,7 @@
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CustomElementModal } from '../../editor/CustomElementModal'
+import { Tabs } from '../../components/ui/Tabs'
 import { CompositionStudio } from '../../editor/custom-element/CompositionStudio'
 import { AssetDrawingStudio } from '../../editor/custom-element/AssetDrawingStudio'
 import { AnimationTimeline } from '../../editor/custom-element/AnimationTimeline'
@@ -47,6 +48,10 @@ function elements(node: React.ReactNode): React.ReactElement[] {
   return [node, ...elements((node.props as any).children)]
 }
 const studio = () => elements(tree).find(element => element.type === CompositionStudio)!.props as React.ComponentProps<typeof CompositionStudio>
+const selectTab = (mode: 'draw' | 'crop' | 'compose') => {
+  (elements(tree).find(element => element.type === Tabs)!.props as any).onValueChange(mode)
+  render()
+}
 const event = (clientX: number, clientY = 16) => ({ clientX, clientY } as React.MouseEvent<HTMLCanvasElement>)
 async function save() {
   const button = elements(tree).find(element => element.type === 'button' && elements((element.props as any).children).some(child => child.props.children === 'Salvar Elemento no Catálogo'))!
@@ -98,7 +103,7 @@ describe('furniture seat authoring', () => {
     properties().onSetPixelSize(128, 192); render()
     expect(properties().canvasWidth).toBe(64)
     expect(properties().canvasHeight).toBe(64)
-    elements(tree).find(element => element.props.role === 'tab' && (element.props.children as any[]).includes('Desenhar'))!.props.onClick(); render()
+    selectTab('draw')
     const drawing = elements(tree).find(element => element.type === AssetDrawingStudio)!.props
     expect(drawing.width).toBe(64)
     expect(drawing.source).toBe('frame')
@@ -134,7 +139,7 @@ describe('furniture seat authoring', () => {
     mocks.store.editingAssetId = 'reopened'
     mocks.store.getAssetById = () => ({ ...JSON.parse(JSON.stringify(saved)), id: 'reopened' })
     render()
-    elements(tree).find(element => element.props.role === 'tab' && (element.props.children as any[]).includes('Desenhar'))!.props.onClick(); render()
+    selectTab('draw')
     expect(elements(tree).find(element => element.type === AssetDrawingStudio)!.props.preservedRaster).toEqual(preservedRaster)
     await properties().onSetCanvasSize(64, 64); render()
     expect(resizeDrawingLayer).toHaveBeenLastCalledWith('cropped', 64, 64, preservedRaster)
@@ -159,8 +164,7 @@ describe('furniture seat authoring', () => {
     render()
     const timeline = () => elements(tree).find(element => element.type === AnimationTimeline)!.props as React.ComponentProps<typeof AnimationTimeline>
     timeline().setSelectedFrameIdx(1); render()
-    const drawTab = elements(tree).find(element => element.props.role === 'tab' && elements(element.props.children).some(child => child.type === 'svg') === false && (element.props.children as any[]).includes('Desenhar'))!
-    drawTab.props.onClick(); render()
+    selectTab('draw')
     const drawing = () => elements(tree).find(element => element.type === AssetDrawingStudio)!.props as React.ComponentProps<typeof AssetDrawingStudio>
     expect(drawing().source).toBe('second')
     drawing().onChange({ dataUrl: 'painted-second', width: 29, height: 27 }); render()
@@ -187,7 +191,7 @@ describe('furniture seat authoring', () => {
     render()
     studio().onSelectDirection!('left'); render()
     elements(tree).find(element => element.type === AssetPropertiesForm)!.props.onSetPixelSize(23, 27); render()
-    elements(tree).find(element => element.props.role === 'tab' && (element.props.children as any[]).includes('Desenhar'))!.props.onClick(); render()
+    selectTab('draw')
     elements(tree).find(element => element.type === AssetDrawingStudio)!.props.onChange({ dataUrl: 'left-drawing', width: 23, height: 27 }); render()
     const saved = await save()
     expect(saved.pixelWidth).toBe(23)
@@ -213,7 +217,7 @@ describe('furniture seat authoring', () => {
     mocks.store.editingAssetId = 'cache-case'
     mocks.store.getAssetById = () => ({ id: 'cache-case', name: 'Pedra', type: 'furniture', category: 'Geral', width: 1, height: 1, frames: ['old-raster'] })
     render()
-    elements(tree).find(element => element.props.role === 'tab' && (element.props.children as any[]).includes('Desenhar'))!.props.onClick(); render()
+    selectTab('draw')
     const drawing = elements(tree).find(element => element.type === AssetDrawingStudio)!.props as React.ComponentProps<typeof AssetDrawingStudio>
     drawing.onChange({ dataUrl: 'new-raster', width: 29, height: 27 }); render()
     expect((await save()).frames[0]).toBe('new-raster')

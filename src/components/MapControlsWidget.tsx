@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useState } from 'react'
 import {
   Plus,
   Minus,
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { useGameStore } from '../store/useGameStore'
 import { useSettingsStore, type LightingMode } from '../store/useSettingsStore'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/Popover'
 
 interface MapControlsWidgetProps {
   onZoomIn: () => void
@@ -43,7 +44,6 @@ export const MapControlsWidget: React.FC<MapControlsWidgetProps> = ({
   const setLightingEnabled = useSettingsStore((s) => s.setLightingEnabled)
   const setLightingMode = useSettingsStore((s) => s.setLightingMode)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
-  const menuRef = useRef<HTMLDivElement | null>(null)
 
   const cycleLightingMode = () => {
     const order: LightingMode[] = ['day', 'sunset', 'night', 'auto']
@@ -51,22 +51,16 @@ export const MapControlsWidget: React.FC<MapControlsWidgetProps> = ({
     setLightingMode(next)
   }
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setIsMenuOpen(false)
-      }
-    }
-    if (isMenuOpen) {
-      window.addEventListener('mousedown', handleClickOutside)
-    }
-    return () => window.removeEventListener('mousedown', handleClickOutside)
-  }, [isMenuOpen])
-
   return (
-    <div ref={menuRef} className="relative select-none pointer-events-auto font-mono">
-      {isMenuOpen && (
-        <div className="absolute bottom-14 right-0 w-72 bg-lira-panel border border-dashed border-lira-rule rounded-[12px] p-3 space-y-2 z-50">
+    <div className="relative select-none pointer-events-auto font-mono">
+      <Popover open={isMenuOpen} onOpenChange={setIsMenuOpen}>
+        <PopoverContent
+          side="top"
+          align="end"
+          sideOffset={10}
+          collisionPadding={10}
+          className="z-50 w-72 p-3 space-y-2 select-none font-mono"
+        >
           <div className="flex items-center justify-between px-1 pb-2 border-b border-dashed border-lira-rule/60">
             <div className="flex items-center gap-1.5 font-display text-sm font-bold text-lira-accent">
               <Map className="w-3.5 h-3.5 text-lira-accent" />
@@ -199,31 +193,32 @@ export const MapControlsWidget: React.FC<MapControlsWidgetProps> = ({
               ))}
             </div>
           </div>
-        </div>
-      )}
+        </PopoverContent>
 
       <div className="bg-lira-panel border border-lira-quiet rounded-[12px] p-1.5 flex items-center gap-1.5 text-xs text-lira-ink">
-        <button
-          onClick={() => setIsMenuOpen(!isMenuOpen)}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] border text-xs font-bold transition-colors ${
-            mapViewMode === 'simplified'
-              ? 'bg-lira-online/15 text-lira-online border-lira-online/40 hover:border-lira-online'
-              : 'bg-lira-surface text-lira-accent border-lira-rule hover:border-lira-accent hover:text-lira-ink'
-          }`}
-          title="Alternar entre Modo Imersivo e Simplificado"
-        >
-          {mapViewMode === 'simplified' ? (
-            <>
-              <Layers className="w-3.5 h-3.5 text-lira-online" />
-              <span>Simplificado</span>
-            </>
-          ) : (
-            <>
-              <Map className="w-3.5 h-3.5 text-lira-accent" />
-              <span>Mapa</span>
-            </>
-          )}
-        </button>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] border text-xs font-bold transition-colors ${
+              mapViewMode === 'simplified'
+                ? 'bg-lira-online/15 text-lira-online border-lira-online/40 hover:border-lira-online'
+                : 'bg-lira-surface text-lira-accent border-lira-rule hover:border-lira-accent hover:text-lira-ink'
+            }`}
+            title="Alternar entre Modo Imersivo e Simplificado"
+          >
+            {mapViewMode === 'simplified' ? (
+              <>
+                <Layers className="w-3.5 h-3.5 text-lira-online" />
+                <span>Simplificado</span>
+              </>
+            ) : (
+              <>
+                <Map className="w-3.5 h-3.5 text-lira-accent" />
+                <span>Mapa</span>
+              </>
+            )}
+          </button>
+        </PopoverTrigger>
 
         <div className="h-4 w-px border-l border-dashed border-lira-rule/60" />
 
@@ -286,6 +281,7 @@ export const MapControlsWidget: React.FC<MapControlsWidgetProps> = ({
           </>
         )}
       </div>
+      </Popover>
     </div>
   )
 }

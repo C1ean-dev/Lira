@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { LogOut, X, AlertTriangle } from 'lucide-react'
 import { Button } from './ui/Button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/Dialog'
 
 interface ConfirmModalProps {
   isOpen: boolean
@@ -28,33 +29,33 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   onCancel,
 }) => {
   const activeVariant = variant || confirmVariant
+  const contentRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!isOpen) return
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onCancel()
-      } else if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
         onConfirm()
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, onCancel, onConfirm])
+  }, [isOpen, onConfirm])
 
   if (!isOpen) return null
 
   return (
-    <div
-      className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-lira-ground/80"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirm-modal-title"
-      onClick={onCancel}
-    >
-      <div
-        className="relative w-full max-w-md bg-lira-panel border border-dashed border-lira-rule rounded-[12px] overflow-hidden p-5 space-y-4 text-lira-ink"
-        onClick={(e) => e.stopPropagation()}
+    <Dialog open onOpenChange={(next) => { if (!next) onCancel() }}>
+      <DialogContent
+        ref={contentRef}
+        hideCloseButton
+        aria-labelledby="confirm-modal-title"
+        overlayClassName="z-[110] bg-lira-ground/80"
+        className="z-[110] max-w-md overflow-hidden p-5 space-y-4 text-lira-ink"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          contentRef.current?.focus()
+        }}
       >
         <div className="flex items-start justify-between pb-3 border-b border-dashed border-lira-quiet">
           <div className="flex items-center gap-3">
@@ -75,12 +76,12 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             </div>
 
             <div>
-              <h3
+              <DialogTitle
                 id="confirm-modal-title"
                 className="font-display text-lg font-bold text-lira-accent leading-tight"
               >
                 {title}
-              </h3>
+              </DialogTitle>
               <p className="text-[11px] font-mono text-lira-muted mt-0.5">Confirmação de Ação</p>
             </div>
           </div>
@@ -97,7 +98,9 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
         </div>
 
         <div className="p-3.5 bg-lira-ground border border-lira-quiet rounded-[8px]">
-          <p className="text-xs font-mono text-lira-ink leading-relaxed">{message}</p>
+          <DialogDescription className="text-xs font-mono text-lira-ink leading-relaxed">
+            {message}
+          </DialogDescription>
         </div>
 
         <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-dashed border-lira-quiet">
@@ -114,7 +117,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             <span>{confirmText}</span>
           </Button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

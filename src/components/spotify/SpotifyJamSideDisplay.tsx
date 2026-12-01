@@ -11,6 +11,7 @@ import { SpotifyDjRequests } from './SpotifyDjRequests'
 import { openSpotifyBrowserPlayer } from '../../services/openSpotifyPlayer'
 import { stopDjForEveryone } from '../../services/stopDjForEveryone'
 import { resolveZoneDisplay } from '../../utils/resolveZoneDisplay'
+import { ScalarSlider } from '../ui/Slider'
 
 export const SpotifyJamSideDisplay: React.FC = () => {
   const localPlayer = useLocalPlayerDetails()
@@ -208,17 +209,13 @@ export const SpotifyJamSideDisplay: React.FC = () => {
           >
             {isMuted ? <VolumeX className="w-4 h-4 text-lira-error" /> : <Volume2 className="w-4 h-4" />}
           </button>
-          <input
-            type="range"
+          <ScalarSlider
+            size="sm"
             aria-label="Volume do DJ"
-            min="0"
-            max="200"
+            min={0}
+            max={200}
             value={isMuted ? 0 : volume}
-            onChange={(e) => {
-              const v = Number(e.target.value)
-              setVolume(v)
-            }}
-            className="w-full h-1 bg-lira-ground rounded-lg appearance-none cursor-pointer accent-[var(--accent)]"
+            onValueChange={setVolume}
           />
           <span className="text-xs text-lira-muted font-mono tabular-nums w-8 text-right">
             {isMuted ? '0%' : `${volume}%`}

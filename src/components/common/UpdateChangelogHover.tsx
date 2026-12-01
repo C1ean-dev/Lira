@@ -1,7 +1,7 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react'
-import { createPortal } from 'react-dom'
+import React, { useState, useRef, useEffect } from 'react'
 import { Sparkles, Download, ExternalLink, RefreshCw } from 'lucide-react'
 import { UpdateInfo } from '../../services/updateService'
+import { Popover, PopoverAnchor, PopoverContent } from '../ui/Popover'
 
 export interface UpdateChangelogHoverProps {
   updateInfo?: UpdateInfo | null
@@ -71,10 +71,9 @@ export const UpdateChangelogHover: React.FC<UpdateChangelogHoverProps> = ({
   placement = 'bottom',
   children,
 }) => {
-  const [isOpen, setIsOpen] = useState(false)
-  const [rightCoords, setRightCoords] = useState<{ left: number; bottom: number }>({ left: 78, bottom: 12 })
-  const wrapperRef = useRef<HTMLDivElement>(null)
-  const portalRef = useRef<HTMLDivElement>(null)
+  const [hoverOpen, setHoverOpen] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  const anchorRef = useRef<HTMLDivElement>(null)
   const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const clearTimer = () => {
@@ -84,66 +83,34 @@ export const UpdateChangelogHover: React.FC<UpdateChangelogHoverProps> = ({
     }
   }
 
-  const updateRightCoords = useCallback(() => {
-    if (typeof window === 'undefined' || !wrapperRef.current) return
-    const rect = wrapperRef.current.getBoundingClientRect()
-    const left = Math.min(rect.right + 10, Math.max(rect.right + 4, window.innerWidth - 280))
-    const bottom = Math.max(12, window.innerHeight - rect.bottom)
-    setRightCoords({ left, bottom })
-  }, [])
-
   const handleMouseEnter = () => {
     clearTimer()
-    if (placement === 'right') updateRightCoords()
-    setIsOpen(true)
+    setHoverOpen(true)
   }
 
   const handleMouseLeave = () => {
     clearTimer()
     leaveTimerRef.current = setTimeout(() => {
-      setIsOpen(false)
+      setHoverOpen(false)
     }, 200)
   }
 
-  const toggle = (e?: React.MouseEvent) => {
+  const toggle = (e?: React.MouseEvent | React.KeyboardEvent) => {
     if (e) {
       e.stopPropagation()
     }
     clearTimer()
-    if (placement === 'right') updateRightCoords()
-    setIsOpen((prev) => !prev)
+    if (pinned) {
+      setPinned(false)
+      setHoverOpen(false)
+    } else {
+      setPinned(true)
+    }
   }
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node
-      if (
-        wrapperRef.current &&
-        !wrapperRef.current.contains(target) &&
-        (!portalRef.current || !portalRef.current.contains(target))
-      ) {
-        setIsOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      clearTimer()
-    }
-  }, [])
+  useEffect(() => () => clearTimer(), [])
 
-  const shouldShow = forceOpen !== undefined ? forceOpen : isOpen
-
-  useEffect(() => {
-    if (placement !== 'right' || !shouldShow || typeof window === 'undefined') return
-    updateRightCoords()
-    window.addEventListener('resize', updateRightCoords)
-    window.addEventListener('scroll', updateRightCoords, true)
-    return () => {
-      window.removeEventListener('resize', updateRightCoords)
-      window.removeEventListener('scroll', updateRightCoords, true)
-    }
-  }, [placement, shouldShow, updateRightCoords])
+  const shouldShow = forceOpen !== undefined ? forceOpen : (hoverOpen || pinned)
 
   const changes = parseReleaseNotes(updateInfo?.releaseNotes)
   const changelogUrl = resolveChangelogUrl(updateInfo)
@@ -262,63 +229,53 @@ export const UpdateChangelogHover: React.FC<UpdateChangelogHoverProps> = ({
   )
 
   return (
-    <div
-      ref={wrapperRef}
-      className="relative inline-block group"
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      onFocus={handleMouseEnter}
-      onBlur={handleMouseLeave}
+    <Popover
+      open={shouldShow}
+      onOpenChange={(next) => {
+        if (forceOpen === undefined && !next) {
+          clearTimer()
+          setHoverOpen(false)
+          setPinned(false)
+        }
+      }}
     >
-      <div
-        onClick={toggle}
-        className="inline-block cursor-pointer"
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
+      <PopoverAnchor asChild>
+        <div
+          ref={anchorRef}
+          className="relative inline-block"
+          onMouseEnter={handleMouseEnter}
+          onMouseLeave={handleMouseLeave}
+          onFocus={handleMouseEnter}
+          onBlur={handleMouseLeave}
+        >
+          <div onClick={toggle} className="inline-block cursor-pointer">
+            {children}
+          </div>
+        </div>
+      </PopoverAnchor>
+
+      <PopoverContent
+        side={placement === 'right' ? 'right' : 'bottom'}
+        align={placement === 'right' ? 'end' : align === 'right' ? 'end' : 'start'}
+        sideOffset={10}
+        collisionPadding={12}
+        forceMount={typeof document === 'undefined' && placement === 'bottom' ? true : undefined}
+        role="tooltip"
+        aria-hidden={!shouldShow}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+        onPointerDownOutside={(e) => {
+          if (anchorRef.current?.contains(e.target as Node)) {
             e.preventDefault()
-            toggle()
           }
         }}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        onClick={(e) => e.stopPropagation()}
+        className="z-[95] w-auto border-0 bg-transparent p-0 shadow-none max-w-[calc(100vw-var(--rail-width)-20px)] max-h-[calc(100dvh-24px)] overflow-y-auto"
       >
-        {children}
-      </div>
-
-      {placement === 'right' ? (
-        shouldShow &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            ref={portalRef}
-            className="fixed z-[95] max-w-[calc(100vw-var(--rail-width)-20px)] max-h-[calc(100dvh-24px)] overflow-y-auto"
-            style={{ left: `${rightCoords.left}px`, bottom: `${rightCoords.bottom}px` }}
-            role="tooltip"
-            aria-hidden={!shouldShow}
-            onMouseEnter={handleMouseEnter}
-            onMouseLeave={handleMouseLeave}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {cardBody}
-          </div>,
-          document.body
-        )
-      ) : (
-        <div
-          className={`absolute top-full ${
-            align === 'right' ? 'right-0' : 'left-0'
-          } pt-2.5 z-50 transition-opacity duration-150 ${
-            shouldShow
-              ? 'opacity-100 pointer-events-auto'
-              : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto'
-          }`}
-          role="tooltip"
-          aria-hidden={!shouldShow}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {cardBody}
-        </div>
-      )}
-    </div>
+        {cardBody}
+      </PopoverContent>
+    </Popover>
   )
 }

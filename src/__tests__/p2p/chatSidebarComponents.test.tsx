@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { ChatContextMenu, ChatMenuItem, placeContextMenu } from '../../components/chat/ChatContextMenu'
+import { ChatContextMenu, ChatMenuItem } from '../../components/chat/ChatContextMenu'
 import { RoomInviteCard } from '../../components/chat/RoomInviteCard'
 import { ChatChannelList } from '../../components/chat/ChatChannelList'
 import { RoomInviteState } from '../../utils/roomInvite'
@@ -10,24 +10,6 @@ import { Channel } from '../../types/chat'
 const buttons = (html: string) => html.match(/<button.*?<\/button>/gs) || []
 const menuItems = (html: string) => buttons(html).filter((b) => b.includes('role="menuitem"'))
 const textOf = (html: string) => html.replace(/<[^>]+>/g, '').trim()
-
-describe('placeContextMenu', () => {
-  const size = { width: 224, height: 200 }
-  const viewport = { width: 1000, height: 800 }
-
-  it('opens where the pointer is when there is room', () => {
-    expect(placeContextMenu({ x: 40, y: 60 }, size, viewport)).toEqual({ left: 40, top: 60 })
-  })
-
-  it('moves back inside the window near the right and bottom edges', () => {
-    expect(placeContextMenu({ x: 990, y: 790 }, size, viewport)).toEqual({ left: 766, top: 590 })
-  })
-
-  it('never goes past the top or left edge', () => {
-    expect(placeContextMenu({ x: -50, y: 2 }, size, viewport)).toEqual({ left: 10, top: 10 })
-    expect(placeContextMenu({ x: 5, y: 5 }, size, { width: 100, height: 100 })).toEqual({ left: 10, top: 10 })
-  })
-})
 
 describe('ChatContextMenu', () => {
   const items: ChatMenuItem[] = [

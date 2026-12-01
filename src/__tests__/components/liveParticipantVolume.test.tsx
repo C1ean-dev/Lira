@@ -5,6 +5,7 @@ import { ParticipantContextMenu } from '../../components/grid/ParticipantContext
 import { GridParticipantTile, ParticipantData } from '../../components/grid/GridParticipantTile'
 import { RemoteAudio } from '../../components/common/RemoteAudio'
 import { LiveTransmissionInfo } from '../../components/grid/LiveTransmissionInfo'
+import { ScalarSlider } from '../../components/ui/Slider'
 import { useMediaStore } from '../../store/useMediaStore'
 
 vi.mock('../../data/nativeAssets.json', () => ({ default: { categories: [], assets: [] } }))
@@ -75,14 +76,14 @@ describe('independent voice and live controls', () => {
   it('offers separate menu sliders and presets without changing the other volume', () => {
     setup()
     const elements = capture(() => ParticipantContextMenu({ user, x: 0, y: 0, onClose() {} }))
-    const ranges = elements.filter((el) => el.type === 'input')
+    const ranges = elements.filter((el) => el.type === ScalarSlider)
     expect(ranges).toHaveLength(2)
     expect(ranges.map((el) => el.props['aria-label'])).toEqual(['Volume da voz', 'Volume da live'])
     expect(ranges.map((el) => el.props.value)).toEqual([127, 35])
-    ranges[1].props.onChange({ target: { value: '60' } })
+    ranges[1].props.onValueChange(60)
     expect(useMediaStore.getState().liveStreamVolume).toBe(60)
     expect(useMediaStore.getState().participantVolumes.peer).toBe(127)
-    ranges[0].props.onChange({ target: { value: '20' } })
+    ranges[0].props.onValueChange(20)
     expect(useMediaStore.getState().participantVolumes.peer).toBe(20)
     expect(useMediaStore.getState().liveStreamVolume).toBe(60)
     const buttons = elements.filter((el) => el.type === 'button')
@@ -97,7 +98,7 @@ describe('independent voice and live controls', () => {
   it('keeps only the voice control when the participant has no live', () => {
     setup()
     const elements = capture(() => ParticipantContextMenu({ user: { ...user, screenStream: null, isScreenSharing: false }, x: 0, y: 0, onClose() {} }))
-    expect(elements.filter((el) => el.type === 'input')).toHaveLength(1)
+    expect(elements.filter((el) => el.type === ScalarSlider)).toHaveLength(1)
   })
 
   it('uses the live volume for grid playback, its slider and mute button', () => {
@@ -105,9 +106,9 @@ describe('independent voice and live controls', () => {
     const elements = capture(() => GridParticipantTile({ user }))
     const audio = elements.find((el) => el.type === RemoteAudio)!
     expect(audio.props.volume).toBeCloseTo(0.28)
-    const slider = elements.find((el) => el.type === 'input')!
+    const slider = elements.find((el) => el.type === ScalarSlider)!
     expect(slider.props.value).toBe(35)
-    slider.props.onChange({ target: { value: '55' } })
+    slider.props.onValueChange(55)
     expect(useMediaStore.getState().liveStreamVolume).toBe(55)
     expect(useMediaStore.getState().participantVolumes.peer).toBe(127)
     const mute = elements.find((el) => el.type === 'button' && el.props.title === 'Mutar transmissão')!
@@ -120,9 +121,9 @@ describe('independent voice and live controls', () => {
     setup()
     const elements = capture(() => GridParticipantTile({ user: { ...user, screenStream: null, isScreenSharing: false } }))
     expect(elements.find((el) => el.type === RemoteAudio)!.props.volume).toBeCloseTo(1.016)
-    const slider = elements.find((el) => el.type === 'input')!
+    const slider = elements.find((el) => el.type === ScalarSlider)!
     expect(slider.props.value).toBe(127)
-    slider.props.onChange({ target: { value: '40' } })
+    slider.props.onValueChange(40)
     expect(useMediaStore.getState().participantVolumes.peer).toBe(40)
     expect(useMediaStore.getState().liveStreamVolume).toBe(35)
   })

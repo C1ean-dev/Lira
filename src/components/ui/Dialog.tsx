@@ -20,38 +20,46 @@ export const DialogOverlay = React.forwardRef<
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
+const canUsePortal = () => typeof document !== 'undefined'
+
 export interface DialogContentProps
   extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   hideCloseButton?: boolean
   overlayClassName?: string
+  container?: HTMLElement | null
+  closeButtonLabel?: string
 }
 
 export const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, children, hideCloseButton = false, overlayClassName, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay className={overlayClassName} />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        'fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[12px] border border-dashed border-lira-rule bg-lira-panel p-5 text-lira-ink focus:outline-none',
-        className
-      )}
-      {...props}
-    >
-      {children}
-      {!hideCloseButton && (
-        <DialogPrimitive.Close
-          className="absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-lira-rule bg-lira-surface text-lira-muted transition-colors hover:border-lira-accent hover:text-lira-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-lira-accent"
-          aria-label="Fechar"
-        >
-          <X className="h-4 w-4" />
-        </DialogPrimitive.Close>
-      )}
-    </DialogPrimitive.Content>
-  </DialogPortal>
-))
+>(({ className, children, hideCloseButton = false, overlayClassName, container, closeButtonLabel = 'Fechar', ...props }, ref) => {
+  const body = (
+    <>
+      <DialogOverlay className={overlayClassName} />
+      <DialogPrimitive.Content
+        ref={ref}
+        className={cn(
+          'fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[12px] border border-dashed border-lira-rule bg-lira-panel p-5 text-lira-ink focus:outline-none',
+          className
+        )}
+        {...props}
+      >
+        {children}
+        {!hideCloseButton && (
+          <DialogPrimitive.Close
+            className="absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-lira-rule bg-lira-surface text-lira-muted transition-colors hover:border-lira-accent hover:text-lira-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-lira-accent"
+            aria-label={closeButtonLabel}
+          >
+            <X className="h-4 w-4" />
+          </DialogPrimitive.Close>
+        )}
+      </DialogPrimitive.Content>
+    </>
+  )
+
+  return canUsePortal() ? <DialogPortal container={container}>{body}</DialogPortal> : body
+})
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
 export const DialogHeader = ({

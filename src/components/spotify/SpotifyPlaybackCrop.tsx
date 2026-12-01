@@ -4,6 +4,7 @@ import type { SpotifyPlaybackCommand, SpotifyPlaybackFrameData } from '../../typ
 import { useSpotifyJamStore } from '../../store/useSpotifyJamStore'
 import { useLocalPlayerDetails } from '../../hooks/usePlayerDetails'
 import { commandDjPlayback } from '../../services/spotifyDjPlayback'
+import { ScalarSlider } from '../ui/Slider'
 
 const playbackTime = (seconds: number) => {
   const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))
@@ -56,21 +57,20 @@ export const SpotifyPlaybackFrame: React.FC<{
       </div>
       <div className="flex items-center gap-2 text-[10px] text-lira-muted font-mono tabular-nums">
         <span>{playbackTime(duration * progress / 100)}</span>
-        <input
-          type="range"
-          min="0" max="100" step="0.1"
+        <ScalarSlider
+          size="sm"
+          min={0}
+          max={100}
+          step={0.1}
           aria-label="Posição da música"
           aria-valuetext={`${playbackTime(duration * progress / 100)} de ${playbackTime(duration)}`}
           value={progress}
           disabled={busy || !frame.seek || duration <= 0}
-          onChange={event => setProgress(Number(event.target.value))}
+          onValueChange={setProgress}
           onPointerDown={() => { seeking.current = true }}
+          onPointerUp={() => { seeking.current = false }}
           onPointerCancel={() => { seeking.current = false }}
-          onPointerUp={event => { seeking.current = false; onCommand({ action: 'seek', fraction: Number(event.currentTarget.value) / 100 }) }}
-          onKeyUp={event => {
-            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) onCommand({ action: 'seek', fraction: Number(event.currentTarget.value) / 100 })
-          }}
-          className="w-full h-1 rounded-lg appearance-none bg-lira-surface cursor-pointer accent-[var(--accent)] disabled:cursor-not-allowed"
+          onValueCommit={(val) => onCommand({ action: 'seek', fraction: val / 100 })}
         />
         <span>{playbackTime(duration)}</span>
       </div>

@@ -1,4 +1,5 @@
 import { RasterImage } from '../common/RasterImage'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/Dialog'
 import React, { useState, useRef } from 'react'
 import { X, Upload, FileCode, Image as ImageIcon, CheckCircle, AlertCircle, ArrowRight, Scissors } from 'lucide-react'
 import { AvatarComponentSlot } from '../../types/game'
@@ -147,33 +148,52 @@ export const AtlasImportModal: React.FC<Props> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-lira-ground/80 p-4 font-mono text-lira-ink">
-      <div className="bg-lira-panel border border-dashed border-lira-rule w-full max-w-2xl rounded-[12px] flex flex-col overflow-hidden max-h-[85vh]">
-        <div className="px-6 py-4 border-b border-dashed border-lira-rule/60 flex items-center justify-between bg-lira-sidebar">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-[8px] bg-lira-surface border border-lira-rule flex items-center justify-center text-lira-accent">
-              <Upload className="w-5 h-5" />
+    <>
+      <Dialog
+        open={isOpen}
+        onOpenChange={(open) => {
+          if (!open && !isProcessing && !isSlicerOpen) onClose()
+        }}
+      >
+        <DialogContent
+          hideCloseButton
+          overlayClassName="z-[110]"
+          className="z-[110] w-[calc(100vw-2rem)] max-w-2xl max-h-[85vh] p-0 bg-lira-panel border border-dashed border-lira-rule rounded-[12px] flex flex-col overflow-hidden font-mono text-lira-ink"
+          onEscapeKeyDown={(e) => {
+            if (isProcessing || isSlicerOpen) e.preventDefault()
+          }}
+          onPointerDownOutside={(e) => {
+            if (isProcessing || isSlicerOpen) e.preventDefault()
+          }}
+        >
+          <div className="px-6 py-4 border-b border-dashed border-lira-rule/60 flex items-center justify-between bg-lira-sidebar">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-[8px] bg-lira-surface border border-lira-rule flex items-center justify-center text-lira-accent">
+                <Upload className="w-5 h-5" />
+              </div>
+              <div>
+                <DialogTitle className="text-base font-display font-bold text-lira-accent flex items-center gap-2">
+                  Importar Atlas Sparrow
+                  <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-[6px] bg-lira-surface text-lira-accent border border-lira-rule">
+                    {CATEGORY_NAMES[category]}
+                  </span>
+                </DialogTitle>
+                <DialogDescription className="text-xs font-mono text-lira-muted">
+                  Selecione os arquivos <strong className="text-lira-ink">.xml</strong> e <strong className="text-lira-ink">.png</strong> correspondentes para importar os presets.
+                </DialogDescription>
+              </div>
             </div>
-            <div>
-              <h2 className="text-base font-display font-bold text-lira-accent flex items-center gap-2">
-                Importar Atlas Sparrow
-                <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-[6px] bg-lira-surface text-lira-accent border border-lira-rule">
-                  {CATEGORY_NAMES[category]}
-                </span>
-              </h2>
-              <p className="text-xs font-mono text-lira-muted">
-                Selecione os arquivos <strong className="text-lira-ink">.xml</strong> e <strong className="text-lira-ink">.png</strong> correspondentes para importar os presets.
-              </p>
-            </div>
-          </div>
 
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-[8px] bg-lira-surface border border-lira-rule hover:border-lira-accent text-lira-muted hover:text-lira-ink flex items-center justify-center transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isProcessing}
+              aria-label="Fechar"
+              className="w-8 h-8 rounded-[8px] bg-lira-surface border border-lira-rule hover:border-lira-accent text-lira-muted hover:text-lira-ink flex items-center justify-center transition-colors disabled:opacity-50"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
         <div className="p-6 overflow-y-auto flex flex-col gap-5">
           <div
@@ -347,7 +367,8 @@ export const AtlasImportModal: React.FC<Props> = ({
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
-      </div>
+        </DialogContent>
+      </Dialog>
 
       {isSlicerOpen && pngDataUrl && (
         <AvatarSpritesheetSlicerModal
@@ -364,6 +385,6 @@ export const AtlasImportModal: React.FC<Props> = ({
           }}
         />
       )}
-    </div>
+    </>
   )
 }

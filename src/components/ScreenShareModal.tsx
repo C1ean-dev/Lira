@@ -14,6 +14,10 @@ import {
 } from 'lucide-react'
 import { MediaManager, ScreenShareConfig } from '../media/MediaManager'
 import { useMediaStore } from '../store/useMediaStore'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/Dialog'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/Tabs'
+import { ScalarSlider } from './ui/Slider'
+import { Switch } from './ui/Switch'
 
 interface DesktopSource {
   id: string
@@ -177,9 +181,169 @@ export const ScreenShareModal: React.FC<Props> = ({ isOpen, onClose }) => {
     }
   }
 
+  const handleTabChange = (nextTab: 'screen' | 'window') => {
+    setActiveTab(nextTab)
+    if (nextTab === 'screen') {
+      if (screens.length > 0 && (!selectedSourceId || selectedSourceId.startsWith('window:'))) {
+        setSelectedSourceId(screens[0].id)
+      }
+    } else if (windows.length > 0 && (!selectedSourceId || selectedSourceId.startsWith('screen:'))) {
+      setSelectedSourceId(windows[0].id)
+      setSelectedAudioSourceId(windows[0].id)
+    }
+  }
+
+  const renderSourcePicker = () => (
+    <div>
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-xs font-semibold text-lira-ink">
+          {activeTab === 'screen' ? 'Selecione o Monitor' : 'Selecione a Janela do Aplicativo (ex: Chrome)'}
+        </span>
+        {!isElectron && (
+          <button
+            type="button"
+            onClick={handleNativePicker}
+            disabled={starting}
+            className="text-[11px] font-semibold text-lira-accent hover:text-lira-ink disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 underline"
+          >
+            <span>Usar Seletor do Sistema / Navegador</span>
+          </button>
+        )}
+      </div>
+
+      {activeTab === 'window' && (
+        <div className="mb-4 px-3.5 py-2.5 bg-lira-surface border border-dashed border-lira-rule/60 rounded-[8px] text-xs text-lira-ink">
+          <p className="text-[11px] text-lira-muted leading-relaxed">
+            Para remover a borda o aplicativo precisa estar em tela cheia - ou utilize compartilhar a tela inteira
+          </p>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="text-center py-10 text-sm text-lira-muted border border-dashed border-lira-rule/60 rounded-[8px]">Detectando telas disponíveis...</div>
+      ) : !isElectron ? (
+        <div className="p-6 text-center bg-lira-ground rounded-[12px] border border-dashed border-lira-rule/60 space-y-3">
+          <p className="text-xs text-lira-muted">
+            Você está no navegador: a lista de miniaturas só existe no app desktop. Use o seletor
+            nativo do sistema para escolher a tela ou janela.
+          </p>
+          <button
+            type="button"
+            onClick={handleNativePicker}
+            className="px-4 py-2 rounded-[8px] bg-lira-accent hover:bg-lira-ink text-lira-ground text-xs font-mono font-bold transition-colors inline-flex items-center gap-2"
+          >
+            <ScreenShare className="w-4 h-4" />
+            Abrir Seletor de Telas do Sistema
+          </button>
+        </div>
+      ) : fetchError ? (
+        <div className="p-6 text-center bg-lira-error/10 rounded-[12px] border border-dashed border-lira-error/40 space-y-3">
+          <p className="text-xs text-lira-error">{fetchError}</p>
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={fetchSources}
+              className="px-4 py-2 rounded-[8px] bg-lira-surface border border-lira-rule hover:border-lira-accent text-lira-ink text-xs font-mono font-bold transition-colors inline-flex items-center gap-2"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Tentar Novamente
+            </button>
+            {!isElectron && (
+              <button
+                type="button"
+                onClick={handleNativePicker}
+                className="px-4 py-2 rounded-[8px] bg-lira-accent hover:bg-lira-ink text-lira-ground text-xs font-mono font-bold transition-colors inline-flex items-center gap-2"
+              >
+                <ScreenShare className="w-4 h-4" />
+                Usar Seletor do Sistema
+              </button>
+            )}
+          </div>
+        </div>
+      ) : currentList.length === 0 ? (
+        <div className="p-6 text-center bg-lira-ground rounded-[12px] border border-dashed border-lira-rule/60 space-y-3">
+          <p className="text-xs text-lira-muted">
+            {isElectron
+              ? 'Nenhuma fonte foi encontrada. Recarregue a lista para manter o áudio isolado da fonte selecionada.'
+              : 'Nenhuma miniatura capturada automaticamente. Você pode usar o seletor nativo do sistema com 1 clique!'}
+          </p>
+          {!isElectron && (
+            <button
+              type="button"
+              onClick={handleNativePicker}
+              className="px-4 py-2 rounded-[8px] bg-lira-accent hover:bg-lira-ink text-lira-ground text-xs font-mono font-bold transition-colors inline-flex items-center gap-2"
+            >
+              <ScreenShare className="w-4 h-4" />
+              Abrir Seletor de Telas do Sistema
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-52 overflow-y-auto p-1">
+          {currentList.map((source) => {
+            const isSelected = selectedSourceId === source.id
+            return (
+              <button
+                key={source.id}
+                onClick={() => {
+                  setSelectedSourceId(source.id)
+                  if (source.id.startsWith('window:')) {
+                    setSelectedAudioSourceId(source.id)
+                  }
+                }}
+                className={`flex flex-col rounded-[8px] border overflow-hidden text-left transition-colors group ${
+                  isSelected
+                    ? 'border-lira-accent ring-1 ring-lira-accent/40 bg-lira-surface'
+                    : 'border-lira-quiet bg-lira-ground hover:border-lira-rule'
+                }`}
+              >
+                <div className="h-28 bg-lira-ground overflow-hidden flex items-center justify-center p-2 relative">
+                  {source.thumbnail && source.thumbnail.length > 30 ? (
+                    <img
+                      src={source.thumbnail}
+                      alt={source.name}
+                      className="w-full h-full object-contain rounded-[4px]"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center gap-2 text-lira-muted">
+                      {source.id.startsWith('screen:') ? (
+                        <Monitor className="w-10 h-10 text-lira-accent/80" />
+                      ) : (
+                        <AppWindow className="w-10 h-10 text-lira-accent/80" />
+                      )}
+                      <span className="text-[10px] text-lira-muted font-medium text-center px-1 truncate max-w-[150px]">
+                        {source.name}
+                      </span>
+                    </div>
+                  )}
+                  {source.appIcon && (
+                    <img
+                      src={source.appIcon}
+                      alt="App Icon"
+                      className="absolute bottom-1.5 right-1.5 w-4 h-4 rounded-[4px] bg-lira-panel border border-lira-quiet p-0.5"
+                    />
+                  )}
+                </div>
+
+                <div className="p-2.5 bg-lira-surface border-t border-lira-quiet flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-medium text-lira-ink truncate">{source.name}</span>
+                  {isSelected && <Check className="w-3.5 h-3.5 text-lira-accent shrink-0" />}
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-lira-ground/80 p-4 select-none font-mono">
-      <div className="bg-lira-panel border border-dashed border-lira-rule rounded-[12px] w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
+    <Dialog open onOpenChange={(next) => { if (!next) handleClose() }}>
+      <DialogContent
+        hideCloseButton
+        overlayClassName="z-[110] bg-lira-ground/80"
+        className="z-[110] max-w-3xl p-0 overflow-hidden flex flex-col max-h-[90vh] select-none font-mono"
+      >
         <div className="flex items-center justify-between px-6 py-4 border-b border-dashed border-lira-rule/60 bg-lira-surface/50">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-[8px] bg-lira-surface border border-lira-rule flex items-center justify-center text-lira-accent">
@@ -188,20 +352,20 @@ export const ScreenShareModal: React.FC<Props> = ({ isOpen, onClose }) => {
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-lira-accent">[ transmissão ]</span>
-                <h2 className="font-display text-lg font-bold text-lira-ink">
+                <DialogTitle className="font-display text-lg font-bold text-lira-ink">
                   {isScreenSharing ? 'Configurações da Transmissão' : 'Compartilhar Tela & Áudio'}
-                </h2>
+                </DialogTitle>
                 {isScreenSharing && (
                   <span className="px-2 py-0.5 rounded-[6px] text-[10px] font-mono font-extrabold uppercase tracking-wide bg-lira-error/15 text-lira-error border border-lira-error/40">
                     Ao Vivo
                   </span>
                 )}
               </div>
-              <p className="text-xs font-mono text-lira-muted">
+              <DialogDescription className="text-xs font-mono text-lira-muted">
                 {isScreenSharing
                   ? 'Ajuste a resolução, FPS, volume ou selecione outra tela/janela em tempo real'
                   : 'Escolha uma tela inteira ou janela para transmitir para o espaço'}
-              </p>
+              </DialogDescription>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -223,184 +387,35 @@ export const ScreenShareModal: React.FC<Props> = ({ isOpen, onClose }) => {
           </div>
         </div>
 
-        <div className="flex gap-2 px-6 pt-3 border-b border-dashed border-lira-rule/60 bg-lira-panel">
-          <button
-            onClick={() => {
-              setActiveTab('screen')
-              if (screens.length > 0 && (!selectedSourceId || selectedSourceId.startsWith('window:'))) {
-                setSelectedSourceId(screens[0].id)
-              }
-            }}
-            className={`flex items-center gap-2 pb-3 px-3 text-xs font-mono font-bold border-b-2 transition-colors ${
-              activeTab === 'screen'
-                ? 'border-lira-accent text-lira-accent'
-                : 'border-transparent text-lira-muted hover:text-lira-ink'
-            }`}
-          >
-            <Monitor className="w-4 h-4" />
-            Telas Inteiras ({screens.length || 1})
-          </button>
-          <button
-            onClick={() => {
-              setActiveTab('window')
-              if (windows.length > 0 && (!selectedSourceId || selectedSourceId.startsWith('screen:'))) {
-                setSelectedSourceId(windows[0].id)
-                setSelectedAudioSourceId(windows[0].id)
-              }
-            }}
-            className={`flex items-center gap-2 pb-3 px-3 text-xs font-mono font-bold border-b-2 transition-colors ${
-              activeTab === 'window'
-                ? 'border-lira-accent text-lira-accent'
-                : 'border-transparent text-lira-muted hover:text-lira-ink'
-            }`}
-          >
-            <AppWindow className="w-4 h-4" />
-            Janelas de Aplicativos ({windows.length})
-          </button>
-        </div>
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => handleTabChange(v as 'screen' | 'window')}
+          className="flex flex-col flex-1 min-h-0 overflow-hidden"
+        >
+          <TabsList className="flex justify-start gap-2 px-6 pt-3 pb-0 rounded-none border-0 border-b border-dashed border-lira-rule/60 bg-lira-panel h-auto shrink-0">
+            <TabsTrigger
+              value="screen"
+              className="flex items-center gap-2 pb-3 pt-0 px-3 text-xs font-mono font-bold rounded-none border-0 border-b-2 border-transparent text-lira-muted hover:text-lira-ink data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent"
+            >
+              <Monitor className="w-4 h-4" />
+              Telas Inteiras ({screens.length || 1})
+            </TabsTrigger>
+            <TabsTrigger
+              value="window"
+              className="flex items-center gap-2 pb-3 pt-0 px-3 text-xs font-mono font-bold rounded-none border-0 border-b-2 border-transparent text-lira-muted hover:text-lira-ink data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent"
+            >
+              <AppWindow className="w-4 h-4" />
+              Janelas de Aplicativos ({windows.length})
+            </TabsTrigger>
+          </TabsList>
 
-        <div className="p-6 overflow-y-auto flex-1 space-y-5">
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold text-lira-ink">
-                {activeTab === 'screen' ? 'Selecione o Monitor' : 'Selecione a Janela do Aplicativo (ex: Chrome)'}
-              </span>
-              {!isElectron && (
-                <button
-                  type="button"
-                  onClick={handleNativePicker}
-                  disabled={starting}
-                  className="text-[11px] font-semibold text-lira-accent hover:text-lira-ink disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 underline"
-                >
-                  <span>Usar Seletor do Sistema / Navegador</span>
-                </button>
-              )}
-            </div>
-
-            {activeTab === 'window' && (
-              <div className="mb-4 px-3.5 py-2.5 bg-lira-surface border border-dashed border-lira-rule/60 rounded-[8px] text-xs text-lira-ink">
-                <p className="text-[11px] text-lira-muted leading-relaxed">
-                  Para remover a borda o aplicativo precisa estar em tela cheia - ou utilize compartilhar a tela inteira
-                </p>
-              </div>
-            )}
-
-            {loading ? (
-              <div className="text-center py-10 text-sm text-lira-muted border border-dashed border-lira-rule/60 rounded-[8px]">Detectando telas disponíveis...</div>
-            ) : !isElectron ? (
-              <div className="p-6 text-center bg-lira-ground rounded-[12px] border border-dashed border-lira-rule/60 space-y-3">
-                <p className="text-xs text-lira-muted">
-                  Você está no navegador: a lista de miniaturas só existe no app desktop. Use o seletor
-                  nativo do sistema para escolher a tela ou janela.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleNativePicker}
-                  className="px-4 py-2 rounded-[8px] bg-lira-accent hover:bg-lira-ink text-lira-ground text-xs font-mono font-bold transition-colors inline-flex items-center gap-2"
-                >
-                  <ScreenShare className="w-4 h-4" />
-                  Abrir Seletor de Telas do Sistema
-                </button>
-              </div>
-            ) : fetchError ? (
-              <div className="p-6 text-center bg-lira-error/10 rounded-[12px] border border-dashed border-lira-error/40 space-y-3">
-                <p className="text-xs text-lira-error">{fetchError}</p>
-                <div className="flex items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={fetchSources}
-                    className="px-4 py-2 rounded-[8px] bg-lira-surface border border-lira-rule hover:border-lira-accent text-lira-ink text-xs font-mono font-bold transition-colors inline-flex items-center gap-2"
-                  >
-                    <RefreshCw className="w-4 h-4" />
-                    Tentar Novamente
-                  </button>
-                  {!isElectron && (
-                    <button
-                      type="button"
-                      onClick={handleNativePicker}
-                      className="px-4 py-2 rounded-[8px] bg-lira-accent hover:bg-lira-ink text-lira-ground text-xs font-mono font-bold transition-colors inline-flex items-center gap-2"
-                    >
-                      <ScreenShare className="w-4 h-4" />
-                      Usar Seletor do Sistema
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : currentList.length === 0 ? (
-              <div className="p-6 text-center bg-lira-ground rounded-[12px] border border-dashed border-lira-rule/60 space-y-3">
-                <p className="text-xs text-lira-muted">
-                  {isElectron
-                    ? 'Nenhuma fonte foi encontrada. Recarregue a lista para manter o áudio isolado da fonte selecionada.'
-                    : 'Nenhuma miniatura capturada automaticamente. Você pode usar o seletor nativo do sistema com 1 clique!'}
-                </p>
-                {!isElectron && (
-                  <button
-                    type="button"
-                    onClick={handleNativePicker}
-                    className="px-4 py-2 rounded-[8px] bg-lira-accent hover:bg-lira-ink text-lira-ground text-xs font-mono font-bold transition-colors inline-flex items-center gap-2"
-                  >
-                    <ScreenShare className="w-4 h-4" />
-                    Abrir Seletor de Telas do Sistema
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-52 overflow-y-auto p-1">
-                {currentList.map((source) => {
-                  const isSelected = selectedSourceId === source.id
-                  return (
-                    <button
-                      key={source.id}
-                      onClick={() => {
-                        setSelectedSourceId(source.id)
-                        if (source.id.startsWith('window:')) {
-                          setSelectedAudioSourceId(source.id)
-                        }
-                      }}
-                      className={`flex flex-col rounded-[8px] border overflow-hidden text-left transition-colors group ${
-                        isSelected
-                          ? 'border-lira-accent ring-1 ring-lira-accent/40 bg-lira-surface'
-                          : 'border-lira-quiet bg-lira-ground hover:border-lira-rule'
-                      }`}
-                    >
-                      <div className="h-28 bg-lira-ground overflow-hidden flex items-center justify-center p-2 relative">
-                        {source.thumbnail && source.thumbnail.length > 30 ? (
-                          <img
-                            src={source.thumbnail}
-                            alt={source.name}
-                            className="w-full h-full object-contain rounded-[4px]"
-                          />
-                        ) : (
-                          <div className="flex flex-col items-center justify-center gap-2 text-lira-muted">
-                            {source.id.startsWith('screen:') ? (
-                              <Monitor className="w-10 h-10 text-lira-accent/80" />
-                            ) : (
-                              <AppWindow className="w-10 h-10 text-lira-accent/80" />
-                            )}
-                            <span className="text-[10px] text-lira-muted font-medium text-center px-1 truncate max-w-[150px]">
-                              {source.name}
-                            </span>
-                          </div>
-                        )}
-                        {source.appIcon && (
-                          <img
-                            src={source.appIcon}
-                            alt="App Icon"
-                            className="absolute bottom-1.5 right-1.5 w-4 h-4 rounded-[4px] bg-lira-panel border border-lira-quiet p-0.5"
-                          />
-                        )}
-                      </div>
-
-                      <div className="p-2.5 bg-lira-surface border-t border-lira-quiet flex items-center justify-between gap-1.5">
-                        <span className="text-[11px] font-medium text-lira-ink truncate">{source.name}</span>
-                        {isSelected && <Check className="w-3.5 h-3.5 text-lira-accent shrink-0" />}
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
+          <div className="p-6 overflow-y-auto flex-1 space-y-5">
+            <TabsContent value="screen" className="mt-0">
+              {renderSourcePicker()}
+            </TabsContent>
+            <TabsContent value="window" className="mt-0">
+              {renderSourcePicker()}
+            </TabsContent>
 
           {selectedSource && (
             <div className="flex items-center gap-2 px-3.5 py-2 bg-lira-surface border border-lira-rule rounded-[8px] text-xs text-lira-ink">
@@ -606,18 +621,16 @@ export const ScreenShareModal: React.FC<Props> = ({ isOpen, onClose }) => {
                     </div>
                     <span className="font-mono tabular-nums font-bold text-lira-accent">{screenShareAudioVolume}%</span>
                   </div>
-                  <input
-                    type="range"
+                  <ScalarSlider
                     min={0}
                     max={200}
                     step={1}
                     value={screenShareAudioVolume}
-                    onChange={(e) => {
-                      const val = Number(e.target.value)
+                    onValueChange={(val) => {
                       setScreenShareAudioVolume(val)
                       MediaManager.getInstance().updateScreenShareAudioVolume(val)
                     }}
-                    className="w-full h-2 bg-lira-surface rounded-[4px] appearance-none cursor-pointer accent-lira-accent"
+                    aria-label="Volume do Áudio da Tela"
                   />
                 </div>
 
@@ -628,20 +641,18 @@ export const ScreenShareModal: React.FC<Props> = ({ isOpen, onClose }) => {
                       Reduz automaticamente o áudio da tela em 75% enquanto você estiver falando
                     </div>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                    <input
-                      type="checkbox"
-                      checked={duckingEnabled}
-                      onChange={(e) => setDuckingEnabled(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-11 h-6 bg-lira-surface border border-lira-rule peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-lira-ground after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-lira-ink peer-checked:after:bg-lira-ground after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lira-accent peer-checked:border-lira-accent"></div>
-                  </label>
+                  <Switch
+                    checked={duckingEnabled}
+                    onCheckedChange={setDuckingEnabled}
+                    aria-label="Ducking de Voz Inteligente"
+                    className="shrink-0"
+                  />
                 </div>
               </div>
             </div>
           </div>
         </div>
+        </Tabs>
 
         <div className="p-4 border-t border-dashed border-lira-rule/60 bg-lira-surface/50 flex items-center justify-between">
           <div className="text-xs font-mono tabular-nums text-lira-muted">
@@ -688,7 +699,7 @@ export const ScreenShareModal: React.FC<Props> = ({ isOpen, onClose }) => {
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

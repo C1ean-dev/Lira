@@ -90,7 +90,7 @@ export const App: React.FC = () => {
     const handleGlobalShortcuts = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
       const tag = target?.tagName || ''
-      if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
+      if (target?.isContentEditable || target?.closest?.('input, textarea, select, [role="slider"]')) {
         return
       }
 

@@ -29,6 +29,8 @@ import { AudioDeviceInfo, SensitivityMode } from '../../types/audio'
 import { CustomDropdown } from '../common/CustomDropdown'
 import { toDeviceOptions } from './deviceOptions'
 import { ParsecEchoSettings } from './ParsecEchoSettings'
+import { Switch } from '../ui/Switch'
+import { ScalarSlider } from '../ui/Slider'
 
 interface Props {
   inputDevices: AudioDeviceInfo[]
@@ -323,13 +325,12 @@ export const AudioDevicesTab: React.FC<Props> = ({
               <span>Volume de Entrada (Ganho)</span>
               <span className="font-mono tabular-nums font-bold text-lira-accent">{inputVolume}%</span>
             </div>
-            <input
-              type="range"
+            <ScalarSlider
               min={0}
               max={200}
               value={inputVolume}
-              onChange={(e) => handleInputVolumeChange(Number(e.target.value))}
-              className="w-full h-2 bg-lira-surface rounded-[4px] appearance-none cursor-pointer accent-lira-accent"
+              onValueChange={handleInputVolumeChange}
+              aria-label="Volume de Entrada (Ganho)"
             />
           </div>
         </div>
@@ -369,13 +370,12 @@ export const AudioDevicesTab: React.FC<Props> = ({
               <span>Volume de Saída dos Participantes</span>
               <span className="font-mono tabular-nums font-bold text-lira-accent">{outputVolume}%</span>
             </div>
-            <input
-              type="range"
+            <ScalarSlider
               min={0}
               max={100}
               value={outputVolume}
-              onChange={(e) => handleOutputVolumeChange(Number(e.target.value))}
-              className="w-full h-2 bg-lira-surface rounded-[4px] appearance-none cursor-pointer accent-lira-accent"
+              onValueChange={handleOutputVolumeChange}
+              aria-label="Volume de Saída dos Participantes"
             />
           </div>
         </div>
@@ -502,13 +502,14 @@ export const AudioDevicesTab: React.FC<Props> = ({
               </div>
               <span className="font-mono tabular-nums font-bold text-lira-amber">{manualSensitivityThreshold}%</span>
             </div>
-            <input
-              type="range"
+            <ScalarSlider
               min={1}
               max={100}
               value={manualSensitivityThreshold}
-              onChange={(e) => handleThresholdChange(Number(e.target.value))}
-              className="w-full h-2 bg-lira-surface rounded-[4px] appearance-none cursor-pointer accent-lira-amber"
+              onValueChange={handleThresholdChange}
+              aria-label="Limiar de Ativação Manual"
+              rangeClassName="bg-lira-amber"
+              thumbClassName="bg-lira-amber"
             />
             <p className="text-[10px] text-lira-muted">
               Ajuste a barra para que o ruído de fundo fique à esquerda do marcador amarelo e sua voz normal fique à direita.
@@ -545,22 +546,12 @@ export const AudioDevicesTab: React.FC<Props> = ({
             </p>
           </div>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={soundEffectsEnabled}
-            onClick={() => setSoundEffectsEnabled(!soundEffectsEnabled)}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-lira-accent cursor-pointer ${
-              soundEffectsEnabled ? 'bg-lira-accent border-lira-accent' : 'bg-lira-surface border-lira-rule'
-            }`}
+          <Switch
+            checked={soundEffectsEnabled}
+            onCheckedChange={setSoundEffectsEnabled}
+            aria-label="Efeitos Sonoros"
             title={soundEffectsEnabled ? 'Desativar efeitos sonoros' : 'Ativar efeitos sonoros'}
-          >
-            <span
-              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full transition-transform ${
-                soundEffectsEnabled ? 'translate-x-[23px] bg-lira-ground' : 'translate-x-[3px] bg-lira-ink'
-              }`}
-            />
-          </button>
+          />
         </div>
 
         {soundEffectsEnabled && (
@@ -570,13 +561,12 @@ export const AudioDevicesTab: React.FC<Props> = ({
                 <span className="text-lira-muted font-medium">Volume dos Efeitos</span>
                 <span className="font-mono tabular-nums font-bold text-lira-accent">{soundEffectsVolume}%</span>
               </div>
-              <input
-                type="range"
+              <ScalarSlider
                 min={0}
                 max={100}
                 value={soundEffectsVolume}
-                onChange={(e) => setSoundEffectsVolume(Number(e.target.value))}
-                className="w-full h-2 bg-lira-surface rounded-[4px] appearance-none cursor-pointer accent-lira-accent"
+                onValueChange={setSoundEffectsVolume}
+                aria-label="Volume dos Efeitos"
               />
             </div>
 

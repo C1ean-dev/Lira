@@ -46,6 +46,7 @@ import { useChatStore } from '../../store/useChatStore'
 import { RoomSettingsModal } from '../RoomSettingsModal'
 import { noiseSuppressionDisplay, resolveNoiseProcessorPreference } from '../../media/noiseSuppressionStatus'
 import { NoiseSuppressionNotice } from '../common/NoiseSuppressionNotice'
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/Popover'
 import { findOwnedHouse } from '../../engine/houseOwnership'
 import { enterHouse } from '../../services/houseNavigation'
 
@@ -106,32 +107,6 @@ export const CallControlsBar: React.FC<Props> = ({
   const [isRoomSettingsOpen, setIsRoomSettingsOpen] = React.useState(false)
   const [isActiveStreamMenuOpen, setIsActiveStreamMenuOpen] = React.useState(false)
   const [isNoiseMenuOpen, setIsNoiseMenuOpen] = React.useState(false)
-  const streamMenuRef = React.useRef<HTMLDivElement>(null)
-  const noiseMenuRef = React.useRef<HTMLDivElement>(null)
-
-  React.useEffect(() => {
-    if (!isActiveStreamMenuOpen && !isNoiseMenuOpen) return
-    const handleClickOutside = (e: MouseEvent) => {
-      if (streamMenuRef.current && !streamMenuRef.current.contains(e.target as Node)) {
-        setIsActiveStreamMenuOpen(false)
-      }
-      if (noiseMenuRef.current && !noiseMenuRef.current.contains(e.target as Node)) {
-        setIsNoiseMenuOpen(false)
-      }
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsActiveStreamMenuOpen(false)
-        setIsNoiseMenuOpen(false)
-      }
-    }
-    window.addEventListener('mousedown', handleClickOutside)
-    window.addEventListener('keydown', handleKeyDown)
-    return () => {
-      window.removeEventListener('mousedown', handleClickOutside)
-      window.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [isActiveStreamMenuOpen, isNoiseMenuOpen])
 
   return (
     <>
@@ -197,27 +172,31 @@ export const CallControlsBar: React.FC<Props> = ({
           <Headphones className="w-4 h-4" />
         </button>
 
-        <div className="relative">
-          <button
-            onClick={() => setIsNoiseMenuOpen((prev) => !prev)}
-            className={`p-3 rounded-[8px] flex items-center justify-center transition-colors ${
-              noiseDisplay.canRetry
-                ? 'bg-lira-amber/15 text-lira-amber border border-lira-amber/40 hover:bg-lira-amber/25'
-                : isNoiseSuppressionEnabled
-                ? 'bg-lira-online/15 text-lira-online border border-lira-online/40 hover:bg-lira-online/25'
-                : 'bg-lira-surface text-lira-muted border border-lira-rule hover:border-lira-accent hover:text-lira-ink'
-            }`}
-            title={noiseDisplay.title}
-          >
-            <AudioLines className={`w-4 h-4 ${noiseDisplay.canRetry ? 'text-lira-amber' : isNoiseSuppressionEnabled ? 'text-lira-online' : ''}`} />
-          </button>
-
-          {isNoiseMenuOpen && (
-            <div
-              ref={noiseMenuRef}
-              className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-60 bg-lira-panel border border-dashed border-lira-rule rounded-[12px] p-1.5 z-50 select-none font-mono"
-              onClick={(e) => e.stopPropagation()}
+        <Popover open={isNoiseMenuOpen} onOpenChange={setIsNoiseMenuOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className={`p-3 rounded-[8px] flex items-center justify-center transition-colors ${
+                noiseDisplay.canRetry
+                  ? 'bg-lira-amber/15 text-lira-amber border border-lira-amber/40 hover:bg-lira-amber/25'
+                  : isNoiseSuppressionEnabled
+                  ? 'bg-lira-online/15 text-lira-online border border-lira-online/40 hover:bg-lira-online/25'
+                  : 'bg-lira-surface text-lira-muted border border-lira-rule hover:border-lira-accent hover:text-lira-ink'
+              }`}
+              title={noiseDisplay.title}
             >
+              <AudioLines className={`w-4 h-4 ${noiseDisplay.canRetry ? 'text-lira-amber' : isNoiseSuppressionEnabled ? 'text-lira-online' : ''}`} />
+            </button>
+          </PopoverTrigger>
+
+          <PopoverContent
+            side="top"
+            align="center"
+            sideOffset={12}
+            collisionPadding={10}
+            onClick={(e) => e.stopPropagation()}
+            className="z-50 w-60 p-1.5 select-none font-mono"
+          >
               <div className="px-2.5 py-1 text-[10px] font-bold text-lira-online uppercase tracking-wider flex items-center justify-between border-b border-dashed border-lira-rule/60 mb-1">
                 <div className="flex items-center gap-1.5">
                   <span
@@ -325,9 +304,8 @@ export const CallControlsBar: React.FC<Props> = ({
                   <Check className="w-3.5 h-3.5 text-lira-error shrink-0 ml-1.5" />
                 )}
               </button>
-            </div>
-          )}
-        </div>
+          </PopoverContent>
+        </Popover>
 
         <button
           onClick={toggleCamera}
@@ -341,31 +319,39 @@ export const CallControlsBar: React.FC<Props> = ({
           {isCameraOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
         </button>
 
-        <div className="relative">
-          <button
-            onClick={() => {
-              if (isScreenSharing) {
-                setIsActiveStreamMenuOpen((prev) => !prev)
-              } else {
+        <Popover
+          open={isScreenSharing && isActiveStreamMenuOpen}
+          onOpenChange={(next) => setIsActiveStreamMenuOpen(isScreenSharing ? next : false)}
+        >
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-haspopup={isScreenSharing ? 'dialog' : undefined}
+              aria-expanded={isScreenSharing ? isActiveStreamMenuOpen : undefined}
+              onClick={(e) => {
+                if (isScreenSharing) return
+                e.preventDefault()
                 onToggleScreenShare()
-              }
-            }}
-            className={`p-3 rounded-[8px] flex items-center justify-center transition-colors ${
-              isScreenSharing
-                ? 'bg-lira-error text-lira-ground border border-lira-error font-bold animate-pulse'
-                : 'bg-lira-surface text-lira-ink border border-lira-rule hover:border-lira-accent hover:text-lira-accent'
-            }`}
-            title={isScreenSharing ? 'Opções da Transmissão (Ao Vivo)' : 'Compartilhar Tela / Janela'}
-          >
-            <ScreenShare className="w-4 h-4" />
-          </button>
-
-          {isScreenSharing && isActiveStreamMenuOpen && (
-            <div
-              ref={streamMenuRef}
-              className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-48 bg-lira-panel border border-dashed border-lira-rule rounded-[12px] p-1.5 z-50 select-none font-mono"
-              onClick={(e) => e.stopPropagation()}
+              }}
+              className={`p-3 rounded-[8px] flex items-center justify-center transition-colors ${
+                isScreenSharing
+                  ? 'bg-lira-error text-lira-ground border border-lira-error font-bold animate-pulse'
+                  : 'bg-lira-surface text-lira-ink border border-lira-rule hover:border-lira-accent hover:text-lira-accent'
+              }`}
+              title={isScreenSharing ? 'Opções da Transmissão (Ao Vivo)' : 'Compartilhar Tela / Janela'}
             >
+              <ScreenShare className="w-4 h-4" />
+            </button>
+          </PopoverTrigger>
+
+          <PopoverContent
+            side="top"
+            align="center"
+            sideOffset={12}
+            collisionPadding={10}
+            onClick={(e) => e.stopPropagation()}
+            className="z-50 w-48 p-1.5 select-none font-mono"
+          >
               <div className="px-2.5 py-1 text-[10px] font-bold text-lira-error uppercase tracking-wider flex items-center justify-between border-b border-dashed border-lira-rule/60 mb-1">
                 <div className="flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-lira-error animate-pulse" />
@@ -434,9 +420,8 @@ export const CallControlsBar: React.FC<Props> = ({
                 <StopCircle className="w-3.5 h-3.5 text-lira-error shrink-0" />
                 <span>Encerrar transmissão</span>
               </button>
-            </div>
-          )}
-        </div>
+          </PopoverContent>
+        </Popover>
       </div>
 
       <div className="flex items-center gap-2">
