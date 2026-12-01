@@ -38,13 +38,52 @@ export const audioSettingsSchema = z.object({
 }).catchall(z.union([text, finite, z.boolean(), z.null(), z.array(finite), object]))
 export const attachmentSchema = z.object({ id, name: text, size: finite.nonnegative(), type: text,
   dataUrl: text.startsWith('data:') }).passthrough()
+const botImageUrlSchema = text
+  .max(1024)
+  .refine((value) => value.startsWith('https://') || value.startsWith('data:image/'), {
+    message: 'Invalid bot image URL',
+  })
+
+const botEmbedSchema = z.object({
+  title: text.max(256),
+  description: text.max(4000).optional(),
+  color: text.max(32).optional(),
+  imageUrl: botImageUrlSchema.optional(),
+  thumbnailUrl: botImageUrlSchema.optional(),
+  footer: text.max(256).optional(),
+  fields: z
+    .array(
+      z.object({
+        name: text.max(128),
+        value: text.max(1024),
+        inline: optionalBool,
+      })
+    )
+    .max(15)
+    .optional(),
+  actions: z
+    .array(
+      z.object({
+        id: text.min(1).max(64),
+        label: text.min(1).max(64),
+        command: text.min(1).max(256),
+        variant: z.enum(['primary', 'secondary']).optional(),
+        autoSubmit: optionalBool,
+      })
+    )
+    .max(6)
+    .optional(),
+})
+
 const chatWireSchema = z.object({ id, senderId: id, senderName: text, channelId: id,
   content: text, timestamp: finite.nonnegative(), attachment: attachmentSchema.optional(),
   recipientId: text.optional(), zoneId: text.optional(), encrypted: z.boolean().optional(),
   status: z.enum(['sent', 'delivered', 'read']).optional(),
-  mentions: z.array(z.object({ kind: z.enum(['person', 'pet']), id, name: text,
+  botId: text.max(64).optional(),
+  botEmbed: botEmbedSchema.optional(),
+  mentions: z.array(z.object({ kind: z.enum(['person', 'bot', 'pet']), id, name: text,
     start: finite.int().nonnegative(), end: finite.int().nonnegative() }))
-    .transform((list) => list.filter((m) => m.kind === 'person')).optional(),
+    .transform((list) => list.filter((m): m is { kind: 'person' | 'bot'; id: string; name: string; start: number; end: number } => m.kind === 'person' || m.kind === 'bot')).optional(),
 }).passthrough()
 export const chatMessageSchema = domain<ChatMessage>(chatWireSchema)
 export const publicRoomSchema = domain<PublicRoomInfo>(z.object({ id, code: id, name: text,
@@ -128,7 +167,7 @@ const furnitureLightSchema = z.object({
   intensity: finite.min(0).max(1.5),
   flicker: optionalBool,
 }).passthrough()
-const furnitureWireSchema = z.object({ id, defId: id, x: finite, y: finite, rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional(), direction: directionSchema.optional(), tintColor: text.optional(), houseName: text.optional(), consumptionStage: finite.int().min(0).max(3).optional(), light: furnitureLightSchema.optional() }).passthrough()
+const furnitureWireSchema = z.object({ id, defId: id, x: finite, y: finite, rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional(), direction: directionSchema.optional(), tintColor: text.optional(), houseName: text.optional(), houseOwnerId: id.optional(), houseOwnerName: text.optional(), consumptionStage: finite.int().min(0).max(3).optional(), light: furnitureLightSchema.optional() }).passthrough()
 const furniture = domain<PlacedFurniture>(furnitureWireSchema)
 const zoneWireSchema = z.object({ id, name: text, color: text.optional(), x: finite, y: finite, width: finite.positive(), height: finite.positive(), description: text.optional(), maxCapacity: optionalFinite, hasWalls: optionalBool, wallType: text.optional(), admins: z.array(id).optional(), members: z.array(id).optional(), authorizedPeers: z.array(id).optional(), isLocked: optionalBool, allowKnock: optionalBool, welcomeMessage: text.optional() }).passthrough()
 const zone = domain<PrivateZone>(zoneWireSchema)
@@ -144,6 +183,8 @@ const innerMapWireSchema = z.object({
 const houseInteriorWireSchema = innerMapWireSchema.omit({ id: true }).extend({
   houseId: id,
   defId: text,
+  ownerId: id.optional(),
+  ownerName: text.optional(),
   exitDoor: z.object({ x: finite, y: finite, width: finite.positive() }),
   accentColor: text.optional(),
 })
@@ -163,6 +204,8 @@ const storedFurnitureSchema = furnitureWireSchema.extend({
 const storedHouseInteriorSchema = domain<StoredHouseInteriorSpace>(innerMapWireSchema.partial().omit({ id: true }).extend({
   houseId: id.optional(),
   defId: text.optional(),
+  ownerId: id.optional(),
+  ownerName: text.optional(),
   exitDoor: z.object({ x: finite, y: finite, width: finite.positive() }).optional(),
   accentColor: text.optional(),
   furniture: z.array(storedFurnitureSchema).optional(),
@@ -174,8 +217,8 @@ export const storedMapSchema = domain<StoredMapData>(mapWireSchema.partial().ext
   zones: z.array(storedZoneSchema).optional(),
   houseInteriors: z.record(id, storedHouseInteriorSchema).optional(),
 }))
-export const savedSpaceSchema = z.object({ id: text.optional(), roomCode: text.optional(), name: text.optional(), description: text.optional(), color: text.optional(), createdAt: optionalFinite, updatedAt: optionalFinite, mapData: storedMapSchema.optional(), channels: z.array(z.object({ id, name: text, description: text.optional() })).optional() }).passthrough()
-const channel = domain<RoomChannel>(z.object({ id, name: text, description: text.optional() }))
+export const savedSpaceSchema = z.object({ id: text.optional(), roomCode: text.optional(), name: text.optional(), description: text.optional(), color: text.optional(), createdAt: optionalFinite, updatedAt: optionalFinite, mapData: storedMapSchema.optional(), channels: z.array(z.object({ id, name: text, description: text.optional(), botId: text.max(64).optional() })).optional() }).passthrough()
+const channel = domain<RoomChannel>(z.object({ id, name: text, description: text.optional(), botId: text.max(64).optional() }))
 const optionalHouseId = { houseId: id.nullable().optional() }
 const mapEdit = z.discriminatedUnion('action', [
   z.object({ action: z.literal('consume_furniture'), data: z.object({ mapId: id, id, expected: finite.int(), ...optionalHouseId }) }),
@@ -309,7 +352,7 @@ export const networkPayloadSchemas = {
     envelope: directCipherEnvelopeSchema,
   }).passthrough(),
   E2EE_DIRECT_ENVELOPE: directCipherEnvelopeSchema.extend({
-    kind: z.enum(['dm', 'dm-receipt']).optional(),
+    kind: z.enum(['dm', 'dm-receipt', 'room-history', 'bot-state']).optional(),
   }),
   E2EE_GROUP_ENVELOPE: groupCipherEnvelopeSchema,
   E2EE_CALL_SIGNAL: z.object({

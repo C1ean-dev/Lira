@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { createUpdateDownloadGate } from '../../../electron/updateDownload'
 import { downloadUpdateFile, updateDownloadErrorMessage } from '../../../electron/updateFileDownload'
 
 const servers: Server[] = []
@@ -81,5 +82,41 @@ describe('update download recovery', () => {
     expect(updateDownloadErrorMessage({ code: 'EACCES' })).toMatch(/permissão|bloque/i)
     expect(updateDownloadErrorMessage({ status: 503 })).toContain('503')
     expect(updateDownloadErrorMessage(new Error('https://secret.test/token'))).not.toContain('secret.test')
+  })
+
+  it('pauses mid-stream without triggering timeoutMs and completes with intact contents on resume', async () => {
+    const firstHalf = 'hello-'
+    const secondHalf = 'world-complete'
+    const total = firstHalf.length + secondHalf.length
+    const gate = createUpdateDownloadGate({ defaultMaxPauseMs: 5000 })
+    let sendSecondHalf!: () => void
+
+    const f = await fixture((_req, res) => {
+      res.writeHead(200, { 'Content-Length': String(total) })
+      res.write(firstHalf)
+      sendSecondHalf = () => res.end(secondHalf)
+    })
+
+    let pausedMidStream = false
+    const pending = downloadUpdateFile(
+      f.url,
+      f.file,
+      (_pct, downloaded) => {
+        if (!pausedMidStream && downloaded >= firstHalf.length) {
+          pausedMidStream = true
+          gate.pause(5000)
+          setTimeout(() => sendSecondHalf?.(), 10)
+        }
+      },
+      { timeoutMs: 80, attempts: 1, pauseGate: gate },
+    )
+
+    // Wait longer than timeoutMs (80ms) while paused to ensure timeout does not fire while paused
+    await new Promise((r) => setTimeout(r, 150))
+    expect(gate.paused).toBe(true)
+
+    gate.resume()
+    await pending
+    expect(await readFile(f.file, 'utf8')).toBe(firstHalf + secondHalf)
   })
 })

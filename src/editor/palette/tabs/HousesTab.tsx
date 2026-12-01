@@ -1,14 +1,21 @@
 import React, { useState } from 'react'
-import { ArrowLeft, DoorOpen, Download, FolderInput, Home, Pencil, Settings, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, Crown, DoorOpen, Download, FolderInput, Home, Lock, Pencil, Settings, Sparkles, Trash2 } from 'lucide-react'
 import { ConfirmModal } from '../../../components/ConfirmModal'
 import { findBorderWallType } from '../../../engine/houseInterior'
-import { PeerManager } from '../../../p2p/PeerManager'
+import {
+  canPlayerEditHouse,
+  getHouseOwner,
+  isPlayerHouseOwner,
+  resolveHouseOwnerDisplayName,
+} from '../../../engine/houseOwnership'
 import { enterHouse, exitHouse } from '../../../services/houseNavigation'
+import { useGameStore } from '../../../store/useGameStore'
 import { useMapStore } from '../../../store/useMapStore'
 import { DEFAULT_HOUSE_SHELL, type HouseShellConfig } from '../../../types/customAsset'
 import type { MapData } from '../../../types/map'
 import { PixelArtThumbnail } from '../../PixelArtThumbnail'
 import { HouseConfigControls } from '../../custom-element/HouseConfigControls'
+import { broadcastRootMapSync, buildHouseOwnerControlProps } from '../../custom-element/houseOwnerControl'
 
 export interface HousePaletteItem {
   id: string
@@ -37,15 +44,6 @@ interface Props {
   onExportAtlas?: () => void
 }
 
-function syncRootMap() {
-  PeerManager.getInstance().broadcast({
-    type: 'MAP_SYNC',
-    senderId: 'host',
-    payload: { mapData: useMapStore.getState().mapData },
-    timestamp: Date.now(),
-  })
-}
-
 export const HousesTab: React.FC<Props> = ({
   houses,
   rootMapData,
@@ -61,10 +59,26 @@ export const HousesTab: React.FC<Props> = ({
   onOpenAtlasImport,
   onExportAtlas,
 }) => {
-  const { updateHouseInteriorConfig, removeFurnitureById } = useMapStore()
+  const { updateHouseInteriorConfig, removeFurnitureById, setHouseOwner } = useMapStore()
+  const localPlayer = useGameStore((s) => s.localPlayer)
+  const remotePlayers = useGameStore((s) => s.remotePlayers)
+  const friendProfiles = useGameStore((s) => s.friendProfiles)
   const [configuringHouseId, setConfiguringHouseId] = useState<string | null>(null)
   const [showActiveConfig, setShowActiveConfig] = useState(false)
   const [assetToDelete, setAssetToDelete] = useState<{ id: string; name: string } | null>(null)
+
+  const makeOwnerConfig = (houseId: string) =>
+    buildHouseOwnerControlProps({
+      houseId,
+      mapData: rootMapData,
+      localPlayer,
+      remotePlayers,
+      friendProfiles,
+      onSetOwner: (owner) => {
+        const res = setHouseOwner(houseId, owner)
+        if (res.ok) broadcastRootMapSync()
+      },
+    })
 
   const houseById = new Map(houses.map((h) => [h.id, h]))
   const placedHouses = (rootMapData.furniture || [])
@@ -135,7 +149,13 @@ export const HousesTab: React.FC<Props> = ({
         )}
       </div>
 
-      {activeHouseId && activeInterior && (
+      {activeHouseId && activeInterior && (() => {
+        const activeOwner = getHouseOwner(rootMapData, activeHouseId)
+        const activeIsLocalOwner = Boolean(activeOwner && isPlayerHouseOwner(activeOwner.ownerId, localPlayer))
+        const activeOwnerName = activeOwner
+          ? resolveHouseOwnerDisplayName(activeOwner, localPlayer, remotePlayers, friendProfiles)
+          : ''
+        return (
         <div className="p-3 rounded-[10px] border border-dashed border-lira-amber/60 bg-lira-amber/10 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
@@ -143,8 +163,26 @@ export const HousesTab: React.FC<Props> = ({
                 <Home className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{activeInterior.name}</span>
               </div>
-              <p className="text-[10px] text-lira-muted">
-                Interior ativo: {activeInterior.width}×{activeInterior.height} tiles
+              <p className="text-[10px] text-lira-muted flex items-center gap-1.5 flex-wrap">
+                <span>Interior ativo: {activeInterior.width}×{activeInterior.height} tiles</span>
+                <span
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded-[4px] border text-[9px] font-bold ${
+                    activeOwner
+                      ? activeIsLocalOwner
+                        ? 'bg-lira-online/15 text-lira-online border-lira-online/40'
+                        : 'bg-lira-amber/15 text-lira-amber border-lira-amber/40'
+                      : 'bg-lira-ground text-lira-muted border-lira-quiet'
+                  }`}
+                >
+                  {activeOwner && <Crown className="w-2.5 h-2.5 shrink-0" />}
+                  <span>
+                    {activeOwner
+                      ? activeIsLocalOwner
+                        ? 'Sua casa'
+                        : `Dono: ${activeOwnerName}`
+                      : 'Sem dono'}
+                  </span>
+                </span>
               </p>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -178,7 +216,7 @@ export const HousesTab: React.FC<Props> = ({
               houseName={activeInterior.name}
               onChangeHouseName={(name) => {
                 updateHouseInteriorConfig(activeHouseId, { name })
-                syncRootMap()
+                broadcastRootMapSync()
               }}
               houseShell={buildLiveShell(activeHouseId, activeDef)}
               onChange={(next) => {
@@ -187,8 +225,9 @@ export const HousesTab: React.FC<Props> = ({
                   height: next.defaultInteriorHeight,
                   wallType: next.defaultInteriorWall,
                 })
-                syncRootMap()
+                broadcastRootMapSync()
               }}
+              ownerConfig={makeOwnerConfig(activeHouseId)}
             />
           )}
 
@@ -196,7 +235,8 @@ export const HousesTab: React.FC<Props> = ({
             Para posicionar novas casas, volte ao mapa principal.
           </p>
         </div>
-      )}
+        )
+      })()}
 
       <div>
         <div className="flex items-center justify-between mb-1.5">
@@ -212,6 +252,9 @@ export const HousesTab: React.FC<Props> = ({
               const isSelected = !isBlocked && selectedFurnitureDefId === item.id && activeTool === 'place_furniture'
               const intW = item.houseShell.defaultInteriorWidth ?? DEFAULT_HOUSE_SHELL.defaultInteriorWidth
               const intH = item.houseShell.defaultInteriorHeight ?? DEFAULT_HOUSE_SHELL.defaultInteriorHeight
+              const hasProtectedPlacedHouse = placedHouses.some(
+                ({ furn }) => furn.defId === item.id && !canPlayerEditHouse(rootMapData, furn.id, localPlayer)
+              )
               return (
                 <div
                   key={item.id}
@@ -259,12 +302,18 @@ export const HousesTab: React.FC<Props> = ({
                           </button>
                           <button
                             type="button"
+                            disabled={hasProtectedPlacedHouse}
                             onClick={(e) => {
                               e.stopPropagation()
+                              if (hasProtectedPlacedHouse) return
                               setAssetToDelete({ id: item.id, name: item.name })
                             }}
-                            className="p-1 rounded-[4px] bg-lira-surface hover:bg-lira-error text-lira-error hover:text-lira-ground border border-lira-rule opacity-0 group-hover:opacity-100 transition-opacity"
-                            title={`Excluir modelo "${item.name}"`}
+                            className="p-1 rounded-[4px] bg-lira-surface hover:bg-lira-error text-lira-error hover:text-lira-ground border border-lira-rule opacity-0 group-hover:opacity-100 disabled:opacity-30 disabled:cursor-not-allowed transition-opacity"
+                            title={
+                              hasProtectedPlacedHouse
+                                ? 'Não é possível excluir este modelo enquanto houver casas de outros donos no mapa'
+                                : `Excluir modelo "${item.name}"`
+                            }
                           >
                             <Trash2 className="w-2.5 h-2.5" />
                           </button>
@@ -310,6 +359,12 @@ export const HousesTab: React.FC<Props> = ({
               const intH = interior?.height ?? def.houseShell.defaultInteriorHeight ?? DEFAULT_HOUSE_SHELL.defaultInteriorHeight
               const isConfigOpen = configuringHouseId === furn.id
               const isHere = activeHouseId === furn.id
+              const owner = getHouseOwner(rootMapData, furn.id)
+              const ownerDisplayName = owner
+                ? resolveHouseOwnerDisplayName(owner, localPlayer, remotePlayers, friendProfiles)
+                : ''
+              const isLocalOwner = Boolean(owner && isPlayerHouseOwner(owner.ownerId, localPlayer))
+              const canEdit = canPlayerEditHouse(rootMapData, furn.id, localPlayer)
 
               return (
                 <div
@@ -324,9 +379,23 @@ export const HousesTab: React.FC<Props> = ({
                         <Home className="w-3.5 h-3.5 text-lira-amber shrink-0" />
                         <span className="truncate">{houseName}</span>
                       </div>
-                      <span className="text-[10px] text-lira-muted">
-                        Interior {intW}×{intH} · Pos ({furn.x}, {furn.y})
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap text-[10px] text-lira-muted">
+                        <span>Interior {intW}×{intH} · Pos ({furn.x}, {furn.y})</span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded-[4px] border text-[9px] font-bold ${
+                            owner
+                              ? isLocalOwner
+                                ? 'bg-lira-online/15 text-lira-online border-lira-online/40'
+                                : 'bg-lira-amber/15 text-lira-amber border-lira-amber/40'
+                              : 'bg-lira-surface text-lira-muted border-lira-quiet'
+                          }`}
+                        >
+                          {owner ? <Crown className="w-2.5 h-2.5 shrink-0" /> : null}
+                          <span>
+                            {owner ? (isLocalOwner ? 'Sua casa' : `Dono: ${ownerDisplayName}`) : 'Sem dono'}
+                          </span>
+                        </span>
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
@@ -342,39 +411,53 @@ export const HousesTab: React.FC<Props> = ({
                       )}
                       <button
                         type="button"
-                        onClick={() => setConfiguringHouseId(isConfigOpen ? null : furn.id)}
-                        className={`p-1.5 rounded-[6px] border transition-colors ${
-                          isConfigOpen
+                        disabled={!canEdit}
+                        onClick={() => {
+                          if (!canEdit) return
+                          setConfiguringHouseId(isConfigOpen ? null : furn.id)
+                        }}
+                        className={`p-1.5 rounded-[6px] border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                          isConfigOpen && canEdit
                             ? 'bg-lira-amber text-lira-ground border-lira-amber'
                             : 'bg-lira-surface hover:border-lira-amber text-lira-amber border-lira-rule'
                         }`}
-                        title="Configurar nome e dimensões do interior"
+                        title={
+                          canEdit
+                            ? 'Configurar nome, dono e dimensões do interior'
+                            : `Apenas o dono (${ownerDisplayName}) pode editar esta casa`
+                        }
                       >
-                        <Settings className="w-3.5 h-3.5" />
+                        {canEdit ? <Settings className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                       </button>
                       <button
                         type="button"
+                        disabled={!canEdit}
                         onClick={() => {
+                          if (!canEdit) return
                           if (isHere) exitHouse({ skipTransition: true })
                           removeFurnitureById(furn.id, null)
-                          syncRootMap()
+                          broadcastRootMapSync()
                         }}
-                        className="p-1.5 rounded-[6px] bg-lira-error/15 hover:bg-lira-error text-lira-error hover:text-lira-ground border border-lira-error/40 transition-colors"
-                        title="Remover esta casa do mapa"
+                        className="p-1.5 rounded-[6px] bg-lira-error/15 hover:bg-lira-error text-lira-error hover:text-lira-ground border border-lira-error/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                        title={
+                          canEdit
+                            ? 'Remover esta casa do mapa'
+                            : `Apenas o dono (${ownerDisplayName}) pode editar esta casa`
+                        }
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
 
-                  {isConfigOpen && (
+                  {isConfigOpen && canEdit && (
                     <HouseConfigControls
                       compact
                       isHouse
                       houseName={houseName}
                       onChangeHouseName={(name) => {
                         updateHouseInteriorConfig(furn.id, { name })
-                        syncRootMap()
+                        broadcastRootMapSync()
                       }}
                       houseShell={buildLiveShell(furn.id, def)}
                       onChange={(next) => {
@@ -383,8 +466,9 @@ export const HousesTab: React.FC<Props> = ({
                           height: next.defaultInteriorHeight,
                           wallType: next.defaultInteriorWall,
                         })
-                        syncRootMap()
+                        broadcastRootMapSync()
                       }}
+                      ownerConfig={makeOwnerConfig(furn.id)}
                     />
                   )}
                 </div>

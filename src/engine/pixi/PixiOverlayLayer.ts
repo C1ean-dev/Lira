@@ -8,6 +8,7 @@ import type { PlacedFurniture, PrivateZone } from '../../types/map'
 import { FURNITURE_CATALOG, TILE_SIZE } from '../Constants'
 import { getStatusIconImage } from '../avatar/statusIcons'
 import { formatHouseOccupantsInline } from '../houseInterior'
+import { getHouseOwner, resolveHouseOwnerDisplayName } from '../houseOwnership'
 import { isPlayerInCorridor, PROXIMITY_EXIT_RADIUS } from '../proximityCall'
 import { PetManager } from '../pet/PetManager'
 import { resolveFurnitureDimensions, resolveFurnitureFrames } from '../rendering/furnitureRenderer'
@@ -120,7 +121,7 @@ export class PixiOverlayLayer {
     const isEditorOpen = mapStore.isEditorOpen
     const activeTool = mapStore.activeTool
     const zoneDraft = mapStore.zoneDraft
-    const { localPlayer, remotePlayers, reactions, callStates, proximityPeerIds } = useGameStore.getState()
+    const { localPlayer, remotePlayers, friendProfiles, reactions, callStates, proximityPeerIds } = useGameStore.getState()
     const settings = useSettingsStore.getState()
     const showNameTags = settings.showNameTags ?? true
     const customAssets = useCustomAssetsStore.getState().customAssets
@@ -299,11 +300,16 @@ export class PixiOverlayLayer {
       for (const { furn, asset } of placedHouses) {
         const interior = rootMap.houseInteriors?.[furn.id]
         const houseName = furn.houseName || interior?.name || asset.name || 'Casa'
+        const owner = getHouseOwner(rootMap, furn.id)
+        const ownerName = owner
+          ? resolveHouseOwnerDisplayName(owner, localPlayer, remotePlayers, friendProfiles)
+          : ''
         const badgeKey = `house:${furn.id}`
         seenBadges.add(badgeKey)
         const occupants = allPlayers.filter((p) => p.currentHouseId === furn.id)
         const count = occupants.length
-        const tag = count > 0 ? `🏠 ${houseName} (${count})` : `🏠 ${houseName}`
+        const baseLabel = ownerName ? `🏠 ${houseName} · 👑 ${ownerName}` : `🏠 ${houseName}`
+        const tag = count > 0 ? `${baseLabel} (${count})` : baseLabel
         const cx = (furn.x + asset.width * 0.5) * TILE_SIZE
         const ty = furn.y * TILE_SIZE - 10
         const accentHex = interior?.accentColor || furn.tintColor || asset.houseShell?.defaultZoneColor

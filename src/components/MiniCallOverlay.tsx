@@ -31,6 +31,7 @@ import {
   EyeOff,
   GripHorizontal,
   Play,
+  PhoneOff,
 } from 'lucide-react'
 
 const NOISE_ENGINES = [
@@ -78,6 +79,8 @@ import { noiseSuppressionDisplay, resolveNoiseProcessorPreference } from '../med
 import { NoiseSuppressionNotice } from './common/NoiseSuppressionNotice'
 import { useLiveWatchStore } from '../store/useLiveWatchStore'
 import { PeerSecurityIconButton } from './security/PeerSecurityIconButton'
+import { enterHouse } from '../services/houseNavigation'
+import { findOwnedHouse } from '../engine/houseOwnership'
 
 interface VideoTileProps {
   id?: string
@@ -861,7 +864,19 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
   }, [isActiveStreamMenuOpen, isNoiseMenuOpen])
 
   const isProximityCall = !localPlayer.currentZoneId && peersInSameZone.length > 0
+  const ownedHouse = useMemo(
+    () => findOwnedHouse(mapData, localPlayer),
+    [mapData, localPlayer.id, localPlayer.gameId]
+  )
+  const canLeaveCallToOwnedHouse = Boolean(
+    ownedHouse && (localPlayer.currentHouseId ?? null) !== ownedHouse.houseId
+  )
   if (!localPlayer.currentZoneId && !isProximityCall) return null
+
+  const handleLeaveCallToOwnedHouse = () => {
+    if (!ownedHouse) return
+    enterHouse(ownedHouse.houseId)
+  }
 
   const currentZone = localPlayer.currentZoneId ? mapData.zones.find((z) => z.id === localPlayer.currentZoneId) : undefined
   const activeHouseName = localPlayer.currentHouseId ? mapData.houseInteriors?.[localPlayer.currentHouseId]?.name : undefined
@@ -1042,6 +1057,18 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
                 </button>
               )}
 
+              {isCardCollapsed && canLeaveCallToOwnedHouse && (
+                <button
+                  type="button"
+                  onClick={handleLeaveCallToOwnedHouse}
+                  aria-label="Sair da chamada"
+                  title={`Sair da chamada e ir para sua casa (${ownedHouse?.name || 'Sua Casa'})`}
+                  className="p-1.5 rounded-[8px] bg-lira-error/15 text-lira-error border border-lira-error/40 hover:bg-lira-error hover:text-lira-ground text-xs font-medium transition-colors shrink-0"
+                >
+                  <PhoneOff className="w-3.5 h-3.5" />
+                </button>
+              )}
+
               {isCardCollapsed && pendingRemoteLives.length > 0 && (
                 <button
                   type="button"
@@ -1207,7 +1234,7 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
           })}
           </div>
 
-          <div className="flex items-center justify-center gap-2 mt-2 pt-2 border-t border-dashed border-lira-rule/60">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 mt-2 pt-2 border-t border-dashed border-lira-rule/60">
             <button
               onClick={toggleMute}
               className={`p-2 rounded-[8px] text-xs font-medium transition-colors ${
@@ -1475,6 +1502,18 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
             >
               <Settings className="w-4 h-4" />
             </button>
+
+            {canLeaveCallToOwnedHouse && (
+              <button
+                type="button"
+                onClick={handleLeaveCallToOwnedHouse}
+                aria-label="Sair da chamada"
+                title={`Sair da chamada e ir para sua casa (${ownedHouse?.name || 'Sua Casa'})`}
+                className="p-2 rounded-[8px] bg-lira-error/15 text-lira-error border border-lira-error/40 hover:bg-lira-error hover:text-lira-ground text-xs font-medium transition-colors shrink-0"
+              >
+                <PhoneOff className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </CallPanelBody>
     </div>

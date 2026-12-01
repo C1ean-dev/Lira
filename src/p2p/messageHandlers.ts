@@ -26,10 +26,19 @@ import { receiveDjRequestMessage } from '../services/spotifyDjRequests'
 import { receiveDjSearchMessage } from '../services/spotifyDjSearch'
 import { validDjRequestSnapshot } from '../types/spotifyDjRequests'
 import { isStoppedDjSession, receiveDjStopMessage } from '../services/stopDjForEveryone'
-import { DEFAULT_AVATAR } from '../engine/Constants'
+import { DEFAULT_AVATAR, FURNITURE_CATALOG } from '../engine/Constants'
 import { receiveBedInteraction } from '../services/bedInteraction'
 import { receiveCallTts } from '../services/callTts'
 import { isPlayerInCorridor } from '../engine/proximityCall'
+import {
+  canPlayerEditHouse,
+  enforceHouseOwnershipOnMapSync,
+  findOwnedHouseId,
+  sanitizeHouseOwnerships,
+  type PlayerIdentityLike,
+} from '../engine/houseOwnership'
+import { resolveFurnitureDimensions } from '../engine/rendering/furnitureRenderer'
+import type { PlacedFurniture } from '../types/map'
 
 const receivedAtlases = new Map<string, AtlasDocument>()
 const atlasChunks = new AtlasChunkReceiver()
@@ -77,6 +86,45 @@ function isPeerIdentityMatch(candidateId: unknown, peerId: string, remote?: Part
     (!!remote?.id && candidateId === remote.id) ||
     (!!remote?.gameId && candidateId === remote.gameId)
   )
+}
+
+function resolveSenderIdentity(peerId: string, msgSenderId: string | undefined, isHost: boolean): PlayerIdentityLike {
+  const state = useGameStore.getState()
+  const findRemote = (id?: string) => {
+    if (!id) return undefined
+    return (
+      state.remotePlayers[id] ||
+      Object.values(state.remotePlayers).find((p) => p.id === id || p.gameId === id)
+    )
+  }
+
+  // On host, trust the authenticated connection peerId so guests cannot spoof senderId.
+  if (isHost) {
+    const remote = findRemote(peerId)
+    if (remote) {
+      return { id: remote.id, gameId: remote.gameId, name: remote.name }
+    }
+    return { id: peerId || msgSenderId || '' }
+  }
+
+  // On non-host guests, peerId is the relaying host while msgSenderId carries the original author.
+  if (msgSenderId) {
+    const local = state.localPlayer
+    if (msgSenderId === local.id || (local.gameId && msgSenderId === local.gameId)) {
+      return { id: local.id, gameId: local.gameId, name: local.name }
+    }
+    const author = findRemote(msgSenderId)
+    if (author) {
+      return { id: author.id, gameId: author.gameId, name: author.name }
+    }
+    return { id: msgSenderId }
+  }
+
+  const remote = findRemote(peerId)
+  if (remote) {
+    return { id: remote.id, gameId: remote.gameId, name: remote.name }
+  }
+  return { id: peerId || '' }
 }
 
 function resolveDmTargetPeerId(
@@ -504,15 +552,21 @@ export function processNetworkMessage(
 
     case 'MAP_SYNC': {
       if (msg.payload.mapData) {
-        useMapStore.getState().setMapData(msg.payload.mapData)
+        const currentMap = useMapStore.getState().mapData
+        const sender = resolveSenderIdentity(peerId, msg.senderId, isHost)
+        const { mapData: nextMap, rejectedUnauthorizedChange } = isHost
+          ? enforceHouseOwnershipOnMapSync(currentMap, msg.payload.mapData, sender)
+          : { mapData: sanitizeHouseOwnerships(msg.payload.mapData), rejectedUnauthorizedChange: false }
+
+        useMapStore.getState().setMapData(nextMap)
 
         const local = useGameStore.getState().localPlayer
         if (
           local.currentHouseId &&
-          !msg.payload.mapData.furniture.some((f) => f.id === local.currentHouseId)
+          !nextMap.furniture.some((f) => f.id === local.currentHouseId)
         ) {
-          const spawnX = msg.payload.mapData.spawnPoint?.x ?? Math.floor(msg.payload.mapData.width / 2)
-          const spawnY = msg.payload.mapData.spawnPoint?.y ?? Math.floor(msg.payload.mapData.height / 2)
+          const spawnX = nextMap.spawnPoint?.x ?? Math.floor(nextMap.width / 2)
+          const spawnY = nextMap.spawnPoint?.y ?? Math.floor(nextMap.height / 2)
           useMediaStore.getState().setGridCallOpen(false)
           useMapStore.getState().setActiveHouseId(null)
           useGameStore.getState().setLocalPlayer({
@@ -539,8 +593,8 @@ export function processNetworkMessage(
 
         const activeHouseId = useMapStore.getState().activeHouseId
         const activeZones = activeHouseId
-          ? (msg.payload.mapData.houseInteriors?.[activeHouseId]?.zones || [])
-          : (msg.payload.mapData.zones || [])
+          ? (nextMap.houseInteriors?.[activeHouseId]?.zones || [])
+          : (nextMap.zones || [])
         for (const zone of activeZones) {
           if (zone.isLocked) {
             const isAuth = useMapStore.getState().isPeerAuthorizedForZone(zone.id, local.id, local.name)
@@ -549,8 +603,8 @@ export function processNetworkMessage(
                 useGameStore.getState().setMyKnockStatus(zone.id, 'idle')
               }
               if (local.currentZoneId === zone.id) {
-                const mapWidth = msg.payload.mapData.width || 32
-                const mapHeight = msg.payload.mapData.height || 24
+                const mapWidth = nextMap.width || 32
+                const mapHeight = nextMap.height || 24
                 const doorW = Math.min(zone.width * 0.38, 2.0)
                 const doorStartX = zone.x + (zone.width - doorW) / 2
                 const doorCenterX = Math.round(doorStartX + doorW / 2)
@@ -582,7 +636,17 @@ export function processNetworkMessage(
         }
 
         if (isHost) {
-          broadcast(msg, peerId)
+          broadcast(
+            rejectedUnauthorizedChange
+              ? {
+                  type: 'MAP_SYNC',
+                  senderId: myPeerId || useGameStore.getState().localPlayer.id,
+                  payload: { mapData: nextMap },
+                  timestamp: Date.now(),
+                }
+              : { ...msg, payload: { mapData: nextMap } },
+            rejectedUnauthorizedChange ? undefined : peerId
+          )
         }
       }
       break
@@ -630,6 +694,44 @@ export function processNetworkMessage(
       if (action === 'consume_furniture') {
         if (!data || !applyConsumptionChange(data.mapId, data.id, data.expected, targetHouseId)) return
       } else {
+        const sender = resolveSenderIdentity(peerId, msg.senderId, isHost)
+        const currentMap = useMapStore.getState().mapData
+        if (targetHouseId) {
+          if (!canPlayerEditHouse(currentMap, targetHouseId, sender)) return
+        } else if (action === 'add_furniture' && data.furniture?.id) {
+          if (!canPlayerEditHouse(currentMap, data.furniture.id, sender)) return
+          if (data.furniture.houseOwnerId) {
+            const existingOwned = findOwnedHouseId(currentMap, data.furniture.houseOwnerId)
+            if (existingOwned && existingOwned !== data.furniture.id) return
+          }
+        } else if (action === 'remove_furniture') {
+          if (typeof data.id === 'string') {
+            if (!canPlayerEditHouse(currentMap, data.id, sender)) return
+          } else if (data.x !== undefined && data.y !== undefined) {
+            const tileX = data.x
+            const tileY = data.y
+            const customAssets = useCustomAssetsStore.getState().customAssets
+            const matchesTile = (f: PlacedFurniture) => {
+              const custom = customAssets.find((a) => a.id === f.defId)
+              const def = custom || FURNITURE_CATALOG.find((cat) => cat.id === f.defId)
+              const { tileW: w, tileH: h } = resolveFurnitureDimensions(f, custom, def)
+              const isPointInside =
+                tileX >= f.x - 0.05 &&
+                tileX < f.x + w + 0.05 &&
+                tileY >= f.y - 0.05 &&
+                tileY < f.y + h + 0.05
+              const isTileOverlap =
+                Math.floor(tileX) < f.x + w &&
+                Math.floor(tileX) + 1 > f.x &&
+                Math.floor(tileY) < f.y + h &&
+                Math.floor(tileY) + 1 > f.y
+              return isPointInside || isTileOverlap
+            }
+            const matched = currentMap.furniture.filter(matchesTile)
+            const hasEditableMatch = matched.some((f) => canPlayerEditHouse(currentMap, f.id, sender))
+            if (matched.length > 0 && !hasEditableMatch) return
+          }
+        }
         useMapStore.getState().applyRemoteChange(() => {
           if (action === 'set_floor') {
             useMapStore.getState().setFloorTile(data.x, data.y, data.floor, targetHouseId)
@@ -664,6 +766,7 @@ export function processNetworkMessage(
       if (isHost) {
         if (msg.senderId !== peerId) return
         if (chatMsg?.senderId === 'system' || chatMsg?.senderId === 'sistema') return
+        if (chatMsg?.botId || (typeof chatMsg?.senderId === 'string' && chatMsg.senderId.startsWith('bot:'))) return
         const remote = state.remotePlayers[peerId]
         const isFriendReply = Boolean(
           chatMsg?.friendRequest &&
@@ -676,6 +779,14 @@ export function processNetworkMessage(
       } else {
         if (chatMsg?.senderId === 'system') return
         if (chatMsg?.senderId === 'sistema' && !isHostSource) return
+        if (chatMsg?.botId || (typeof chatMsg?.senderId === 'string' && chatMsg.senderId.startsWith('bot:'))) {
+          const isAuthorizedBot =
+            isHostSource &&
+            typeof chatMsg?.botId === 'string' &&
+            chatMsg?.senderId === `bot:${chatMsg.botId}` &&
+            useChatStore.getState().channels.some((c) => c.id === chatMsg.channelId && c.botId === chatMsg.botId)
+          if (!isAuthorizedBot) return
+        }
         if (!isHostSource && msg.senderId !== peerId) return
       }
 

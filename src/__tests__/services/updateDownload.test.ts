@@ -1,5 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
-import { singleFlightDownload } from '../../../electron/updateDownload'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  createThrottledProgressEmitter,
+  createUpdateDownloadGate,
+  singleFlightDownload,
+} from '../../../electron/updateDownload'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('update download concurrency', () => {
   it('joins an active download before a second attempt can clean its temporary file', async () => {
@@ -16,5 +24,96 @@ describe('update download concurrency', () => {
     expect(cleanup).toHaveBeenCalledTimes(2)
     finish(false)
     expect(await retry).toBe(false)
+  })
+})
+
+describe('createThrottledProgressEmitter', () => {
+  it('suppresses rapid intermediate updates, skips duplicates, and flushes resets and completion', () => {
+    let clock = 1000
+    const emitted: Array<{ percent: number; downloaded: number; total: number }> = []
+    const emit = createThrottledProgressEmitter((p) => emitted.push(p), {
+      minIntervalMs: 150,
+      now: () => clock,
+    })
+
+    // First call emits immediately
+    emit(0, 0, 1000)
+    // Within 150ms: suppressed
+    clock += 20
+    emit(10, 100, 1000)
+    clock += 50
+    emit(25, 250, 1000)
+    expect(emitted).toHaveLength(1)
+
+    // After interval elapses: emits latest
+    clock += 100 // total 170ms since first
+    emit(30, 300, 1000)
+    expect(emitted).toEqual([
+      { percent: 0, downloaded: 0, total: 1000 },
+      { percent: 30, downloaded: 300, total: 1000 },
+    ])
+
+    // Identical payload after interval: skipped
+    clock += 200
+    emit(30, 300, 1000)
+    expect(emitted).toHaveLength(2)
+
+    // Reset (percent < lastPercent) emits immediately even within interval
+    clock += 10
+    emit(5, 50, 1000)
+    expect(emitted).toHaveLength(3)
+    expect(emitted[2]).toEqual({ percent: 5, downloaded: 50, total: 1000 })
+
+    // Terminal (>= 100) emits immediately even within interval
+    clock += 5
+    emit(100, 1000, 1000)
+    expect(emitted).toHaveLength(4)
+    expect(emitted[3]).toEqual({ percent: 100, downloaded: 1000, total: 1000 })
+  })
+})
+
+describe('createUpdateDownloadGate', () => {
+  it('pauses waitIfPaused until resumed, notifies subscribers, and fast-paths when unpaused', async () => {
+    const gate = createUpdateDownloadGate()
+    const events: boolean[] = []
+    const unsub = gate.subscribe((paused) => events.push(paused))
+
+    expect(gate.paused).toBe(false)
+    await expect(gate.waitIfPaused()).resolves.toBeUndefined()
+
+    gate.pause(5000)
+    expect(gate.paused).toBe(true)
+    expect(events).toEqual([true])
+
+    let unblocked = false
+    const waiting = gate.waitIfPaused().then(() => { unblocked = true })
+    await Promise.resolve()
+    expect(unblocked).toBe(false)
+
+    gate.resume()
+    await waiting
+    expect(unblocked).toBe(true)
+    expect(gate.paused).toBe(false)
+    expect(events).toEqual([true, false])
+
+    unsub()
+  })
+
+  it('auto-resumes after maxDurationMs safety timeout', async () => {
+    vi.useFakeTimers()
+    const gate = createUpdateDownloadGate({ defaultMaxPauseMs: 500 })
+    gate.pause()
+    expect(gate.paused).toBe(true)
+
+    let unblocked = false
+    const waiting = gate.waitIfPaused().then(() => { unblocked = true })
+    await vi.advanceTimersByTimeAsync(499)
+    expect(gate.paused).toBe(true)
+    expect(unblocked).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(1)
+    await waiting
+    expect(gate.paused).toBe(false)
+    expect(unblocked).toBe(true)
   })
 })

@@ -131,6 +131,8 @@ export function createHouseInteriorSpace(params: {
   houseId: string
   defId: string
   name: string
+  ownerId?: string
+  ownerName?: string
   width?: number
   height?: number
   floorType?: FloorType
@@ -155,11 +157,15 @@ export function createHouseInteriorSpace(params: {
   const { floors, walls } = buildEmptyInteriorGrid(dims.width, dims.height, floorType, wallType, exitDoor)
   const spawnX = Math.max(1, Math.min(dims.width - 2, exitDoor.x + Math.floor((exitDoor.width - 1) / 2)))
   const spawnY = Math.max(1, dims.height - 3)
+  const cleanOwnerId = typeof params.ownerId === 'string' ? params.ownerId.trim() : ''
+  const cleanOwnerName = typeof params.ownerName === 'string' ? params.ownerName.trim() : ''
 
   return {
     houseId: params.houseId,
     defId: params.defId,
     name: params.name,
+    ...(cleanOwnerId ? { ownerId: cleanOwnerId } : {}),
+    ...(cleanOwnerId && cleanOwnerName ? { ownerName: cleanOwnerName } : {}),
     width: dims.width,
     height: dims.height,
     tileSize: params.tileSize ?? 32,
