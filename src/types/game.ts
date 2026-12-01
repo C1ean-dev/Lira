@@ -208,7 +208,6 @@ export interface AvatarStepsConfig {
 export interface PetConfig {
   type: PetType
   name?: string
-  personality?: string
   color?: string
   customAssetId?: string
   directionalFrames?: Partial<Record<Direction, string | string[]>>

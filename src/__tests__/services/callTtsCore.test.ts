@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createCallTts, parseTtsCommand, prepareTtsCommand } from '../../services/callTtsCore'
+import { createCallTts, parseTtsCommand, prepareTtsCommand, speakTtsText } from '../../services/callTtsCore'
 
 describe('/tts in the call', () => {
   it('recognizes the command and preserves its text', () => {
@@ -33,5 +33,21 @@ describe('/tts in the call', () => {
     core.receive('local', { id: '', zoneId: 'room', text: 'oi' })
     core.receive('local', { id: '3', zoneId: 'room', text: 'a'.repeat(2001) })
     expect(speak).not.toHaveBeenCalled()
+  })
+})
+
+describe('TTS speech synthesis helper', () => {
+  it('keeps the chat working when speech synthesis fails', () => {
+    class Utterance { lang = ''; volume = 1; constructor(public text: string) {} }
+    expect(() => speakTtsText('Olá', { isDeafened: false, outputVolume: 50 }, { speak: () => { throw Error('no voice') } }, Utterance)).not.toThrow()
+  })
+  it('uses the listener output volume and does not speak while deafened', () => {
+    const speak = vi.fn()
+    const synth = { speak }
+    class Utterance { lang = ''; volume = 1; constructor(public text: string) {} }
+    speakTtsText('Olá', { isDeafened: false, outputVolume: 25 }, synth, Utterance)
+    expect(speak).toHaveBeenCalledWith(expect.objectContaining({ text: 'Olá', lang: 'pt-BR', volume: 0.25 }))
+    speakTtsText('Olá', { isDeafened: true, outputVolume: 100 }, synth, Utterance)
+    expect(speak).toHaveBeenCalledOnce()
   })
 })

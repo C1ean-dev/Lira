@@ -1,6 +1,6 @@
 import type { ChatMention } from '../types/chat'
 
-export type MentionCandidate = Pick<ChatMention, 'kind' | 'id' | 'name'> & { ownerName?: string }
+export type MentionCandidate = Pick<ChatMention, 'kind' | 'id' | 'name'>
 type Query = { start: number; end: number; query: string }
 
 export function findMentionQuery(text: string, caret: number): Query | null {
@@ -31,7 +31,7 @@ export function insertMention(text: string, query: Pick<Query, 'start' | 'end'>,
   ] }
 }
 
-const valid = (text: string, mention: ChatMention) => mention && (mention.kind === 'person' || mention.kind === 'pet') &&
+const valid = (text: string, mention: ChatMention) => mention && mention.kind === 'person' &&
   typeof mention.id === 'string' && typeof mention.name === 'string' && Number.isInteger(mention.start) && Number.isInteger(mention.end) &&
   mention.start >= 0 && mention.end <= text.length && mention.end > mention.start && text.slice(mention.start, mention.end) === `@${mention.name}`
 
@@ -60,17 +60,13 @@ export function resolveMentions(text: string, candidates: MentionCandidate[], se
   return found.sort((a, b) => a.start - b.start)
 }
 
-export function prepareMentionMessage(draft: string, candidates: MentionCandidate[], selected: ChatMention[], allowPets: boolean) {
+export function prepareMentionMessage(draft: string, candidates: MentionCandidate[], selected: ChatMention[]) {
   const text = draft.trim()
   const leading = draft.length - draft.trimStart().length
   const mentions = resolveMentions(draft, candidates, selected)
     .map(mention => ({ ...mention, start: mention.start - leading, end: mention.end - leading }))
     .filter(mention => valid(text, mention))
-  const pets = allowPets ? mentions.filter(mention => mention.kind === 'pet') : []
-  let question = text
-  for (const mention of [...pets].reverse()) question = question.slice(0, mention.start) + question.slice(mention.end)
-  question = question.trim() || 'Olá!'
-  return { text, mentions, petRequests: [...new Set(pets.map(pet => pet.id))].map(id => ({ id, question })) }
+  return { text, mentions }
 }
 
 export function mentionSegments(text: string, mentions: ChatMention[] | undefined): { text: string; mention?: true }[] {
