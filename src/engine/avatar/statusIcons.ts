@@ -1,19 +1,21 @@
-import { TERRA_IMAGE_DATA_URL } from '../../generated/terraImage'
-import { LUA_ROXA_IMAGE_DATA_URL } from '../../generated/luaRoxaImage'
-import { AUSENTE_IMAGE_DATA_URL } from '../../generated/ausenteImage'
-import { MARTE_IMAGE_DATA_URL } from '../../generated/marteImage'
+const FILE_BY_STATUS: Record<string, string> = {
+  available: 'terra.png',
+  focusing: 'lua_roxa.png',
+  away: 'ausente.png',
+  busy: 'marte.png',
+}
 
-const SRC_BY_STATUS: Record<string, string> = {
-  available: TERRA_IMAGE_DATA_URL,
-  focusing: LUA_ROXA_IMAGE_DATA_URL,
-  away: AUSENTE_IMAGE_DATA_URL,
-  busy: MARTE_IMAGE_DATA_URL,
+function resolveAssetBase(base = import.meta.env.BASE_URL): string {
+  return base === '/' && typeof window !== 'undefined' && window.location?.protocol === 'file:'
+    ? './'
+    : base
 }
 
 const imageCache = new Map<string, HTMLImageElement>()
 
-export function getStatusIconSrc(status: string): string | null {
-  return SRC_BY_STATUS[status] ?? null
+export function getStatusIconSrc(status: string, base = import.meta.env.BASE_URL): string | null {
+  const file = FILE_BY_STATUS[status]
+  return file ? `${resolveAssetBase(base)}assets/status/${file}` : null
 }
 
 export function getStatusIconImage(status: string): HTMLImageElement | null {
