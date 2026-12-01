@@ -19,6 +19,9 @@ import { isUserId, isSameParticipant } from '../utils/userId'
 import { registerReportContext } from '../utils/reportContext'
 import {
   DEFAULT_ROOM_CHANNELS,
+  DIGIBOT_CHANNEL_ID,
+  DIGIBOT_DEFAULT_CHANNEL,
+  DIGIBOT_ID,
   GENERAL_CHANNEL_ID,
   MAX_ROOM_CHANNELS,
   applyRoomChannels,
@@ -26,10 +29,12 @@ import {
   canRenameChannel,
   getRoomChannels,
   isRoomChannel,
+  normalizeChannelName,
   validateChannelName,
 } from '../utils/roomChannels'
 import { buildRoomInviteMessage } from '../utils/roomInvite'
 import { isPersonMentioned } from '../utils/chatMentions'
+import { handleRoomChatMessageForBots } from '../services/bots/digimonRuntime'
 
 export const getDmChannelId = (userId1: string, userId2: string): string => {
   const sorted = [userId1, userId2].sort()
@@ -48,6 +53,19 @@ export const STATUS_RANK: Record<MessageDeliveryStatus, number> = {
   read: 3,
 }
 
+export function shouldNotifyChatMessage(params: {
+  isDm: boolean
+  isCurrent: boolean
+  mentioned: boolean
+  isChannelMuted: boolean
+  localStatus?: string
+}): boolean {
+  if (params.isChannelMuted || params.localStatus === 'busy') {
+    return params.mentioned
+  }
+  return params.isDm || !params.isCurrent || params.mentioned
+}
+
 export type ChannelEditResult = { ok: true; channelId: string } | { ok: false; error: string }
 
 interface ChatStore {
@@ -56,6 +74,7 @@ interface ChatStore {
   messages: ChatMessage[]
   isChatOpen: boolean
   lastReadByPeer: Record<string, number>
+  mutedChannelIds: Record<string, boolean>
   roomSendNotices: Record<string, { text: string; retry: boolean }>
   dmHistoryNotice: string | null
   setRoomSendNotice: (id: string, notice?: { text: string; retry: boolean }) => void
@@ -63,7 +82,11 @@ interface ChatStore {
   setActiveChannel: (channelId: string) => void
   toggleChat: () => void
   setChatOpen: (open: boolean) => void
+  toggleChannelMute: (channelId: string) => void
+  setChannelMuted: (channelId: string, muted: boolean) => void
+  isChannelMuted: (channelId: string) => boolean
   addMessage: (message: ChatMessage) => void
+  mergeRoomHistory: (history: ChatMessage[]) => void
   updateMessageStatus: (messageId: string | string[], status: MessageDeliveryStatus) => void
   updateMessagesStatusForPeer: (peerIdOrName: string, status: MessageDeliveryStatus, upToTimestamp?: number) => void
   addReactionToMessage: (messageId: string, emoji: string, userId: string) => void
@@ -81,6 +104,8 @@ interface ChatStore {
   createRoomChannel: (name: string) => ChannelEditResult
   renameRoomChannel: (channelId: string, name: string) => ChannelEditResult
   deleteRoomChannel: (channelId: string) => boolean
+  installBotChannel: (bot: { id: string; channelId: string; channelName: string; description: string }) => ChannelEditResult
+  removeBotChannel: (botId: string) => boolean
   setRoomChannels: (channels: RoomChannel[]) => void
   resetRoomChannels: () => void
 
@@ -104,6 +129,14 @@ const DEFAULT_CHANNELS: Channel[] = [
     unreadCount: 0,
   },
   {
+    id: DIGIBOT_CHANNEL_ID,
+    name: DIGIBOT_DEFAULT_CHANNEL.name,
+    type: 'bot',
+    description: DIGIBOT_DEFAULT_CHANNEL.description,
+    botId: DIGIBOT_ID,
+    unreadCount: 0,
+  },
+  {
     id: 'current-zone',
     name: 'zona-atual',
     type: 'zone',
@@ -115,10 +148,12 @@ const DEFAULT_CHANNELS: Channel[] = [
 const SAVED_DMS_STORAGE_KEY = 'lira_saved_dms'
 const SAVED_DM_CHANNELS_STORAGE_KEY = 'lira_saved_dm_channels'
 const SAVED_LAST_READ_KEY = 'lira_saved_last_read_dms'
+const SAVED_MUTED_CHANNELS_KEY = 'lira_muted_channels'
 
 const channelSchema = z.custom<Channel>(value => !!value && typeof value === 'object' && typeof (value as Channel).id === 'string')
 const savedDmChannels = createStoredState(SAVED_DM_CHANNELS_STORAGE_KEY, z.array(channelSchema), [])
 const lastReadPreferences = createStoredState(SAVED_LAST_READ_KEY, z.record(z.string(), z.number().finite()), {})
+const mutedChannelsPreferences = createStoredState(SAVED_MUTED_CHANNELS_KEY, z.record(z.string(), z.boolean()), {})
 const loadSavedDmChannels = () => savedDmChannels.getState()
 
 function dedupeFriendRequestMessages(messages: ChatMessage[]): ChatMessage[] {
@@ -214,6 +249,8 @@ export async function flushDmPersistence(): Promise<void> {
 
 const loadSavedLastRead = () => lastReadPreferences.getState()
 const saveLastRead = (data: Record<string, number>) => lastReadPreferences.setState(data, true)
+const loadSavedMutedChannels = () => mutedChannelsPreferences.getState()
+const saveMutedChannels = (data: Record<string, boolean>) => mutedChannelsPreferences.setState(data, true)
 const persistDmsAndChannels = (channels: Channel[]) => {
   void persistEncryptedDmMessages()
   savedDmChannels.setState(channels.filter(c => c.type === 'dm'), true)
@@ -223,6 +260,7 @@ const savedChannels = loadSavedDmChannels()
 const initialDmState = readInitialSavedDmState()
 const savedMessages = initialDmState.messages
 const savedLastRead = loadSavedLastRead()
+const savedMutedChannels = loadSavedMutedChannels()
 
 export const useChatStore = create<ChatStore>((set, get) => ({
   roomSendNotices: {},
@@ -249,6 +287,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   ],
   isChatOpen: false,
   lastReadByPeer: savedLastRead,
+  mutedChannelIds: savedMutedChannels,
 
   setActiveChannel: (channelId) => {
     set((state) => ({
@@ -260,6 +299,33 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
   toggleChat: () => set((state) => ({ isChatOpen: !state.isChatOpen })),
   setChatOpen: (open) => set({ isChatOpen: open }),
+
+  toggleChannelMute: (channelId) =>
+    set((state) => {
+      const currentlyMuted = Boolean(state.mutedChannelIds[channelId])
+      const next = { ...state.mutedChannelIds }
+      if (currentlyMuted) {
+        delete next[channelId]
+      } else {
+        next[channelId] = true
+      }
+      saveMutedChannels(next)
+      return { mutedChannelIds: next }
+    }),
+
+  setChannelMuted: (channelId, muted) =>
+    set((state) => {
+      const next = { ...state.mutedChannelIds }
+      if (muted) {
+        next[channelId] = true
+      } else {
+        delete next[channelId]
+      }
+      saveMutedChannels(next)
+      return { mutedChannelIds: next }
+    }),
+
+  isChannelMuted: (channelId) => Boolean(get().mutedChannelIds[channelId]),
 
   openDirectMessage: (targetUser) => {
     const channelId = getLocalDmChannelId(targetUser.id)
@@ -305,7 +371,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     get().markChannelAsRead(get().activeChannelId)
   },
 
-  addMessage: (message) =>
+  addMessage: (message) => {
+    let botTriggerMessage: ChatMessage | null = null
     set((state) => {
       const local = useGameStore.getState().localPlayer
       const alreadyHasMessage = state.messages.some((m) => m.id === message.id)
@@ -445,9 +512,23 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         }
       }
 
+      const mentioned = isPersonMentioned(message.content || '', message.mentions, [local.id, local.gameId, getLocalUserId()])
+      const shouldNotify =
+        !alreadyHasMessage &&
+        Boolean(message.senderId) &&
+        !isFromMe &&
+        message.senderId !== 'system' &&
+        shouldNotifyChatMessage({
+          isDm,
+          isCurrent,
+          mentioned,
+          isChannelMuted: Boolean(state.mutedChannelIds[targetChannelId]),
+          localStatus: local.status,
+        })
+
       if (isDm) {
         persistDmsAndChannels(updatedChannels)
-        if (!isFromMe && !alreadyHasMessage) {
+        if (shouldNotify) {
           playMessageNotificationChime()
         }
       }
@@ -478,25 +559,85 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         } catch (e) {}
       }
 
-      if (!alreadyHasMessage && message.senderId && !isFromMe && message.senderId !== 'system') {
-        const mentioned = isPersonMentioned(message.content || '', message.mentions, [local.id, local.gameId, getLocalUserId()])
-        if (isDm || !isCurrent || mentioned) {
-          sendNotification({
-            title: mentioned ? `${message.senderName} mencionou você` : isDm ? `Mensagem de ${message.senderName}` : `#${message.channelId} - ${message.senderName}`,
-            body: message.content,
-            soundType: 'message',
-            tag: `chat-${message.id}`,
-            onClick: () => {
-              get().setActiveChannel(targetChannelId)
-              get().setChatOpen(true)
-            },
-          })
-        }
+      if (shouldNotify) {
+        sendNotification({
+          title: mentioned ? `${message.senderName} mencionou você` : isDm ? `Mensagem de ${message.senderName}` : `#${message.channelId} - ${message.senderName}`,
+          body: message.content,
+          soundType: 'message',
+          tag: `chat-${message.id}`,
+          onClick: () => {
+            get().setActiveChannel(targetChannelId)
+            get().setChatOpen(true)
+          },
+        })
+      }
+
+      const targetChannel = channelIndex !== -1 ? updatedChannels[channelIndex] : undefined
+      if (
+        !alreadyHasMessage &&
+        !isDm &&
+        targetChannel?.type === 'bot' &&
+        !normalizedMessage.botId &&
+        normalizedMessage.senderId !== 'system' &&
+        normalizedMessage.senderId !== 'sistema' &&
+        !normalizedMessage.senderId.startsWith('bot:')
+      ) {
+        botTriggerMessage = normalizedMessage
       }
 
       return {
         messages: nextMessages,
         channels: updatedChannels,
+      }
+    })
+    if (botTriggerMessage) {
+      const msgForBot = botTriggerMessage
+      queueMicrotask(() => {
+        void handleRoomChatMessageForBots(msgForBot)
+      })
+    }
+  },
+
+  mergeRoomHistory: (history) =>
+    set((state) => {
+      if (!Array.isArray(history) || history.length === 0) return state
+      const validChannelIds = new Set(state.channels.filter(isRoomChannel).map((c) => c.id))
+      const existingIds = new Set(state.messages.map((m) => m.id))
+      const incoming: ChatMessage[] = []
+
+      for (const m of history) {
+        if (!m || typeof m.id !== 'string' || existingIds.has(m.id)) continue
+        if (m.recipientId || m.zoneId || !m.channelId || m.channelId.startsWith('dm-')) continue
+        if (!validChannelIds.has(m.channelId)) continue
+        existingIds.add(m.id)
+        incoming.push({
+          ...m,
+          status: m.status || 'read',
+          encrypted: m.encrypted ?? true,
+        })
+      }
+
+      if (incoming.length === 0) return state
+
+      const nonRoomMessages: ChatMessage[] = []
+      const roomMessages: Array<{ msg: ChatMessage; order: number }> = []
+      let order = 0
+
+      for (const msg of state.messages) {
+        if (!msg.recipientId && !msg.zoneId && msg.channelId && !msg.channelId.startsWith('dm-') && validChannelIds.has(msg.channelId)) {
+          roomMessages.push({ msg, order: order++ })
+        } else {
+          nonRoomMessages.push(msg)
+        }
+      }
+      for (const msg of incoming) {
+        roomMessages.push({ msg, order: order++ })
+      }
+
+      roomMessages.sort((a, b) => a.msg.timestamp - b.msg.timestamp || a.order - b.order)
+
+      return {
+        messages: [...nonRoomMessages, ...roomMessages.map((item) => item.msg)],
       }
     }),
 
@@ -939,6 +1080,44 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       channels: state.channels.filter((c) => c.id !== channelId),
       messages: state.messages.filter((m) => m.channelId !== channelId),
       activeChannelId: state.activeChannelId === channelId ? GENERAL_CHANNEL_ID : state.activeChannelId,
+    })
+    return true
+  },
+
+  installBotChannel: (bot) => {
+    const state = get()
+    const existing = state.channels.find((c) => c.botId === bot.id || c.id === bot.channelId)
+    if (existing) {
+      set({ activeChannelId: existing.id })
+      return { ok: true, channelId: existing.id }
+    }
+    if (state.channels.filter(isRoomChannel).length >= MAX_ROOM_CHANNELS) {
+      return { ok: false, error: `Um espaço tem no máximo ${MAX_ROOM_CHANNELS} canais.` }
+    }
+    const baseName = normalizeChannelName(bot.channelName) || normalizeChannelName(bot.id) || 'bot'
+    let candidateName = baseName
+    let suffix = 2
+    while (state.channels.some((c) => isRoomChannel(c) && c.name === candidateName)) {
+      candidateName = normalizeChannelName(`${baseName}-${suffix++}`)
+    }
+    set({
+      channels: applyRoomChannels(state.channels, [
+        ...getRoomChannels(state.channels),
+        { id: bot.channelId, name: candidateName, description: bot.description, botId: bot.id },
+      ]),
+      activeChannelId: bot.channelId,
+    })
+    return { ok: true, channelId: bot.channelId }
+  },
+
+  removeBotChannel: (botId) => {
+    const state = get()
+    const target = state.channels.find((c) => c.botId === botId)
+    if (!target) return false
+    set({
+      channels: state.channels.filter((c) => c.id !== target.id),
+      messages: state.messages.filter((m) => m.channelId !== target.id),
+      activeChannelId: state.activeChannelId === target.id ? GENERAL_CHANNEL_ID : state.activeChannelId,
     })
     return true
   },

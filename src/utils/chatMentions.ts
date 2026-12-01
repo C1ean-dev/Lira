@@ -1,6 +1,6 @@
 import type { ChatMention } from '../types/chat'
 
-export type MentionCandidate = Pick<ChatMention, 'kind' | 'id' | 'name'>
+export type MentionCandidate = Pick<ChatMention, 'kind' | 'id' | 'name'> & { subtitle?: string }
 type Query = { start: number; end: number; query: string }
 
 export function findMentionQuery(text: string, caret: number): Query | null {
@@ -31,7 +31,7 @@ export function insertMention(text: string, query: Pick<Query, 'start' | 'end'>,
   ] }
 }
 
-const valid = (text: string, mention: ChatMention) => mention && mention.kind === 'person' &&
+const valid = (text: string, mention: ChatMention) => mention && (mention.kind === 'person' || mention.kind === 'bot') &&
   typeof mention.id === 'string' && typeof mention.name === 'string' && Number.isInteger(mention.start) && Number.isInteger(mention.end) &&
   mention.start >= 0 && mention.end <= text.length && mention.end > mention.start && text.slice(mention.start, mention.end) === `@${mention.name}`
 

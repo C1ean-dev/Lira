@@ -2,10 +2,20 @@ import { Channel, ChannelType, RoomChannel } from '../types/chat'
 
 export const GENERAL_CHANNEL_ID = 'general'
 export const ZONE_CHANNEL_ID = 'current-zone'
+export const DIGIBOT_ID = 'digibot'
+export const DIGIBOT_CHANNEL_ID = 'bot-digibot'
 export const MAX_ROOM_CHANNELS = 30
 export const MAX_CHANNEL_NAME_LENGTH = 24
 const MAX_CHANNEL_DESCRIPTION_LENGTH = 120
 const CHANNEL_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/
+const BOT_ID_PATTERN = /^[a-z0-9-]{1,32}$/
+
+export const DIGIBOT_DEFAULT_CHANNEL: RoomChannel = {
+  id: DIGIBOT_CHANNEL_ID,
+  name: 'digibot',
+  description: 'Canal exclusivo do DigiBot — capture, treine e digievolua Digimons',
+  botId: DIGIBOT_ID,
+}
 
 export const DEFAULT_ROOM_CHANNELS: RoomChannel[] = [
   {
@@ -18,6 +28,7 @@ export const DEFAULT_ROOM_CHANNELS: RoomChannel[] = [
     name: 'social',
     description: 'Bate-papo descontraído, memes e café',
   },
+  DIGIBOT_DEFAULT_CHANNEL,
 ]
 
 export function normalizeChannelName(raw: string): string {
@@ -32,10 +43,10 @@ export function normalizeChannelName(raw: string): string {
 
 export const isRoomChannel = (channel: Channel): boolean => channel.type !== 'dm' && channel.type !== 'zone'
 
-export const canRenameChannel = (channel: Channel): boolean => isRoomChannel(channel)
+export const canRenameChannel = (channel: Channel): boolean => isRoomChannel(channel) && channel.type !== 'bot'
 
 export const canDeleteChannel = (channel: Channel): boolean =>
-  isRoomChannel(channel) && channel.id !== GENERAL_CHANNEL_ID
+  isRoomChannel(channel) && channel.id !== GENERAL_CHANNEL_ID && channel.type !== 'bot'
 
 export type ChannelNameCheck = { ok: true; name: string } | { ok: false; error: string }
 
@@ -51,6 +62,7 @@ export function getRoomChannels(channels: Channel[]): RoomChannel[] {
   return channels.filter(isRoomChannel).map((c) => {
     const shared: RoomChannel = { id: c.id, name: c.name }
     if (c.description) shared.description = c.description
+    if (c.botId) shared.botId = c.botId
     return shared
   })
 }
@@ -59,6 +71,7 @@ export function sanitizeRoomChannels(raw: unknown): RoomChannel[] | null {
   if (!Array.isArray(raw)) return null
   const ids = new Set<string>()
   const names = new Set<string>()
+  const botIds = new Set<string>()
   const channels: RoomChannel[] = []
 
   for (const item of raw) {
@@ -68,11 +81,19 @@ export function sanitizeRoomChannels(raw: unknown): RoomChannel[] | null {
     if (!CHANNEL_ID_PATTERN.test(id) || id === ZONE_CHANNEL_ID || id.startsWith('dm-')) continue
     const name = normalizeChannelName(typeof item.name === 'string' ? item.name : '')
     if (!name || ids.has(id) || names.has(name)) continue
+    const rawBotId = typeof (item as { botId?: unknown }).botId === 'string' ? (item as { botId: string }).botId : undefined
+    const botId = rawBotId && BOT_ID_PATTERN.test(rawBotId) ? rawBotId : undefined
+    if (rawBotId && !botId) continue
+    if (botId && botIds.has(botId)) continue
     ids.add(id)
     names.add(name)
+    if (botId) botIds.add(botId)
     const channel: RoomChannel = { id, name }
     if (typeof item.description === 'string' && item.description) {
       channel.description = item.description.slice(0, MAX_CHANNEL_DESCRIPTION_LENGTH)
+    }
+    if (botId) {
+      channel.botId = botId
     }
     channels.push(channel)
   }
@@ -82,16 +103,17 @@ export function sanitizeRoomChannels(raw: unknown): RoomChannel[] | null {
   return [general, ...channels.filter((c) => c.name !== general.name)].slice(0, MAX_ROOM_CHANNELS)
 }
 
-const channelTypeOf = (id: string): ChannelType =>
-  id === GENERAL_CHANNEL_ID ? 'general' : id === 'social' ? 'social' : 'custom'
+const channelTypeOf = (id: string, botId?: string): ChannelType =>
+  botId ? 'bot' : id === GENERAL_CHANNEL_ID ? 'general' : id === 'social' ? 'social' : 'custom'
 
 export function applyRoomChannels(current: Channel[], room: RoomChannel[]): Channel[] {
   const previous = new Map(current.map((c) => [c.id, c]))
   const roomChannels: Channel[] = room.map((rc) => ({
     id: rc.id,
     name: rc.name,
-    type: channelTypeOf(rc.id),
+    type: channelTypeOf(rc.id, rc.botId),
     description: rc.description,
+    botId: rc.botId,
     unreadCount: previous.get(rc.id)?.unreadCount || 0,
   }))
   return [
@@ -101,7 +123,7 @@ export function applyRoomChannels(current: Channel[], room: RoomChannel[]): Chan
   ]
 }
 
-export type ChannelAction = 'mark-read' | 'rename' | 'delete' | 'create'
+export type ChannelAction = 'mark-read' | 'toggle-mute' | 'rename' | 'delete' | 'create'
 
 export interface ChannelMenuItem {
   action: ChannelAction
@@ -112,11 +134,15 @@ export interface ChannelMenuItem {
 
 export function getChannelMenu(
   channel: Channel | null,
-  ctx: { canManage: boolean }
+  ctx: { canManage: boolean; isMuted?: boolean }
 ): { items: ChannelMenuItem[]; note?: string } {
   const items: ChannelMenuItem[] = []
   if (channel) {
     items.push({ action: 'mark-read', label: 'Marcar como lido', disabled: !channel.unreadCount })
+    items.push({
+      action: 'toggle-mute',
+      label: ctx.isMuted ? 'Ativar notificações' : 'Silenciar canal (só @menções)',
+    })
   }
   if (!ctx.canManage) {
     return { items, note: 'Só o dono do espaço cria ou altera canais.' }
@@ -126,6 +152,11 @@ export function getChannelMenu(
   items.push({ action: 'create', label: 'Novo canal' })
   return {
     items,
-    note: channel?.type === 'zone' ? 'Este canal acompanha a sala em que você está.' : undefined,
+    note:
+      channel?.type === 'zone'
+        ? 'Este canal acompanha a sala em que você está.'
+        : channel?.type === 'bot'
+        ? 'Gerencie este bot em Configurações → Bots & Integrações.'
+        : undefined,
   }
 }

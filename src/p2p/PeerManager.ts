@@ -5,7 +5,7 @@ import { getTransferAtlas } from '../assets/atlasTransferCache'
 import { IndividualLibrarySync, type LibraryMessage } from '../assets/individualLibrarySync'
 import Peer, { DataConnection, MediaConnection } from 'peerjs'
 import { NetworkMessage, SignalingTier, CURRENT_LIRA_VERSION, MIN_COMPATIBLE_VERSION } from '../types/p2p'
-import { MessageDeliveryStatus, RoomChannel } from '../types/chat'
+import { ChatMessage, MessageDeliveryStatus, RoomChannel } from '../types/chat'
 import { Player, RoomKnockRequest } from '../types/game'
 import { useGameStore } from '../store/useGameStore'
 import { useMapStore } from '../store/useMapStore'
@@ -52,7 +52,7 @@ import { reportError } from '../utils/logger'
 import { registerReportContext } from '../utils/reportContext'
 import { sanitizeRoomCode } from '../utils/roomCode'
 import { getPlayerUserId, findFriendKey } from '../utils/userId'
-import { getRoomChannels } from '../utils/roomChannels'
+import { getRoomChannels, isRoomChannel } from '../utils/roomChannels'
 import { restoreRoomChannels } from '../services/roomChannelsService'
 import { useSpotifyJamStore } from '../store/useSpotifyJamStore'
 import { E2EESessionManager, type E2EEHandshakePayload } from '../crypto/sessionManager'
@@ -4435,6 +4435,7 @@ export class PeerManager {
         }
       }
       if (newSession) this.flushPendingRoomDms(payload.from)
+      if (newSession && this.isHost) void this.sendRoomChatHistoryToPeer(payload.from)
       if (newSession && this.mediaE2EE) {
         void this.mediaE2EE.configurePeerKeys(payload.from, owner.id, res.session.rootKey, 0)
           .then(() => {
@@ -4846,20 +4847,63 @@ export class PeerManager {
 
   private async handleIncomingDirectEnvelope(
     senderPeerId: string,
-    envelope: DirectCipherEnvelope & { kind?: 'dm' | 'dm-receipt' }
+    envelope: DirectCipherEnvelope & { kind?: 'dm' | 'dm-receipt' | 'room-history' }
   ) {
     const owner = this.peer
     if (!owner || envelope.recipientId !== owner.id || envelope.senderId !== senderPeerId) return
     if (!this.pairwiseRatchets.hasSession(senderPeerId)) return
     try {
       const decoded = await this.pairwiseRatchets.decryptJson<{
-        kind?: 'dm' | 'dm-receipt'
+        kind?: 'dm' | 'dm-receipt' | 'room-history'
         message?: any
         receipt?: any
+        messages?: any[]
       }>(senderPeerId, envelope)
 
       const kind = envelope.kind || decoded.kind || (decoded.receipt ? 'dm-receipt' : 'dm')
       const remote = useGameStore.getState().remotePlayers[senderPeerId]
+      if (kind === 'room-history' && Array.isArray(decoded.messages)) {
+        if (this.isHost) return
+        const isHostSender =
+          senderPeerId.endsWith('-host') ||
+          senderPeerId === useGameStore.getState().connectionHostId
+        if (!isHostSender) return
+
+        const validChannels = new Map(
+          useChatStore
+            .getState()
+            .channels.filter(isRoomChannel)
+            .map((c) => [c.id, c])
+        )
+        const validMessages: ChatMessage[] = []
+        for (const rawMsg of decoded.messages.slice(0, 100)) {
+          const parsed = chatMessageSchema.safeParse(rawMsg)
+          if (!parsed.success) continue
+          const chatMsg = parsed.data
+          if (
+            chatMsg.recipientId ||
+            chatMsg.zoneId ||
+            chatMsg.channelId === 'current-zone' ||
+            chatMsg.channelId.startsWith('dm-')
+          ) {
+            continue
+          }
+          const ch = validChannels.get(chatMsg.channelId)
+          if (!ch) continue
+          if (chatMsg.botId || chatMsg.senderId.startsWith('bot:')) {
+            const isValidBot =
+              typeof chatMsg.botId === 'string' &&
+              chatMsg.senderId === `bot:${chatMsg.botId}` &&
+              ch.botId === chatMsg.botId
+            if (!isValidBot) continue
+          }
+          validMessages.push({ ...chatMsg, encrypted: true })
+        }
+        if (validMessages.length > 0) {
+          useChatStore.getState().mergeRoomHistory(validMessages)
+        }
+        return
+      }
       if (kind === 'dm-receipt' && decoded.receipt) {
         const { senderId, senderName, recipientId, messageId, status, upToTimestamp } =
           decoded.receipt
@@ -4944,7 +4988,14 @@ export class PeerManager {
       if (!decoded?.message) return
       let chatMsg = decoded.message
       const remote = useGameStore.getState().remotePlayers[senderPeerId]
+      const isHostSender = senderPeerId.endsWith('-host') || senderPeerId === useGameStore.getState().connectionHostId
+      const isAuthorizedBotMessage =
+        isHostSender &&
+        typeof chatMsg.botId === 'string' &&
+        chatMsg.senderId === `bot:${chatMsg.botId}` &&
+        useChatStore.getState().channels.some((c) => c.id === chatMsg.channelId && c.botId === chatMsg.botId)
       const validAuthor =
+        isAuthorizedBotMessage ||
         chatMsg.senderId === senderPeerId ||
         (remote && (chatMsg.senderId === remote.id || chatMsg.senderId === remote.gameId))
       if (!validAuthor) return
@@ -5123,6 +5174,73 @@ export class PeerManager {
       clearTimeout(pending.timer)
       this.pendingRoomDms.delete(id)
       useChatStore.getState().setRoomSendNotice(id, { text: 'Conexão da sala encerrada antes do envio.', retry: true })
+    }
+  }
+
+  private async sendRoomChatHistoryToPeer(peerId: string): Promise<void> {
+    const owner = this.peer
+    if (!this.isHost || !owner || !this.pairwiseRatchets?.hasSession(peerId)) return
+
+    const { channels, messages } = useChatStore.getState()
+    const validRoomChannelIds = new Set(channels.filter(isRoomChannel).map((c) => c.id))
+    const eligible = messages
+      .filter(
+        (m) =>
+          m.id !== 'welcome-msg' &&
+          m.senderId !== 'system' &&
+          !m.recipientId &&
+          !m.zoneId &&
+          m.channelId !== 'current-zone' &&
+          !m.channelId.startsWith('dm-') &&
+          validRoomChannelIds.has(m.channelId)
+      )
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .slice(-100)
+
+    if (eligible.length === 0) return
+
+    const prepared = eligible.map((m) => {
+      if (m.attachment && m.attachment.dataUrl.length > 48_000) {
+        const { attachment: _stripped, ...rest } = m
+        return rest
+      }
+      return m
+    })
+
+    const batches: ChatMessage[][] = []
+    let currentBatch: ChatMessage[] = []
+    let currentBytes = 0
+
+    for (const msg of prepared) {
+      const msgBytes = JSON.stringify(msg).length
+      if (currentBatch.length >= 20 || (currentBatch.length > 0 && currentBytes + msgBytes > 48_000)) {
+        batches.push(currentBatch)
+        currentBatch = []
+        currentBytes = 0
+      }
+      currentBatch.push(msg)
+      currentBytes += msgBytes
+    }
+    if (currentBatch.length > 0) batches.push(currentBatch)
+
+    for (const batch of batches) {
+      if (this.peer !== owner || !this.pairwiseRatchets?.hasSession(peerId)) return
+      try {
+        const envelope = await this.pairwiseRatchets.encryptJson(peerId, owner.id, peerId, {
+          kind: 'room-history',
+          messages: batch,
+        })
+        if (this.peer !== owner) return
+        const netMsg: NetworkMessage = {
+          type: 'E2EE_DIRECT_ENVELOPE',
+          senderId: owner.id,
+          payload: { ...envelope, kind: 'room-history' },
+          timestamp: Date.now(),
+        }
+        this.sendUnicastViaTopology(peerId, netMsg)
+      } catch {
+        return
+      }
     }
   }
 
