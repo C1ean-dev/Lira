@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { describe, it, expect, beforeEach } from 'vitest'
-import { render, fireEvent } from '@testing-library/react'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { render, fireEvent, cleanup } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   formatProfileHandle,
@@ -35,6 +35,8 @@ const sampleProfile: UserProfile = {
 }
 
 describe('Discord-inspired Profile System', () => {
+  afterEach(cleanup)
+
   beforeEach(() => {
     useProfileModalStore.setState({
       isOpen: false,
@@ -200,8 +202,8 @@ describe('Discord-inspired Profile System', () => {
     expect(medalsHtml).toContain('Gamer')
 
     useProfileModalStore.getState().openLocalProfile('view')
-    const { container, getByLabelText, getByText } = render(<UserProfileModal />)
-    const modalHtml = container.innerHTML
+    const { baseElement, getByLabelText, getByText } = render(<UserProfileModal />)
+    const modalHtml = baseElement.innerHTML
     expect(modalHtml).toContain('Sehai')
     expect(modalHtml).toContain('.sehai')
     expect(modalHtml).toContain('Jogos que eu jogo')
@@ -214,31 +216,31 @@ describe('Discord-inspired Profile System', () => {
 
     // Click Banner pencil -> Banner & Tema editor
     fireEvent.click(getByLabelText('Editar banner'))
-    expect(container.innerHTML).toContain('Banner &amp; Tema do Cartão')
+    expect(baseElement.innerHTML).toContain('Banner &amp; Tema do Cartão')
     fireEvent.click(getByText('Concluir'))
 
     // Click Avatar pencil -> Foto, Borda & Status editor
     fireEvent.click(getByLabelText('Editar foto e borda da imagem'))
-    expect(container.innerHTML).toContain('Foto, Borda &amp; Status')
+    expect(baseElement.innerHTML).toContain('Foto, Borda &amp; Status')
     fireEvent.click(getByText('Coroa Dourada'))
     expect(useGameStore.getState().localPlayer.profile?.avatarFrame).toBe('golden-crown')
     fireEvent.click(getByText('Concluir'))
 
     // Click Nameplate bar -> Barra de Perfil editor
     fireEvent.click(getByLabelText('Editar barra de perfil'))
-    expect(container.innerHTML).toContain('Barra de Perfil (Nameplate)')
+    expect(baseElement.innerHTML).toContain('Barra de Perfil (Nameplate)')
     fireEvent.click(getByText('Grade Cyber'))
     expect(useGameStore.getState().localPlayer.profile?.nameplate).toBe('cyber-grid')
     fireEvent.click(getByText('Concluir'))
 
     // Embedded infinite-scroll paginated catalog is directly visible in the Mural (no separate "Ver catálogo" button)
     expect(modalHtml).not.toContain('Ver catálogo')
-    expect(container.textContent).toContain('Página 1/')
-    expect(container.textContent).toContain('Carregar mais jogos')
+    expect(baseElement.textContent).toContain('Página 1/')
+    expect(baseElement.textContent).toContain('Carregar mais jogos')
 
     // Load next page directly inside the Mural -> reveals Elden Ring (page 2) and toggles it
     fireEvent.click(getByText('Carregar mais jogos'))
-    expect(container.textContent).toContain('Página 2/')
+    expect(baseElement.textContent).toContain('Página 2/')
     fireEvent.click(getByText('Elden Ring'))
     expect(useGameStore.getState().localPlayer.profile?.games).toContain('elden-ring')
   })

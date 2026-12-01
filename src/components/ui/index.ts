@@ -25,7 +25,19 @@ export {
   DialogDescription,
   type DialogContentProps,
 } from './Dialog'
-export { Popover, PopoverTrigger, PopoverAnchor, PopoverPortal, PopoverContent } from './Popover'
+export {
+  Popover,
+  PopoverTrigger,
+  PopoverAnchor,
+  PopoverPortal,
+  PopoverContent,
+  type PopoverContentProps,
+} from './Popover'
+export {
+  PointMenu,
+  createPointRect,
+  type PointMenuProps,
+} from './PointMenu'
 export {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -42,9 +54,10 @@ export {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuRadioGroup,
+  type DropdownMenuContentProps,
 } from './DropdownMenu'
 export { Tabs, TabsList, TabsTrigger, TabsContent } from './Tabs'
 export { Switch } from './Switch'
-export { Slider } from './Slider'
+export { Slider, ScalarSlider, type SliderProps, type ScalarSliderProps } from './Slider'
 export { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from './Tooltip'
 export { ThemeToggle, type ThemeToggleProps } from './ThemeToggle'

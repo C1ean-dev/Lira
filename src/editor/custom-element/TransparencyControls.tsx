@@ -1,6 +1,8 @@
 import React from 'react'
 import { Pipette, Wand2, Sliders } from 'lucide-react'
 import { RGBColor } from '../../utils/imageTransparency'
+import { Switch } from '../../components/ui/Switch'
+import { ScalarSlider } from '../../components/ui/Slider'
 
 interface Props {
   enableBgRemoval: boolean
@@ -34,15 +36,12 @@ export const TransparencyControls: React.FC<Props> = ({
           <Wand2 className="w-4 h-4 text-lira-amber" />
           <span className="text-xs font-display font-bold text-lira-accent">Filtro de Transparência Automática</span>
         </div>
-        <label className="relative inline-flex items-center cursor-pointer">
-          <input
-            type="checkbox"
-            checked={enableBgRemoval}
-            onChange={(e) => setEnableBgRemoval(e.target.checked)}
-            className="sr-only peer"
-          />
-          <div className="w-9 h-5 bg-lira-ground border border-lira-rule peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-lira-ground after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-lira-ink peer-checked:after:bg-lira-ground after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-lira-amber"></div>
-        </label>
+        <Switch
+          checked={enableBgRemoval}
+          onCheckedChange={setEnableBgRemoval}
+          aria-label="Filtro de Transparência Automática"
+          className="data-[state=checked]:border-lira-amber data-[state=checked]:bg-lira-amber"
+        />
       </div>
 
       {enableBgRemoval && (
@@ -88,13 +87,15 @@ export const TransparencyControls: React.FC<Props> = ({
               </span>
               <span className="font-mono font-bold text-lira-amber tabular-nums">{tolerance}</span>
             </div>
-            <input
-              type="range"
+            <ScalarSlider
+              size="sm"
               min={1}
               max={100}
               value={tolerance}
-              onChange={(e) => setTolerance(Number(e.target.value))}
-              className="w-full h-1.5 bg-lira-ground rounded-lg appearance-none cursor-pointer accent-[#f5cc85]"
+              onValueChange={setTolerance}
+              rangeClassName="bg-lira-amber"
+              thumbClassName="bg-lira-amber"
+              aria-label="Tolerância de Cor"
             />
           </div>
 

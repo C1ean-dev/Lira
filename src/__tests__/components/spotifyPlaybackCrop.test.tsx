@@ -36,17 +36,19 @@ describe('Spotify playback frame', () => {
     expect(html).not.toContain('aria-label="Aleatório"')
     expect(html).not.toContain('aria-label="Repetir"')
     for (const label of ['Anterior', 'Reproduzir', 'Próxima', 'Posição da música']) expect(html).toContain(`aria-label="${label}"`)
-    expect(html).toContain('type="range"')
+    expect(html).toContain('role="slider"')
     expect(html).not.toContain('iframe')
   })
   it('disables all controls while a command is pending', () => {
     const html = renderToStaticMarkup(<SpotifyPlaybackFrame frame={frame as any} onCommand={vi.fn()} busy />)
-    expect((html.match(/disabled=""/g) || []).length).toBe(4)
+    expect((html.match(/<button\b[^>]*disabled=""/g) || []).length).toBe(3)
+    expect(html).toContain('aria-disabled="true"')
   })
   it('keeps every control visible while Spotify temporarily omits some buttons or its timeline', () => {
     const partial = { ...frame, buttons: [frame.buttons[3]], seek: null }
     const html = renderToStaticMarkup(<SpotifyPlaybackFrame frame={partial as any} onCommand={vi.fn()} busy={false} />)
     for (const label of ['Anterior', 'Reproduzir', 'Próxima', 'Posição da música']) expect(html).toContain(`aria-label="${label}"`)
-    expect((html.match(/disabled=""/g) || []).length).toBe(3)
+    expect((html.match(/<button\b[^>]*disabled=""/g) || []).length).toBe(2)
+    expect(html).toContain('aria-disabled="true"')
   })
 })

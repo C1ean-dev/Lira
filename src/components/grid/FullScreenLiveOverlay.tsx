@@ -8,6 +8,7 @@ import { useLiveGate } from '../../hooks/useLiveGate'
 import { useLiveViewBox } from '../../hooks/useLiveViewBox'
 import { LiveTransmissionInfo } from './LiveTransmissionInfo'
 import { useLiveFrameFit } from '../../hooks/useLiveFrameFit'
+import { ScalarSlider } from '../ui/Slider'
 
 interface Props {
   user: ParticipantData
@@ -222,19 +223,23 @@ export const FullScreenLiveOverlay: React.FC<Props> = ({ user, onClose }) => {
                 )}
               </button>
 
-              <input
-                type="range"
-                min="0"
-                max="200"
+              <ScalarSlider
+                size="sm"
+                min={0}
+                max={200}
                 value={rawVolume}
-                onChange={(e) => handleVolumeChange(Number(e.target.value))}
-                onMouseDown={() => {
+                onValueChange={handleVolumeChange}
+                onPointerDown={() => {
                   isInteractingWithVolumeRef.current = true
                 }}
-                onMouseUp={() => {
+                onPointerUp={() => {
                   isInteractingWithVolumeRef.current = false
                 }}
-                className="w-24 sm:w-28 h-1.5 bg-lira-surface rounded-[4px] appearance-none cursor-pointer accent-lira-accent"
+                onValueCommit={() => {
+                  isInteractingWithVolumeRef.current = false
+                }}
+                className="w-24 sm:w-28"
+                aria-label="Volume da Transmissão"
                 title={`Volume da Transmissão: ${rawVolume}% (Use ↑/↓)`}
               />
 

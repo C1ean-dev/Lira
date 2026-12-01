@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { ScalarSlider } from './ui/Slider'
 import {
   Mic,
   MicOff,
@@ -395,14 +396,14 @@ export const VideoTile: React.FC<VideoTileProps> = ({
             )}
           </button>
           <div className="w-0 group-hover/vol:w-14 focus-within:w-14 transition-all duration-200 overflow-hidden flex items-center pl-0.5">
-            <input
-              type="range"
-              min="0"
-              max="200"
+            <ScalarSlider
+              size="sm"
+              min={0}
+              max={200}
               value={rawVolume}
               onClick={(e) => e.stopPropagation()}
-              onChange={(e) => {
-                const val = Number(e.target.value)
+              onPointerDown={(e) => e.stopPropagation()}
+              onValueChange={(val) => {
                 if (isScreenTrack) {
                   setLiveStreamVolume(val)
                 } else {
@@ -410,7 +411,8 @@ export const VideoTile: React.FC<VideoTileProps> = ({
                   if (name) setParticipantVolume(name, val)
                 }
               }}
-              className="w-12 h-1 bg-lira-surface rounded-[4px] appearance-none cursor-pointer accent-lira-accent"
+              className="w-12"
+              aria-label={isScreenTrack ? 'Volume da live' : 'Volume do participante'}
               title={isScreenTrack ? `Volume da live: ${rawVolume}%` : `Volume: ${rawVolume}%`}
             />
           </div>
@@ -581,13 +583,14 @@ export const FloatingScreenPreview: React.FC<FloatingScreenPreviewProps> = ({
                 )}
               </button>
               <div className="w-0 group-hover/vol:w-28 transition-all duration-200 overflow-hidden flex items-center pl-1 gap-1">
-                <input
-                  type="range"
-                  min="0"
-                  max="200"
+                <ScalarSlider
+                  size="sm"
+                  min={0}
+                  max={200}
                   value={rawVolume}
-                  onChange={(e) => handleVolumeChange(Number(e.target.value))}
-                  className="w-14 h-1 bg-lira-surface rounded-[4px] appearance-none cursor-pointer accent-lira-accent"
+                  onValueChange={handleVolumeChange}
+                  className="w-14"
+                  aria-label="Volume do participante"
                   title={`Volume: ${rawVolume}%`}
                 />
                 <span className="text-[10px] font-mono tabular-nums text-lira-ink min-w-[28px]">

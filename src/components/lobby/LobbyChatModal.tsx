@@ -11,7 +11,7 @@ import { RoomInviteCard } from '../chat/RoomInviteCard'
 import { MessageStatusIcon } from '../chat/MessageStatusIcon'
 import { StatusBadge } from '../common/StatusBadge'
 import { MoonPhaseIcon } from '../common/MoonPhaseIcon'
-import { Button, Input, Card } from '../ui'
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Input } from '../ui'
 import { getPlayerUserId, getFriendUserId, isSameParticipant } from '../../utils/userId'
 import { getRoomInviteState, readRoomInvite } from '../../utils/roomInvite'
 import { useChatPagination } from '../../hooks/useChatPagination'
@@ -126,8 +126,15 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom })
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-lira-ground/85 p-4 font-mono text-lira-ink">
-      <Card variant="dashed" className="w-full max-w-xl overflow-hidden flex flex-col h-[580px] max-h-[92vh]">
+    <Dialog open onOpenChange={(next) => { if (!next) onClose() }}>
+      <DialogContent
+        hideCloseButton
+        overlayClassName="z-50 bg-lira-ground/85"
+        className="z-50 max-w-xl p-0 overflow-hidden flex flex-col h-[580px] max-h-[92vh] font-mono text-lira-ink"
+      >
+        <DialogDescription className="sr-only">
+          Conversa direta com {friend.name}
+        </DialogDescription>
         <div className="bg-lira-surface border-b border-dashed border-lira-rule/60 p-4 flex items-center justify-between">
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative shrink-0">
@@ -162,9 +169,9 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom })
                 return (
                   <>
                     <div className="flex items-center gap-2">
-                      <h3 className="font-display text-base font-bold text-lira-accent truncate">
+                      <DialogTitle className="font-display text-base font-bold text-lira-accent truncate">
                         {friend.name}
-                      </h3>
+                      </DialogTitle>
                       <StatusBadge
                         status={presence.isOnline ? statusKey : 'offline'}
                         label={presence.isOnline ? displayStatusText : 'Offline'}
@@ -434,7 +441,7 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom })
             <Send className="w-4 h-4" />
           </Button>
         </form>
-      </Card>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

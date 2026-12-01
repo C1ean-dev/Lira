@@ -9,7 +9,7 @@ import { AudioDevicesTab } from './settings/AudioDevicesTab'
 import { AdvancedAudioTab } from './settings/AdvancedAudioTab'
 import { SystemSettingsTab } from './settings/SystemSettingsTab'
 import { MaintenanceTab } from './settings/MaintenanceTab'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
+import { Dialog, DialogContent, DialogDescription, DialogTitle, Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
 
 const settingsTabs = [
   { value: 'devices', label: 'Áudio & Câmera', Icon: Mic },
@@ -111,20 +111,29 @@ export const AudioSettingsModal: React.FC = () => {
   }
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-lira-ground/80 p-4 select-none font-mono">
-      <div className="bg-lira-panel border border-dashed border-lira-rule rounded-[12px] w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-dashed border-lira-rule/60 bg-lira-surface/50">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-[8px] bg-lira-surface border border-lira-rule flex items-center justify-center text-lira-accent">
-              <Sliders className="w-5 h-5" />
+    <>
+      <Dialog open onOpenChange={(next) => { if (!next && !isReportIssueOpen) handleClose() }}>
+        <DialogContent
+          hideCloseButton
+          overlayClassName="z-[120] bg-lira-ground/80"
+          className="z-[120] max-w-2xl p-0 overflow-hidden flex flex-col max-h-[90vh] select-none font-mono"
+          onEscapeKeyDown={(e) => { if (isReportIssueOpen) e.preventDefault() }}
+          onPointerDownOutside={(e) => { if (isReportIssueOpen) e.preventDefault() }}
+        >
+          <div className="flex items-center justify-between px-6 py-4 border-b border-dashed border-lira-rule/60 bg-lira-surface/50">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-[8px] bg-lira-surface border border-lira-rule flex items-center justify-center text-lira-accent">
+                <Sliders className="w-5 h-5" />
+              </div>
+              <div>
+                <DialogTitle className="font-display text-lg font-bold text-lira-accent">
+                  Configurações do Espaço
+                </DialogTitle>
+                <DialogDescription className="text-xs font-mono text-lira-muted">
+                  Áudio, câmera, sistema e manutenção
+                </DialogDescription>
+              </div>
             </div>
-            <div>
-              <h2 className="font-display text-lg font-bold text-lira-accent">Configurações do Espaço</h2>
-              <p className="text-xs font-mono text-lira-muted">
-                Áudio, câmera, sistema e manutenção
-              </p>
-            </div>
-          </div>
           <button
             type="button"
             onClick={handleClose}
@@ -179,15 +188,16 @@ export const AudioSettingsModal: React.FC = () => {
             </button>
           </div>
 
-          <button
-            onClick={handleClose}
-            className="px-6 py-2 rounded-[8px] text-xs font-mono font-bold bg-lira-accent hover:bg-lira-ink border border-lira-accent hover:border-lira-ink text-lira-ground transition-colors"
-          >
-            Concluir
-          </button>
-        </div>
-      </div>
+            <button
+              onClick={handleClose}
+              className="px-6 py-2 rounded-[8px] text-xs font-mono font-bold bg-lira-accent hover:bg-lira-ink border border-lira-accent hover:border-lira-ink text-lira-ground transition-colors"
+            >
+              Concluir
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <ReportIssueModal isOpen={isReportIssueOpen} onClose={() => setIsReportIssueOpen(false)} />
-    </div>
+    </>
   )
 }

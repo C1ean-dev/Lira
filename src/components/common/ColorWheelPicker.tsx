@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react'
+import { ScalarSlider } from '../ui/Slider'
 
 export interface ColorWheelPickerProps {
   color: string
@@ -241,14 +242,16 @@ export const ColorWheelPicker: React.FC<ColorWheelPickerProps> = ({
             <span>Saturação</span>
             <span className="font-mono text-lira-ink tabular-nums">{saturation}%</span>
           </div>
-          <input
-            type="range"
+          <ScalarSlider
+            size="sm"
             min={0}
             max={100}
             value={saturation}
-            onChange={(e) => handleSaturationChange(parseInt(e.target.value))}
-            className="w-full h-1.5 bg-lira-surface rounded-lg appearance-none cursor-pointer accent-[#d1b5ff]"
-            style={{
+            onValueChange={(val) => handleSaturationChange(Math.round(val))}
+            aria-label="Saturação"
+            rangeClassName="bg-transparent"
+            trackClassName="border-0"
+            trackStyle={{
               background: `linear-gradient(to right, hsl(${hue}, 0%, ${lightness}%), hsl(${hue}, 100%, ${lightness}%))`,
             }}
           />
@@ -259,14 +262,16 @@ export const ColorWheelPicker: React.FC<ColorWheelPickerProps> = ({
             <span>Brilho / Luz</span>
             <span className="font-mono text-lira-ink tabular-nums">{lightness}%</span>
           </div>
-          <input
-            type="range"
+          <ScalarSlider
+            size="sm"
             min={0}
             max={100}
             value={lightness}
-            onChange={(e) => handleLightnessChange(parseInt(e.target.value))}
-            className="w-full h-1.5 bg-lira-surface rounded-lg appearance-none cursor-pointer accent-[#d1b5ff]"
-            style={{
+            onValueChange={(val) => handleLightnessChange(Math.round(val))}
+            aria-label="Brilho / Luz"
+            rangeClassName="bg-transparent"
+            trackClassName="border-0"
+            trackStyle={{
               background: `linear-gradient(to right, #000000, hsl(${hue}, ${saturation}%, 50%), #ffffff)`,
             }}
           />

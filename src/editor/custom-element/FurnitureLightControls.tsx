@@ -1,6 +1,7 @@
 import React from 'react'
 import { Lightbulb, Flame, RotateCcw } from 'lucide-react'
 import type { FurnitureLightConfig } from '../../types/customAsset'
+import { ScalarSlider } from '../../components/ui/Slider'
 
 const LIGHT_SWATCHES = [
   { name: 'Quente', color: '#ffd580' },
@@ -96,14 +97,15 @@ export const FurnitureLightControls: React.FC<Props> = ({
               <span>Alcance (Raio)</span>
               <span className="text-lira-amber font-bold">{Math.round(light.radius)}px</span>
             </div>
-            <input
-              type="range"
+            <ScalarSlider
+              size="sm"
               min={50}
               max={320}
               step={5}
               value={Math.round(light.radius)}
-              onChange={(e) => onChange({ ...light, radius: Number(e.target.value) })}
-              className="w-full accent-lira-amber cursor-pointer"
+              onValueChange={(val) => onChange({ ...light, radius: val })}
+              rangeClassName="bg-lira-amber"
+              thumbClassName="bg-lira-amber"
               aria-label="Alcance da luz em pixels"
             />
           </div>
@@ -113,14 +115,15 @@ export const FurnitureLightControls: React.FC<Props> = ({
               <span>Intensidade</span>
               <span className="text-lira-amber font-bold">{Math.round(light.intensity * 100)}%</span>
             </div>
-            <input
-              type="range"
+            <ScalarSlider
+              size="sm"
               min={0.15}
               max={1.0}
               step={0.05}
               value={Number(light.intensity.toFixed(2))}
-              onChange={(e) => onChange({ ...light, intensity: Number(e.target.value) })}
-              className="w-full accent-lira-amber cursor-pointer"
+              onValueChange={(val) => onChange({ ...light, intensity: val })}
+              rangeClassName="bg-lira-amber"
+              thumbClassName="bg-lira-amber"
               aria-label="Intensidade da luz"
             />
           </div>

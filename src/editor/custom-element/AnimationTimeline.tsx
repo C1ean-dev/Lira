@@ -1,4 +1,5 @@
 import { RasterImage } from '../../components/common/RasterImage'
+import { ScalarSlider } from '../../components/ui/Slider'
 import React from 'react'
 import {
   Sparkles,
@@ -127,14 +128,14 @@ export const AnimationTimeline: React.FC<Props> = ({
               </div>
             </div>
 
-            <input
-              type="range"
+            <ScalarSlider
+              size="sm"
               min={60}
               max={500}
               step={20}
               value={frameRateMs}
-              onChange={(e) => setFrameRateMs(Number(e.target.value))}
-              className="w-full h-1 bg-lira-surface rounded appearance-none cursor-pointer accent-[#d1b5ff]"
+              onValueChange={setFrameRateMs}
+              aria-label="Velocidade da animação"
             />
           </div>
         )}

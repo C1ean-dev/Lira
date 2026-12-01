@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { buildGithubWebUrl } from '../utils/githubIssueUrl'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/Dialog'
 
 export interface UserFileAttachment {
   name: string
@@ -252,13 +253,16 @@ export const ReportIssueModal: React.FC<ReportIssueModalProps> = ({ isOpen, onCl
     description.trim().length >= 5 && description.trim().length <= 50000
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="report-issue-title"
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-lira-ground/80 p-4 select-none font-mono"
-    >
-      <div className="bg-lira-panel border border-dashed border-lira-rule rounded-[12px] w-full max-w-lg overflow-hidden flex flex-col max-h-[92vh]">
+    <Dialog open onOpenChange={(next) => { if (!next) handleClose() }}>
+      <DialogContent
+        hideCloseButton
+        aria-labelledby="report-issue-title"
+        overlayClassName="z-[130] bg-lira-ground/80"
+        className="z-[130] max-w-lg p-0 overflow-hidden flex flex-col max-h-[92vh] select-none font-mono"
+        onEscapeKeyDown={(e) => { if (isSubmitting) e.preventDefault() }}
+        onPointerDownOutside={(e) => { if (isSubmitting) e.preventDefault() }}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-dashed border-lira-rule/60 bg-lira-surface/50">
           <div className="flex items-center gap-3">
@@ -266,12 +270,12 @@ export const ReportIssueModal: React.FC<ReportIssueModalProps> = ({ isOpen, onCl
               <Bug className="w-5 h-5" />
             </div>
             <div>
-              <h2 id="report-issue-title" className="font-display text-lg font-bold text-lira-accent">
+              <DialogTitle id="report-issue-title" className="font-display text-lg font-bold text-lira-accent">
                 Reportar problema
-              </h2>
-              <p className="text-xs font-mono text-lira-muted">
+              </DialogTitle>
+              <DialogDescription className="text-xs font-mono text-lira-muted">
                 Crie uma issue com diagnóstico e anexos de logs
-              </p>
+              </DialogDescription>
             </div>
           </div>
           <button
@@ -525,7 +529,7 @@ export const ReportIssueModal: React.FC<ReportIssueModalProps> = ({ isOpen, onCl
             </div>
           </form>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

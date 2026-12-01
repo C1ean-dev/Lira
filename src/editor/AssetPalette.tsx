@@ -32,6 +32,7 @@ import { ConfirmModal } from '../components/ConfirmModal'
 import { AvatarSpritesheetSlicerModal } from '../components/avatar-customizer/AvatarSpritesheetSlicerModal'
 import { AtlasImportModal } from '../components/avatar-customizer/AtlasImportModal'
 import { AtlasExportModal } from '../components/avatar-customizer/AtlasExportModal'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/Tabs'
 
 export const AssetPalette: React.FC = () => {
   const activeMap = useMapStore(selectActiveMapData)
@@ -289,6 +290,23 @@ export const AssetPalette: React.FC = () => {
   const currentWall = walls.find((w) => w.id === selectedWall)
   const currentFurniture = [...allFurniture, ...allHouses].find((f) => f.id === selectedFurnitureDefId)
 
+  const handleTabChange = (nextTab: 'furniture' | 'floors' | 'zones' | 'houses') => {
+    setActiveTab(nextTab)
+    if (nextTab === 'furniture') {
+      setActiveTool(activeTool === 'eraser' ? 'eraser' : 'place_furniture')
+      if (activeTool === 'eraser') setEraserTarget('furniture')
+    } else if (nextTab === 'floors') {
+      if (activeTool === 'eraser') setEraserTarget('floor')
+      else setActiveTool('paint_floor')
+    } else if (nextTab === 'zones') {
+      if (activeTool === 'eraser') setEraserTarget('zone')
+      else setActiveTool('draw_zone')
+    } else {
+      if (activeTool === 'eraser') setEraserTarget('furniture')
+      else setActiveTool(activeHouseId ? 'select' : 'place_furniture')
+    }
+  }
+
   return (
     <>
       <input
@@ -375,173 +393,135 @@ export const AssetPalette: React.FC = () => {
 
         {!isCollapsed && (
           <>
-            <div className="grid grid-cols-4 p-1.5 gap-1 bg-lira-sidebar border-b border-dashed border-lira-rule/60">
-          <button
-            onClick={() => {
-              setActiveTab('furniture')
-              if (activeTool === 'eraser') {
-                setEraserTarget('furniture')
-              } else {
-                setActiveTool('place_furniture')
-              }
-            }}
-            className={`flex flex-col items-center py-2 px-1 rounded-[8px] text-xs font-mono font-bold transition-colors border ${
-              activeTab === 'furniture'
-                ? 'bg-lira-accent text-lira-ground border-lira-accent'
-                : 'text-lira-muted border-transparent hover:text-lira-ink hover:bg-lira-surface'
-            }`}
-          >
-            <Armchair className="w-4 h-4 mb-1" />
-            Mobília
-          </button>
+            <Tabs
+              value={activeTab}
+              onValueChange={(v) => handleTabChange(v as 'furniture' | 'floors' | 'zones' | 'houses')}
+              className="flex flex-col flex-1 min-h-0 overflow-hidden"
+            >
+              <TabsList className="grid grid-cols-4 p-1.5 gap-1 bg-lira-sidebar border-0 border-b border-dashed border-lira-rule/60 rounded-none h-auto shrink-0">
+                <TabsTrigger
+                  value="furniture"
+                  className="flex flex-col items-center py-2 px-1 rounded-[8px] text-xs font-mono font-bold transition-colors border border-transparent text-lira-muted hover:text-lira-ink hover:bg-lira-surface data-[state=active]:bg-lira-accent data-[state=active]:text-lira-ground data-[state=active]:border-lira-accent"
+                >
+                  <Armchair className="w-4 h-4 mb-1" />
+                  Mobília
+                </TabsTrigger>
 
-          <button
-            onClick={() => {
-              setActiveTab('floors')
-              if (activeTool === 'eraser') {
-                setEraserTarget('floor')
-              } else {
-                setActiveTool('paint_floor')
-              }
-            }}
-            className={`flex flex-col items-center py-2 px-1 rounded-[8px] text-xs font-mono font-bold transition-colors border ${
-              activeTab === 'floors'
-                ? 'bg-lira-accent text-lira-ground border-lira-accent'
-                : 'text-lira-muted border-transparent hover:text-lira-ink hover:bg-lira-surface'
-            }`}
-          >
-            <LayoutGrid className="w-4 h-4 mb-1" />
-            Pisos
-          </button>
+                <TabsTrigger
+                  value="floors"
+                  className="flex flex-col items-center py-2 px-1 rounded-[8px] text-xs font-mono font-bold transition-colors border border-transparent text-lira-muted hover:text-lira-ink hover:bg-lira-surface data-[state=active]:bg-lira-accent data-[state=active]:text-lira-ground data-[state=active]:border-lira-accent"
+                >
+                  <LayoutGrid className="w-4 h-4 mb-1" />
+                  Pisos
+                </TabsTrigger>
 
-          <button
-            onClick={() => {
-              setActiveTab('zones')
-              if (activeTool === 'eraser') {
-                setEraserTarget('zone')
-              } else {
-                setActiveTool('draw_zone')
-              }
-            }}
-            className={`flex flex-col items-center py-2 px-1 rounded-[8px] text-xs font-mono font-bold transition-colors border ${
-              activeTab === 'zones'
-                ? 'bg-lira-accent text-lira-ground border-lira-accent'
-                : 'text-lira-muted border-transparent hover:text-lira-ink hover:bg-lira-surface'
-            }`}
-          >
-            <Square className="w-4 h-4 mb-1" />
-            Zonas
-          </button>
+                <TabsTrigger
+                  value="zones"
+                  className="flex flex-col items-center py-2 px-1 rounded-[8px] text-xs font-mono font-bold transition-colors border border-transparent text-lira-muted hover:text-lira-ink hover:bg-lira-surface data-[state=active]:bg-lira-accent data-[state=active]:text-lira-ground data-[state=active]:border-lira-accent"
+                >
+                  <Square className="w-4 h-4 mb-1" />
+                  Zonas
+                </TabsTrigger>
 
-          <button
-            onClick={() => {
-              setActiveTab('houses')
-              if (activeTool === 'eraser') {
-                setEraserTarget('furniture')
-              } else {
-                setActiveTool(activeHouseId ? 'select' : 'place_furniture')
-              }
-            }}
-            className={`flex flex-col items-center py-2 px-1 rounded-[8px] text-xs font-mono font-bold transition-colors border ${
-              activeTab === 'houses'
-                ? 'bg-lira-amber text-lira-ground border-lira-amber'
-                : 'text-lira-muted border-transparent hover:text-lira-amber hover:bg-lira-surface'
-            }`}
-          >
-            <Home className="w-4 h-4 mb-1" />
-            Casas
-          </button>
-        </div>
+                <TabsTrigger
+                  value="houses"
+                  className="flex flex-col items-center py-2 px-1 rounded-[8px] text-xs font-mono font-bold transition-colors border border-transparent text-lira-muted hover:text-lira-amber hover:bg-lira-surface data-[state=active]:bg-lira-amber data-[state=active]:text-lira-ground data-[state=active]:border-lira-amber"
+                >
+                  <Home className="w-4 h-4 mb-1" />
+                  Casas
+                </TabsTrigger>
+              </TabsList>
 
-        <div className="p-2 sm:p-4 overflow-y-auto flex-1 space-y-3 sm:space-y-4">
-          {activeTab === 'furniture' && (
-            <FurnitureTab
-              categories={furnitureCategories}
-              furnitureCategory={effectiveCategory}
-              setFurnitureCategory={setFurnitureCategory}
-              addCategory={addCategory}
-              allFurniture={allFurniture}
-              filteredFurniture={filteredFurniture}
-              selectedFurnitureDefId={selectedFurnitureDefId}
-              setSelectedFurnitureDefId={setSelectedFurnitureDefId}
+              <div className="p-2 sm:p-4 overflow-y-auto flex-1 space-y-3 sm:space-y-4">
+                <TabsContent value="furniture" className="mt-0">
+                  <FurnitureTab
+                    categories={furnitureCategories}
+                    furnitureCategory={effectiveCategory}
+                    setFurnitureCategory={setFurnitureCategory}
+                    addCategory={addCategory}
+                    allFurniture={allFurniture}
+                    filteredFurniture={filteredFurniture}
+                    selectedFurnitureDefId={selectedFurnitureDefId}
+                    setSelectedFurnitureDefId={setSelectedFurnitureDefId}
+                    activeTool={activeTool}
+                    setActiveTool={setActiveTool}
+                    deleteCustomAsset={deleteCustomAsset}
+                    openEditModal={openEditModal}
+                    onDeleteFurniture={(defId) => {
+                      removeFurnitureByDefId(defId)
+                    }}
+                    onOpenStudioCreate={() => openStudioForCreate('furniture')}
+                    onOpenStudioEdit={(id) => openStudioForEdit(id, 'furniture')}
+                    onOpenSlicer={(id) => handleOpenSlicer('furniture', id)}
+                    onOpenAtlasImport={() => handleOpenAtlasImport('furniture')}
+                    onExportAtlas={() => handleExportAtlas('furniture')}
+                  />
+                </TabsContent>
+
+                <TabsContent value="houses" className="mt-0">
+                  <HousesTab
+                    houses={allHouses}
+                    rootMapData={mapData}
+                    activeHouseId={activeHouseId}
+                    selectedFurnitureDefId={selectedFurnitureDefId}
+                    setSelectedFurnitureDefId={setSelectedFurnitureDefId}
+                    activeTool={activeTool}
+                    setActiveTool={setActiveTool}
+                    onOpenHouseCreate={() => openCreateModal('compose', 'Casas', 'furniture', true)}
+                    onOpenHouseEdit={(id) => openEditModal(id, 'compose')}
+                    onDeleteHouseAsset={(defId) => removeFurnitureByDefId(defId)}
+                    deleteCustomAsset={deleteCustomAsset}
+                    onOpenAtlasImport={() => handleOpenAtlasImport('furniture')}
+                    onExportAtlas={() => handleExportAtlas('furniture')}
+                  />
+                </TabsContent>
+
+                <TabsContent value="floors" className="mt-0">
+                  <FloorsTab
+                    floors={floors}
+                    selectedFloor={selectedFloor}
+                    setSelectedFloor={setSelectedFloor}
+                    activeTool={activeTool}
+                    setActiveTool={setActiveTool}
+                    deleteCustomAsset={deleteCustomAsset}
+                    openEditModal={openEditModal}
+                    onDeleteFloor={(floorId) => {
+                      replaceFloorGlobally(floorId, 'wood_parquet')
+                    }}
+                    onOpenStudioCreate={() => openStudioForCreate('floor')}
+                    onOpenStudioEdit={(id) => openStudioForEdit(id, 'floor')}
+                    onOpenSlicer={(id) => handleOpenSlicer('floor', id)}
+                    onOpenAtlasImport={() => handleOpenAtlasImport('floor')}
+                    onExportAtlas={() => handleExportAtlas('floor')}
+                  />
+                </TabsContent>
+
+                <TabsContent value="zones" className="mt-0">
+                  <ZonesTab
+                    activeTool={activeTool}
+                    setActiveTool={setActiveTool}
+                    zoneDraft={zoneDraft}
+                    setZoneDraft={setZoneDraft}
+                    walls={walls}
+                    mapData={activeMap}
+                    handleDeleteZone={handleDeleteZone}
+                    openEditModal={openEditModal}
+                    deleteCustomAsset={deleteCustomAsset}
+                    onOpenStudioCreate={() => openStudioForCreate('wall')}
+                    onOpenStudioEdit={(id) => openStudioForEdit(id, 'wall')}
+                    onOpenSlicer={(id) => handleOpenSlicer('wall', id)}
+                    onOpenAtlasImport={() => handleOpenAtlasImport('wall')}
+                    onExportAtlas={() => handleExportAtlas('wall')}
+                  />
+                </TabsContent>
+              </div>
+            </Tabs>
+
+            <PaletteFooterActions
               activeTool={activeTool}
               setActiveTool={setActiveTool}
-              deleteCustomAsset={deleteCustomAsset}
-              openEditModal={openEditModal}
-              onDeleteFurniture={(defId) => {
-                removeFurnitureByDefId(defId)
-              }}
-              onOpenStudioCreate={() => openStudioForCreate('furniture')}
-              onOpenStudioEdit={(id) => openStudioForEdit(id, 'furniture')}
-              onOpenSlicer={(id) => handleOpenSlicer('furniture', id)}
-              onOpenAtlasImport={() => handleOpenAtlasImport('furniture')}
-              onExportAtlas={() => handleExportAtlas('furniture')}
+              onResetWorkspace={handleResetWorkspace}
             />
-          )}
-
-          {activeTab === 'houses' && (
-            <HousesTab
-              houses={allHouses}
-              rootMapData={mapData}
-              activeHouseId={activeHouseId}
-              selectedFurnitureDefId={selectedFurnitureDefId}
-              setSelectedFurnitureDefId={setSelectedFurnitureDefId}
-              activeTool={activeTool}
-              setActiveTool={setActiveTool}
-              onOpenHouseCreate={() => openCreateModal('compose', 'Casas', 'furniture', true)}
-              onOpenHouseEdit={(id) => openEditModal(id, 'compose')}
-              onDeleteHouseAsset={(defId) => removeFurnitureByDefId(defId)}
-              deleteCustomAsset={deleteCustomAsset}
-              onOpenAtlasImport={() => handleOpenAtlasImport('furniture')}
-              onExportAtlas={() => handleExportAtlas('furniture')}
-            />
-          )}
-
-          {activeTab === 'floors' && (
-            <FloorsTab
-              floors={floors}
-              selectedFloor={selectedFloor}
-              setSelectedFloor={setSelectedFloor}
-              activeTool={activeTool}
-              setActiveTool={setActiveTool}
-              deleteCustomAsset={deleteCustomAsset}
-              openEditModal={openEditModal}
-              onDeleteFloor={(floorId) => {
-                replaceFloorGlobally(floorId, 'wood_parquet')
-              }}
-              onOpenStudioCreate={() => openStudioForCreate('floor')}
-              onOpenStudioEdit={(id) => openStudioForEdit(id, 'floor')}
-              onOpenSlicer={(id) => handleOpenSlicer('floor', id)}
-              onOpenAtlasImport={() => handleOpenAtlasImport('floor')}
-              onExportAtlas={() => handleExportAtlas('floor')}
-            />
-          )}
-
-          {activeTab === 'zones' && (
-            <ZonesTab
-              activeTool={activeTool}
-              setActiveTool={setActiveTool}
-              zoneDraft={zoneDraft}
-              setZoneDraft={setZoneDraft}
-              walls={walls}
-              mapData={activeMap}
-              handleDeleteZone={handleDeleteZone}
-              openEditModal={openEditModal}
-              deleteCustomAsset={deleteCustomAsset}
-              onOpenStudioCreate={() => openStudioForCreate('wall')}
-              onOpenStudioEdit={(id) => openStudioForEdit(id, 'wall')}
-              onOpenSlicer={(id) => handleOpenSlicer('wall', id)}
-              onOpenAtlasImport={() => handleOpenAtlasImport('wall')}
-              onExportAtlas={() => handleExportAtlas('wall')}
-            />
-          )}
-        </div>
-
-        <PaletteFooterActions
-          activeTool={activeTool}
-          setActiveTool={setActiveTool}
-          onResetWorkspace={handleResetWorkspace}
-        />
           </>
         )}
       </div>
