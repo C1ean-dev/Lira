@@ -14,6 +14,19 @@ describe('external data schemas', () => {
     expect(chatMessageSchema.safeParse(message).success).toBe(true)
     expect(chatMessageSchema.safeParse({ ...message, timestamp: NaN }).success).toBe(false)
     expect(chatMessageSchema.safeParse({ ...message, attachment: { dataUrl: 'https://example.com' } }).success).toBe(false)
+
+    const parsed = chatMessageSchema.safeParse({
+      ...message,
+      content: 'Oi @Ana e @Mingau',
+      mentions: [
+        { kind: 'person', id: 'ana', name: 'Ana', start: 3, end: 7 },
+        { kind: 'pet', id: 'ana', name: 'Mingau', start: 10, end: 17 },
+      ],
+    })
+    expect(parsed.success).toBe(true)
+    if (parsed.success) {
+      expect(parsed.data.mentions).toEqual([{ kind: 'person', id: 'ana', name: 'Ana', start: 3, end: 7 }])
+    }
   })
 
   it('rejects malformed optional player fields before handlers can change state', async () => {
