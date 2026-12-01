@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react'
+import React, { useId, useState } from 'react'
 import { Info, Settings2, X } from 'lucide-react'
 import { useLiveTransmissionStats } from '../../hooks/useLiveTransmissionStats'
 import { useGameStore } from '../../store/useGameStore'
@@ -10,21 +10,25 @@ interface Props {
   peerName: string
   onOpenSettings?: () => void
   onOpenChange?: (open: boolean) => void
+  portalContainer?: HTMLElement | null
 }
 
 const measure = (value: number | null, unit: string, decimals = 1) =>
   value === null ? '—' : `${Number(value.toFixed(decimals))} ${unit}`
 const limits: Record<string, string> = { none: 'Nenhuma', cpu: 'Processamento', bandwidth: 'Rede', other: 'Outro' }
 
-export function LiveTransmissionInfo({ stream, local, peerName, onOpenSettings, onOpenChange }: Props) {
+export function LiveTransmissionInfo({ stream, local, peerName, onOpenSettings, onOpenChange, portalContainer }: Props) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const stats = useLiveTransmissionStats(open, stream, local)
-  useEffect(() => { onOpenChange?.(open) }, [open, onOpenChange])
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen)
+    onOpenChange?.(nextOpen)
+  }
 
   return (
     <div className="relative pointer-events-auto" onClick={event => event.stopPropagation()}>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -39,10 +43,12 @@ export function LiveTransmissionInfo({ stream, local, peerName, onOpenSettings, 
         </PopoverTrigger>
         <PopoverContent
           id={id}
+          container={portalContainer}
           side="bottom"
           align="start"
           sideOffset={8}
           collisionPadding={12}
+          onEscapeKeyDown={event => { event.stopPropagation() }}
           onClick={event => event.stopPropagation()}
           className="z-[120] w-72 max-w-[calc(100vw-3rem)] max-h-[60vh] overflow-y-auto p-3 text-xs font-mono"
         >
@@ -52,7 +58,7 @@ export function LiveTransmissionInfo({ stream, local, peerName, onOpenSettings, 
               <button
                 type="button"
                 aria-label="Fechar estatísticas"
-                onClick={() => setOpen(false)}
+                onClick={() => handleOpenChange(false)}
                 className="p-1 rounded-[6px] text-lira-muted hover:text-lira-ink hover:bg-lira-surface transition-colors"
               >
                 <X className="w-3.5 h-3.5" />
@@ -95,7 +101,7 @@ export function LiveTransmissionInfo({ stream, local, peerName, onOpenSettings, 
               <button
                 type="button"
                 onClick={() => {
-                  setOpen(false)
+                  handleOpenChange(false)
                   onOpenSettings()
                 }}
                 className="mt-3 w-full flex items-center justify-center gap-2 rounded-[8px] border border-lira-rule bg-lira-surface hover:border-lira-accent text-lira-accent hover:text-lira-ink py-2 font-mono font-medium transition-colors"

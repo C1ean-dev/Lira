@@ -71,10 +71,10 @@ export const UpdateChangelogHover: React.FC<UpdateChangelogHoverProps> = ({
   placement = 'bottom',
   children,
 }) => {
-  const [isOpen, setIsOpen] = useState(false)
+  const [hoverOpen, setHoverOpen] = useState(false)
+  const [pinned, setPinned] = useState(false)
   const anchorRef = useRef<HTMLDivElement>(null)
   const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const openedByHoverAtRef = useRef<number>(0)
 
   const clearTimer = () => {
     if (leaveTimerRef.current) {
@@ -85,16 +85,13 @@ export const UpdateChangelogHover: React.FC<UpdateChangelogHoverProps> = ({
 
   const handleMouseEnter = () => {
     clearTimer()
-    setIsOpen((prev) => {
-      if (!prev) openedByHoverAtRef.current = Date.now()
-      return true
-    })
+    setHoverOpen(true)
   }
 
   const handleMouseLeave = () => {
     clearTimer()
     leaveTimerRef.current = setTimeout(() => {
-      setIsOpen(false)
+      setHoverOpen(false)
     }, 200)
   }
 
@@ -103,17 +100,17 @@ export const UpdateChangelogHover: React.FC<UpdateChangelogHoverProps> = ({
       e.stopPropagation()
     }
     clearTimer()
-    setIsOpen((prev) => {
-      if (prev && Date.now() - openedByHoverAtRef.current < 150) {
-        return true
-      }
-      return !prev
-    })
+    if (pinned) {
+      setPinned(false)
+      setHoverOpen(false)
+    } else {
+      setPinned(true)
+    }
   }
 
   useEffect(() => () => clearTimer(), [])
 
-  const shouldShow = forceOpen !== undefined ? forceOpen : isOpen
+  const shouldShow = forceOpen !== undefined ? forceOpen : (hoverOpen || pinned)
 
   const changes = parseReleaseNotes(updateInfo?.releaseNotes)
   const changelogUrl = resolveChangelogUrl(updateInfo)
@@ -235,9 +232,10 @@ export const UpdateChangelogHover: React.FC<UpdateChangelogHoverProps> = ({
     <Popover
       open={shouldShow}
       onOpenChange={(next) => {
-        if (forceOpen === undefined) {
+        if (forceOpen === undefined && !next) {
           clearTimer()
-          setIsOpen(next)
+          setHoverOpen(false)
+          setPinned(false)
         }
       }}
     >

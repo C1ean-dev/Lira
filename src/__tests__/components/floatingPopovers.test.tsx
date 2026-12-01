@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 vi.mock('../../data/nativeAssets.json', () => ({ default: { assets: [], categories: [] } }))
@@ -95,6 +95,34 @@ describe('Floating popovers jsdom integration', () => {
         expect(screen.queryByText('Novidades da Atualização')).toBeNull()
       }
     )
+
+    it('keeps popover pinned when clicking even more than 150ms after hover enter, and closes on second click', () => {
+      vi.useFakeTimers()
+      try {
+        render(
+          <UpdateChangelogHover updateInfo={sampleUpdateInfo} placement="bottom">
+            <button type="button">Ver novidades</button>
+          </UpdateChangelogHover>
+        )
+
+        const trigger = screen.getByRole('button', { name: 'Ver novidades' })
+        fireEvent.mouseEnter(trigger)
+        expect(screen.getByText('Novidades da Atualização')).toBeDefined()
+
+        vi.advanceTimersByTime(300)
+        fireEvent.click(trigger)
+        expect(screen.getByText('Novidades da Atualização')).toBeDefined()
+
+        fireEvent.mouseLeave(trigger)
+        vi.advanceTimersByTime(250)
+        expect(screen.getByText('Novidades da Atualização')).toBeDefined()
+
+        fireEvent.click(trigger)
+        expect(screen.queryByText('Novidades da Atualização')).toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
   })
 
   describe('MapControlsWidget', () => {
