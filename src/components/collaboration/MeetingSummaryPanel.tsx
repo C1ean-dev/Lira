@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react'
 import { X, FileText, Download, Sparkles, Trash2 } from 'lucide-react'
 import { useMeetingStore } from '../../store/useMeetingStore'
 import { generateMeetingSummary, meetingMarkdown } from '../../services/meetingSummary'
-import { getRoomPetApiKey } from '../../services/petApiKey'
 import { downloadText } from './downloadText'
 import { useSpaceTranscription } from '../../hooks/useSpaceTranscription'
 import { TranscriptionControls } from '../grid/TranscriptionControls'
@@ -22,7 +21,7 @@ export const MeetingSummaryPanel: React.FC = () => {
     if (!meeting || busy || !meeting.endedAt) return
     const id = meeting.id
     setBusy(id); setError('')
-    try { setSummary(id, await generateMeetingSummary(key || getRoomPetApiKey(meeting.roomId), meeting.entries)) }
+    try { setSummary(id, await generateMeetingSummary(key, meeting.entries)) }
     catch (error) { setError(error instanceof Error ? error.message : 'Não foi possível gerar o resumo.') }
     finally { setBusy(undefined) }
   }
@@ -48,7 +47,7 @@ export const MeetingSummaryPanel: React.FC = () => {
         <h3 className="font-display text-base font-bold text-lira-ink break-words">{meeting.title}</h3>
         {meeting.endedAt && <><p className="text-xs text-lira-muted">A transcrição Whisper fica neste dispositivo. Ao gerar o resumo, o texto será enviado à OpenRouter e ao provedor de IA. A chave fica apenas na memória.</p>
         <label className="block text-xs text-lira-ink">Chave OpenRouter
-          <input type="password" value={key} onChange={e => setKey(e.target.value)} autoComplete="off" placeholder="Chave pessoal ou chave da sala já configurada" className="mt-1 w-full rounded-[8px] bg-lira-ground border border-lira-rule p-2 text-lira-ink placeholder:text-lira-muted/70 focus:border-lira-accent focus:outline-none" />
+          <input type="password" value={key} onChange={e => setKey(e.target.value)} autoComplete="off" placeholder="Informe sua chave OpenRouter" className="mt-1 w-full rounded-[8px] bg-lira-ground border border-lira-rule p-2 text-lira-ink placeholder:text-lira-muted/70 focus:border-lira-accent focus:outline-none" />
         </label></>}
         <div className="flex flex-wrap gap-2 text-xs">
           <button type="button" disabled={!!busy || !meeting.endedAt || !meeting.entries.length} onClick={() => void generate()} className="flex gap-2 items-center rounded-[8px] border-2 border-lira-accent bg-lira-accent px-3 py-2 font-bold text-lira-ground transition-colors hover:bg-lira-ink hover:border-lira-ink disabled:opacity-40"><Sparkles size={14} />{busy === meeting.id ? 'Gerando resumo…' : 'Gerar resumo com IA'}</button>

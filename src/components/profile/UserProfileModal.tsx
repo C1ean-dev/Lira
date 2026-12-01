@@ -792,11 +792,6 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
                         <div className="text-sm font-bold text-white truncate">
                           {effectiveAvatar.pet.name || effectiveAvatar.pet.type}
                         </div>
-                        {effectiveAvatar.pet.personality && (
-                          <div className="text-xs text-slate-400 truncate">
-                            {effectiveAvatar.pet.personality}
-                          </div>
-                        )}
                       </div>
                     </div>
                   )}

@@ -96,7 +96,7 @@ O E2E local não comprova qualidade acústica/inteligibilidade, hardware físico
 conectividade de internet entre redes diferentes, disponibilidade dos servidores
 públicos, captura nativa de áudio de processos do Windows ou autenticação real
 no Spotify/OpenRouter. Essas verificações precisam dos ambientes e credenciais
-correspondentes. Resumos com IA, pets com IA e serviços autenticados não devem
+correspondentes. Resumos com IA e serviços autenticados não devem
 ser contabilizados como validados por este percurso.
 
 As execuções permanecem locais, conforme a política do projeto; nenhum workflow

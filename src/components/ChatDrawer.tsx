@@ -40,7 +40,6 @@ import { MessageStatusIcon } from './chat/MessageStatusIcon'
 import { ChatUserContextMenu } from './chat/ChatUserContextMenu'
 import { ChatPeopleList } from './chat/ChatPeopleList'
 import { DmHeaderStatus } from './chat/DmHeaderStatus'
-import { requestPetFromChat } from '../services/petNetwork'
 import { prepareTtsCommand } from '../services/callTtsCore'
 import { sendCallTts } from '../services/callTts'
 import { MentionSuggestions } from './chat/MentionSuggestions'
@@ -492,7 +491,7 @@ const ChatDrawerInner: React.FC = () => {
     e.preventDefault()
     if (!inputMessage.trim() && !pendingAttachment) return
 
-    const prepared = prepareMentionMessage(inputMessage, mentionCandidates, selectedMentions, activeChannel?.type !== 'dm')
+    const prepared = prepareMentionMessage(inputMessage, mentionCandidates, selectedMentions)
     const trimmedInput = prepared.text
     const lowerInput = trimmedInput.toLowerCase()
     const isDm = activeChannel?.type === 'dm'
@@ -697,7 +696,6 @@ const ChatDrawerInner: React.FC = () => {
     if (isDm) {
       FriendsPresenceService.getInstance().sendDirectMessage(newMsg)
     }
-    for (const pet of prepared.petRequests) requestPetFromChat(pet.id, pet.question, activeChannelId)
     setInputMessage('')
     setSelectedMentions([])
     setMentionQuery(null)

@@ -69,7 +69,6 @@ import { RemoteAudio } from './common/RemoteAudio'
 import { CallPanelBody } from './common/CallPanelBody'
 import { SpotifyIcon } from './common/SpotifyIcon'
 import { AvatarAnimationsButton } from './AvatarAnimationsButton'
-import { PetApiSettings } from './pets/PetApiSettings'
 import { LiveWatchPrompt } from './LiveWatchPrompt'
 import { useLiveGate } from '../hooks/useLiveGate'
 import { useLiveViewBox } from '../hooks/useLiveViewBox'
@@ -718,8 +717,6 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
   const setAudioProcessorMode = useMediaStore((s) => s.setAudioProcessorMode)
 
   const localPlayer = useLocalPlayerDetails()
-  const roomId = useGameStore((s) => s.roomId)
-  const isRoomOwner = useGameStore((s) => s.isOwner)
   const peersInSameZone = useZonePeerDetails()
   const callStates = useGameStore((s) => s.callStates)
   const friendProfiles = useGameStore((s) => s.friendProfiles)
@@ -1088,7 +1085,6 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
               )}
 
               <AvatarAnimationsButton />
-              {roomId && isRoomOwner && <PetApiSettings roomId={roomId} />}
               <button
                 onClick={() => setGridCallOpen(true)}
                 className="p-1 rounded-[6px] text-lira-muted hover:text-lira-ink hover:bg-lira-surface transition-colors"

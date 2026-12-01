@@ -28,7 +28,6 @@ import { validDjRequestSnapshot } from '../types/spotifyDjRequests'
 import { isStoppedDjSession, receiveDjStopMessage } from '../services/stopDjForEveryone'
 import { DEFAULT_AVATAR } from '../engine/Constants'
 import { receiveBedInteraction } from '../services/bedInteraction'
-import { receivePetNetworkMessage } from '../services/petNetwork'
 import { receiveCallTts } from '../services/callTts'
 import { isPlayerInCorridor } from '../engine/proximityCall'
 
@@ -146,12 +145,6 @@ export function processNetworkMessage(
     case 'CALL_TTS': {
       if (!isDjMessageSource(msg, peerId, isHost)) return
       receiveCallTts(msg.senderId, msg.payload)
-      break
-    }
-    case 'PET_QUESTION':
-    case 'PET_REPLY': {
-      if (!isDjMessageSource(msg, peerId, isHost)) return
-      receivePetNetworkMessage(msg)
       break
     }
     case 'BED_INTERACTION': {
