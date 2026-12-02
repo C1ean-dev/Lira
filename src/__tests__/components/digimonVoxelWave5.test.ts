@@ -5,6 +5,7 @@ import { createVoxelRigForSpecies } from '../../components/chat/digibot/voxel/vo
 const signatureParts = [
   ['Elecmon', 'tail-fan'],
   ['Leomon', 'beast-sword'],
+  ['Saber_Leomon', 'saber-fangs'],
   ['Betamon', 'dorsal-crest'],
   ['Seadramon', 'coiled-body'],
   ['Mega_Seadramon', 'lightning-javelin'],
@@ -12,8 +13,10 @@ const signatureParts = [
   ['Kuwagamon', 'scissor-jaws'],
   ['Airdramon', 'flight-wings'],
   ['Sukamon', 'spiral-body'],
+  ['Wizarmon', 'sun-staff'],
   ['Gottsumon', 'stone-cranium'],
   ['Gazimon', 'rabbit-ears'],
+  ['Candmon', 'living-flame'],
   ['Bakemon', 'spectral-shroud'],
   ['Fantomon', 'soul-scythe'],
   ['Unimon', 'masked-horn'],
@@ -29,6 +32,8 @@ const signatureParts = [
   ['Piemon', 'trump-swords'],
   ['Etemon', 'monzaemon-charm'],
   ['Metal_Etemon', 'king-etching'],
+  ['Pinochimon', 'bullet-hammer'],
+  ['Apocalymon', 'crescent-helm'],
   ['Diablomon', 'long-claws'],
 ] as const
 
@@ -78,4 +83,55 @@ describe('Digimon voxel Wave 5', () => {
       }
     }
   )
+
+  it('fans out SaberLeomon’s mane beyond its saber fangs in separate plumes', () => {
+    const rig = createVoxelRigForSpecies({ imageSlug: 'Saber_Leomon' })!
+    try {
+      rig.root.updateMatrixWorld(true)
+      const mane = rig.root.getObjectByName('mane-plumes')!
+      const fangs = rig.root.getObjectByName('saber-fangs')!
+      expect(mane.children.length).toBeGreaterThanOrEqual(6)
+      expect(visibleBounds(mane).getSize(new Vector3()).x).toBeGreaterThan(1.1)
+      expect(visibleBounds(fangs).getSize(new Vector3()).y).toBeGreaterThan(0.6)
+    } finally {
+      rig.dispose()
+    }
+  })
+
+  it.each([
+    ['Wizarmon', 'skull-badge', 'embroidered-cape'],
+    ['Candmon', 'flame-eyes', 'flame-mouth'],
+    ['Pinochimon', 'cross-frame', 'revolver-cylinder'],
+    ['Apocalymon', 'crescent-helm', 'lined-cape'],
+  ] as const)('gives %s distinct geometry for %s and %s', (imageSlug, first, second) => {
+    const rig = createVoxelRigForSpecies({ imageSlug })!
+    try {
+      rig.root.updateMatrixWorld(true)
+      const a = rig.root.getObjectByName(first)
+      const b = rig.root.getObjectByName(second)
+      expect(a, first).toBeDefined()
+      expect(b, second).toBeDefined()
+      expect(visibleBounds(a!).getSize(new Vector3()).length()).toBeGreaterThan(0.2)
+      expect(visibleBounds(b!).getSize(new Vector3()).length()).toBeGreaterThan(0.2)
+
+      if (imageSlug === 'Candmon') {
+        expect(a!.parent?.name).toBe('living-flame')
+        expect(b!.parent).toBe(a!.parent)
+        expect(visibleBounds(a!).min.y).toBeGreaterThan(visibleBounds(b!).max.y)
+      }
+      if (imageSlug === 'Pinochimon') {
+        expect(visibleBounds(a!).max.z).toBeLessThan(0)
+        expect(b!.parent?.name).toBe('bullet-hammer')
+      }
+      if (imageSlug === 'Apocalymon') {
+        expect(visibleBounds(a!).max.y).toBeGreaterThan(visibleBounds(b!).max.y)
+        expect(visibleBounds(b!).getSize(new Vector3()).y).toBeGreaterThan(1.1)
+        const bounds = visibleBounds(rig.root)
+        expect(bounds.min.y).toBeCloseTo(0)
+        expect(bounds.max.y).toBeLessThan(2.6)
+      }
+    } finally {
+      rig.dispose()
+    }
+  })
 })

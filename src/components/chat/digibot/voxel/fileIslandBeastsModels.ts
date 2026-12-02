@@ -1,3 +1,4 @@
+import { Group } from 'three'
 import { createVoxelBipedProjectile } from './voxelBipedProjectile'
 import { createVoxelBipedRig } from './voxelBipedRig'
 import { VoxelGrid } from './voxelBuilder'
@@ -136,31 +137,56 @@ export function createLeomonVoxelRig() {
 }
 
 export function createSaberLeomonVoxelRig() {
-  const gold = '#F59E0B'
-  const mane = '#EA580C'
-  const cream = '#FEF3C7'
-
-  const hips = new VoxelGrid()
-    .box(-3, -2, -4, 3, 3, 8, gold)
-    .box(-4, 0, 3, 4, 5, 9, mane)
-    .box(-2, -3, -3, 2, -2, 7, cream)
-
-  const head = new VoxelGrid()
-    .box(-3, -1, -3, 3, 4, 2, gold)
-    .box(-2, 0, 2, 2, 3, 6, cream)
-    .box(-3, 4, -3, 3, 6, 2, mane)
+  const gold = '#EAC035'
+  const cream = '#F8E383'
+  const flame = '#DF6334'
+  const stripes = '#AE393E'
+  const steel = '#4C535E'
+  const glint = '#8D9CAE'
+  const hips = ellipsoid(new VoxelGrid(), [0, 0.5, 1.0], [4.05, 4.2, 7.4], gold)
+  ellipsoid(hips, [0, 1.8, 5], [4.7, 4.25, 4.6], gold)
+  ellipsoid(hips, [0, -1.7, 2.1], [3.3, 2.0, 6.7], cream)
+  const head = ellipsoid(new VoxelGrid(), [0, 1.5, 0.1], [3.85, 3.8, 4.0], gold)
+  ellipsoid(head, [0, 0.6, 3.75], [3.2, 2.0, 3.05], cream)
+  head.box(-1, 1, 6, 1, 2, 7, '#43414C').set(0, 2, 7, glint)
+    .box(-2, -1, 5, 2, 0, 5, '#713940')
+    .set(-1, 0, 6, '#F7EEE1').set(1, 0, 6, '#F7EEE1')
+  const fangs = new VoxelGrid()
   for (const side of [-1, 1]) {
-    head.box(side * 3, 2, 2, side * 3, 3, 3, '#0F172A').set(side * 3, 3, 3, '#EF4444')
-    // Long white saber fangs
-    head.box(side * 2, -3, 5, side * 2, 0, 6, '#FFFFFF')
+    for (const z of [-4, -1, 2]) {
+      voxelLine(hips, [side * 4, 2, z], [side * 4, 0, z + 1], stripes, 1)
+      voxelLine(hips, [side * 4, 0, z + 1], [side * 3, -2, z - 1], stripes)
+    }
+    voxelLine(head, [side * 2, 3, -0.5], [side * 4, 6, -2], gold, 1.3)
+    voxelLine(head, [side * 3, 4, 0.2], [side * 4, 5, -1], '#F3BFA1')
+    head.box(side * 2, 2, 3, side * 3, 3, 4, '#463047')
+      .set(side * 3, 2, 4, '#3AA5E1').set(side * 2, 3, 4, '#CBF2FC')
+    voxelLine(head, [side * 2, 4, 3], [side * 4, 3, 2], cream)
+    voxelLine(head, [side * 3, 1, 3], [side * 4, 0, 2], stripes)
+    voxelLine(fangs, [side * 2, 0, 5], [side * 2, -5, 6], steel, 1.22)
+    voxelLine(fangs, [side * 2, -5, 6], [side * 3, -8, 5], steel)
+    for (const y of [-1, -3, -5]) fangs.set(side * 2, y, 7, glint)
   }
-
-  const paw = () =>
-    new VoxelGrid()
-      .box(-1, -4, -1, 1, 1, 1, gold)
-      .box(-2, -7, -1, 2, -4, 2, mane)
-      .set(-1, -7, 3, '#FFFFFF')
-      .set(1, -7, 3, '#FFFFFF')
+  const paw = (front: boolean) => {
+    const grid = ellipsoid(new VoxelGrid(), [0, -2.1, 0], [front ? 2.75 : 2.1, 3.5, 2.3], gold)
+    voxelLine(grid, [-1, -2, 2], [1, -3, 2], stripes)
+    ellipsoid(grid, [0, -6, 1.4], [2.75, 1.65, 2.85], steel)
+    for (const x of [-2, 0, 2]) {
+      grid.box(x, -7, 2, x, -6, 3, glint).set(x, -7, 4 + Number(front), steel)
+    }
+    return grid
+  }
+  const plumes = [
+    { root: [2, 3, 0], bend: [5, 5, -2], tip: [9, 6, -4] },
+    { root: [3, 2, 0], bend: [6, 2, -3], tip: [10, 4, -5] },
+    { root: [3, 0, 0], bend: [6, -1, -2], tip: [9, -1, -6] },
+    { root: [2, -2, 0], bend: [4, -4, -2], tip: [7, -6, -5] },
+    { root: [1, -1, -1], bend: [2, -4, -2], tip: [3, -7, -3] },
+  ] as const
+  const tail = voxelLine(new VoxelGrid(), [0, 0, 0], [0, -1, -5], gold, 1)
+  voxelLine(tail, [0, -1, -5], [1, 2, -9], gold, 1)
+  voxelLine(tail, [1, 2, -9], [2, 5, -11], gold)
+  voxelLine(tail, [2, 5, -11], [0, 6, -13], flame, 1.2)
 
   return createVoxelWolfRig(
     0.078,
@@ -168,15 +194,36 @@ export function createSaberLeomonVoxelRig() {
     (body, add) => {
       const hGrid = add(body, [0, 7.5, -4.6], hips)
       const headGroup = add(hGrid, [0, 5.2, 10.6], head)
+      const mane = named(new Group(), 'mane-plumes')
+      headGroup.add(mane)
+      const occupied = new Set(head.toCells().map(({ x, y, z }) => `${x},${y},${z}`))
+      for (const side of [-1, 1]) {
+        for (const { root, bend, tip } of plumes) {
+          const from = [side * root[0], root[1], root[2]] as const
+          const mid = [side * bend[0], bend[1], bend[2]] as const
+          const end = [side * tip[0], tip[1], tip[2]] as const
+          const plume = voxelLine(new VoxelGrid(), from, mid, gold, 1.58)
+          voxelLine(plume, mid, end, flame, 1)
+          voxelLine(plume, from, [mid[0], mid[1] + 1, mid[2]], cream)
+          plume.set(end[0] + side, end[1], end[2], stripes)
+          for (const { x, y, z } of plume.toCells()) {
+            const key = `${x},${y},${z}`
+            if (occupied.has(key)) plume.clear(x, y, z)
+            else occupied.add(key)
+          }
+          add(mane, [0, 0, 0], plume)
+        }
+      }
+      named(add(headGroup, [0, -0.25, 0.3], fangs), 'saber-fangs')
       const jaw = add(headGroup, [0, -0.6, 1.3], new VoxelGrid().box(-2, -1, 0, 2, 0, 5, cream))
       return {
         hips: hGrid,
         head: headGroup,
         jaw,
         frontGrip: [0, -5.0, 3.8],
-        front: [add(hGrid, [3.0, 0, 8.2], paw()), add(hGrid, [-3.0, 0, 8.2], paw())],
-        rear: [add(hGrid, [2.7, 0, -2.8], paw()), add(hGrid, [-2.7, 0, -2.8], paw())],
-        tail: add(hGrid, [0, 1.5, -4.0], new VoxelGrid().box(0, 0, -6, 0, 1, 0, gold).set(0, 1, -7, mane)),
+        front: [add(hGrid, [3.35, 0, 8.2], paw(true)), add(hGrid, [-3.35, 0, 8.2], paw(true))],
+        rear: [add(hGrid, [2.85, 0, -2.8], paw(false)), add(hGrid, [-2.85, 0, -2.8], paw(false))],
+        tail: add(hGrid, [0, 1.5, -4.0], tail),
       }
     },
     {
