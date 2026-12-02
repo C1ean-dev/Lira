@@ -1,0 +1,138 @@
+import type { DigimonSpecies } from '../../../../services/bots/digimonCatalog'
+import { createAgumonVoxelRig } from './agumonModel'
+import {
+  createAndromonVoxelRig,
+  createMeramonVoxelRig,
+  createMonzaemonVoxelRig,
+  createNumemonVoxelRig,
+} from './agumonBranchModels'
+import {
+  createDarkTyrannomonVoxelRig,
+  createMachinedramonVoxelRig,
+  createSkullGreymonVoxelRig,
+  createTyrannomonVoxelRig,
+} from './agumonDinosaurModels'
+import { createAngemonVoxelRig, createMagnaAngemonVoxelRig, createSeraphimonVoxelRig } from './angemonModel'
+import { createGabumonVoxelRig } from './gabumonModel'
+import {
+  createCresGarurumonVoxelRig,
+  createDrimogemonVoxelRig,
+  createOgremonVoxelRig,
+} from './gabumonBranchBipeds'
+import { createCentarumonVoxelRig, createCerberumonVoxelRig } from './gabumonBranchQuadrupeds'
+import { createGarurumonVoxelRig, createMetalGarurumonVoxelRig } from './garurumonModel'
+import { createGreymonVoxelRig } from './greymonModel'
+import { createKoromonVoxelRig } from './koromonModel'
+import { createMetalGreymonVoxelRig } from './metalGreymonModel'
+import { createOmnimonVoxelRig } from './omnimonModel'
+import {
+  createBaalmonVoxelRig,
+  createBastemonVoxelRig,
+  createKyukimonVoxelRig,
+  createPrairiemonVoxelRig,
+} from './patamonBranchBipeds'
+import {
+  createAnubismonVoxelRig,
+  createKuzuhamonVoxelRig,
+  createLeopardmonVoxelRig,
+  createValdurmonVoxelRig,
+} from './patamonBranchMegas'
+import {
+  createCaturamonVoxelRig,
+  createChirinmonVoxelRig,
+  createHippoGryphonmonVoxelRig,
+  createMitamamonVoxelRig,
+  createPegasusmonVoxelRig,
+  createSeasarmonVoxelRig,
+} from './patamonBranchQuadrupeds'
+import { createPatamonVoxelRig } from './patamonModel'
+import { createTokomonVoxelRig } from './tokomonModel'
+import { createTsunomonVoxelRig } from './tsunomonModel'
+import { createVeemonVoxelRig } from './veemonModel'
+import {
+  createDemiVeemonVoxelRig,
+  createExVeemonVoxelRig,
+  createFlamedramonVoxelRig,
+  createMagnamonVoxelRig,
+  createPaildramonVoxelRig,
+} from './veemonEvolutionsModel'
+import { createImperialdramonVoxelRig, createRaidramonVoxelRig } from './veemonQuadrupedsModel'
+import { createBlackWarGreymonVoxelRig, createWarGreymonVoxelRig } from './warGreymonModel'
+import { createWereGarurumonVoxelRig } from './wereGarurumonModel'
+import type { VoxelRigController } from './voxelTypes'
+
+const VOXEL_RIG_BUILDERS: Record<string, () => VoxelRigController> = {
+  Agumon: createAgumonVoxelRig,
+  Koromon: createKoromonVoxelRig,
+  Greymon: createGreymonVoxelRig,
+  Metal_Greymon: createMetalGreymonVoxelRig,
+  War_Greymon: createWarGreymonVoxelRig,
+  Tunomon: createTsunomonVoxelRig,
+  Gabumon: createGabumonVoxelRig,
+  Garurumon: createGarurumonVoxelRig,
+  Were_Garurumon: createWereGarurumonVoxelRig,
+  Metal_Garurumon: createMetalGarurumonVoxelRig,
+  Omegamon: createOmnimonVoxelRig,
+  Tokomon: createTokomonVoxelRig,
+  Patamon: createPatamonVoxelRig,
+  Angemon: createAngemonVoxelRig,
+  Holy_Angemon: createMagnaAngemonVoxelRig,
+  Seraphimon: createSeraphimonVoxelRig,
+  Chibimon: createDemiVeemonVoxelRig,
+  'V-mon': createVeemonVoxelRig,
+  'XV-mon': createExVeemonVoxelRig,
+  Paildramon: createPaildramonVoxelRig,
+  'Imperialdramon(Dragon_Mode)': createImperialdramonVoxelRig,
+  Fladramon: createFlamedramonVoxelRig,
+  Lighdramon: createRaidramonVoxelRig,
+  Magnamon: createMagnamonVoxelRig,
+  Mugendramon: createMachinedramonVoxelRig,
+  Skull_Greymon: createSkullGreymonVoxelRig,
+  Monzaemon: createMonzaemonVoxelRig,
+  Numemon: createNumemonVoxelRig,
+  Andromon: createAndromonVoxelRig,
+  Meramon: createMeramonVoxelRig,
+  Tyranomon: createTyrannomonVoxelRig,
+  Dark_Tyranomon: createDarkTyrannomonVoxelRig,
+  Black_War_Greymon: createBlackWarGreymonVoxelRig,
+  Orgemon: createOgremonVoxelRig,
+  Centalmon: createCentarumonVoxelRig,
+  Drimogemon: createDrimogemonVoxelRig,
+  Cerberumon: createCerberumonVoxelRig,
+  Cres_Garurumon: createCresGarurumonVoxelRig,
+  Pegasmon: createPegasusmonVoxelRig,
+  Prairiemon: createPrairiemonVoxelRig,
+  Siesamon: createSeasarmonVoxelRig,
+  Baalmon: createBaalmonVoxelRig,
+  Caturamon: createCaturamonVoxelRig,
+  Bastemon: createBastemonVoxelRig,
+  Kyukimon: createKyukimonVoxelRig,
+  Hippogriffomon: createHippoGryphonmonVoxelRig,
+  Tyilinmon: createChirinmonVoxelRig,
+  Anubimon: createAnubismonVoxelRig,
+  Kuzuhamon: createKuzuhamonVoxelRig,
+  Duftmon: createLeopardmonVoxelRig,
+  Mitamamon: createMitamamonVoxelRig,
+  Valdurmon: createValdurmonVoxelRig,
+}
+
+export function getRegisteredVoxelSlugs(): string[] {
+  return Object.keys(VOXEL_RIG_BUILDERS)
+}
+
+export function hasInteractiveVoxelModel(
+  species?: Pick<DigimonSpecies, 'imageSlug'> | null
+): boolean {
+  return Boolean(
+    species && Object.prototype.hasOwnProperty.call(VOXEL_RIG_BUILDERS, species.imageSlug)
+  )
+}
+
+export function createVoxelRigForSpecies(
+  species: Pick<DigimonSpecies, 'imageSlug'>
+): VoxelRigController | null {
+  const builder = Object.prototype.hasOwnProperty.call(VOXEL_RIG_BUILDERS, species.imageSlug)
+    ? VOXEL_RIG_BUILDERS[species.imageSlug]
+    : undefined
+  return builder ? builder() : null
+}

@@ -134,7 +134,13 @@ describe('Chat autocomplete (@ and /), BotEmbedCard, and BotsIntegrationsTab', (
       />
     )
     const img = screen.getByRole('img', { name: 'Um Digimon selvagem surgiu no Mundo Digital!' }) as HTMLImageElement
+    expect(img.getAttribute('src')).toBe('/assets/digimon-voxel/Agumon.png')
+
     fireEvent.error(img)
+    const fallbackImg = screen.getByRole('img', { name: 'Um Digimon selvagem surgiu no Mundo Digital!' }) as HTMLImageElement
+    expect(fallbackImg.getAttribute('src')).toBe('https://digi-api.com/images/digimon/w/Agumon.png')
+
+    fireEvent.error(fallbackImg)
     expect(screen.queryByRole('img')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Dica' }))

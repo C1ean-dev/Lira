@@ -4,7 +4,10 @@ import {
   buildDigimonHint,
   findDigimonSpeciesByName,
   getDigimonArtworkUrl,
+  getDigimonFallbackArtworkUrl,
+  getDigimonFallbackArtworkUrlFromSrc,
   getDigimonSpeciesById,
+  resolveDigimonEmbedArtworkUrl,
 } from '../../services/bots/digimonCatalog'
 import { clearProcessedDigibotMessages, parseDigibotInvocation, processDigibotCallTick, processDigibotMessage } from '../../services/bots/digimonEngine'
 import { getDigibotSpaceState, resetDigibotSpaceState } from '../../services/bots/digimonStore'
@@ -34,7 +37,81 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(findDigimonSpeciesByName('piyomon')?.id).toBe(18)
 
     const agumon = getDigimonSpeciesById(2)!
-    expect(getDigimonArtworkUrl(agumon)).toBe('https://digi-api.com/images/digimon/w/Agumon.png')
+    expect(getDigimonArtworkUrl(agumon, '/')).toBe('/assets/digimon-voxel/Agumon.png')
+    expect(getDigimonArtworkUrl(agumon, './')).toBe('./assets/digimon-voxel/Agumon.png')
+    expect(getDigimonFallbackArtworkUrl(agumon)).toBe('https://digi-api.com/images/digimon/w/Agumon.png')
+    expect(resolveDigimonEmbedArtworkUrl('./assets/digimon-voxel/Agumon.png', '/')).toBe('/assets/digimon-voxel/Agumon.png')
+    expect(resolveDigimonEmbedArtworkUrl('/assets/digimon-voxel/Agumon.png', './')).toBe('./assets/digimon-voxel/Agumon.png')
+    expect(resolveDigimonEmbedArtworkUrl('https://digi-api.com/images/digimon/w/Agumon.png', '/')).toBe(
+      '/assets/digimon-voxel/Agumon.png'
+    )
+    expect(getDigimonFallbackArtworkUrlFromSrc('/assets/digimon-voxel/Agumon.png')).toBe(
+      'https://digi-api.com/images/digimon/w/Agumon.png'
+    )
+
+    for (const [id, slug] of [
+      [1, 'Koromon'],
+      [2, 'Agumon'],
+      [3, 'Greymon'],
+      [4, 'Metal_Greymon'],
+      [5, 'War_Greymon'],
+      [6, 'Tunomon'],
+      [7, 'Gabumon'],
+      [8, 'Garurumon'],
+      [9, 'Were_Garurumon'],
+      [10, 'Metal_Garurumon'],
+      [11, 'Omegamon'],
+      [12, 'Tokomon'],
+      [13, 'Patamon'],
+      [14, 'Angemon'],
+      [15, 'Holy_Angemon'],
+      [16, 'Seraphimon'],
+      [43, 'Chibimon'],
+      [44, 'V-mon'],
+      [45, 'XV-mon'],
+      [46, 'Paildramon'],
+      [47, 'Imperialdramon(Dragon_Mode)'],
+      [48, 'Fladramon'],
+      [49, 'Lighdramon'],
+      [50, 'Magnamon'],
+      [92, 'Mugendramon'],
+      [96, 'Skull_Greymon'],
+      [100, 'Monzaemon'],
+      [101, 'Numemon'],
+      [103, 'Andromon'],
+      [104, 'Meramon'],
+      [111, 'Tyranomon'],
+      [112, 'Dark_Tyranomon'],
+      [143, 'Black_War_Greymon'],
+      [97, 'Orgemon'],
+      [114, 'Centalmon'],
+      [118, 'Drimogemon'],
+      [130, 'Cerberumon'],
+      [137, 'Cres_Garurumon'],
+      [126, 'Pegasmon'],
+      [127, 'Prairiemon'],
+      [128, 'Siesamon'],
+      [129, 'Baalmon'],
+      [131, 'Caturamon'],
+      [132, 'Bastemon'],
+      [133, 'Kyukimon'],
+      [134, 'Hippogriffomon'],
+      [135, 'Tyilinmon'],
+      [136, 'Anubimon'],
+      [138, 'Kuzuhamon'],
+      [139, 'Duftmon'],
+      [140, 'Mitamamon'],
+      [141, 'Valdurmon'],
+    ] as const) {
+      const sp = getDigimonSpeciesById(id)!
+      expect(getDigimonArtworkUrl(sp, '/')).toBe(`/assets/digimon-voxel/${slug}.png`)
+    }
+
+    const biyomon = getDigimonSpeciesById(18)!
+    expect(getDigimonArtworkUrl(biyomon, '/')).toBe('https://digi-api.com/images/digimon/w/Piyomon.png')
+    expect(resolveDigimonEmbedArtworkUrl('https://digi-api.com/images/digimon/w/Piyomon.png', '/')).toBe(
+      'https://digi-api.com/images/digimon/w/Piyomon.png'
+    )
     expect(buildDigimonHint('Agumon', () => 0.1)).toContain('A')
   })
 

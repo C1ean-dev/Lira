@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Award,
@@ -65,6 +65,9 @@ import {
   type RpgBarTone,
 } from './DigibotRpgHelpers'
 import { DigibotAnomalyBattleCard } from './DigibotAnomalyBattleCard'
+import { DigimonVoxelModal } from './DigimonVoxelModal'
+import { DigimonVoxelStage, type VoxelActionTrigger } from './DigimonVoxelStage'
+import { hasInteractiveVoxelModel } from './voxel/voxelRegistry'
 
 export interface DigibotRpgScreenProps {
   roomId: string | null | undefined
@@ -116,6 +119,39 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
   const [nickInput, setNickInput] = useState('')
   const [confirmDedigivolve, setConfirmDedigivolve] = useState(false)
   const [confirmReleaseSlot, setConfirmReleaseSlot] = useState<number | null>(null)
+  const [voxelAction, setVoxelAction] = useState<VoxelActionTrigger | null>(null)
+  const [expandedVoxel, setExpandedVoxel] = useState<{
+    species: DigimonSpecies
+    rareGlow?: boolean
+    isSelectedPartner?: boolean
+  } | null>(null)
+  const voxelActionSeqRef = useRef(0)
+  const lastDirectCareTriggerRef = useRef(0)
+  const prevCareSnapshotRef = useRef<{
+    lastCareAt: number
+    uid?: string
+    light: number
+    fury: number
+    harmony: number
+    shadow: number
+    trainedSum: number
+    bond: number
+    stress: number
+  } | null>(null)
+  const prevTrainSnapshotRef = useRef<{
+    uid?: string
+    charges: number
+    trainedSum: number
+  } | null>(null)
+  const prevBattleSnapshotRef = useRef<{
+    battleId?: string
+    turn: number
+  } | null>(null)
+
+  const triggerVoxelAction = (type: VoxelActionTrigger['type']) => {
+    voxelActionSeqRef.current += 1
+    setVoxelAction({ type, id: voxelActionSeqRef.current })
+  }
 
   useEffect(() => {
     setPendingCommands({})
@@ -129,7 +165,143 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
     setConfirmDedigivolve(false)
   }, [selectedDigimon?.uid, selectedDigimon?.nickname])
 
+  useEffect(() => {
+    setVoxelAction(null)
+  }, [selectedDigimon?.uid])
+
+  const selectedTrainedSum = selectedDigimon
+    ? STAT_KEYS.reduce((sum, key) => sum + (selectedDigimon.trainedStats[key] ?? 0), 0)
+    : 0
+
+  useEffect(() => {
+    const careAt = tamer?.lastCareAt ?? 0
+    const nextSnap = {
+      lastCareAt: careAt,
+      uid: selectedDigimon?.uid,
+      light: selectedDigimon?.emotions.light ?? 0,
+      fury: selectedDigimon?.emotions.fury ?? 0,
+      harmony: selectedDigimon?.emotions.harmony ?? 0,
+      shadow: selectedDigimon?.emotions.shadow ?? 0,
+      trainedSum: selectedTrainedSum,
+      bond: selectedDigimon?.bond ?? 0,
+      stress: selectedDigimon?.stress ?? 0,
+    }
+    const prev = prevCareSnapshotRef.current
+    prevCareSnapshotRef.current = nextSnap
+
+    if (!prev || careAt <= prev.lastCareAt || prev.uid !== nextSnap.uid) return
+    if (Date.now() - lastDirectCareTriggerRef.current < 1500) return
+
+    const maxEmotionGain = Math.max(
+      nextSnap.light - prev.light,
+      nextSnap.fury - prev.fury,
+      nextSnap.harmony - prev.harmony,
+      nextSnap.shadow - prev.shadow
+    )
+    const trainedDelta = nextSnap.trainedSum - prev.trainedSum
+    const bondDelta = nextSnap.bond - prev.bond
+    const stressDelta = nextSnap.stress - prev.stress
+
+    if (maxEmotionGain >= 8 || (trainedDelta >= 1 && stressDelta <= -10)) {
+      triggerVoxelAction('eat')
+    } else if (bondDelta >= 8) {
+      triggerVoxelAction('happy')
+    } else if (stressDelta <= -18) {
+      triggerVoxelAction('rest')
+    }
+  }, [
+    tamer?.lastCareAt,
+    selectedDigimon?.uid,
+    selectedDigimon?.emotions.light,
+    selectedDigimon?.emotions.fury,
+    selectedDigimon?.emotions.harmony,
+    selectedDigimon?.emotions.shadow,
+    selectedTrainedSum,
+    selectedDigimon?.bond,
+    selectedDigimon?.stress,
+  ])
+
+  useEffect(() => {
+    const nextTrainSnap = selectedDigimon
+      ? {
+          uid: selectedDigimon.uid,
+          charges: selectedDigimon.trainingCharges,
+          trainedSum: selectedTrainedSum,
+        }
+      : null
+    const prev = prevTrainSnapshotRef.current
+    prevTrainSnapshotRef.current = nextTrainSnap
+
+    if (!prev || !nextTrainSnap || prev.uid !== nextTrainSnap.uid) return
+    if (Date.now() - lastDirectCareTriggerRef.current < 1500) return
+
+    if (nextTrainSnap.charges < prev.charges && nextTrainSnap.trainedSum > prev.trainedSum) {
+      triggerVoxelAction('train')
+    }
+  }, [selectedDigimon?.uid, selectedDigimon?.trainingCharges, selectedTrainedSum])
+
+  useEffect(() => {
+    const battle = tamer?.activeBattle
+    const nextBattleSnap = battle
+      ? { battleId: battle.spawnId, turn: battle.turn }
+      : null
+    const prev = prevBattleSnapshotRef.current
+    prevBattleSnapshotRef.current = nextBattleSnap
+
+    if (!battle || !prev || prev.battleId !== battle.spawnId || battle.turn <= prev.turn) return
+    if (Date.now() - lastDirectCareTriggerRef.current < 1500) return
+
+    const recentLogs = battle.log.slice(-2).join(' ').toLowerCase()
+    if (recentLogs.includes('defendeu') || recentLogs.includes('postura defensiva')) {
+      triggerVoxelAction('defend')
+    } else if (recentLogs.includes('especial')) {
+      triggerVoxelAction('special')
+    } else {
+      triggerVoxelAction('attack')
+    }
+  }, [tamer?.activeBattle?.spawnId, tamer?.activeBattle?.turn, tamer?.activeBattle?.log])
+
   const runCommand = (command: string, pendingKey?: string) => {
+    const trimmed = command.trim().toLowerCase()
+    if (
+      trimmed.startsWith('/care alimentar') ||
+      trimmed.startsWith('/care feed') ||
+      trimmed.startsWith('/care comer')
+    ) {
+      lastDirectCareTriggerRef.current = Date.now()
+      triggerVoxelAction('eat')
+    } else if (trimmed.startsWith('/care carinho') || trimmed.startsWith('/care pet')) {
+      lastDirectCareTriggerRef.current = Date.now()
+      triggerVoxelAction('happy')
+    } else if (trimmed.startsWith('/care descansar') || trimmed.startsWith('/care rest')) {
+      lastDirectCareTriggerRef.current = Date.now()
+      triggerVoxelAction('rest')
+    } else if (trimmed.startsWith('/train')) {
+      lastDirectCareTriggerRef.current = Date.now()
+      triggerVoxelAction('train')
+    } else if (
+      trimmed === '/battle attack' ||
+      trimmed === '/battle a' ||
+      trimmed === '/battle atacar'
+    ) {
+      lastDirectCareTriggerRef.current = Date.now()
+      triggerVoxelAction('attack')
+    } else if (
+      trimmed === '/battle defend' ||
+      trimmed === '/battle d' ||
+      trimmed === '/battle defender'
+    ) {
+      lastDirectCareTriggerRef.current = Date.now()
+      triggerVoxelAction('defend')
+    } else if (
+      trimmed === '/battle special' ||
+      trimmed === '/battle s' ||
+      trimmed === '/battle especial'
+    ) {
+      lastDirectCareTriggerRef.current = Date.now()
+      triggerVoxelAction('special')
+    }
+
     if (pendingKey) {
       setPendingCommands((prev) => ({ ...prev, [pendingKey]: true }))
       setTimeout(() => {
@@ -191,6 +363,14 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
   )
 
   const isSelectedLocked = Boolean(selectedDigimon && !cooldowns.recovery.ready)
+  const prevSelectedLockedRef = useRef(isSelectedLocked)
+
+  useEffect(() => {
+    if (prevSelectedLockedRef.current && !isSelectedLocked) {
+      setVoxelAction((prev) => (prev?.type === 'rest' ? null : prev))
+    }
+    prevSelectedLockedRef.current = isSelectedLocked
+  }, [isSelectedLocked])
   const recoveryLabel = selectedDigimon?.recoveryReason === 'defeat' ? 'Em recuperação' : 'Descansando'
   const isSelectedInActiveBattle = Boolean(
     selectedDigimon && tamer?.activeBattle?.party.some((m) => m.uid === selectedDigimon.uid)
@@ -307,6 +487,9 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
           battleCooldown={cooldowns.battle}
           battleBlockReason={battleBlockReason}
           pendingCommands={pendingCommands}
+          allyVoxelAction={voxelAction}
+          pauseVoxel={Boolean(expandedVoxel)}
+          onExpandVoxel={(sp, rare) => setExpandedVoxel({ species: sp, rareGlow: rare })}
           onRunCommand={runCommand}
           onImageClick={onImageClick}
         />
@@ -388,15 +571,25 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                   className="rounded-lg border border-lira-quiet bg-lira-surface/70 p-2.5 flex flex-col gap-2"
                 >
                   <div className="flex items-center gap-2.5">
-                    <DigimonSprite
-                      species={sp}
-                      size="md"
-                      onClick={
-                        onImageClick
-                          ? () => onImageClick({ url: getDigimonArtworkUrl(sp), name: sp.name })
-                          : undefined
-                      }
-                    />
+                    {hasInteractiveVoxelModel(sp) ? (
+                      <DigimonVoxelStage
+                        species={sp}
+                        size="md"
+                        interactive={false}
+                        paused={Boolean(expandedVoxel)}
+                        onClick={() => setExpandedVoxel({ species: sp })}
+                      />
+                    ) : (
+                      <DigimonSprite
+                        species={sp}
+                        size="md"
+                        onClick={
+                          onImageClick
+                            ? () => onImageClick({ url: getDigimonArtworkUrl(sp), name: sp.name })
+                            : undefined
+                        }
+                      />
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="font-display font-bold text-sm text-lira-ink">{sp.name}</div>
                       <div className="text-[10px] text-lira-muted">
@@ -440,21 +633,40 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
           <div className="rounded-xl border border-lira-rule bg-lira-panel/95 p-3 space-y-3">
             <div className="flex flex-col sm:flex-row gap-3">
               {/* Left Pedestal */}
-              <div className="flex sm:flex-col items-center gap-2.5 sm:w-28 shrink-0">
-                <DigimonSprite
-                  species={selectedSpecies}
-                  size="lg"
-                  rareGlow={selectedDigimon.rareData}
-                  onClick={
-                    onImageClick
-                      ? () =>
-                          onImageClick({
-                            url: getDigimonArtworkUrl(selectedSpecies),
-                            name: selectedSpecies.name,
-                          })
-                      : undefined
-                  }
-                />
+              <div className="flex sm:flex-col items-center gap-2.5 sm:w-32 shrink-0">
+                {hasInteractiveVoxelModel(selectedSpecies) ? (
+                  <DigimonVoxelStage
+                    species={selectedSpecies}
+                    action={voxelAction}
+                    resting={isSelectedLocked}
+                    size="lg"
+                    rareGlow={selectedDigimon.rareData}
+                    interactive={false}
+                    paused={Boolean(expandedVoxel)}
+                    onClick={() =>
+                      setExpandedVoxel({
+                        species: selectedSpecies,
+                        rareGlow: selectedDigimon.rareData,
+                        isSelectedPartner: true,
+                      })
+                    }
+                  />
+                ) : (
+                  <DigimonSprite
+                    species={selectedSpecies}
+                    size="lg"
+                    rareGlow={selectedDigimon.rareData}
+                    onClick={
+                      onImageClick
+                        ? () =>
+                            onImageClick({
+                              url: getDigimonArtworkUrl(selectedSpecies),
+                              name: selectedSpecies.name,
+                            })
+                        : undefined
+                    }
+                  />
+                )}
                 <div className="flex flex-wrap sm:justify-center gap-1 text-[9px] font-bold">
                   <span className="px-1.5 py-0.5 rounded bg-lira-surface border border-lira-quiet text-lira-ink">
                     {selectedSpecies.stage}
@@ -1267,6 +1479,15 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
             </TabsContent>
           </Tabs>
         </>
+      )}
+
+      {expandedVoxel && (
+        <DigimonVoxelModal
+          species={expandedVoxel.species}
+          resting={Boolean(expandedVoxel.isSelectedPartner && isSelectedLocked)}
+          rareGlow={expandedVoxel.rareGlow}
+          onClose={() => setExpandedVoxel(null)}
+        />
       )}
     </div>
   )

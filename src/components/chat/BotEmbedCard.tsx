@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import type { ChatBotEmbed, ChatBotEmbedAction } from '../../types/chat'
 import { formatCooldownLabel, type CooldownEntry } from '../../services/bots/digimonCooldowns'
+import {
+  getDigimonFallbackArtworkUrlFromSrc,
+  resolveDigimonEmbedArtworkUrl,
+} from '../../services/bots/digimonCatalog'
 
 interface Props {
   embed: ChatBotEmbed
@@ -31,21 +35,28 @@ export function renderBotInlineFormatting(text: string): React.ReactNode[] {
 }
 
 export const BotEmbedCard: React.FC<Props> = ({ embed, onAction, onImageClick, getActionCooldown }) => {
-  const [imageSrc, setImageSrc] = useState<string | undefined>(embed.imageUrl)
-  const [thumbSrc, setThumbSrc] = useState<string | undefined>(embed.thumbnailUrl)
+  const [imageSrc, setImageSrc] = useState<string | undefined>(() =>
+    resolveDigimonEmbedArtworkUrl(embed.imageUrl)
+  )
+  const [thumbSrc, setThumbSrc] = useState<string | undefined>(() =>
+    resolveDigimonEmbedArtworkUrl(embed.thumbnailUrl)
+  )
 
   useEffect(() => {
-    setImageSrc(embed.imageUrl)
+    setImageSrc(resolveDigimonEmbedArtworkUrl(embed.imageUrl))
   }, [embed.imageUrl])
 
   useEffect(() => {
-    setThumbSrc(embed.thumbnailUrl)
+    setThumbSrc(resolveDigimonEmbedArtworkUrl(embed.thumbnailUrl))
   }, [embed.thumbnailUrl])
 
   const handleImageError = (
     setter: React.Dispatch<React.SetStateAction<string | undefined>>
   ) => {
-    setter(undefined)
+    setter((prev) => {
+      const fallback = getDigimonFallbackArtworkUrlFromSrc(prev)
+      return fallback && fallback !== prev ? fallback : undefined
+    })
   }
 
   return (
