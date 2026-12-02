@@ -91,6 +91,27 @@ export const MAX_TAMER_DIGIMONS = 5
 
 const memorySpaces = new Map<string, DigibotSpaceState>()
 
+let stateVersion = 0
+const stateListeners = new Set<() => void>()
+
+function notifyDigibotStateListeners(): void {
+  stateVersion += 1
+  for (const listener of stateListeners) {
+    listener()
+  }
+}
+
+export function subscribeDigibotState(listener: () => void): () => void {
+  stateListeners.add(listener)
+  return () => {
+    stateListeners.delete(listener)
+  }
+}
+
+export function getDigibotStateVersion(): number {
+  return stateVersion
+}
+
 function createDefaultSpaceState(rng: () => number = Math.random): DigibotSpaceState {
   return {
     activeSpawn: null,
@@ -259,6 +280,7 @@ export function saveDigibotSpaceState(roomId: string | null | undefined, state: 
   const all = readAllStoredSpaces()
   all[key] = state
   writeAllStoredSpaces(all)
+  notifyDigibotStateListeners()
 }
 
 export function exportDigibotSpaceState(roomId?: string | null): DigibotSpaceState {
@@ -282,6 +304,7 @@ export function importDigibotSpaceState(roomId: string | null | undefined, incom
   const all = readAllStoredSpaces()
   all[key] = normalized
   writeAllStoredSpaces(all)
+  notifyDigibotStateListeners()
   return true
 }
 
@@ -297,6 +320,7 @@ export function resetDigibotSpaceState(roomId?: string | null): void {
   const all = readAllStoredSpaces()
   delete all[key]
   writeAllStoredSpaces(all)
+  notifyDigibotStateListeners()
 }
 
 export function rollDigimonIvs(rng: () => number = Math.random): { ivs: DigimonIvs; ivPercent: number } {
