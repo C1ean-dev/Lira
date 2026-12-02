@@ -182,9 +182,9 @@ A lista abaixo cobre **100% do catálogo** (`#1` a `#148` em [`digimonCatalog.ts
 | **Onda 2** | Ramificações das teias dos 4 Iniciais Primários | 31 | **31** |
 | **Onda 3** | Demais 8 Iniciais Escolhíveis (`ALLOWED_PICK_STARTER_IDS`) e suas linhas | 41 | **41** |
 | **Onda 4** | Parceiros de Adventure 02 e Tamers secundários | 15 | **15** |
-| **Onda 5** | Clássicos da Ilha Arquivo, Trevas & Vilões | 32 | 0 |
+| **Onda 5** | Clássicos da Ilha Arquivo, Trevas & Vilões | 32 | **32** |
 | **Onda 6** | Royal Knights & Modernos | 5 | 0 |
-| **Total** | **Catálogo Completo** | **148** | **111 / 148** |
+| **Total** | **Catálogo Completo** | **148** | **143 / 148** |
 
 ---
 
@@ -362,40 +362,40 @@ Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) 
 ### Onda 5 — Clássicos da Ilha Arquivo, Trevas & Vilões (32)
 
 #### Clássicos & Selvagens da Ilha Arquivo
-- [ ] `#78` **Elecmon** (`Rookie` • `Data`) — slug: `Elecmon`
-- [ ] `#79` **Leomon** (`Champion` • `Vaccine`) — slug: `Leomon`
-- [ ] `#80` **SaberLeomon** (`Mega` • `Data`) — slug: `Saber_Leomon`
-- [ ] `#81` **Betamon** (`Rookie` • `Virus`) — slug: `Betamon`
-- [ ] `#82` **Seadramon** (`Champion` • `Data`) — slug: `Seadramon`
-- [ ] `#83` **MegaSeadramon** (`Ultimate` • `Data`) — slug: `Mega_Seadramon`
-- [ ] `#84` **MetalSeadramon** (`Mega` • `Data`) — slug: `Metal_Seadramon`
-- [ ] `#98` **Kuwagamon** (`Champion` • `Virus`) — slug: `Kuwagamon`
-- [ ] `#99` **Airdramon** (`Champion` • `Vaccine`) — slug: `Airdramon`
-- [ ] `#102` **Sukamon** (`Champion` • `Virus`) — slug: `Sukamon`
-- [ ] `#105` **Wizardmon** (`Champion` • `Data`) — slug: `Wizarmon`
-- [ ] `#106` **Gotsumon** (`Rookie` • `Data`) — slug: `Gottsumon`
-- [ ] `#107` **Gazimon** (`Rookie` • `Virus`) — slug: `Gazimon`
-- [ ] `#108` **Candlemon** (`Rookie` • `Data`) — slug: `Candmon`
-- [ ] `#109` **Bakemon** (`Champion` • `Virus`) — slug: `Bakemon`
-- [ ] `#110` **Phantomon** (`Ultimate` • `Virus`) — slug: `Fantomon`
-- [ ] `#113` **Unimon** (`Champion` • `Vaccine`) — slug: `Unimon`
-- [ ] `#115` **Frigimon** (`Champion` • `Vaccine`) — slug: `Yukidarumon`
-- [ ] `#116` **Whamon** (`Champion` • `Vaccine`) — slug: `Whamon`
-- [ ] `#117` **Shellmon** (`Champion` • `Data`) — slug: `Shellmon`
-- [ ] `#119` **Mojyamon** (`Champion` • `Vaccine`) — slug: `Mojyamon`
-- [ ] `#120` **Vegiemon** (`Champion` • `Virus`) — slug: `Vegimon`
+- [x] `#78` **Elecmon** (`Rookie` • `Data`) — slug: `Elecmon` *(leque de cauda com 9 plumas; especial: Super Thunder Strike)*
+- [x] `#79` **Leomon** (`Champion` • `Vaccine`) — slug: `Leomon` *(juba laranja e espada na mão; especial: Fist of the Beast King)*
+- [x] `#80` **SaberLeomon** (`Mega` • `Data`) — slug: `Saber_Leomon` *(presas de sabre brancas e juba; especial: Howling Crusher)*
+- [x] `#81` **Betamon** (`Rookie` • `Virus`) — slug: `Betamon` *(barbatana dorsal carmesim; especial: Electric Shock)*
+- [x] `#82` **Seadramon** (`Champion` • `Data`) — slug: `Seadramon` *(serpente marinha com elmo dourado; especial: Ice Arrow)*
+- [x] `#83` **MegaSeadramon** (`Ultimate` • `Data`) — slug: `Mega_Seadramon` *(chifre prateado e armadura carmesim; especial: Lightning Javelin)*
+- [x] `#84` **MetalSeadramon** (`Mega` • `Data`) — slug: `Metal_Seadramon` *(Chrome Digizoid dourado e laser nasal; especial: River of Power)*
+- [x] `#98` **Kuwagamon** (`Champion` • `Virus`) — slug: `Kuwagamon` *(pinças gigantes brancas e asas; especial: Scissor Claw)*
+- [x] `#99` **Airdramon** (`Champion` • `Vaccine`) — slug: `Airdramon` *(serpente alada com elmo de osso; especial: Spinning Needle)*
+- [x] `#102` **Sukamon** (`Champion` • `Virus`) — slug: `Sukamon` *(slime amarelo espiralado; especial: Poop Toss)*
+- [x] `#105` **Wizardmon** (`Champion` • `Data`) — slug: `Wizarmon` *(chapéu roxo, cachecol vermelho e cajado solar; especial: Thunder Cloud)*
+- [x] `#106` **Gotsumon** (`Rookie` • `Data`) — slug: `Gottsumon` *(golem de rocha cinza; especial: Rock Fist)*
+- [x] `#107` **Gazimon** (`Rookie` • `Virus`) — slug: `Gazimon` *(orelhas longas cinza e garras; especial: Electric Stun)*
+- [x] `#108` **Candlemon** (`Rookie` • `Data`) — slug: `Candmon` *(vela creme com chama viva no topo; especial: Bonfire)*
+- [x] `#109` **Bakemon** (`Champion` • `Virus`) — slug: `Bakemon` *(fantasma de lençol branco; especial: Evil Charm)*
+- [x] `#110` **Phantomon** (`Ultimate` • `Virus`) — slug: `Fantomon` *(ceifador de manto carmesim e foice; especial: Soul Chopper)*
+- [x] `#113` **Unimon** (`Champion` • `Vaccine`) — slug: `Unimon` *(unicórnio alado branco com crina ciano; especial: Aerial Attack)*
+- [x] `#115` **Frigimon** (`Champion` • `Vaccine`) — slug: `Yukidarumon` *(boneco de neve com nariz de cenoura e cachecol; especial: Sub Zero Ice Punch)*
+- [x] `#116` **Whamon** (`Champion` • `Vaccine`) — slug: `Whamon` *(baleia azul-profunda com barriga creme; especial: Blasting Spout)*
+- [x] `#117` **Shellmon** (`Champion` • `Data`) — slug: `Shellmon` *(fera rosa com concha espiral turquesa; especial: Hydro Pressure)*
+- [x] `#119` **Mojyamon** (`Champion` • `Vaccine`) — slug: `Mojyamon` *(yeti branco com osso ornamental; especial: Bone Boomerang)*
+- [x] `#120` **Vegiemon** (`Champion` • `Virus`) — slug: `Vegimon` *(planta carnívora com sorriso dentuço; especial: Sweet Breath)*
 
 #### Trevas & Vilões Icônicos
-- [ ] `#85` **DemiDevimon** (`Rookie` • `Virus`) — slug: `Pico_Devimon`
-- [ ] `#86` **Devimon** (`Champion` • `Virus`) — slug: `Devimon`
-- [ ] `#87` **Myotismon** (`Ultimate` • `Virus`) — slug: `Vamdemon`
-- [ ] `#88` **VenomMyotismon** (`Mega` • `Virus`) — slug: `Venom_Vamdemon`
-- [ ] `#89` **Piedmon** (`Mega` • `Virus`) — slug: `Piemon`
-- [ ] `#90` **Etemon** (`Ultimate` • `Virus`) — slug: `Etemon`
-- [ ] `#91` **MetalEtemon** (`Mega` • `Virus`) — slug: `Metal_Etemon`
-- [ ] `#93` **Puppetmon** (`Mega` • `Virus`) — slug: `Pinochimon`
-- [ ] `#94` **Apocalymon** (`Mega` • `Unknown`) — slug: `Apocalymon`
-- [ ] `#95` **Diaboromon** (`Mega` • `Unknown`) — slug: `Diablomon`
+- [x] `#85` **DemiDevimon** (`Rookie` • `Virus`) — slug: `Pico_Devimon` *(morcego marinho com marca de caveira; especial: Demi Dart)*
+- [x] `#86` **Devimon** (`Champion` • `Virus`) — slug: `Devimon` *(anjo caído negro com asas de morcego e emblema no peito; especial: Death Claw)*
+- [x] `#87` **Myotismon** (`Ultimate` • `Virus`) — slug: `Vamdemon` *(vampiro com máscara azul e capa carmesim; especial: Grisly Wing)*
+- [x] `#88` **VenomMyotismon** (`Mega` • `Virus`) — slug: `Venom_Vamdemon` *(titã demônio com olho no abdômen e asas roxas; especial: Venom Infuse)*
+- [x] `#89` **Piedmon** (`Mega` • `Virus`) — slug: `Piemon` *(bobo-da-corte preto/branco com Trump Swords; especial: Trump Sword)*
+- [x] `#90` **Etemon** (`Ultimate` • `Virus`) — slug: `Etemon` *(macaco laranja de óculos escuros; especial: Dark Network)*
+- [x] `#91` **MetalEtemon** (`Mega` • `Virus`) — slug: `Metal_Etemon` *(Chrome Digizoid prateado e óculos escuros; especial: Dark Spirits Deluxe)*
+- [x] `#93` **Puppetmon** (`Mega` • `Virus`) — slug: `Pinochimon` *(marionete de nariz longo e Bullet Hammer; especial: Puppet Pummel)*
+- [x] `#94` **Apocalymon** (`Mega` • `Unknown`) — slug: `Apocalymon` *(poliedro sombrio com torso pálido; especial: Darkness Zone)*
+- [x] `#95` **Diaboromon** (`Mega` • `Unknown`) — slug: `Diablomon` *(demônio cibernético esguio com núcleo dourado; especial: Web Wrecker)*
 
 ---
 

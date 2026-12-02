@@ -30,7 +30,48 @@ import {
   createDrimogemonVoxelRig,
   createOgremonVoxelRig,
 } from './gabumonBranchBipeds'
-import { createCentarumonVoxelRig, createCerberumonVoxelRig } from './gabumonBranchQuadrupeds'
+import {
+  createCentarumonVoxelRig,
+  createCerberumonVoxelRig,
+} from './gabumonBranchQuadrupeds'
+import {
+  createApocalymonVoxelRig,
+  createDemiDevimonVoxelRig,
+  createDevimonVoxelRig,
+  createDiaboromonVoxelRig,
+  createEtemonVoxelRig,
+  createMetalEtemonVoxelRig,
+  createMyotismonVoxelRig,
+  createPiedmonVoxelRig,
+  createPuppetmonVoxelRig,
+  createVenomMyotismonVoxelRig,
+} from './darkVillainsModels'
+import {
+  createBetamonVoxelRig,
+  createElecmonVoxelRig,
+  createLeomonVoxelRig,
+  createMegaSeadramonVoxelRig,
+  createMetalSeadramonVoxelRig,
+  createSaberLeomonVoxelRig,
+  createSeadramonVoxelRig,
+  createShellmonVoxelRig,
+  createWhamonVoxelRig,
+} from './fileIslandBeastsModels'
+import {
+  createAirdramonVoxelRig,
+  createBakemonVoxelRig,
+  createCandlemonVoxelRig,
+  createFrigimonVoxelRig,
+  createGazimonVoxelRig,
+  createGotsumonVoxelRig,
+  createKuwagamonVoxelRig,
+  createMojyamonVoxelRig,
+  createPhantomonVoxelRig,
+  createSukamonVoxelRig,
+  createUnimonVoxelRig,
+  createVegiemonVoxelRig,
+  createWizardmonVoxelRig,
+} from './fileIslandWildsModels'
 import { createGarurumonVoxelRig, createMetalGarurumonVoxelRig } from './garurumonModel'
 import { createGreymonVoxelRig } from './greymonModel'
 import {
@@ -254,6 +295,38 @@ const VOXEL_RIG_BUILDERS: Record<string, () => VoxelRigController> = {
   Wendimon: createWendigomonVoxelRig,
   Andiramon: createAntylamonVoxelRig,
   'Cherubimon_(Virtue)': createCherubimonVoxelRig,
+  Elecmon: createElecmonVoxelRig,
+  Leomon: createLeomonVoxelRig,
+  Saber_Leomon: createSaberLeomonVoxelRig,
+  Betamon: createBetamonVoxelRig,
+  Seadramon: createSeadramonVoxelRig,
+  Mega_Seadramon: createMegaSeadramonVoxelRig,
+  Metal_Seadramon: createMetalSeadramonVoxelRig,
+  Whamon: createWhamonVoxelRig,
+  Shellmon: createShellmonVoxelRig,
+  Kuwagamon: createKuwagamonVoxelRig,
+  Airdramon: createAirdramonVoxelRig,
+  Sukamon: createSukamonVoxelRig,
+  Wizarmon: createWizardmonVoxelRig,
+  Gottsumon: createGotsumonVoxelRig,
+  Gazimon: createGazimonVoxelRig,
+  Candmon: createCandlemonVoxelRig,
+  Bakemon: createBakemonVoxelRig,
+  Fantomon: createPhantomonVoxelRig,
+  Unimon: createUnimonVoxelRig,
+  Yukidarumon: createFrigimonVoxelRig,
+  Mojyamon: createMojyamonVoxelRig,
+  Vegimon: createVegiemonVoxelRig,
+  Pico_Devimon: createDemiDevimonVoxelRig,
+  Devimon: createDevimonVoxelRig,
+  Vamdemon: createMyotismonVoxelRig,
+  Venom_Vamdemon: createVenomMyotismonVoxelRig,
+  Piemon: createPiedmonVoxelRig,
+  Etemon: createEtemonVoxelRig,
+  Metal_Etemon: createMetalEtemonVoxelRig,
+  Pinochimon: createPuppetmonVoxelRig,
+  Apocalymon: createApocalymonVoxelRig,
+  Diablomon: createDiaboromonVoxelRig,
 }
 
 export function getRegisteredVoxelSlugs(): string[] {

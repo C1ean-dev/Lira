@@ -138,6 +138,11 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
       'Wormmon', 'Stingmon', 'Hawkmon', 'Aquilamon', 'Silphymon', 'Valkyrimon',
       'Armadimon', 'Ankylomon', 'Shakkoumon',
       'Impmon', 'Beelzebumon', 'Lopmon', 'Wendimon', 'Andiramon', 'Cherubimon_(Virtue)',
+      'Elecmon', 'Leomon', 'Saber_Leomon', 'Betamon', 'Seadramon', 'Mega_Seadramon', 'Metal_Seadramon',
+      'Whamon', 'Shellmon', 'Kuwagamon', 'Airdramon', 'Sukamon', 'Wizarmon', 'Gottsumon', 'Gazimon',
+      'Candmon', 'Bakemon', 'Fantomon', 'Unimon', 'Yukidarumon', 'Mojyamon', 'Vegimon',
+      'Pico_Devimon', 'Devimon', 'Vamdemon', 'Venom_Vamdemon', 'Piemon', 'Etemon', 'Metal_Etemon',
+      'Pinochimon', 'Apocalymon', 'Diablomon',
     ]))
 
     for (const slug of slugs) {
