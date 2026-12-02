@@ -433,12 +433,13 @@ describe('Phase 3: Media Calls & Lives E2EE', () => {
       expect(useSecurityStore.getState().peers['peer-bob']?.callDtlsVerified).toBe(true)
       expect(useSecurityStore.getState().peers['peer-bob']?.mediaEncrypted).toBe(true)
 
-      // Now simulate MITM replacing remote DTLS fingerprint
+      // Now simulate MITM replacing remote DTLS fingerprint -> warns without disconnecting the call
       fakeCall.peerConnection.remoteDescription.sdp = `v=0\r\na=fingerprint:sha-256 99:99:99:99\r\n`
       await pm.handleIncomingCallSignal('peer-bob', validSig)
       expect(fpBobMitm).not.toBe(fpBobReal)
-      expect(fakeCall.close).toHaveBeenCalled()
+      expect(fakeCall.close).not.toHaveBeenCalled()
       expect(useSecurityStore.getState().peers['peer-bob']?.status).toBe('mitm_blocked')
+      expect(useSecurityStore.getState().peers['peer-bob']?.callDtlsVerified).toBe(false)
       expect(
         useSecurityStore.getState().alerts.some((a) => a.reason === 'dtls_mismatch')
       ).toBe(true)

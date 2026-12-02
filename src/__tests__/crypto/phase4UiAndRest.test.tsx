@@ -349,6 +349,51 @@ describe('Phase 4 — Security UI & Encrypted DM Storage at Rest', () => {
     )
     expect(agg.status).toBe('encrypted')
     expect(agg.mediaEncryptedCount).toBe(2)
+    expect(agg.lowIntegrityPeers).toEqual([])
+  })
+
+  it('deduplicates security alerts, reports lowIntegrityPeers, and renders clock skew warnings cleanly', () => {
+    const store = useSecurityStore.getState()
+    store.recordAlert({
+      peerId: 'peer-skew',
+      reason: 'timestamp_skew',
+      message: 'Alice: Timestamp do handshake E2EE fora da janela permitida.',
+    })
+    store.recordAlert({
+      peerId: 'peer-skew',
+      reason: 'timestamp_skew',
+      message: 'Alice: Timestamp do handshake E2EE fora da janela permitida. A participação na chamada continua permitida sem E2EE.',
+    })
+    expect(useSecurityStore.getState().alerts).toHaveLength(1)
+
+    render(<SecurityAlertBanner />)
+    expect(screen.getByText('Integridade não verificada (relógio)')).toBeTruthy()
+
+    const agg = aggregatePeersSecurity(
+      {
+        p1: { peerId: 'p1', status: 'verified', mediaEncrypted: true, updatedAt: 1 },
+        'peer-skew': {
+          peerId: 'peer-skew',
+          status: 'mitm_blocked',
+          mediaEncrypted: false,
+          reason: 'Timestamp do handshake E2EE fora da janela permitida.',
+          updatedAt: 2,
+        },
+      },
+      [
+        { id: 'p1', name: 'Bob' },
+        { id: 'peer-skew', name: 'Alice' },
+      ],
+      true
+    )
+    expect(agg.status).toBe('mitm_blocked')
+    expect(agg.lowIntegrityPeers).toEqual([
+      {
+        peerId: 'peer-skew',
+        displayName: 'Alice',
+        reason: 'Timestamp do handshake E2EE fora da janela permitida.',
+      },
+    ])
   })
 
   it('renders icon-only PeerSecurityIconButton (lock before verify, shield after) and opens modal on click', () => {

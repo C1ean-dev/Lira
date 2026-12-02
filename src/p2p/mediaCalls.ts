@@ -56,6 +56,7 @@ export interface TransportSwitchCallMetadata {
   liraTransportSwitch?: 'direct' | 'turn'
   replacesConnectionId?: string
   switchSource?: 'manual' | 'auto'
+  e2eeMedia?: boolean
 }
 
 export interface MakeBeforeBreakSwitchResult {
@@ -1144,6 +1145,7 @@ export class MediaCallHandler {
     mediaCalls,
     target,
     source = 'manual',
+    e2eeMedia,
     endMediaCallWithPeer,
     onCallConnected,
     onPeerConnectionReady,
@@ -1155,6 +1157,7 @@ export class MediaCallHandler {
     mediaCalls: Map<string, MediaConnection>
     target: 'direct' | 'turn'
     source?: 'manual' | 'auto'
+    e2eeMedia?: boolean
     endMediaCallWithPeer: (peerId: string) => void
     onCallConnected?: (peerId: string) => void
     onPeerConnectionReady?: (peerId: string, pc: RTCPeerConnection, call: MediaConnection) => boolean | void
@@ -1194,6 +1197,7 @@ export class MediaCallHandler {
       liraTransportSwitch: target,
       replacesConnectionId: existingCall.connectionId,
       switchSource: source,
+      ...(e2eeMedia !== undefined ? { e2eeMedia } : {}),
     }
 
     let call: MediaConnection | undefined
@@ -1310,6 +1314,9 @@ export class MediaCallHandler {
       const replacingDegradedTurn = getConnectionTransportInfo(existing)?.iceRestartPending === true &&
         (previousPc?.connectionState !== 'connected' ||
           (previousPc.iceConnectionState !== 'connected' && previousPc.iceConnectionState !== 'completed'))
+      const incomingUnprotectedFallback =
+        (call.metadata as { e2eeMedia?: boolean } | undefined)?.e2eeMedia === false &&
+        (existing as unknown as { metadata?: { e2eeMedia?: boolean } })?.metadata?.e2eeMedia === true
       const startedAt = callStartedAt.get(existing)
       const previousAgeMs = startedAt === undefined ? undefined : Date.now() - startedAt
       const stillNegotiating = !isDjBot && previousDirection === 'in' &&
@@ -1321,7 +1328,7 @@ export class MediaCallHandler {
         previousDirection, previousAgeMs, previousIceState: previousPc?.iceConnectionState,
         previousConnectionState: previousPc?.connectionState,
       }
-      if (!replacingDegradedTurn && (stillNegotiating || resolveCallGlare(myId, call.peer, previousDirection) === 'drop-incoming')) {
+      if (!replacingDegradedTurn && !incomingUnprotectedFallback && (stillNegotiating || resolveCallGlare(myId, call.peer, previousDirection) === 'drop-incoming')) {
         diagLog('p2p', 'call.duplicate-dropped', {
           ...duplicate, reason: stillNegotiating ? 'existing-incoming-negotiating' : 'outgoing-glare',
         }, call.connectionId)
@@ -1457,7 +1464,8 @@ export class MediaCallHandler {
     mediaCalls: Map<string, MediaConnection>,
     endMediaCallWithPeer: (peerId: string) => void,
     onCallConnected?: (peerId: string) => void,
-    onPeerConnectionReady?: (peerId: string, pc: RTCPeerConnection, call: MediaConnection) => boolean | void
+    onPeerConnectionReady?: (peerId: string, pc: RTCPeerConnection, call: MediaConnection) => boolean | void,
+    getCallMetadata?: (peerId: string) => Record<string, unknown> | undefined
   ) {
     if (remotePlayer.isDjBot || remotePlayer.id.startsWith('dj-')) {
       return
@@ -1508,8 +1516,10 @@ export class MediaCallHandler {
         })
 
         let call: MediaConnection | undefined
+        const callMetadata = getCallMetadata?.(remotePlayer.id)
         try {
           call = peer.call(remotePlayer.id, streamToSend, {
+            ...(callMetadata ? { metadata: callMetadata } : {}),
             sdpTransform: (sdp: string) => opusVoiceSdp(MediaCallHandler.zoneVideoSdp(sdp, mediaCalls, remotePlayer.id)),
           })
         } catch (error) {
@@ -1538,14 +1548,15 @@ export class MediaCallHandler {
           attemptRedialIfEligible: () => {
             const curRemote = useGameStore.getState().remotePlayers[remotePlayer.id]
             if (curRemote) {
-              if (onPeerConnectionReady) {
+              if (onPeerConnectionReady || getCallMetadata) {
                 MediaCallHandler.checkZoneCallEligibility(
                   curRemote,
                   peer,
                   mediaCalls,
                   endMediaCallWithPeer,
                   onCallConnected,
-                  onPeerConnectionReady
+                  onPeerConnectionReady,
+                  getCallMetadata
                 )
               } else {
                 MediaCallHandler.checkZoneCallEligibility(
@@ -1604,21 +1615,23 @@ export class MediaCallHandler {
     mediaCalls: Map<string, MediaConnection>,
     endMediaCallWithPeer: (peerId: string) => void,
     onCallConnected?: (peerId: string) => void,
-    onPeerConnectionReady?: (peerId: string, pc: RTCPeerConnection, call: MediaConnection) => boolean | void
+    onPeerConnectionReady?: (peerId: string, pc: RTCPeerConnection, call: MediaConnection) => boolean | void,
+    getCallMetadata?: (peerId: string) => Record<string, unknown> | undefined
   ) {
     MediaCallHandler.callRetryCounts.delete(remotePlayer.id)
     MediaCallHandler.clearCallRetryTimer(remotePlayer.id)
     MediaCallHandler.clearIceDisconnectTimer(remotePlayer.id)
     endMediaCallWithPeer(remotePlayer.id)
     useGameStore.getState().setCallState(remotePlayer.id, 'idle')
-    if (onPeerConnectionReady) {
+    if (onPeerConnectionReady || getCallMetadata) {
       MediaCallHandler.checkZoneCallEligibility(
         remotePlayer,
         peer,
         mediaCalls,
         endMediaCallWithPeer,
         onCallConnected,
-        onPeerConnectionReady
+        onPeerConnectionReady,
+        getCallMetadata
       )
     } else {
       MediaCallHandler.checkZoneCallEligibility(

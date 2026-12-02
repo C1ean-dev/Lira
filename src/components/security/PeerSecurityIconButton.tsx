@@ -38,7 +38,7 @@ function getIconMeta(status: PeerSecurityStatus): {
       return {
         Icon: ShieldAlert,
         colorClass: 'text-lira-error hover:bg-lira-error/15 animate-pulse',
-        tooltip: 'Conexão bloqueada (anti-MITM) — clique para detalhes',
+        tooltip: 'Integridade não verificada (chamada sem E2EE) — clique para detalhes',
       }
     case 'encrypted':
       return {
