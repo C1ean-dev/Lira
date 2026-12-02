@@ -633,6 +633,21 @@ const VOXEL_ARTWORK_BY_SLUG: Record<string, string> = {
   Kyubimon: 'Kyubimon.png',
   Taomon: 'Taomon.png',
   Sakuyamon: 'Sakuyamon.png',
+  Wormmon: 'Wormmon.png',
+  Stingmon: 'Stingmon.png',
+  Hawkmon: 'Hawkmon.png',
+  Aquilamon: 'Aquilamon.png',
+  Silphymon: 'Silphymon.png',
+  Valkyrimon: 'Valkyrimon.png',
+  Armadimon: 'Armadimon.png',
+  Ankylomon: 'Ankylomon.png',
+  Shakkoumon: 'Shakkoumon.png',
+  Impmon: 'Impmon.png',
+  Beelzebumon: 'Beelzebumon.png',
+  Lopmon: 'Lopmon.png',
+  Wendimon: 'Wendimon.png',
+  Andiramon: 'Andiramon.png',
+  'Cherubimon_(Virtue)': 'Cherubimon_(Virtue).png',
 }
 
 const SLUG_BY_VOXEL_FILE = new Map<string, string>(

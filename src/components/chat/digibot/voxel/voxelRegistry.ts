@@ -1,4 +1,15 @@
 import type { DigimonSpecies } from '../../../../services/bots/digimonCatalog'
+import {
+  createAnkylomonVoxelRig,
+  createAquilamonVoxelRig,
+  createArmadillomonVoxelRig,
+  createHawkmonVoxelRig,
+  createShakkoumonVoxelRig,
+  createSilphymonVoxelRig,
+  createStingmonVoxelRig,
+  createValkyrimonVoxelRig,
+  createWormmonVoxelRig,
+} from './adventure02Models'
 import { createAgumonVoxelRig } from './agumonModel'
 import {
   createAndromonVoxelRig,
@@ -77,6 +88,14 @@ import {
   createSeasarmonVoxelRig,
 } from './patamonBranchQuadrupeds'
 import { createPatamonVoxelRig } from './patamonModel'
+import {
+  createAntylamonVoxelRig,
+  createBeelzemonVoxelRig,
+  createCherubimonVoxelRig,
+  createImpmonVoxelRig,
+  createLopmonVoxelRig,
+  createWendigomonVoxelRig,
+} from './tamersSecondaryModels'
 import {
   createBiyomonVoxelRig,
   createBirdramonVoxelRig,
@@ -220,6 +239,21 @@ const VOXEL_RIG_BUILDERS: Record<string, () => VoxelRigController> = {
   Kyubimon: createKyubimonVoxelRig,
   Taomon: createTaomonVoxelRig,
   Sakuyamon: createSakuyamonVoxelRig,
+  Wormmon: createWormmonVoxelRig,
+  Stingmon: createStingmonVoxelRig,
+  Hawkmon: createHawkmonVoxelRig,
+  Aquilamon: createAquilamonVoxelRig,
+  Silphymon: createSilphymonVoxelRig,
+  Valkyrimon: createValkyrimonVoxelRig,
+  Armadimon: createArmadillomonVoxelRig,
+  Ankylomon: createAnkylomonVoxelRig,
+  Shakkoumon: createShakkoumonVoxelRig,
+  Impmon: createImpmonVoxelRig,
+  Beelzebumon: createBeelzemonVoxelRig,
+  Lopmon: createLopmonVoxelRig,
+  Wendimon: createWendigomonVoxelRig,
+  Andiramon: createAntylamonVoxelRig,
+  'Cherubimon_(Virtue)': createCherubimonVoxelRig,
 }
 
 export function getRegisteredVoxelSlugs(): string[] {

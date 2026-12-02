@@ -135,6 +135,9 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
       'Guilmon', 'Growmon', 'Megalo_Growmon', 'Dukemon', 'Megidramon',
       'Terriermon', 'Galgomon', 'Rapidmon_Perfect', 'Saint_Galgomon',
       'Renamon', 'Kyubimon', 'Taomon', 'Sakuyamon',
+      'Wormmon', 'Stingmon', 'Hawkmon', 'Aquilamon', 'Silphymon', 'Valkyrimon',
+      'Armadimon', 'Ankylomon', 'Shakkoumon',
+      'Impmon', 'Beelzebumon', 'Lopmon', 'Wendimon', 'Andiramon', 'Cherubimon_(Virtue)',
     ]))
 
     for (const slug of slugs) {
