@@ -1,12 +1,17 @@
 import React from 'react'
 import { ShieldAlert, X } from 'lucide-react'
 import { useSecurityStore } from '../../store/useSecurityStore'
+import { useGameStore } from '../../store/useGameStore'
 
 function alertTitleForReason(reason: string): { title: string; isWarning: boolean } {
   switch (reason) {
     case 'call_e2ee_legacy_peer':
     case 'call_e2ee_unavailable':
       return { title: 'Chamada criptografada indisponível', isWarning: true }
+    case 'timestamp_skew':
+      return { title: 'Integridade não verificada (relógio)', isWarning: true }
+    case 'call_unprotected_integrity':
+      return { title: 'Participante sem integridade na chamada', isWarning: true }
     case 'local_dm_sync_unavailable':
       return { title: 'Sincronização local de DMs indisponível', isWarning: true }
     case 'pinned_key_changed':
@@ -68,7 +73,13 @@ export const SecurityAlertBanner: React.FC = () => {
             {alert.reason !== 'local_dm_sync_unavailable' && <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => openInspection({ peerId: alert.peerId })}
+                onClick={() => {
+                  const displayName = useGameStore.getState().remotePlayers[alert.peerId]?.name
+                  openInspection({
+                    peerId: alert.peerId,
+                    ...(displayName ? { displayName } : {}),
+                  })
+                }}
                 className="px-2.5 py-1 rounded-[6px] bg-lira-surface border border-lira-rule text-lira-ink hover:border-lira-accent text-[10px] font-bold transition-colors"
               >
                 Inspecionar

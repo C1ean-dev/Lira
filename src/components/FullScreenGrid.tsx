@@ -1,6 +1,6 @@
 import { CollaborationButtons } from './collaboration/CollaborationButtons'
 import React, { useState } from 'react'
-import { Users, Minimize2, X, Radio, FileText } from 'lucide-react'
+import { Users, Minimize2, X, Radio, FileText, ShieldAlert } from 'lucide-react'
 import { useSecurityStore, aggregatePeersSecurity } from '../store/useSecurityStore'
 import { SecurityBadge } from './security/SecurityBadge'
 import { useSpaceTranscription } from '../hooks/useSpaceTranscription'
@@ -208,6 +208,12 @@ const FullScreenGridInner: React.FC = () => {
                   ? 'E2EE Verificado'
                   : callSecurity.status === 'encrypted'
                   ? 'E2EE Mídia Ativa'
+                  : callSecurity.status === 'mitm_blocked'
+                  ? 'Sem integridade'
+                  : callSecurity.status === 'key_changed'
+                  ? 'Chave alterada'
+                  : callSecurity.status === 'legacy'
+                  ? 'Sem E2EE'
                   : callSecurity.status === 'idle'
                   ? 'E2EE Pronto'
                   : undefined
@@ -298,6 +304,33 @@ const FullScreenGridInner: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {callSecurity.lowIntegrityPeers.length > 0 && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 px-4 py-2 mb-2 rounded-[10px] bg-lira-amber/15 border border-lira-amber/40 text-lira-amber text-xs font-mono shrink-0"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <ShieldAlert className="w-4 h-4 shrink-0" />
+              <span className="truncate">
+                Sem integridade verificada na chamada:{' '}
+                <strong className="font-bold">
+                  {callSecurity.lowIntegrityPeers.map((p) => p.displayName).join(', ')}
+                </strong>{' '}
+                — participando sem garantia E2EE.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (callSecurity.primaryPeer) openSecurityInspection(callSecurity.primaryPeer)
+              }}
+              className="px-2.5 py-1 rounded-[6px] bg-lira-surface border border-lira-amber/50 text-lira-amber hover:bg-lira-amber/20 text-[10px] font-bold shrink-0 transition-colors cursor-pointer"
+            >
+              Inspecionar
+            </button>
+          </div>
+        )}
 
         <div className="flex-1 w-full h-[calc(100vh-140px)] flex gap-3 items-stretch overflow-hidden">
           <div className="flex-1 h-full min-w-0 bg-lira-ground rounded-[12px] overflow-hidden flex items-center justify-center">

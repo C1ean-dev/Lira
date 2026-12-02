@@ -32,6 +32,7 @@ import {
   GripHorizontal,
   Play,
   PhoneOff,
+  ShieldAlert,
 } from 'lucide-react'
 
 const NOISE_ENGINES = [
@@ -79,6 +80,7 @@ import { noiseSuppressionDisplay, resolveNoiseProcessorPreference } from '../med
 import { NoiseSuppressionNotice } from './common/NoiseSuppressionNotice'
 import { useLiveWatchStore } from '../store/useLiveWatchStore'
 import { PeerSecurityIconButton } from './security/PeerSecurityIconButton'
+import { aggregatePeersSecurity, useSecurityStore } from '../store/useSecurityStore'
 import { enterHouse } from '../services/houseNavigation'
 import { findOwnedHouse } from '../engine/houseOwnership'
 
@@ -863,6 +865,8 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
     }
   }, [isActiveStreamMenuOpen, isNoiseMenuOpen])
 
+  const securityPeers = useSecurityStore((s) => s.peers)
+  const openSecurityInspection = useSecurityStore((s) => s.openInspection)
   const isProximityCall = !localPlayer.currentZoneId && peersInSameZone.length > 0
   const ownedHouse = useMemo(
     () => findOwnedHouse(mapData, localPlayer),
@@ -885,6 +889,14 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
 
   const isAnyReconnecting = peersInSameZone.some(
     (p) => callStates[p.id] === 'reconnecting'
+  )
+
+  const callSecurity = aggregatePeersSecurity(
+    securityPeers,
+    peersInSameZone
+      .filter((p) => !p.isDjBot && !p.id.startsWith('dj-'))
+      .map((p) => ({ id: p.id, gameId: p.gameId, name: p.name })),
+    true,
   )
 
   const previewableLives: Array<{
@@ -1136,6 +1148,24 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
               </button>
             </div>
           </div>
+
+          {callSecurity.lowIntegrityPeers.length > 0 && (
+            <button
+              type="button"
+              data-no-drag="true"
+              onClick={() => {
+                if (callSecurity.primaryPeer) openSecurityInspection(callSecurity.primaryPeer)
+              }}
+              className="mt-2 w-full flex items-center gap-1.5 px-2 py-1 rounded-[8px] bg-lira-amber/15 border border-lira-amber/40 text-lira-amber hover:bg-lira-amber/20 text-[10px] font-mono text-left transition-colors cursor-pointer"
+              title="Participante sem integridade verificada — clique para inspecionar"
+            >
+              <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                Sem integridade:{' '}
+                {callSecurity.lowIntegrityPeers.map((p) => p.displayName).join(', ')}
+              </span>
+            </button>
+          )}
 
           <CallPanelBody collapsed={isCardCollapsed}>
               <div className="flex gap-2 items-center overflow-x-auto pb-1 max-w-[calc(100vw-40px)] sm:max-w-md mt-2">

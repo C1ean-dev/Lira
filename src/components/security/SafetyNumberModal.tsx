@@ -54,8 +54,8 @@ function statusBannerInfo(status: PeerSecurityStatus): {
       }
     case 'mitm_blocked':
       return {
-        title: 'Conexão Bloqueada (Proteção Anti-MITM)',
-        description: 'Uma discrepância criptográfica impediu a sessão de ser considerada segura.',
+        title: 'Integridade não verificada',
+        description: 'A verificação criptográfica falhou para este contato. A participação na chamada continua permitida sem garantia E2EE.',
         containerClass: 'bg-lira-error/15 border-lira-error/50 text-lira-error',
         Icon: ShieldAlert,
       }
