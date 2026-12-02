@@ -361,13 +361,15 @@ Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) 
 
 ### Onda 5 — Clássicos da Ilha Arquivo, Trevas & Vilões (32)
 
+As revisões das silhuetas e dos acessórios usam a [enciclopédia oficial do Digimon Web](https://digimon.net/reference_en/) como referências.
+
 #### Clássicos & Selvagens da Ilha Arquivo
 - [x] `#78` **Elecmon** (`Rookie` • `Data`) — slug: `Elecmon` *(leque de cauda com 9 plumas; especial: Super Thunder Strike)*
-- [x] `#79` **Leomon** (`Champion` • `Vaccine`) — slug: `Leomon` *(juba laranja e espada na mão; especial: Fist of the Beast King)*
+- [x] `#79` **Leomon** (`Champion` • `Vaccine`) — slug: `Leomon` *(juba laranja e espada Shishiou-maru na cintura; especial: Fist of the Beast King)*
 - [x] `#80` **SaberLeomon** (`Mega` • `Data`) — slug: `Saber_Leomon` *(presas de sabre brancas e juba; especial: Howling Crusher)*
 - [x] `#81` **Betamon** (`Rookie` • `Virus`) — slug: `Betamon` *(barbatana dorsal carmesim; especial: Electric Shock)*
-- [x] `#82` **Seadramon** (`Champion` • `Data`) — slug: `Seadramon` *(serpente marinha com elmo dourado; especial: Ice Arrow)*
-- [x] `#83` **MegaSeadramon** (`Ultimate` • `Data`) — slug: `Mega_Seadramon` *(chifre prateado e armadura carmesim; especial: Lightning Javelin)*
+- [x] `#82` **Seadramon** (`Champion` • `Data`) — slug: `Seadramon` *(serpente marinha azul enrolada, com elmo dourado; especial: Ice Arrow)*
+- [x] `#83` **MegaSeadramon** (`Ultimate` • `Data`) — slug: `Mega_Seadramon` *(serpente carmesim com lâmina frontal em forma de raio; especial: Lightning Javelin)*
 - [x] `#84` **MetalSeadramon** (`Mega` • `Data`) — slug: `Metal_Seadramon` *(Chrome Digizoid dourado e laser nasal; especial: River of Power)*
 - [x] `#98` **Kuwagamon** (`Champion` • `Virus`) — slug: `Kuwagamon` *(pinças gigantes brancas e asas; especial: Scissor Claw)*
 - [x] `#99` **Airdramon** (`Champion` • `Vaccine`) — slug: `Airdramon` *(serpente alada com elmo de osso; especial: Spinning Needle)*
@@ -378,8 +380,8 @@ Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) 
 - [x] `#108` **Candlemon** (`Rookie` • `Data`) — slug: `Candmon` *(vela creme com chama viva no topo; especial: Bonfire)*
 - [x] `#109` **Bakemon** (`Champion` • `Virus`) — slug: `Bakemon` *(fantasma de lençol branco; especial: Evil Charm)*
 - [x] `#110` **Phantomon** (`Ultimate` • `Virus`) — slug: `Fantomon` *(ceifador de manto carmesim e foice; especial: Soul Chopper)*
-- [x] `#113` **Unimon** (`Champion` • `Vaccine`) — slug: `Unimon` *(unicórnio alado branco com crina ciano; especial: Aerial Attack)*
-- [x] `#115` **Frigimon** (`Champion` • `Vaccine`) — slug: `Yukidarumon` *(boneco de neve com nariz de cenoura e cachecol; especial: Sub Zero Ice Punch)*
+- [x] `#113` **Unimon** (`Champion` • `Vaccine`) — slug: `Unimon` *(unicórnio branco com asas escuras, crina dourada e máscara vermelha; especial: Aerial Attack)*
+- [x] `#115` **Frigimon** (`Champion` • `Vaccine`) — slug: `Yukidarumon` *(boneco de neve de focinho escuro e dois botões vermelhos; especial: Sub Zero Ice Punch)*
 - [x] `#116` **Whamon** (`Champion` • `Vaccine`) — slug: `Whamon` *(baleia azul-profunda com barriga creme; especial: Blasting Spout)*
 - [x] `#117` **Shellmon** (`Champion` • `Data`) — slug: `Shellmon` *(fera rosa com concha espiral turquesa; especial: Hydro Pressure)*
 - [x] `#119` **Mojyamon** (`Champion` • `Vaccine`) — slug: `Mojyamon` *(yeti branco com osso ornamental; especial: Bone Boomerang)*

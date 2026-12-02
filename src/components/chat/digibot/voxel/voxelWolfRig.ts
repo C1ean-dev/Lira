@@ -30,6 +30,8 @@ export interface WolfParts {
   wings?: Pair
   arms?: Pair
   frontGrip?: Point
+  mouth?: Point
+  guard?: Point
 }
 
 interface QuadrupedProjectile {
@@ -49,7 +51,7 @@ export function createVoxelWolfRig(
   const body = new THREE.Group()
   root.add(body)
   const material = createVoxelMaterial()
-  const { hips, head, jaw, front, rear, tail, wings, arms, frontGrip } = build(body, (parent, position, grid) => {
+  const { hips, head, jaw, front, rear, tail, wings, arms, frontGrip, mouth, guard } = build(body, (parent, position, grid) => {
     const part = new THREE.Group()
     part.position.set(...position).multiplyScalar(size)
     part.add(buildVoxelMesh(grid.toCells(), material, size))
@@ -59,13 +61,13 @@ export function createVoxelWolfRig(
   if (wings) material.metalness = 0.16
 
   const meat = buildMeatMesh(material, size)
-  meat.position.set(0, 0, size * (arms ? 6.5 : 9.6))
+  meat.position.set(...(mouth ?? [0, 0, arms ? 6.5 : 9.6])).multiplyScalar(size)
   meat.rotation.z = 0.32
   head.add(meat)
   const bar = buildBarbellMesh(material, size * 1.13)
   hips.add(bar)
   const shield = buildShieldMesh(createShieldMaterial(), size * 1.2)
-  shield.position.set(0, size * (arms ? 14.6 : 10.5), size * 14.6)
+  shield.position.set(...(guard ?? [0, arms ? 14.6 : 10.5, 14.6])).multiplyScalar(size)
   body.add(shield)
   const [core, mid, tip] = energy
   const breathMaterial = createEnergyMaterial(tip, 0.9)
