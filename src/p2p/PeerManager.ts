@@ -125,6 +125,7 @@ const HOST_REGISTRATION_TIMEOUT_MS = 15_000
 const HOST_TRANSFER_PREPARE_TIMEOUT_MS = 5000
 const HOST_TRANSFER_CONFIRM_TIMEOUT_MS = 45_000
 const HOST_TRANSFER_CLAIM_RETRY_MS = 500
+const E2EE_CALL_FALLBACK_TIMEOUT_MS = 2500
 
 let activeSignalingTier: SignalingTier = 'render'
 const tierFailedUntil: Record<SignalingTier, number> = {
@@ -307,11 +308,18 @@ export class PeerManager {
   private lastBroadcastZoneId: string | null | undefined = undefined
   private lastPeerZones = new Map<string, string | null | undefined>()
   private mediaE2EE = new MediaE2EEManager(undefined, undefined, peers => {
+    this.unprotectedCallPeers ??= new Set()
     for (const peerId of peers) {
+      this.unprotectedCallPeers.add(peerId)
       this.reportCallEncryptionUnavailable(peerId)
       this.endMediaCallWithPeer(peerId)
+      const remote = useGameStore.getState().remotePlayers[peerId]
+      if (remote) this.checkZoneCallEligibility(remote)
     }
   })
+  private integrityFailedPeers = new Set<string>()
+  private unprotectedCallPeers = new Set<string>()
+  private e2eeCallFallbackTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private pendingCallDtlsSigs = new Map<string, { dtlsFingerprint: string; verifiedAt: number }>()
   private sentCallDtlsSigs = new Map<string, string>()
   private almLiveKeys = new Map<string, { keyRaw: Uint8Array; salt: Uint8Array }>()
@@ -702,6 +710,7 @@ export class PeerManager {
         mediaCalls: this.mediaCalls,
         target,
         source: 'manual',
+        e2eeMedia: this.shouldUseProtectedMediaForCall(peerId),
         endMediaCallWithPeer: (pid) => this.endMediaCallWithPeer(pid),
         onCallConnected: (pid) => this.onMediaCallConnected(pid),
         attemptRedialIfEligible: () => this.checkZoneCallEligibility(remotePlayer),
@@ -863,6 +872,10 @@ export class PeerManager {
     this.autoTurnUpgradeState?.clear()
     this.protectedCallIds?.clear()
     this.verifiedDtlsCallIds?.clear()
+    this.integrityFailedPeers?.clear()
+    this.unprotectedCallPeers?.clear()
+    this.e2eeCallFallbackTimers?.forEach((timer) => clearTimeout(timer))
+    this.e2eeCallFallbackTimers?.clear()
     this.lastBroadcastZoneId = undefined
   }
 
@@ -919,6 +932,7 @@ export class PeerManager {
       mediaCalls: this.mediaCalls,
       target: 'turn',
       source: 'auto',
+      e2eeMedia: this.shouldUseProtectedMediaForCall(peerId),
       endMediaCallWithPeer: (pid) => this.endMediaCallWithPeer(pid),
       onCallConnected: (pid) => this.onMediaCallConnected(pid),
       attemptRedialIfEligible: () => this.checkZoneCallEligibility(remotePlayer),
@@ -2075,12 +2089,38 @@ export class PeerManager {
         try { call.close() } catch {}
         return
       }
-      if (!this.canStartProtectedCall(call.peer, true)) {
-        this.ensurePeerE2EESession(call.peer, true)
-        call.close()
-        return
+      const incomingMeta = call.metadata as { kind?: string; e2eeMedia?: boolean } | undefined
+      if (!call.peer.startsWith('dj-') && !remotePlayer?.isDjBot) {
+        const isLegacyPeer =
+          Boolean(remotePlayer) &&
+          (remotePlayer.e2eeVersion ?? 0) < 1 &&
+          !this.e2eeSessions?.getSession(call.peer) &&
+          !this.canStartProtectedCall(call.peer, false)
+        const incomingUnprotected =
+          incomingMeta?.e2eeMedia === false ||
+          (incomingMeta?.e2eeMedia === undefined && isLegacyPeer)
+        if (incomingUnprotected) {
+          this.unprotectedCallPeers ??= new Set()
+          this.unprotectedCallPeers.add(call.peer)
+          this.clearE2EECallFallbackTimer(call.peer)
+          this.reportUnprotectedCallWarning(call.peer)
+        } else if (!this.shouldUseProtectedMediaForCall(call.peer)) {
+          if (this.shouldDeferCallForE2EE(call.peer)) {
+            this.ensurePeerE2EESession(call.peer, !this.integrityFailedPeers?.has(call.peer))
+            try { call.close() } catch {}
+            return
+          }
+          try { call.close() } catch {}
+          this.unprotectedCallPeers ??= new Set()
+          this.unprotectedCallPeers.add(call.peer)
+          this.reportUnprotectedCallWarning(call.peer)
+          if (incomingMeta?.kind !== 'live-voice' && remotePlayer) {
+            this.checkZoneCallEligibility(remotePlayer)
+          }
+          return
+        }
       }
-      if ((call.metadata as { kind?: string } | undefined)?.kind === 'live-voice') {
+      if (incomingMeta?.kind === 'live-voice') {
         this.handleIncomingLiveVoiceCall(call)
         return
       }
@@ -2430,6 +2470,9 @@ export class PeerManager {
     this.lastPeerZones?.delete(peerId)
     this.mediaE2EE?.clearPeer(peerId)
     this.clearCallDtlsForPeer(peerId)
+    this.clearE2EECallFallbackTimer(peerId)
+    this.integrityFailedPeers?.delete(peerId)
+    this.unprotectedCallPeers?.delete(peerId)
     this.autoTurnUpgradeState?.delete(peerId)
     useSecurityStore.getState().clearPeer(peerId)
     SuperPeerVoiceRelay.getInstance().stopRelay(peerId)
@@ -3306,9 +3349,13 @@ export class PeerManager {
   }
 
   private handleIncomingLiveVoiceCall(call: MediaConnection): void {
-    if (!this.canStartProtectedCall(call.peer, true)) {
-      call.close()
-      return
+    const incomingMeta = call.metadata as { e2eeMedia?: boolean } | undefined
+    const isUnprotected = incomingMeta?.e2eeMedia === false
+    if (!isUnprotected && !this.shouldUseProtectedMediaForCall(call.peer)) {
+      if (this.shouldDeferCallForE2EE(call.peer)) {
+        call.close()
+        return
+      }
     }
     const previous = this.incomingLiveVoiceCalls.get(call.peer)
     if (previous && previous !== call) previous.close()
@@ -3340,7 +3387,7 @@ export class PeerManager {
     const owner = this.peer
     if (!owner || owner.destroyed || this.isIntentionalDisconnect || !useMediaStore.getState().isScreenSharing ||
         this.liveVoiceCalls.has(peerId) || !mainCall || this.liveVoiceRetryTimers.has(peerId) ||
-        (this.liveVoiceRetryCounts.get(peerId) || 0) > 3 || !this.canStartProtectedCall(peerId)) return
+        (this.liveVoiceRetryCounts.get(peerId) || 0) > 3 || this.shouldDeferCallForE2EE(peerId)) return
     const liveAudio = useMediaStore.getState().localScreenStream?.getAudioTracks().find((track) => (track as any).__screenShareLiveAudio)
     MediaCallHandler.replaceAudioTrack(new Map([[peerId, mainCall]]), liveAudio || silentAudioTrack())
     const microphone = useMediaStore.getState().localStream?.getAudioTracks()[0]
@@ -3358,7 +3405,8 @@ export class PeerManager {
       }, Math.min(3000, 1000 * 1.5 ** (attempts - 1))))
     }
     let call: MediaConnection | undefined
-    try { call = owner.call(peerId, new MediaStream([microphone]), { metadata: { kind: 'live-voice' } }) }
+    const useSframe = this.shouldUseProtectedMediaForCall(peerId)
+    try { call = owner.call(peerId, new MediaStream([microphone]), { metadata: { kind: 'live-voice', e2eeMedia: useSframe } }) }
     catch (error) { diagLog('p2p', 'live-voice.dial-error', { peerId, error: String(error) }); retry(); return }
     if (!call) { retry(); return }
     const voiceCall = call
@@ -3528,13 +3576,13 @@ export class PeerManager {
       const remotePlayer = useGameStore.getState().remotePlayers[peerId]
       try {
         if (remotePlayer && this.peer === ownerPeer && !ownerPeer.destroyed && !this.isIntentionalDisconnect) {
-          if (!this.mediaCalls.has(peerId) && !this.canStartProtectedCall(peerId,
-            MediaCallHandler.isIncomingCallAuthorized(peerId, this.mediaCalls))) return
+          if (!this.mediaCalls.has(peerId) && this.shouldDeferCallForE2EE(peerId)) return
           MediaCallHandler.checkZoneCallEligibility(
             remotePlayer, ownerPeer, this.mediaCalls,
             (pid) => this.endMediaCallWithPeer(pid),
             (pid) => this.onMediaCallConnected(pid),
-            (pid, pc, call) => this.attachCallSecurity(pid, call, 'main', pc)
+            (pid, pc, call) => this.attachCallSecurity(pid, call, 'main', pc),
+            (pid) => ({ e2eeMedia: this.shouldUseProtectedMediaForCall(pid) })
           )
           if (this.isDjBotRunning()) this.recheckDjCalls()
         }
@@ -4042,14 +4090,15 @@ export class PeerManager {
         return
       }
 
-      if (!this.canStartProtectedCall(peerId, true)) return
+      if (this.shouldDeferCallForE2EE(peerId)) return
       MediaCallHandler.retryCall(
         remotePlayer,
         this.peer,
         this.mediaCalls,
         (pid) => this.endMediaCallWithPeer(pid),
         (pid) => this.onMediaCallConnected(pid),
-        (pid, pc, call) => this.attachCallSecurity(pid, call, 'main', pc)
+        (pid, pc, call) => this.attachCallSecurity(pid, call, 'main', pc),
+        (pid) => ({ e2eeMedia: this.shouldUseProtectedMediaForCall(pid) })
       )
     }
   }
@@ -4381,26 +4430,36 @@ export class PeerManager {
           res.reason === 'pinned_key_changed' || res.reason === 'host_key_mismatch'
             ? 'key_changed'
             : 'mitm_blocked'
+        if (!previousSession) {
+          this.integrityFailedPeers ??= new Set()
+          this.integrityFailedPeers.add(payload.from)
+          this.unprotectedCallPeers ??= new Set()
+          this.unprotectedCallPeers.add(payload.from)
+          this.clearE2EECallFallbackTimer(payload.from)
+        }
         useSecurityStore.getState().setPeerSecurity(payload.from, {
           status,
           fingerprint: res.remoteFingerprint,
           publicKey: res.remoteIdentityPub,
+          mediaEncrypted: false,
+          callDtlsVerified: false,
           reason: res.message,
         })
+        const peerName = this.getPeerDisplayName(payload.from)
         useSecurityStore.getState().recordAlert({
           peerId: payload.from,
           reason: res.reason,
-          message: res.message,
+          message: `${peerName}: ${res.message} A participação na chamada continua permitida sem E2EE.`,
         })
         diagLog('p2p', 'e2ee.handshake-failed', { peerId: payload.from, reason: res.reason })
-        if (isDirect) {
-          try { directConn?.close() } catch {}
-        }
-        if (!this.isHost && res.reason === 'host_key_mismatch') {
-          this.disconnect()
-        }
+        const remote = useGameStore.getState().remotePlayers[payload.from]
+        if (remote) this.checkZoneCallEligibility(remote)
         return
       }
+
+      this.integrityFailedPeers?.delete(payload.from)
+      this.unprotectedCallPeers?.delete(payload.from)
+      this.clearE2EECallFallbackTimer(payload.from)
 
       const isVerifiedFriend = Boolean(
         friendProfile?.identityKeyVerified && friendProfile.identityKey === res.session.remoteIdentityPub
@@ -4445,13 +4504,21 @@ export class PeerManager {
         void this.mediaE2EE.configurePeerKeys(payload.from, owner.id, res.session.rootKey, 0)
           .then(() => {
             if (this.peer !== owner || this.e2eeSessions.getSession(payload.from) !== res.session) return
+            if (!this.mediaE2EE.hasPeerKeys(payload.from)) {
+              this.unprotectedCallPeers ??= new Set()
+              this.unprotectedCallPeers.add(payload.from)
+              this.reportCallEncryptionUnavailable(payload.from)
+            }
             const remote = useGameStore.getState().remotePlayers[payload.from]
             if (remote) this.checkZoneCallEligibility(remote)
           })
           .catch(() => {
-            if (this.peer === owner && this.e2eeSessions.getSession(payload.from) === res.session &&
-                MediaCallHandler.isIncomingCallAuthorized(payload.from, this.mediaCalls)) {
+            if (this.peer === owner && this.e2eeSessions.getSession(payload.from) === res.session) {
+              this.unprotectedCallPeers ??= new Set()
+              this.unprotectedCallPeers.add(payload.from)
               this.reportCallEncryptionUnavailable(payload.from)
+              const remote = useGameStore.getState().remotePlayers[payload.from]
+              if (remote) this.checkZoneCallEligibility(remote)
             }
           })
       }
@@ -4656,13 +4723,135 @@ export class PeerManager {
     }
   }
 
+  private getPeerDisplayName(peerId: string): string {
+    const gameState = useGameStore.getState()
+    const remote = gameState.remotePlayers[peerId]
+    if (remote?.name) return remote.name
+    const fk = findFriendKey(gameState.friends, gameState.friendProfiles, [peerId, remote?.gameId])
+    return (fk && gameState.friendProfiles[fk]?.name) || peerId
+  }
+
+  private clearE2EECallFallbackTimer(peerId: string): void {
+    const timer = this.e2eeCallFallbackTimers?.get(peerId)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      this.e2eeCallFallbackTimers.delete(peerId)
+    }
+  }
+
+  private hasPeerIntegrityFailure(peerId: string): boolean {
+    if (this.integrityFailedPeers?.has(peerId)) return true
+    const status = useSecurityStore.getState().peers[peerId]?.status
+    return status === 'mitm_blocked' || status === 'key_changed' || status === 'legacy'
+  }
+
+  private shouldUseProtectedMediaForCall(peerId: string): boolean {
+    const player = useGameStore.getState().remotePlayers[peerId]
+    if (peerId.startsWith('dj-') || player?.isDjBot) return true
+    return (
+      !this.unprotectedCallPeers?.has(peerId) &&
+      !this.hasPeerIntegrityFailure(peerId) &&
+      this.canStartProtectedCall(peerId, false)
+    )
+  }
+
+  private scheduleE2EECallFallback(peerId: string): void {
+    this.e2eeCallFallbackTimers ??= new Map()
+    if (this.e2eeCallFallbackTimers.has(peerId)) return
+    const owner = this.peer
+    if (!owner || owner.destroyed || this.isIntentionalDisconnect) return
+    const timer = setTimeout(() => {
+      this.e2eeCallFallbackTimers?.delete(peerId)
+      if (this.peer !== owner || owner.destroyed || this.isIntentionalDisconnect) return
+      if (this.canStartProtectedCall(peerId, false)) return
+      this.unprotectedCallPeers ??= new Set()
+      this.unprotectedCallPeers.add(peerId)
+      this.reportUnprotectedCallWarning(peerId)
+      const remote = useGameStore.getState().remotePlayers[peerId]
+      if (remote) this.checkZoneCallEligibility(remote)
+    }, E2EE_CALL_FALLBACK_TIMEOUT_MS)
+    this.e2eeCallFallbackTimers.set(peerId, timer)
+  }
+
+  private shouldDeferCallForE2EE(peerId: string): boolean {
+    const player = useGameStore.getState().remotePlayers[peerId]
+    if (peerId.startsWith('dj-') || player?.isDjBot) return false
+    if (this.canStartProtectedCall(peerId, false)) return false
+    if (this.unprotectedCallPeers?.has(peerId) || this.hasPeerIntegrityFailure(peerId)) return false
+    const session = this.e2eeSessions?.getSession(peerId)
+    if (session && !this.mediaE2EE?.hasPeerKeys(peerId)) {
+      this.scheduleE2EECallFallback(peerId)
+      return true
+    }
+    if (!session && this.mediaE2EE?.isAvailable() && (player?.e2eeVersion ?? 0) >= 1) {
+      this.ensurePeerE2EESession(peerId)
+      this.scheduleE2EECallFallback(peerId)
+      return true
+    }
+    return false
+  }
+
+  private reportUnprotectedCallWarning(peerId: string): void {
+    const security = useSecurityStore.getState()
+    const specificReasons = new Set([
+      'timestamp_skew',
+      'invalid_signature',
+      'dtls_mismatch',
+      'pinned_key_changed',
+      'host_key_mismatch',
+      'invalid_payload',
+      'call_e2ee_unavailable',
+      'call_e2ee_legacy_peer',
+      'call_unprotected_integrity',
+    ])
+    if (security.alerts.some((alert) => alert.peerId === peerId && specificReasons.has(alert.reason))) {
+      return
+    }
+    const player = useGameStore.getState().remotePlayers[peerId]
+    const session = this.e2eeSessions?.getSession(peerId)
+    const name = this.getPeerDisplayName(peerId)
+    if (!this.mediaE2EE?.isAvailable()) {
+      this.reportCallEncryptionUnavailable(peerId)
+      return
+    }
+    if (player && (player.e2eeVersion ?? 0) < 1 && !session) {
+      const currentStatus = security.peers[peerId]?.status
+      if (!currentStatus || currentStatus === 'pending') {
+        security.setPeerSecurity(peerId, {
+          status: 'legacy',
+          mediaEncrypted: false,
+          callDtlsVerified: false,
+          reason: `${name} está usando uma versão sem E2EE.`,
+        })
+      }
+      this.reportCallEncryptionUnavailable(peerId, name)
+      return
+    }
+    const existingPeer = security.peers[peerId]
+    if (!existingPeer || existingPeer.status === 'pending') {
+      security.setPeerSecurity(peerId, {
+        status: 'legacy',
+        mediaEncrypted: false,
+        callDtlsVerified: false,
+        reason: 'Participando da chamada sem proteção E2EE.',
+      })
+    } else {
+      security.updatePeerMediaSecurity(peerId, { mediaEncrypted: false, callDtlsVerified: false })
+    }
+    security.recordAlert({
+      peerId,
+      reason: 'call_unprotected_integrity',
+      message: `${name} está participando da chamada sem integridade E2EE verificada.`,
+    })
+  }
+
   private reportCallEncryptionUnavailable(peerId: string, legacyName?: string): void {
     const security = useSecurityStore.getState()
     const reason = legacyName ? 'call_e2ee_legacy_peer' : 'call_e2ee_unavailable'
     if (security.alerts.some(alert => alert.peerId === peerId && alert.reason === reason)) return
     security.recordAlert({ peerId, reason, message: legacyName
-      ? `${legacyName} precisa atualizar o Lira para participar de chamadas criptografadas.`
-      : 'A proteção de mídia está indisponível neste ambiente. Abra o Lira no aplicativo desktop ou em um navegador com suporte a chamadas criptografadas.' })
+      ? `${legacyName} está em uma versão sem E2EE e participa da chamada sem criptografia de mídia.`
+      : 'A proteção de mídia E2EE está indisponível neste ambiente. A chamada continua sem criptografia SFrame.' })
   }
 
   private canStartProtectedCall(peerId: string, report = false): boolean {
@@ -4688,8 +4877,38 @@ export class PeerManager {
     const owner = this.peer
     if (!owner || !peerId || !call) return false
     if (peerId.startsWith('dj-') || useGameStore.getState().remotePlayers[peerId]?.isDjBot) return true
+    const callMeta = (call as any).metadata as { e2eeMedia?: boolean } | undefined
+    const peerRequestedUnprotected = callMeta?.e2eeMedia === false
+    const useProtected = !peerRequestedUnprotected && this.shouldUseProtectedMediaForCall(peerId)
+
+    const clearMediaStatus = () => {
+      if (call.connectionId) {
+        const key = `${peerId}::${call.connectionId}`
+        this.protectedCallIds?.delete(key)
+        this.verifiedDtlsCallIds?.delete(key)
+      }
+      if (this.mediaCalls.get(peerId) === call) {
+        useSecurityStore.getState().updatePeerMediaSecurity(peerId, { mediaEncrypted: false, callDtlsVerified: false })
+      }
+    }
+
+    if (!useProtected) {
+      if (peerRequestedUnprotected) {
+        this.unprotectedCallPeers ??= new Set()
+        this.unprotectedCallPeers.add(peerId)
+      }
+      this.reportUnprotectedCallWarning(peerId)
+      if (kind === 'main') {
+        if (this.mediaCalls.get(peerId) === call) {
+          useSecurityStore.getState().updatePeerMediaSecurity(peerId, { mediaEncrypted: false, callDtlsVerified: false })
+        }
+        call.on?.('close', clearMediaStatus)
+        call.on?.('error', clearMediaStatus)
+      }
+      return true
+    }
+
     const pc = explicitPc || ((call as any).peerConnection as RTCPeerConnection | undefined)
-    if (!this.canStartProtectedCall(peerId, true)) return false
     if (!pc) {
       this.reportCallEncryptionUnavailable(peerId)
       return false
@@ -4698,8 +4917,12 @@ export class PeerManager {
       useSecurityStore.getState().updatePeerMediaSecurity(peerId, { mediaEncrypted: false })
     }
     const onFailure = () => {
+      this.unprotectedCallPeers ??= new Set()
+      this.unprotectedCallPeers.add(peerId)
       this.reportCallEncryptionUnavailable(peerId)
       call.close()
+      const remote = useGameStore.getState().remotePlayers[peerId]
+      if (remote) this.checkZoneCallEligibility(remote)
     }
     if (!this.mediaE2EE.attachPeerConnection(pc, peerId, onFailure, () => {
       if (kind === 'main') {
@@ -4716,16 +4939,6 @@ export class PeerManager {
       return false
     }
     if (kind === 'main') {
-      const clearMediaStatus = () => {
-        if (call.connectionId) {
-          const key = `${peerId}::${call.connectionId}`
-          this.protectedCallIds?.delete(key)
-          this.verifiedDtlsCallIds?.delete(key)
-        }
-        if (this.mediaCalls.get(peerId) === call) {
-          useSecurityStore.getState().updatePeerMediaSecurity(peerId, { mediaEncrypted: false, callDtlsVerified: false })
-        }
-      }
       call.on('close', clearMediaStatus)
       call.on('error', clearMediaStatus)
     }
@@ -4782,16 +4995,17 @@ export class PeerManager {
 
   private verifyMatchedDtls(peerId: string, remoteDtls: string, expectedDtls: string, connectionId?: string): boolean {
     if (remoteDtls !== expectedDtls) {
+      const peerName = this.getPeerDisplayName(peerId)
       useSecurityStore.getState().setPeerSecurity(peerId, {
         status: 'mitm_blocked',
+        callDtlsVerified: false,
         reason: 'Fingerprint DTLS da chamada não confere com a assinatura do par.',
       })
       useSecurityStore.getState().recordAlert({
         peerId,
         reason: 'dtls_mismatch',
-        message: `Possível ataque MITM bloqueado na chamada com ${peerId}: fingerprint DTLS adulterado.`,
+        message: `${peerName}: fingerprint DTLS da chamada divergente (possível MITM). Participante mantido na chamada sem integridade verificada.`,
       })
-      this.endMediaCallWithPeer(peerId)
       return false
     }
     if (connectionId) {
@@ -4815,16 +5029,17 @@ export class PeerManager {
 
     const ok = await verifyCallDtlsSignal(senderPeerId, payload, session.remoteIdentityPub)
     if (!ok) {
+      const peerName = this.getPeerDisplayName(senderPeerId)
       useSecurityStore.getState().setPeerSecurity(senderPeerId, {
         status: 'mitm_blocked',
-        reason: 'Sinalização DTLS de chamada com assinatura inválida.',
+        callDtlsVerified: false,
+        reason: 'Sinalização DTLS de chamada com assinatura ou timestamp inválido.',
       })
       useSecurityStore.getState().recordAlert({
         peerId: senderPeerId,
         reason: 'invalid_signature',
-        message: `Assinatura DTLS de chamada inválida bloqueada de ${senderPeerId}.`,
+        message: `${peerName}: assinatura ou timestamp DTLS inválido na chamada. Participante mantido na chamada sem integridade verificada.`,
       })
-      this.endMediaCallWithPeer(senderPeerId)
       return
     }
 
@@ -5104,6 +5319,7 @@ export class PeerManager {
     ) {
       return
     }
+    if (!force && this.integrityFailedPeers?.has(targetPeerId)) return
     if (this.e2eeSessions.getSession(targetPeerId)) return
     if (force || this.peer.id < targetPeerId) {
       void this.initiatePeerToPeerHandshake(targetPeerId)
