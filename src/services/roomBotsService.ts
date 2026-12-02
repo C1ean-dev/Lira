@@ -1,6 +1,7 @@
 import type { Channel } from '../types/chat'
 import { useChatStore, type ChannelEditResult } from '../store/useChatStore'
 import { useGameStore } from '../store/useGameStore'
+import { PeerManager } from '../p2p/PeerManager'
 import { publishRoomChannels } from './roomChannelsService'
 import { getBotDefinition } from './bots/botRegistry'
 import { clearDigibotSpaceSpawn } from './bots/digimonStore'
@@ -40,6 +41,7 @@ export function addRoomBot(botId: string): ChannelEditResult {
   if (result.ok && !alreadyInstalled) {
     publishRoomChannels()
     sendBotWelcomeMessage(result.channelId)
+    PeerManager.getInstance().broadcastDigibotState?.(useGameStore.getState().roomId)
   }
   return result
 }

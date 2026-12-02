@@ -59,13 +59,16 @@ import {
   type WildDigimonSpawn,
 } from './digimonStore'
 
+import {
+  CARE_COOLDOWN_MS,
+  MANUAL_EVENT_COOLDOWN_MS,
+  MANUAL_SPAWN_COOLDOWN_MS,
+} from './digimonCooldowns'
+
 const BOT_SENDER_ID = `bot:${DIGIBOT_ID}`
 const BOT_SENDER_NAME = 'DigiBot'
 const BOT_ACCENT_COLOR = '#f59f00'
 const AUTO_SPAWN_COOLDOWN_MS = 12_000
-const MANUAL_SPAWN_COOLDOWN_MS = 8_000
-const CARE_COOLDOWN_MS = 30_000
-const MANUAL_EVENT_COOLDOWN_MS = 5 * 60_000
 const CALL_BITS_PER_TICK = 5
 const CALL_XP_PER_TICK = 10
 const CALL_TICK_MIN_GAP_MS = 55_000

@@ -48,6 +48,9 @@ import { sendCallTts } from '../services/callTts'
 import { MentionSuggestions } from './chat/MentionSuggestions'
 import { CommandSuggestions } from './chat/CommandSuggestions'
 import { BotEmbedCard, renderBotInlineFormatting } from './chat/BotEmbedCard'
+import { DigibotChannelContainer, type DigibotViewMode } from './chat/digibot/DigibotChannelContainer'
+import { DIGIBOT_ID } from '../utils/roomChannels'
+import type { CooldownEntry } from '../services/bots/digimonCooldowns'
 import { findMentionQuery, insertMention, updateMentions, prepareMentionMessage, mentionSegments, type MentionCandidate } from '../utils/chatMentions'
 import {
   applySlashCommand,
@@ -298,6 +301,20 @@ const ChatDrawerInner: React.FC = () => {
 
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 640)
   const [mobileTab, setMobileTab] = useState<'chat' | 'channels'>('chat')
+  const [digibotViewMode, setDigibotViewMode] = useState<DigibotViewMode>(() => {
+    try {
+      const saved = localStorage.getItem('lira_digibot_view_mode')
+      if (saved === 'split' || saved === 'rpg' || saved === 'chat') return saved
+    } catch {}
+    return 'split'
+  })
+
+  const updateDigibotViewMode = useCallback((mode: DigibotViewMode) => {
+    setDigibotViewMode(mode)
+    try {
+      localStorage.setItem('lira_digibot_view_mode', mode)
+    } catch {}
+  }, [])
 
   const drawerRef = useRef<HTMLDivElement>(null)
   const channelsWidthRef = useRef(channelsWidth)
@@ -363,6 +380,7 @@ const ChatDrawerInner: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const activeChannel = channels.find((c) => c.id === activeChannelId) || channels[0]
+  const isDigibotChannel = activeChannel?.type === 'bot' && activeChannel.botId === DIGIBOT_ID
   const mentionCandidates = buildMentionCandidates(localPlayer, remoteDetails, activeChannel)
   const mentionSuggestions = mentionQuery
     ? mentionCandidates.filter(candidate => candidate.name.toLocaleLowerCase().includes(mentionQuery.query.trim().toLocaleLowerCase())).slice(0, 10)
@@ -407,15 +425,15 @@ const ChatDrawerInner: React.FC = () => {
     }, 0)
   }
 
-  const handleBotAction = (action: ChatBotEmbedAction) => {
-    if (action.autoSubmit) {
+  const sendBotCommand = useCallback(
+    (command: string) => {
       if (activeChannel?.type === 'zone' && !localPlayer.currentZoneId) return
       const newMsg: ChatMessage = {
         id: 'msg-' + Math.random().toString(36).substring(2, 9),
         senderId: activeChannel?.type === 'dm' ? getPlayerUserId(localPlayer) : localPlayer.id,
         senderName: localPlayer.name,
         channelId: activeChannelId,
-        content: action.command.trim(),
+        content: command.trim(),
         timestamp: Date.now(),
         avatarConfig: localPlayer.avatar,
         recipientId: activeChannel?.type === 'dm' ? activeChannel.recipientId : undefined,
@@ -423,6 +441,13 @@ const ChatDrawerInner: React.FC = () => {
       }
       addMessage(newMsg)
       PeerManager.getInstance().sendChatMessage(newMsg)
+    },
+    [activeChannel?.type, activeChannel?.recipientId, activeChannelId, addMessage, localPlayer]
+  )
+
+  const handleBotAction = (action: ChatBotEmbedAction) => {
+    if (action.autoSubmit) {
+      sendBotCommand(action.command)
       return
     }
     setInputMessage(action.command)
@@ -984,6 +1009,35 @@ const ChatDrawerInner: React.FC = () => {
                   BOT
                 </span>
               )}
+              {isDigibotChannel && (
+                <div
+                  role="group"
+                  aria-label="Modo de exibição do DigiBot"
+                  className="inline-flex items-center gap-0.5 rounded-md border border-lira-quiet bg-lira-ground p-0.5 shrink-0"
+                >
+                  {(
+                    [
+                      { id: 'split', label: 'RPG + Chat' },
+                      { id: 'rpg', label: 'Tela RPG' },
+                      { id: 'chat', label: 'Chat' },
+                    ] as const
+                  ).map((mode) => (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      aria-pressed={digibotViewMode === mode.id}
+                      onClick={() => updateDigibotViewMode(mode.id)}
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                        digibotViewMode === mode.id
+                          ? 'bg-lira-amber text-lira-ground'
+                          : 'text-lira-muted hover:text-lira-ink'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => toggleChannelMute(activeChannel.id)}
@@ -1068,6 +1122,9 @@ const ChatDrawerInner: React.FC = () => {
             })()}
           </div>
 
+          {(() => {
+            const renderChatPane = (getActionCooldown?: (command: string) => CooldownEntry | null) => (
+              <>
           <div ref={pagination.messagesRef} onScroll={pagination.onScroll} onWheel={pagination.onWheel} onTouchStart={pagination.onTouchStart} onTouchMove={pagination.onTouchMove} className="flex-1 min-h-0 p-3 overflow-y-auto">
             <div ref={pagination.contentRef} className="space-y-3">
             {filteredMessages.length === 0 ? (
@@ -1292,6 +1349,7 @@ const ChatDrawerInner: React.FC = () => {
                           embed={msg.botEmbed}
                           onAction={handleBotAction}
                           onImageClick={setLightboxImage}
+                          getActionCooldown={getActionCooldown}
                         />
                       )}
 
@@ -1557,6 +1615,22 @@ const ChatDrawerInner: React.FC = () => {
               </button>
             </div>
           </form>
+              </>
+            )
+            return isDigibotChannel ? (
+              <DigibotChannelContainer
+                roomId={roomId}
+                playerName={localPlayer.name || 'Digiescolhido'}
+                viewMode={digibotViewMode}
+                onExecuteCommand={sendBotCommand}
+                onImageClick={setLightboxImage}
+              >
+                {(getActionCooldown) => renderChatPane(getActionCooldown)}
+              </DigibotChannelContainer>
+            ) : (
+              renderChatPane()
+            )
+          })()}
         </div>
       </div>
 

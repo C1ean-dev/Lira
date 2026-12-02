@@ -1,0 +1,1226 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import {
+  AlertTriangle,
+  Award,
+  BookOpen,
+  Coins,
+  Cpu,
+  Dumbbell,
+  Egg,
+  GitBranch,
+  Heart,
+  HelpCircle,
+  Info,
+  Moon,
+  Pencil,
+  PhoneCall,
+  Radar,
+  RotateCcw,
+  ShoppingBag,
+  Sparkles,
+  Swords,
+  Trash2,
+  Users,
+  Utensils,
+  Zap,
+} from 'lucide-react'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/Tabs'
+import {
+  DIGIMON_SPECIES,
+  STARTER_DIGIMON_IDS,
+  getDigimonArtworkUrl,
+  getDigimonSpeciesById,
+  getPriorSpeciesIds,
+  type DigimonEmotion,
+  type DigimonSpecies,
+  type DigimonStatKey,
+} from '../../../services/bots/digimonCatalog'
+import type { DigibotCooldownSnapshot } from '../../../services/bots/digimonCooldowns'
+import {
+  DIGIBOT_SHOP_ITEMS,
+  EMOTION_META,
+  STAT_KEYS,
+  STAT_LABELS,
+  evaluateEvolutionRoutes,
+  formatRouteHint,
+  getDominantEmotion,
+  getMicroEventById,
+  getShopItemById,
+} from '../../../services/bots/digimonEvolution'
+import {
+  MAX_TAMER_DIGIMONS,
+  type CaughtDigimon,
+  type DigibotSpaceState,
+  type TamerProfile,
+} from '../../../services/bots/digimonStore'
+import {
+  DigimonSprite,
+  RpgCooldownButton,
+  RpgProgressBar,
+  type RpgBarTone,
+} from './DigibotRpgHelpers'
+
+export interface DigibotRpgScreenProps {
+  roomId: string | null | undefined
+  state: DigibotSpaceState
+  version: number
+  tamer: TamerProfile | undefined
+  selectedDigimon: CaughtDigimon | undefined
+  isInCall: boolean
+  cooldowns: DigibotCooldownSnapshot
+  playerName: string
+  onExecuteCommand: (command: string) => void
+  onImageClick?: (image: { url: string; name: string }) => void
+}
+
+const RARITY_LABEL: Record<DigimonSpecies['rarity'], string> = {
+  common: 'Comum',
+  uncommon: 'Incomum',
+  rare: 'Raro',
+  mega: 'Mega',
+}
+
+const EMOTION_TONE: Record<DigimonEmotion, RpgBarTone> = {
+  light: 'light',
+  fury: 'fury',
+  harmony: 'harmony',
+  shadow: 'shadow',
+}
+
+const TRAIN_STAT_HINTS: Record<DigimonStatKey, string> = {
+  hp: 'HP +3',
+  atk: 'ATK +3',
+  def: 'DEF +3',
+  spa: 'SPA +3',
+  spd: 'SPD +3',
+  spe: 'SPE +3',
+}
+
+const SHOP_KIND_LABEL: Record<'egg' | 'catalyst' | 'consumable', string> = {
+  egg: 'DigiTama',
+  catalyst: 'Catalisador',
+  consumable: 'Consumível',
+}
+
+function getStressTone(stress: number): RpgBarTone {
+  if (stress >= 70) return 'error'
+  if (stress >= 40) return 'amber'
+  return 'online'
+}
+
+export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
+  state,
+  version,
+  tamer,
+  selectedDigimon,
+  isInCall,
+  cooldowns,
+  playerName,
+  onExecuteCommand,
+  onImageClick,
+}) => {
+  const [activeTab, setActiveTab] = useState<'actions' | 'tree' | 'shop' | 'team'>('actions')
+  const [pendingCommands, setPendingCommands] = useState<Record<string, boolean>>({})
+  const [interceptInput, setInterceptInput] = useState('')
+  const [isEditingNick, setIsEditingNick] = useState(false)
+  const [nickInput, setNickInput] = useState('')
+  const [confirmDedigivolve, setConfirmDedigivolve] = useState(false)
+  const [confirmReleaseSlot, setConfirmReleaseSlot] = useState<number | null>(null)
+
+  useEffect(() => {
+    setPendingCommands({})
+    setConfirmDedigivolve(false)
+    setConfirmReleaseSlot(null)
+  }, [version])
+
+  useEffect(() => {
+    setIsEditingNick(false)
+    setNickInput(selectedDigimon?.nickname ?? '')
+    setConfirmDedigivolve(false)
+  }, [selectedDigimon?.uid, selectedDigimon?.nickname])
+
+  const runCommand = (command: string, pendingKey?: string) => {
+    if (pendingKey) {
+      setPendingCommands((prev) => ({ ...prev, [pendingKey]: true }))
+      setTimeout(() => {
+        setPendingCommands((prev) => {
+          if (!prev[pendingKey]) return prev
+          const next = { ...prev }
+          delete next[pendingKey]
+          return next
+        })
+      }, 1500)
+    }
+    onExecuteCommand(command)
+  }
+
+  const selectedSpecies = selectedDigimon ? getDigimonSpeciesById(selectedDigimon.speciesId) : undefined
+  const activeSpawnSpecies = state.activeSpawn ? getDigimonSpeciesById(state.activeSpawn.speciesId) : undefined
+
+  const pendingEvent = tamer?.pendingEvent
+  const pendingEventDef = pendingEvent ? getMicroEventById(pendingEvent.eventId) : undefined
+  const pendingEventPartner = pendingEvent
+    ? tamer?.digimons.find((d) => d.uid === pendingEvent.digimonUid)
+    : undefined
+  const pendingEventPartnerSpecies = pendingEventPartner
+    ? getDigimonSpeciesById(pendingEventPartner.speciesId)
+    : undefined
+
+  const evaluatedRoutes = useMemo(() => {
+    if (!selectedDigimon || !selectedSpecies) return []
+    return evaluateEvolutionRoutes(selectedDigimon, selectedSpecies)
+  }, [selectedDigimon, selectedSpecies, version])
+
+  const topRoute = useMemo(() => {
+    if (!evaluatedRoutes.length) return undefined
+    return evaluatedRoutes.find((r) => r.eligible) ?? evaluatedRoutes[0]
+  }, [evaluatedRoutes])
+
+  const priorSpeciesIds = useMemo(() => {
+    if (!selectedSpecies) return []
+    return getPriorSpeciesIds(selectedSpecies.id)
+  }, [selectedSpecies])
+
+  const ownedInventoryEntries = useMemo(() => {
+    if (!tamer) return []
+    return Object.entries(tamer.inventory)
+      .filter(([, qty]) => qty > 0)
+      .map(([id, qty]) => ({ id, qty, item: getShopItemById(id) }))
+  }, [tamer, version])
+
+  const availableEggId = useMemo(() => {
+    if (!tamer) return null
+    if ((tamer.inventory['digitama_rookie'] ?? 0) > 0) return 'digitama_rookie'
+    if ((tamer.inventory['digitama_classic'] ?? 0) > 0) return 'digitama_classic'
+    return null
+  }, [tamer, version])
+
+  const roomRanking = useMemo(() => {
+    return Object.values(state.tamers)
+      .sort((a, b) => b.digidexIds.length - a.digidexIds.length || b.digimons.length - a.digimons.length)
+      .slice(0, 8)
+  }, [state.tamers, version])
+
+  const handleInterceptSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const guess = interceptInput.trim()
+    if (!guess) return
+    runCommand(`/intercept ${guess}`, 'intercept')
+    setInterceptInput('')
+  }
+
+  const handleSaveNickname = (e: React.FormEvent) => {
+    e.preventDefault()
+    const val = nickInput.trim()
+    if (!val) return
+    runCommand(`/nickname ${val}`, 'nickname')
+    setIsEditingNick(false)
+  }
+
+  const digidexCount = tamer?.digidexIds.length ?? 0
+  const bitsCount = tamer?.bits ?? 0
+  const callMinutes = tamer?.callMinutesTotal ?? 0
+
+  return (
+    <div
+      data-testid="digibot-rpg-screen"
+      className="flex flex-col gap-3 p-3 bg-lira-ground/60 text-lira-ink font-mono select-none"
+    >
+      {/* Top Digivice HUD Strip */}
+      <div className="rounded-xl border border-dashed border-lira-rule bg-lira-sidebar/90 p-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-lira-amber/15 border border-lira-amber/50 flex items-center justify-center text-lira-amber shrink-0">
+            <Cpu className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-display font-bold text-xs tracking-wider text-lira-amber">
+                DIGIVICE RPG
+              </span>
+              <span className="text-[10px] text-lira-muted truncate">• {playerName}</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-[10px] mt-0.5">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  isInCall ? 'bg-lira-online animate-pulse' : 'bg-lira-muted/50'
+                }`}
+              />
+              <span className={isInCall ? 'text-lira-online font-semibold' : 'text-lira-muted'}>
+                {isInCall ? 'Em chamada • +10 XP / +5 Bits/min' : 'Entre em chamada p/ XP'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center flex-wrap gap-1.5">
+          <div className="px-2 py-1 rounded-md bg-lira-surface border border-lira-quiet flex items-center gap-1 text-[11px] font-bold text-lira-amber">
+            <Coins className="w-3.5 h-3.5 shrink-0" />
+            <span>{bitsCount} Bits</span>
+          </div>
+          <div className="px-2 py-1 rounded-md bg-lira-surface border border-lira-quiet flex items-center gap-1 text-[11px] font-semibold text-lira-ink">
+            <BookOpen className="w-3.5 h-3.5 text-lira-accent shrink-0" />
+            <span>
+              {digidexCount}/{DIGIMON_SPECIES.length}
+            </span>
+          </div>
+          <div className="px-2 py-1 rounded-md bg-lira-surface border border-lira-quiet flex items-center gap-1 text-[11px] font-semibold text-lira-muted">
+            <PhoneCall className="w-3 h-3 shrink-0" />
+            <span>{callMinutes}m</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => runCommand('/ranking', 'hud-ranking')}
+            title="Publicar Ranking da Sala"
+            className="p-1.5 rounded-md bg-lira-surface border border-lira-rule text-lira-muted hover:text-lira-amber hover:border-lira-amber transition-colors"
+          >
+            <Award className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => runCommand('/digihelp', 'hud-digihelp')}
+            title="Publicar Guia & Regras no chat"
+            className="p-1.5 rounded-md bg-lira-surface border border-lira-rule text-lira-muted hover:text-lira-accent hover:border-lira-accent transition-colors"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Active Digital Anomaly Banner */}
+      {state.activeSpawn && activeSpawnSpecies && (
+        <div
+          data-testid="digibot-anomaly-banner"
+          className="rounded-xl border border-lira-amber/60 bg-lira-amber/10 p-2.5 space-y-2"
+        >
+          <div className="flex items-center gap-2.5">
+            <DigimonSprite
+              species={activeSpawnSpecies}
+              size="md"
+              rareGlow={state.activeSpawn.rareData}
+              onClick={
+                onImageClick
+                  ? () =>
+                      onImageClick({
+                        url: getDigimonArtworkUrl(activeSpawnSpecies),
+                        name: `Anomalia (${activeSpawnSpecies.stage})`,
+                      })
+                  : undefined
+              }
+            />
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] font-display font-bold text-lira-amber uppercase tracking-wide flex items-center gap-1">
+                  <Radar className="w-3.5 h-3.5" />
+                  Anomalia Digital!
+                </span>
+                {state.activeSpawn.rareData && (
+                  <span className="px-1.5 py-0.2 rounded bg-lira-amber/20 border border-lira-amber/50 text-[9px] font-bold text-lira-amber">
+                    DADOS RAROS
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-lira-ink/90">
+                {activeSpawnSpecies.stage} • {activeSpawnSpecies.attribute} •{' '}
+                {RARITY_LABEL[activeSpawnSpecies.rarity]} • Lv. {state.activeSpawn.level}
+              </div>
+              {state.activeSpawn.hintText && (
+                <div className="text-[11px] text-lira-amber font-bold">
+                  Dica: <code className="px-1 py-0.5 rounded bg-lira-ground">{state.activeSpawn.hintText}</code>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <form onSubmit={handleInterceptSubmit} className="flex flex-wrap items-center gap-1.5">
+            <input
+              type="text"
+              value={interceptInput}
+              onChange={(e) => setInterceptInput(e.target.value)}
+              placeholder="Nome do invasor (ex: Agumon)..."
+              aria-label="Nome do invasor da anomalia"
+              className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg bg-lira-ground border border-lira-rule text-xs text-lira-ink placeholder-lira-muted/60 focus:outline-none focus:border-lira-amber"
+            />
+            <button
+              type="submit"
+              disabled={!interceptInput.trim() || Boolean(pendingCommands['intercept'])}
+              className="px-3 py-1.5 rounded-lg bg-lira-amber text-lira-ground font-bold text-[11px] hover:bg-lira-ink disabled:opacity-40 transition-colors"
+            >
+              Interceptar
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(pendingCommands['hint'])}
+              onClick={() => runCommand('/hint', 'hint')}
+              className="px-2.5 py-1.5 rounded-lg bg-lira-surface border border-lira-rule text-[11px] font-bold text-lira-ink hover:border-lira-amber hover:text-lira-amber disabled:opacity-40 transition-colors"
+            >
+              Dica
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Pending Micro-Event Dialogue Box */}
+      {pendingEvent && pendingEventDef && (
+        <div
+          data-testid="digibot-event-banner"
+          className="rounded-xl border border-lira-accent/60 bg-lira-accent/10 p-2.5 space-y-2"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-display font-bold text-lira-accent uppercase tracking-wide flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5" />
+                Micro-Evento: {pendingEventDef.title}
+              </div>
+              <p className="text-[11px] text-lira-ink/90 mt-1 leading-relaxed">
+                {pendingEventDef.prompt}
+              </p>
+              {pendingEventPartnerSpecies && (
+                <div className="text-[10px] text-lira-muted mt-0.5">
+                  Parceiro: <strong className="text-lira-ink">{pendingEventPartnerSpecies.name}</strong>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+            {pendingEventDef.choices.map((choice, idx) => (
+              <button
+                key={`${pendingEvent.instanceId}-${idx}`}
+                type="button"
+                disabled={Boolean(pendingCommands['event-choice'])}
+                onClick={() =>
+                  runCommand(`/event ${pendingEvent.instanceId} ${idx + 1}`, 'event-choice')
+                }
+                className="px-2.5 py-1.5 rounded-lg border border-lira-rule bg-lira-surface hover:border-lira-accent hover:text-lira-accent text-left text-[11px] font-semibold transition-colors disabled:opacity-50"
+              >
+                <span className="text-lira-accent font-bold mr-1">{idx + 1}.</span>
+                {choice.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Starter Selection Screen vs Active Partner RPG HUD */}
+      {!tamer || tamer.digimons.length === 0 || !selectedDigimon || !selectedSpecies ? (
+        <div className="rounded-xl border border-dashed border-lira-rule bg-lira-panel/90 p-3 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="font-display font-bold text-sm text-lira-accent">
+                Escolha seu Parceiro Inicial
+              </h3>
+              <p className="text-[11px] text-lira-muted mt-0.5">
+                Selecione um Digimon inicial para começar sua jornada (+100 Bits iniciais).
+              </p>
+            </div>
+            {!state.activeSpawn && (
+              <RpgCooldownButton
+                label="Anomalia"
+                icon={<Radar className="w-3.5 h-3.5 text-lira-amber" />}
+                cooldown={cooldowns.anomaly}
+                pending={Boolean(pendingCommands['anomaly'])}
+                onClick={() => runCommand('/anomaly', 'anomaly')}
+              />
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {STARTER_DIGIMON_IDS.map((starterId) => {
+              const sp = getDigimonSpeciesById(starterId)!
+              const [hp, atk, def, , , spe] = sp.baseStats
+              const evoTarget = sp.evolvesTo ? getDigimonSpeciesById(sp.evolvesTo.id) : undefined
+              return (
+                <div
+                  key={sp.id}
+                  className="rounded-lg border border-lira-quiet bg-lira-surface/70 p-2.5 flex flex-col gap-2"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <DigimonSprite
+                      species={sp}
+                      size="md"
+                      onClick={
+                        onImageClick
+                          ? () => onImageClick({ url: getDigimonArtworkUrl(sp), name: sp.name })
+                          : undefined
+                      }
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-display font-bold text-sm text-lira-ink">{sp.name}</div>
+                      <div className="text-[10px] text-lira-muted">
+                        {sp.stage} • {sp.attribute}
+                      </div>
+                      {evoTarget && (
+                        <div className="text-[10px] text-lira-accent truncate">
+                          → {evoTarget.name} (Lv.{sp.evolvesTo?.level})
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-[10px] text-lira-muted bg-lira-ground/70 rounded px-2 py-1">
+                    HP {hp} • ATK {atk} • DEF {def} • SPE {spe}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => runCommand(`/preview ${sp.name.toLowerCase()}`, `preview-${sp.id}`)}
+                      className="px-2.5 py-1 rounded-md border border-lira-rule bg-lira-ground text-[11px] font-semibold text-lira-ink hover:border-lira-accent transition-colors"
+                    >
+                      Prévia
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(pendingCommands['pick'])}
+                      onClick={() => runCommand(`/pick ${sp.name.toLowerCase()}`, 'pick')}
+                      className="flex-1 px-2.5 py-1 rounded-md bg-lira-accent text-lira-ground text-[11px] font-bold hover:bg-lira-ink disabled:opacity-50 transition-colors"
+                    >
+                      Escolher {sp.name}
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Hero Partner Card */}
+          <div className="rounded-xl border border-lira-rule bg-lira-panel/95 p-3 space-y-3">
+            <div className="flex flex-col sm:flex-row gap-3">
+              {/* Left Pedestal */}
+              <div className="flex sm:flex-col items-center gap-2.5 sm:w-28 shrink-0">
+                <DigimonSprite
+                  species={selectedSpecies}
+                  size="lg"
+                  rareGlow={selectedDigimon.rareData}
+                  onClick={
+                    onImageClick
+                      ? () =>
+                          onImageClick({
+                            url: getDigimonArtworkUrl(selectedSpecies),
+                            name: selectedSpecies.name,
+                          })
+                      : undefined
+                  }
+                />
+                <div className="flex flex-wrap sm:justify-center gap-1 text-[9px] font-bold">
+                  <span className="px-1.5 py-0.5 rounded bg-lira-surface border border-lira-quiet text-lira-ink">
+                    {selectedSpecies.stage}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-lira-surface border border-lira-quiet text-lira-muted">
+                    {selectedSpecies.attribute}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-lira-accent/15 border border-lira-accent/40 text-lira-accent">
+                    IV {selectedDigimon.ivPercent}%
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-lira-surface border border-lira-quiet text-lira-amber">
+                    ABI {selectedDigimon.abi}
+                  </span>
+                </div>
+              </div>
+
+              {/* Right Gauges & Identity */}
+              <div className="flex-1 min-w-0 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {selectedDigimon.rareData && (
+                        <span className="px-1 py-0.5 rounded bg-lira-amber/20 border border-lira-amber/40 text-[9px] font-bold text-lira-amber">
+                          RARO
+                        </span>
+                      )}
+                      <h3 className="font-display font-bold text-base text-lira-ink leading-tight truncate">
+                        {selectedSpecies.name}
+                      </h3>
+                      {selectedDigimon.nickname && (
+                        <span className="text-xs text-lira-amber font-semibold truncate">
+                          &ldquo;{selectedDigimon.nickname}&rdquo;
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingNick((prev) => !prev)}
+                        title="Editar apelido"
+                        className="p-1 rounded text-lira-muted hover:text-lira-accent hover:bg-lira-surface transition-colors"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                    </div>
+                    <div className="text-[10px] text-lira-muted mt-0.5">
+                      {topRoute
+                        ? `Tendência: ${topRoute.targetSpecies.name} (Lv.${topRoute.route.minLevel})`
+                        : 'Estágio máximo da teia'}
+                      {' • '}
+                      Dominante: <strong className="text-lira-ink">{EMOTION_META[getDominantEmotion(selectedDigimon.emotions)].label}</strong>
+                    </div>
+                  </div>
+                  <div className="px-2 py-0.5 rounded-md bg-lira-accent text-lira-ground text-xs font-bold shrink-0 tabular-nums">
+                    Lv. {selectedDigimon.level}
+                  </div>
+                </div>
+
+                {isEditingNick && (
+                  <form onSubmit={handleSaveNickname} className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      maxLength={24}
+                      value={nickInput}
+                      onChange={(e) => setNickInput(e.target.value)}
+                      placeholder="Novo apelido..."
+                      className="flex-1 px-2 py-1 rounded bg-lira-ground border border-lira-rule text-[11px] text-lira-ink focus:outline-none focus:border-lira-accent"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!nickInput.trim()}
+                      className="px-2 py-1 rounded bg-lira-accent text-lira-ground text-[10px] font-bold disabled:opacity-40"
+                    >
+                      Salvar
+                    </button>
+                    {selectedDigimon.nickname && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          runCommand('/nickname reset', 'nickname')
+                          setIsEditingNick(false)
+                        }}
+                        className="px-2 py-1 rounded bg-lira-surface border border-lira-rule text-[10px] text-lira-muted hover:text-lira-ink"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </form>
+                )}
+
+                {selectedDigimon.equippedCatalyst && (() => {
+                  const catItem = getShopItemById(selectedDigimon.equippedCatalyst)
+                  return (
+                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-lira-surface border border-lira-amber/40 text-[10px]">
+                      <Sparkles className="w-3 h-3 text-lira-amber shrink-0" />
+                      <span className="text-lira-ink font-semibold">
+                        Catalisador: {catItem?.name ?? selectedDigimon.equippedCatalyst}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => runCommand('/catalyst remover', 'catalyst-remove')}
+                        className="text-lira-muted hover:text-lira-error font-bold ml-1"
+                        title="Remover catalisador"
+                      >
+                        Remover
+                      </button>
+                    </div>
+                  )
+                })()}
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <RpgProgressBar
+                    label="XP"
+                    value={selectedDigimon.xp}
+                    max={selectedDigimon.maxXp}
+                    tone="accent"
+                  />
+                  <RpgProgressBar
+                    label="Vínculo"
+                    value={selectedDigimon.bond}
+                    max={100}
+                    tone="online"
+                  />
+                  <RpgProgressBar
+                    label={`Estresse (${selectedDigimon.careMistakes} erros)`}
+                    value={selectedDigimon.stress}
+                    max={100}
+                    valueLabel={`${selectedDigimon.stress}/100`}
+                    tone={getStressTone(selectedDigimon.stress)}
+                  />
+                </div>
+
+                {/* Emotions */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-0.5">
+                  {(['light', 'fury', 'harmony', 'shadow'] as const).map((emoKey) => (
+                    <RpgProgressBar
+                      key={emoKey}
+                      compact
+                      label={EMOTION_META[emoKey].label}
+                      value={selectedDigimon.emotions[emoKey]}
+                      max={100}
+                      valueLabel={String(selectedDigimon.emotions[emoKey])}
+                      tone={EMOTION_TONE[emoKey]}
+                    />
+                  ))}
+                </div>
+
+                {/* Stats + IVs */}
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1">
+                  {STAT_KEYS.map((statKey) => {
+                    const baseIv = selectedDigimon.ivs[statKey]
+                    const bonus = selectedDigimon.trainedStats[statKey]
+                    return (
+                      <div
+                        key={statKey}
+                        className="rounded border border-lira-quiet bg-lira-ground/80 px-1.5 py-1 text-center"
+                      >
+                        <div className="text-[9px] text-lira-muted font-bold">{STAT_LABELS[statKey]}</div>
+                        <div className="text-[11px] font-bold text-lira-ink tabular-nums">
+                          {baseIv}
+                          {bonus > 0 && <span className="text-lira-online text-[9px]">+{bonus}</span>}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* 5-Slot Party Bar */}
+            <div className="pt-2 border-t border-dashed border-lira-quiet space-y-1.5">
+              <div className="flex items-center justify-between text-[10px] text-lira-muted">
+                <span className="font-bold uppercase tracking-wider">
+                  Digivice ({tamer.digimons.length}/{MAX_TAMER_DIGIMONS})
+                </span>
+                {availableEggId && tamer.digimons.length < MAX_TAMER_DIGIMONS && (
+                  <span className="text-lira-online font-semibold">DigiTama pronto para chocar!</span>
+                )}
+              </div>
+              <div className="grid grid-cols-5 gap-1.5">
+                {Array.from({ length: MAX_TAMER_DIGIMONS }, (_, idx) => {
+                  const partner = tamer.digimons[idx]
+                  if (!partner) {
+                    const canHatchInSlot = Boolean(availableEggId && idx === tamer.digimons.length)
+                    return canHatchInSlot ? (
+                      <button
+                        key={`slot-empty-${idx}`}
+                        type="button"
+                        onClick={() => runCommand(`/hatch ${availableEggId}`, 'hatch')}
+                        className="rounded-lg border border-dashed border-lira-online/70 bg-lira-online/10 px-1.5 py-1.5 flex flex-col items-center justify-center gap-0.5 text-lira-online hover:bg-lira-online/20 transition-colors"
+                        title="Chocar DigiTama da mochila"
+                      >
+                        <Egg className="w-4 h-4" />
+                        <span className="text-[9px] font-bold">Chocar</span>
+                      </button>
+                    ) : (
+                      <div
+                        key={`slot-empty-${idx}`}
+                        className="rounded-lg border border-dashed border-lira-quiet bg-lira-ground/40 px-1.5 py-2 flex items-center justify-center text-[9px] text-lira-muted/60"
+                      >
+                        Vazio
+                      </div>
+                    )
+                  }
+
+                  const partnerSpecies = getDigimonSpeciesById(partner.speciesId)
+                  const isActive = partner.uid === selectedDigimon.uid
+                  return (
+                    <button
+                      key={partner.uid}
+                      type="button"
+                      disabled={isActive}
+                      onClick={() => runCommand(`/select ${idx + 1}`, `select-${idx + 1}`)}
+                      className={`rounded-lg border p-1 flex flex-col items-center gap-0.5 transition-colors text-center ${
+                        isActive
+                          ? 'border-lira-accent bg-lira-accent/15 text-lira-ink cursor-default'
+                          : 'border-lira-quiet bg-lira-surface/60 hover:border-lira-accent text-lira-ink'
+                      }`}
+                      title={
+                        isActive
+                          ? `${partnerSpecies?.name ?? 'Parceiro'} (Ativo)`
+                          : `Selecionar #${idx + 1} ${partnerSpecies?.name ?? 'Parceiro'}`
+                      }
+                    >
+                      {partnerSpecies && <DigimonSprite species={partnerSpecies} size="sm" rareGlow={partner.rareData} />}
+                      <span className="text-[9px] font-bold truncate w-full leading-tight">
+                        {partner.nickname || partnerSpecies?.name || `#${idx + 1}`}
+                      </span>
+                      <span className="text-[8px] text-lira-muted leading-none">
+                        Lv.{partner.level}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* RPG Command Deck (Radix Tabs) */}
+          <Tabs
+            value={activeTab}
+            onValueChange={(val) => setActiveTab(val as typeof activeTab)}
+            className="w-full"
+          >
+            <TabsList className="w-full grid grid-cols-4">
+              <TabsTrigger value="actions" className="text-[11px] px-2 py-1">
+                <Swords className="w-3.5 h-3.5 shrink-0" />
+                <span>Ações</span>
+              </TabsTrigger>
+              <TabsTrigger value="tree" className="text-[11px] px-2 py-1">
+                <GitBranch className="w-3.5 h-3.5 shrink-0" />
+                <span>Teia</span>
+              </TabsTrigger>
+              <TabsTrigger value="shop" className="text-[11px] px-2 py-1">
+                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                <span>Loja</span>
+              </TabsTrigger>
+              <TabsTrigger value="team" className="text-[11px] px-2 py-1">
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span>Equipe</span>
+              </TabsTrigger>
+            </TabsList>
+
+            {/* Tab 1: Actions */}
+            <TabsContent value="actions" className="space-y-3">
+              {/* Care */}
+              <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-display font-bold text-lira-online uppercase tracking-wider">
+                    Cuidar (/care)
+                  </span>
+                  <span className="text-[10px] text-lira-muted">Cooldown compartilhado: 30s</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                  <RpgCooldownButton
+                    label="Alimentar"
+                    sublabel="-15 Estresse • +6 Vínculo • +6 Harmonia"
+                    icon={<Utensils className="w-3.5 h-3.5 text-lira-online" />}
+                    cooldown={cooldowns.care}
+                    pending={Boolean(pendingCommands['care'])}
+                    onClick={() => runCommand('/care alimentar', 'care')}
+                  />
+                  <RpgCooldownButton
+                    label="Descansar"
+                    sublabel="-35 Estresse • +4 Vínculo • +5 Luz"
+                    icon={<Moon className="w-3.5 h-3.5 text-lira-accent" />}
+                    variant="primary"
+                    cooldown={cooldowns.care}
+                    pending={Boolean(pendingCommands['care'])}
+                    onClick={() => runCommand('/care descansar', 'care')}
+                  />
+                  <RpgCooldownButton
+                    label="Carinho"
+                    sublabel="-10 Estresse • +10 Vínculo • +8 Luz"
+                    icon={<Heart className="w-3.5 h-3.5 text-rose-400" />}
+                    cooldown={cooldowns.care}
+                    pending={Boolean(pendingCommands['care'])}
+                    onClick={() => runCommand('/care carinho', 'care')}
+                  />
+                </div>
+              </div>
+
+              {/* Train */}
+              <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] font-display font-bold text-lira-amber uppercase tracking-wider flex items-center gap-1">
+                    <Dumbbell className="w-3.5 h-3.5" />
+                    Treinar Atributos (/train)
+                  </span>
+                  <span className="text-[10px] text-lira-muted">+10 XP • +8 Fúria • +22 Estresse</span>
+                </div>
+                {selectedDigimon.stress >= 70 && (
+                  <div className="px-2 py-1.5 rounded-lg bg-lira-error/15 border border-lira-error/40 text-[10px] text-lira-error flex items-center gap-1.5 font-semibold">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      Estresse alto ({selectedDigimon.stress}/100)! Treinar agora causará Sobrecarga (+1 Erro de Cuidado &amp; +14 Sombra).
+                    </span>
+                  </div>
+                )}
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                  {STAT_KEYS.map((statKey) => (
+                    <RpgCooldownButton
+                      key={statKey}
+                      label={STAT_LABELS[statKey]}
+                      sublabel={TRAIN_STAT_HINTS[statKey]}
+                      variant={selectedDigimon.stress >= 70 ? 'danger' : 'secondary'}
+                      pending={Boolean(pendingCommands[`train-${statKey}`])}
+                      onClick={() => runCommand(`/train ${statKey}`, `train-${statKey}`)}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Digital World */}
+              <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
+                <div className="text-[11px] font-display font-bold text-lira-accent uppercase tracking-wider">
+                  Mundo Digital
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  <RpgCooldownButton
+                    label={state.activeSpawn ? 'Anomalia ativa' : 'Detectar Anomalia'}
+                    sublabel="Gera invasor p/ Bits, XP e drops"
+                    icon={<Radar className="w-3.5 h-3.5 text-lira-amber" />}
+                    cooldown={cooldowns.anomaly}
+                    disabled={Boolean(state.activeSpawn)}
+                    pending={Boolean(pendingCommands['anomaly'])}
+                    onClick={() => runCommand('/anomaly', 'anomaly')}
+                  />
+                  <RpgCooldownButton
+                    label={pendingEvent ? 'Evento pendente' : 'Micro-Evento'}
+                    sublabel="Molda emoções e vínculo"
+                    icon={<Zap className="w-3.5 h-3.5 text-lira-accent" />}
+                    cooldown={cooldowns.event}
+                    disabled={Boolean(pendingEvent)}
+                    pending={Boolean(pendingCommands['event'])}
+                    onClick={() => runCommand('/event', 'event')}
+                  />
+                  <RpgCooldownButton
+                    label="Info no Chat"
+                    sublabel="Publicar ficha completa (/info)"
+                    icon={<Info className="w-3.5 h-3.5 text-lira-muted" />}
+                    pending={Boolean(pendingCommands['info'])}
+                    onClick={() => runCommand('/info', 'info')}
+                  />
+                  {confirmDedigivolve ? (
+                    <div className="flex items-center gap-1.5 rounded-lg border border-lira-error/50 bg-lira-error/10 px-2 py-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmDedigivolve(false)
+                          runCommand('/dedigivolve', 'dedigivolve')
+                        }}
+                        className="flex-1 px-2 py-1 rounded bg-lira-error text-lira-ground text-[10px] font-bold"
+                      >
+                        Confirmar regressão
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDedigivolve(false)}
+                        className="px-2 py-1 rounded bg-lira-surface border border-lira-rule text-[10px] text-lira-muted"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  ) : (
+                    <RpgCooldownButton
+                      label="De-Digievoluir (+5 ABI)"
+                      sublabel={
+                        priorSpeciesIds.length > 0
+                          ? 'Regredir 1 estágio p/ novo ramo'
+                          : 'Sem estágio anterior'
+                      }
+                      icon={<RotateCcw className="w-3.5 h-3.5 text-lira-accent" />}
+                      disabled={priorSpeciesIds.length === 0}
+                      onClick={() => setConfirmDedigivolve(true)}
+                    />
+                  )}
+                </div>
+              </div>
+            </TabsContent>
+
+            {/* Tab 2: Evolution Web */}
+            <TabsContent value="tree" className="space-y-2.5">
+              <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-display font-bold text-lira-accent uppercase tracking-wider">
+                      Teia Evolutiva — {selectedSpecies.name}
+                    </div>
+                    {priorSpeciesIds.length > 0 && (
+                      <div className="text-[10px] text-lira-muted">
+                        Origens:{' '}
+                        {priorSpeciesIds
+                          .map((id) => getDigimonSpeciesById(id)?.name)
+                          .filter(Boolean)
+                          .join(', ')}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => runCommand('/tree', 'tree')}
+                    className="px-2.5 py-1 rounded-md border border-lira-rule bg-lira-surface text-[10px] font-bold text-lira-ink hover:border-lira-accent transition-colors"
+                  >
+                    Enviar /tree
+                  </button>
+                </div>
+
+                {evaluatedRoutes.length === 0 ? (
+                  <div className="text-[11px] text-lira-muted py-3 text-center border border-dashed border-lira-quiet rounded-lg">
+                    Espécie no estágio máximo da teia. Use De-Digievolução para explorar outro ramo.
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {evaluatedRoutes.map((entry, idx) => {
+                      const discovered = tamer.digidexIds.includes(entry.targetSpecies.id)
+                      const isTrend = entry.eligible && idx === 0
+                      return (
+                        <div
+                          key={`${entry.route.targetId}-${idx}`}
+                          className={`rounded-lg border p-2 flex items-center gap-2.5 ${
+                            isTrend
+                              ? 'border-lira-accent bg-lira-accent/10'
+                              : entry.eligible
+                              ? 'border-lira-quiet bg-lira-surface/60'
+                              : 'border-lira-quiet/60 bg-lira-ground/50 opacity-80'
+                          }`}
+                        >
+                          <DigimonSprite
+                            species={entry.targetSpecies}
+                            size="sm"
+                            hidden={!discovered}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs font-bold text-lira-ink">
+                                {discovered ? entry.targetSpecies.name : '???'}
+                              </span>
+                              <span className="text-[9px] text-lira-muted">
+                                ({entry.targetSpecies.stage})
+                              </span>
+                              {isTrend && (
+                                <span className="px-1.5 py-0.2 rounded bg-lira-accent text-lira-ground text-[9px] font-bold">
+                                  Tendência
+                                </span>
+                              )}
+                              {!entry.eligible && entry.blockedReason && (
+                                <span className="px-1.5 py-0.2 rounded bg-lira-error/15 text-lira-error border border-lira-error/40 text-[9px] font-semibold">
+                                  {entry.blockedReason}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-lira-muted mt-0.5">
+                              {formatRouteHint(entry.route)}
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            </TabsContent>
+
+            {/* Tab 3: Shop & Inventory */}
+            <TabsContent value="shop" className="space-y-2.5">
+              {/* Mochila */}
+              <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
+                <div className="text-[11px] font-display font-bold text-lira-online uppercase tracking-wider">
+                  Mochila
+                </div>
+                {ownedInventoryEntries.length === 0 ? (
+                  <div className="text-[11px] text-lira-muted py-2">
+                    Mochila vazia. Compre itens abaixo ou intercepte Anomalias Digitais!
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {ownedInventoryEntries.map(({ id, qty, item }) => {
+                      const isEgg = item?.kind === 'egg'
+                      const isConsumable = item?.kind === 'consumable'
+                      const actionLabel = isEgg ? 'Chocar' : isConsumable ? 'Usar' : 'Equipar'
+                      const actionCmd = isEgg ? `/hatch ${id}` : `/catalyst ${id}`
+                      const disabled = isEgg && tamer.digimons.length >= MAX_TAMER_DIGIMONS
+                      return (
+                        <div
+                          key={id}
+                          className="rounded-lg border border-lira-quiet bg-lira-surface/70 px-2.5 py-1.5 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-bold text-lira-ink truncate">
+                              {item?.name ?? id} <span className="text-lira-amber">x{qty}</span>
+                            </div>
+                            {item?.description && (
+                              <div className="text-[10px] text-lira-muted truncate">{item.description}</div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={disabled || Boolean(pendingCommands[`use-${id}`])}
+                            onClick={() => runCommand(actionCmd, `use-${id}`)}
+                            className="px-2.5 py-1 rounded-md bg-lira-accent text-lira-ground text-[10px] font-bold hover:bg-lira-ink disabled:opacity-40 shrink-0 transition-colors"
+                          >
+                            {actionLabel}
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Loja Digital */}
+              <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-display font-bold text-lira-amber uppercase tracking-wider">
+                    Loja Digital
+                  </span>
+                  <span className="text-[11px] font-bold text-lira-amber">{tamer.bits} Bits</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {DIGIBOT_SHOP_ITEMS.map((item) => {
+                    const canAfford = tamer.bits >= item.price
+                    return (
+                      <div
+                        key={item.id}
+                        className="rounded-lg border border-lira-quiet bg-lira-surface/60 p-2 flex flex-col justify-between gap-1.5"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[11px] font-bold text-lira-ink truncate">
+                              {item.name}
+                            </span>
+                            <span className="text-[9px] px-1 py-0.2 rounded bg-lira-ground border border-lira-quiet text-lira-muted shrink-0">
+                              {SHOP_KIND_LABEL[item.kind]}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-lira-muted mt-0.5 leading-snug">
+                            {item.description}
+                          </p>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <span className="text-[11px] font-bold text-lira-amber">
+                            {item.price} Bits
+                          </span>
+                          <button
+                            type="button"
+                            disabled={!canAfford || Boolean(pendingCommands[`buy-${item.id}`])}
+                            onClick={() => runCommand(`/buy ${item.id}`, `buy-${item.id}`)}
+                            className="px-2.5 py-1 rounded-md bg-lira-surface border border-lira-rule text-[10px] font-bold text-lira-ink hover:border-lira-amber hover:text-lira-amber disabled:opacity-40 transition-colors"
+                          >
+                            Comprar
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </TabsContent>
+
+            {/* Tab 4: Team, DigiDex & Room Ranking */}
+            <TabsContent value="team" className="space-y-2.5">
+              <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
+                <div className="text-[11px] font-display font-bold text-lira-accent uppercase tracking-wider">
+                  Equipe ({tamer.digimons.length}/{MAX_TAMER_DIGIMONS})
+                </div>
+                <div className="space-y-1.5">
+                  {tamer.digimons.map((d, idx) => {
+                    const sp = getDigimonSpeciesById(d.speciesId)
+                    const isActive = d.uid === selectedDigimon.uid
+                    const slotNum = idx + 1
+                    const isConfirmingRelease = confirmReleaseSlot === slotNum
+                    return (
+                      <div
+                        key={d.uid}
+                        className={`rounded-lg border p-2 flex items-center justify-between gap-2 ${
+                          isActive
+                            ? 'border-lira-accent bg-lira-accent/10'
+                            : 'border-lira-quiet bg-lira-surface/60'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          {sp && <DigimonSprite species={sp} size="sm" rareGlow={d.rareData} />}
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-bold text-lira-ink truncate">
+                              #{slotNum} {sp?.name ?? `#${d.speciesId}`}
+                              {d.nickname ? ` "${d.nickname}"` : ''}
+                            </div>
+                            <div className="text-[10px] text-lira-muted">
+                              {sp?.stage} • Lv.{d.level} • IV {d.ivPercent}% • Vínculo {d.bond}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          {!isActive && (
+                            <button
+                              type="button"
+                              onClick={() => runCommand(`/select ${slotNum}`, `team-select-${slotNum}`)}
+                              className="px-2 py-1 rounded bg-lira-accent text-lira-ground text-[10px] font-bold"
+                            >
+                              Ativar
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => runCommand(`/info ${slotNum}`, `team-info-${slotNum}`)}
+                            className="px-2 py-1 rounded bg-lira-surface border border-lira-rule text-[10px] text-lira-ink hover:border-lira-accent"
+                          >
+                            Info
+                          </button>
+                          {tamer.digimons.length > 1 &&
+                            (isConfirmingRelease ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmReleaseSlot(null)
+                                  runCommand(`/release ${slotNum}`, `release-${slotNum}`)
+                                }}
+                                className="px-2 py-1 rounded bg-lira-error text-lira-ground text-[10px] font-bold"
+                              >
+                                Confirmar
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmReleaseSlot(slotNum)}
+                                title="Liberar Digimon (+15 Bits)"
+                                className="p-1 rounded bg-lira-surface border border-lira-rule text-lira-muted hover:text-lira-error hover:border-lira-error"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            ))}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* DigiDex Summary */}
+              <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-display font-bold text-lira-ink uppercase tracking-wider">
+                    DigiDex
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => runCommand('/digidex', 'digidex')}
+                    className="px-2.5 py-1 rounded-md border border-lira-rule bg-lira-surface text-[10px] font-bold text-lira-ink hover:border-lira-accent"
+                  >
+                    Abrir /digidex
+                  </button>
+                </div>
+                <RpgProgressBar
+                  label="Espécies Registradas"
+                  value={digidexCount}
+                  max={DIGIMON_SPECIES.length}
+                  tone="amber"
+                />
+              </div>
+
+              {/* Room Ranking */}
+              <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-display font-bold text-lira-amber uppercase tracking-wider">
+                    Ranking da Sala
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => runCommand('/ranking', 'ranking-tab')}
+                    className="px-2.5 py-1 rounded-md border border-lira-rule bg-lira-surface text-[10px] font-bold text-lira-ink hover:border-lira-amber"
+                  >
+                    Enviar /ranking
+                  </button>
+                </div>
+                {roomRanking.length === 0 ? (
+                  <div className="text-[11px] text-lira-muted">Nenhum Digiescolhido na sala ainda.</div>
+                ) : (
+                  <div className="space-y-1">
+                    {roomRanking.map((entry, idx) => (
+                      <div
+                        key={entry.id}
+                        className="flex items-center justify-between text-[11px] px-2 py-1 rounded bg-lira-ground/60 border border-lira-quiet/60"
+                      >
+                        <span className="truncate font-semibold text-lira-ink">
+                          <span className="text-lira-amber mr-1.5">#{idx + 1}</span>
+                          {entry.name}
+                        </span>
+                        <span className="text-[10px] text-lira-muted shrink-0">
+                          {entry.digidexIds.length} dex • {entry.digimons.length} dg • {entry.bits} Bits
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </TabsContent>
+          </Tabs>
+        </>
+      )}
+    </div>
+  )
+}
