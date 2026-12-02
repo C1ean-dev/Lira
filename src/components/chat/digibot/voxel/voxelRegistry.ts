@@ -50,15 +50,17 @@ import {
   createBetamonVoxelRig,
   createElecmonVoxelRig,
   createLeomonVoxelRig,
-  createMegaSeadramonVoxelRig,
-  createMetalSeadramonVoxelRig,
   createSaberLeomonVoxelRig,
-  createSeadramonVoxelRig,
   createShellmonVoxelRig,
-  createWhamonVoxelRig,
 } from './fileIslandBeastsModels'
 import {
   createAirdramonVoxelRig,
+  createMegaSeadramonVoxelRig,
+  createMetalSeadramonVoxelRig,
+  createSeadramonVoxelRig,
+  createWhamonVoxelRig,
+} from './fileIslandAquaticModels'
+import {
   createBakemonVoxelRig,
   createCandlemonVoxelRig,
   createFrigimonVoxelRig,
