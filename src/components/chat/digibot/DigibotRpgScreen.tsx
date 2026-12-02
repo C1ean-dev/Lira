@@ -35,8 +35,12 @@ import {
   type DigimonSpecies,
   type DigimonStatKey,
 } from '../../../services/bots/digimonCatalog'
-import type { DigibotCooldownSnapshot } from '../../../services/bots/digimonCooldowns'
 import {
+  formatCooldownLabel,
+  type DigibotCooldownSnapshot,
+} from '../../../services/bots/digimonCooldowns'
+import {
+  DIGIBOT_FOOD_ITEMS,
   DIGIBOT_SHOP_ITEMS,
   EMOTION_META,
   STAT_KEYS,
@@ -49,6 +53,7 @@ import {
 } from '../../../services/bots/digimonEvolution'
 import {
   MAX_TAMER_DIGIMONS,
+  getStatTrainingCap,
   type CaughtDigimon,
   type DigibotSpaceState,
   type TamerProfile,
@@ -59,6 +64,7 @@ import {
   RpgProgressBar,
   type RpgBarTone,
 } from './DigibotRpgHelpers'
+import { DigibotAnomalyBattleCard } from './DigibotAnomalyBattleCard'
 
 export interface DigibotRpgScreenProps {
   roomId: string | null | undefined
@@ -73,13 +79,6 @@ export interface DigibotRpgScreenProps {
   onImageClick?: (image: { url: string; name: string }) => void
 }
 
-const RARITY_LABEL: Record<DigimonSpecies['rarity'], string> = {
-  common: 'Comum',
-  uncommon: 'Incomum',
-  rare: 'Raro',
-  mega: 'Mega',
-}
-
 const EMOTION_TONE: Record<DigimonEmotion, RpgBarTone> = {
   light: 'light',
   fury: 'fury',
@@ -87,19 +86,11 @@ const EMOTION_TONE: Record<DigimonEmotion, RpgBarTone> = {
   shadow: 'shadow',
 }
 
-const TRAIN_STAT_HINTS: Record<DigimonStatKey, string> = {
-  hp: 'HP +3',
-  atk: 'ATK +3',
-  def: 'DEF +3',
-  spa: 'SPA +3',
-  spd: 'SPD +3',
-  spe: 'SPE +3',
-}
-
-const SHOP_KIND_LABEL: Record<'egg' | 'catalyst' | 'consumable', string> = {
+const SHOP_KIND_LABEL: Record<'egg' | 'catalyst' | 'consumable' | 'food', string> = {
   egg: 'DigiTama',
   catalyst: 'Catalisador',
   consumable: 'Consumível',
+  food: 'Comida',
 }
 
 function getStressTone(stress: number): RpgBarTone {
@@ -121,7 +112,6 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'actions' | 'tree' | 'shop' | 'team'>('actions')
   const [pendingCommands, setPendingCommands] = useState<Record<string, boolean>>({})
-  const [interceptInput, setInterceptInput] = useState('')
   const [isEditingNick, setIsEditingNick] = useState(false)
   const [nickInput, setNickInput] = useState('')
   const [confirmDedigivolve, setConfirmDedigivolve] = useState(false)
@@ -195,19 +185,36 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
     return null
   }, [tamer, version])
 
+  const ownedFoodItems = useMemo(
+    () => DIGIBOT_FOOD_ITEMS.filter((item) => (tamer?.inventory[item.id] ?? 0) > 0),
+    [tamer, version]
+  )
+
+  const isSelectedLocked = Boolean(selectedDigimon && !cooldowns.recovery.ready)
+  const recoveryLabel = selectedDigimon?.recoveryReason === 'defeat' ? 'Em recuperação' : 'Descansando'
+  const isSelectedInActiveBattle = Boolean(
+    selectedDigimon && tamer?.activeBattle?.party.some((m) => m.uid === selectedDigimon.uid)
+  )
+  const isPendingPartnerLocked = Boolean(
+    pendingEventPartner &&
+      (pendingEventPartner.uid === selectedDigimon?.uid
+        ? isSelectedLocked
+        : (pendingEventPartner.restingUntil ?? 0) > Date.now())
+  )
+
+  const battleBlockReason = !cooldowns.battle.ready
+    ? `Aguarde ${formatCooldownLabel(cooldowns.battle.remainingMs)} após recuar para batalhar novamente.`
+    : isSelectedLocked && selectedSpecies
+    ? `${selectedSpecies.name} está ${recoveryLabel.toLowerCase()} (${formatCooldownLabel(cooldowns.recovery.remainingMs)}).`
+    : selectedDigimon && selectedDigimon.stress >= 80 && selectedSpecies
+    ? `${selectedSpecies.name} está com Estresse alto (${selectedDigimon.stress}/100). Reduza abaixo de 80 antes de batalhar.`
+    : null
+
   const roomRanking = useMemo(() => {
     return Object.values(state.tamers)
       .sort((a, b) => b.digidexIds.length - a.digidexIds.length || b.digimons.length - a.digimons.length)
       .slice(0, 8)
   }, [state.tamers, version])
-
-  const handleInterceptSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    const guess = interceptInput.trim()
-    if (!guess) return
-    runCommand(`/intercept ${guess}`, 'intercept')
-    setInterceptInput('')
-  }
 
   const handleSaveNickname = (e: React.FormEvent) => {
     e.preventDefault()
@@ -246,7 +253,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                 }`}
               />
               <span className={isInCall ? 'text-lira-online font-semibold' : 'text-lira-muted'}>
-                {isInCall ? 'Em chamada • +10 XP / +5 Bits/min' : 'Entre em chamada p/ XP'}
+                {isInCall ? 'Em chamada • +10 XP / +1 Bit/min' : 'Entre em chamada p/ XP'}
               </span>
             </div>
           </div>
@@ -288,75 +295,21 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
 
       {/* Active Digital Anomaly Banner */}
       {state.activeSpawn && activeSpawnSpecies && (
-        <div
-          data-testid="digibot-anomaly-banner"
-          className="rounded-xl border border-lira-amber/60 bg-lira-amber/10 p-2.5 space-y-2"
-        >
-          <div className="flex items-center gap-2.5">
-            <DigimonSprite
-              species={activeSpawnSpecies}
-              size="md"
-              rareGlow={state.activeSpawn.rareData}
-              onClick={
-                onImageClick
-                  ? () =>
-                      onImageClick({
-                        url: getDigimonArtworkUrl(activeSpawnSpecies),
-                        name: `Anomalia (${activeSpawnSpecies.stage})`,
-                      })
-                  : undefined
-              }
-            />
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] font-display font-bold text-lira-amber uppercase tracking-wide flex items-center gap-1">
-                  <Radar className="w-3.5 h-3.5" />
-                  Anomalia Digital!
-                </span>
-                {state.activeSpawn.rareData && (
-                  <span className="px-1.5 py-0.2 rounded bg-lira-amber/20 border border-lira-amber/50 text-[9px] font-bold text-lira-amber">
-                    DADOS RAROS
-                  </span>
-                )}
-              </div>
-              <div className="text-[11px] text-lira-ink/90">
-                {activeSpawnSpecies.stage} • {activeSpawnSpecies.attribute} •{' '}
-                {RARITY_LABEL[activeSpawnSpecies.rarity]} • Lv. {state.activeSpawn.level}
-              </div>
-              {state.activeSpawn.hintText && (
-                <div className="text-[11px] text-lira-amber font-bold">
-                  Dica: <code className="px-1 py-0.5 rounded bg-lira-ground">{state.activeSpawn.hintText}</code>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <form onSubmit={handleInterceptSubmit} className="flex flex-wrap items-center gap-1.5">
-            <input
-              type="text"
-              value={interceptInput}
-              onChange={(e) => setInterceptInput(e.target.value)}
-              placeholder="Nome do invasor (ex: Agumon)..."
-              aria-label="Nome do invasor da anomalia"
-              className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg bg-lira-ground border border-lira-rule text-xs text-lira-ink placeholder-lira-muted/60 focus:outline-none focus:border-lira-amber"
-            />
-            <button
-              type="submit"
-              disabled={!interceptInput.trim() || Boolean(pendingCommands['intercept'])}
-              className="px-3 py-1.5 rounded-lg bg-lira-amber text-lira-ground font-bold text-[11px] hover:bg-lira-ink disabled:opacity-40 transition-colors"
-            >
-              Interceptar
-            </button>
-            <button
-              type="button"
-              disabled={Boolean(pendingCommands['hint'])}
-              onClick={() => runCommand('/hint', 'hint')}
-              className="px-2.5 py-1.5 rounded-lg bg-lira-surface border border-lira-rule text-[11px] font-bold text-lira-ink hover:border-lira-amber hover:text-lira-amber disabled:opacity-40 transition-colors"
-            >
-              Dica
-            </button>
-          </form>
-        </div>
+        <DigibotAnomalyBattleCard
+          spawn={state.activeSpawn}
+          species={activeSpawnSpecies}
+          battle={
+            tamer?.activeBattle && tamer.activeBattle.spawnId === state.activeSpawn.spawnId
+              ? tamer.activeBattle
+              : undefined
+          }
+          hasTeam={Boolean(tamer && tamer.digimons.length > 0)}
+          battleCooldown={cooldowns.battle}
+          battleBlockReason={battleBlockReason}
+          pendingCommands={pendingCommands}
+          onRunCommand={runCommand}
+          onImageClick={onImageClick}
+        />
       )}
 
       {/* Pending Micro-Event Dialogue Box */}
@@ -387,7 +340,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
               <button
                 key={`${pendingEvent.instanceId}-${idx}`}
                 type="button"
-                disabled={Boolean(pendingCommands['event-choice'])}
+                disabled={isPendingPartnerLocked || Boolean(pendingCommands['event-choice'])}
                 onClick={() =>
                   runCommand(`/event ${pendingEvent.instanceId} ${idx + 1}`, 'event-choice')
                 }
@@ -538,12 +491,18 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                       )}
                       <button
                         type="button"
+                        disabled={isSelectedLocked}
                         onClick={() => setIsEditingNick((prev) => !prev)}
                         title="Editar apelido"
-                        className="p-1 rounded text-lira-muted hover:text-lira-accent hover:bg-lira-surface transition-colors"
+                        className="p-1 rounded text-lira-muted hover:text-lira-accent hover:bg-lira-surface disabled:opacity-40 transition-colors"
                       >
                         <Pencil className="w-3 h-3" />
                       </button>
+                      {isSelectedLocked && (
+                        <span className="px-1.5 py-0.5 rounded bg-lira-error/15 border border-lira-error/40 text-[9px] font-bold text-lira-error">
+                          {recoveryLabel} • {formatCooldownLabel(cooldowns.recovery.remainingMs)}
+                        </span>
+                      )}
                     </div>
                     <div className="text-[10px] text-lira-muted mt-0.5">
                       {topRoute
@@ -600,8 +559,9 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                       </span>
                       <button
                         type="button"
+                        disabled={isSelectedLocked}
                         onClick={() => runCommand('/catalyst remover', 'catalyst-remove')}
-                        className="text-lira-muted hover:text-lira-error font-bold ml-1"
+                        className="text-lira-muted hover:text-lira-error font-bold ml-1 disabled:opacity-40"
                         title="Remover catalisador"
                       >
                         Remover
@@ -652,9 +612,11 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                   {STAT_KEYS.map((statKey) => {
                     const baseIv = selectedDigimon.ivs[statKey]
                     const bonus = selectedDigimon.trainedStats[statKey]
+                    const cap = getStatTrainingCap(selectedDigimon, statKey)
                     return (
                       <div
                         key={statKey}
+                        title={`IV ${baseIv} • Treino ${bonus}/${cap}`}
                         className="rounded border border-lira-quiet bg-lira-ground/80 px-1.5 py-1 text-center"
                       >
                         <div className="text-[9px] text-lira-muted font-bold">{STAT_LABELS[statKey]}</div>
@@ -771,23 +733,36 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                   <span className="text-[11px] font-display font-bold text-lira-online uppercase tracking-wider">
                     Cuidar (/care)
                   </span>
-                  <span className="text-[10px] text-lira-muted">Cooldown compartilhado: 30s</span>
+                  <span className="text-[10px] text-lira-muted">Cooldown compartilhado: 5:00</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                   <RpgCooldownButton
                     label="Alimentar"
-                    sublabel="-15 Estresse • +6 Vínculo • +6 Harmonia"
+                    sublabel={
+                      ownedFoodItems.length === 0
+                        ? 'Compre comida na Loja (30 Bits)'
+                        : '-15 Estresse • +5 Vínculo • +10 Emo • +1 Stat'
+                    }
                     icon={<Utensils className="w-3.5 h-3.5 text-lira-online" />}
                     cooldown={cooldowns.care}
+                    disabled={isSelectedLocked || ownedFoodItems.length === 0}
                     pending={Boolean(pendingCommands['care'])}
-                    onClick={() => runCommand('/care alimentar', 'care')}
+                    onClick={() =>
+                      runCommand(
+                        ownedFoodItems.length === 1
+                          ? `/care alimentar ${ownedFoodItems[0].id}`
+                          : '/care alimentar',
+                        'care'
+                      )
+                    }
                   />
                   <RpgCooldownButton
                     label="Descansar"
-                    sublabel="-35 Estresse • +4 Vínculo • +5 Luz"
+                    sublabel="-20 Estresse • Trava 5m • +4 Vínculo"
                     icon={<Moon className="w-3.5 h-3.5 text-lira-accent" />}
                     variant="primary"
                     cooldown={cooldowns.care}
+                    disabled={isSelectedLocked || isSelectedInActiveBattle}
                     pending={Boolean(pendingCommands['care'])}
                     onClick={() => runCommand('/care descansar', 'care')}
                   />
@@ -796,10 +771,33 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     sublabel="-10 Estresse • +10 Vínculo • +8 Luz"
                     icon={<Heart className="w-3.5 h-3.5 text-rose-400" />}
                     cooldown={cooldowns.care}
+                    disabled={isSelectedLocked}
                     pending={Boolean(pendingCommands['care'])}
                     onClick={() => runCommand('/care carinho', 'care')}
                   />
                 </div>
+                {ownedFoodItems.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {ownedFoodItems.map((food) => {
+                      const effect = food.foodEffect!
+                      const qty = tamer.inventory[food.id] ?? 0
+                      return (
+                        <button
+                          key={food.id}
+                          type="button"
+                          disabled={
+                            isSelectedLocked || !cooldowns.care.ready || Boolean(pendingCommands['care'])
+                          }
+                          onClick={() => runCommand(`/care alimentar ${food.id}`, 'care')}
+                          className="px-2 py-1 rounded-md border border-lira-quiet bg-lira-surface/80 hover:border-lira-online text-[10px] font-semibold text-lira-ink disabled:opacity-40 transition-colors"
+                        >
+                          {food.name} (x{qty}) • +{effect.emotionGain} {EMOTION_META[effect.emotion].label} • +
+                          {effect.statGain} {STAT_LABELS[effect.stat]}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Train */}
@@ -809,27 +807,60 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     <Dumbbell className="w-3.5 h-3.5" />
                     Treinar Atributos (/train)
                   </span>
-                  <span className="text-[10px] text-lira-muted">+10 XP • +8 Fúria • +22 Estresse</span>
+                  <div className="flex items-center gap-2 text-[10px] text-lira-muted">
+                    <span className="px-1.5 py-0.5 rounded bg-lira-amber/15 border border-lira-amber/40 text-lira-amber font-bold">
+                      Cargas: {selectedDigimon.trainingCharges}
+                    </span>
+                    <span>0 XP • +8 Fúria • +30 Estresse</span>
+                  </div>
                 </div>
-                {selectedDigimon.stress >= 70 && (
+                {isSelectedLocked ? (
                   <div className="px-2 py-1.5 rounded-lg bg-lira-error/15 border border-lira-error/40 text-[10px] text-lira-error flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                     <span>
-                      Estresse alto ({selectedDigimon.stress}/100)! Treinar agora causará Sobrecarga (+1 Erro de Cuidado &amp; +14 Sombra).
+                      {selectedSpecies.name} está {recoveryLabel.toLowerCase()} por mais{' '}
+                      {formatCooldownLabel(cooldowns.recovery.remainingMs)} — treino travado.
                     </span>
                   </div>
+                ) : selectedDigimon.stress >= 100 ? (
+                  <div className="px-2 py-1.5 rounded-lg bg-lira-error/15 border border-lira-error/40 text-[10px] text-lira-error flex items-center gap-1.5 font-semibold">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      Estresse máximo (100/100)! Reduza o estresse com /care antes de treinar novamente.
+                    </span>
+                  </div>
+                ) : (
+                  selectedDigimon.stress >= 70 && (
+                    <div className="px-2 py-1.5 rounded-lg bg-lira-error/15 border border-lira-error/40 text-[10px] text-lira-error flex items-center gap-1.5 font-semibold">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        Estresse alto ({selectedDigimon.stress}/100)! Treinar agora causará Sobrecarga (+1 Erro de Cuidado &amp; +14 Sombra).
+                      </span>
+                    </div>
+                  )
                 )}
                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-                  {STAT_KEYS.map((statKey) => (
-                    <RpgCooldownButton
-                      key={statKey}
-                      label={STAT_LABELS[statKey]}
-                      sublabel={TRAIN_STAT_HINTS[statKey]}
-                      variant={selectedDigimon.stress >= 70 ? 'danger' : 'secondary'}
-                      pending={Boolean(pendingCommands[`train-${statKey}`])}
-                      onClick={() => runCommand(`/train ${statKey}`, `train-${statKey}`)}
-                    />
-                  ))}
+                  {STAT_KEYS.map((statKey) => {
+                    const cap = getStatTrainingCap(selectedDigimon, statKey)
+                    const cur = selectedDigimon.trainedStats[statKey] ?? 0
+                    const atCap = cur >= cap
+                    return (
+                      <RpgCooldownButton
+                        key={statKey}
+                        label={STAT_LABELS[statKey]}
+                        sublabel={atCap ? `Teto ${cur}/${cap}` : `${cur}/${cap} (+${Math.min(3, cap - cur)})`}
+                        variant={selectedDigimon.stress >= 70 ? 'danger' : 'secondary'}
+                        disabled={
+                          isSelectedLocked ||
+                          selectedDigimon.trainingCharges <= 0 ||
+                          selectedDigimon.stress >= 100 ||
+                          atCap
+                        }
+                        pending={Boolean(pendingCommands[`train-${statKey}`])}
+                        onClick={() => runCommand(`/train ${statKey}`, `train-${statKey}`)}
+                      />
+                    )
+                  })}
                 </div>
               </div>
 
@@ -841,7 +872,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   <RpgCooldownButton
                     label={state.activeSpawn ? 'Anomalia ativa' : 'Detectar Anomalia'}
-                    sublabel="Gera invasor p/ Bits, XP e drops"
+                    sublabel="Batalhe com seu time p/ Bits, XP e drops"
                     icon={<Radar className="w-3.5 h-3.5 text-lira-amber" />}
                     cooldown={cooldowns.anomaly}
                     disabled={Boolean(state.activeSpawn)}
@@ -853,7 +884,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     sublabel="Molda emoções e vínculo"
                     icon={<Zap className="w-3.5 h-3.5 text-lira-accent" />}
                     cooldown={cooldowns.event}
-                    disabled={Boolean(pendingEvent)}
+                    disabled={Boolean(pendingEvent) || isSelectedLocked}
                     pending={Boolean(pendingCommands['event'])}
                     onClick={() => runCommand('/event', 'event')}
                   />
@@ -868,11 +899,12 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     <div className="flex items-center gap-1.5 rounded-lg border border-lira-error/50 bg-lira-error/10 px-2 py-1.5">
                       <button
                         type="button"
+                        disabled={isSelectedLocked}
                         onClick={() => {
                           setConfirmDedigivolve(false)
                           runCommand('/dedigivolve', 'dedigivolve')
                         }}
-                        className="flex-1 px-2 py-1 rounded bg-lira-error text-lira-ground text-[10px] font-bold"
+                        className="flex-1 px-2 py-1 rounded bg-lira-error text-lira-ground text-[10px] font-bold disabled:opacity-40"
                       >
                         Confirmar regressão
                       </button>
@@ -893,7 +925,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                           : 'Sem estágio anterior'
                       }
                       icon={<RotateCcw className="w-3.5 h-3.5 text-lira-accent" />}
-                      disabled={priorSpeciesIds.length === 0}
+                      disabled={priorSpeciesIds.length === 0 || isSelectedLocked}
                       onClick={() => setConfirmDedigivolve(true)}
                     />
                   )}
@@ -993,16 +1025,31 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                 </div>
                 {ownedInventoryEntries.length === 0 ? (
                   <div className="text-[11px] text-lira-muted py-2">
-                    Mochila vazia. Compre itens abaixo ou intercepte Anomalias Digitais!
+                    Mochila vazia. Compre itens abaixo ou derrote Anomalias Digitais!
                   </div>
                 ) : (
                   <div className="space-y-1.5">
                     {ownedInventoryEntries.map(({ id, qty, item }) => {
                       const isEgg = item?.kind === 'egg'
+                      const isFood = item?.kind === 'food'
                       const isConsumable = item?.kind === 'consumable'
-                      const actionLabel = isEgg ? 'Chocar' : isConsumable ? 'Usar' : 'Equipar'
-                      const actionCmd = isEgg ? `/hatch ${id}` : `/catalyst ${id}`
-                      const disabled = isEgg && tamer.digimons.length >= MAX_TAMER_DIGIMONS
+                      const actionLabel = isEgg
+                        ? 'Chocar'
+                        : isFood
+                        ? 'Alimentar'
+                        : isConsumable
+                        ? 'Usar'
+                        : 'Equipar'
+                      const actionCmd = isEgg
+                        ? `/hatch ${id}`
+                        : isFood
+                        ? `/care alimentar ${id}`
+                        : `/catalyst ${id}`
+                      const disabled = isEgg
+                        ? tamer.digimons.length >= MAX_TAMER_DIGIMONS
+                        : isFood
+                        ? isSelectedLocked || !cooldowns.care.ready
+                        : isSelectedLocked
                       return (
                         <div
                           key={id}

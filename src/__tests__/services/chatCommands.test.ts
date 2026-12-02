@@ -33,7 +33,7 @@ describe('chat slash commands', () => {
     expect(dmCmds).toEqual(['spotify'])
 
     const botCmds = getAvailableSlashCommands(digibotChannel).map((c) => c.name)
-    expect(botCmds).toContain('intercept')
+    expect(botCmds).toContain('battle')
     expect(botCmds).toContain('hint')
     expect(botCmds).toContain('anomaly')
     expect(botCmds).toContain('hatch')
@@ -43,7 +43,8 @@ describe('chat slash commands', () => {
 
   it('filters commands by name, alias, and description, ranking command matches first', () => {
     const commands = getAvailableSlashCommands(digibotChannel)
-    expect(filterSlashCommands(commands, 'catch').map((c) => c.name)).toEqual(['intercept'])
+    expect(filterSlashCommands(commands, 'catch').map((c) => c.name)).toEqual(['battle'])
+    expect(filterSlashCommands(commands, 'intercept').map((c) => c.name)).toEqual(['battle'])
     expect(filterSlashCommands(commands, 'hat').map((c) => c.name)).toEqual(['hatch'])
     expect(filterSlashCommands(commands, 'dex').map((c) => c.name)).toContain('digidex')
     expect(filterSlashCommands(commands, 'regras').map((c) => c.name)).toEqual(['digihelp'])
@@ -56,8 +57,8 @@ describe('chat slash commands', () => {
   })
 
   it('applies the selected slash command and positions the caret after a space', () => {
-    const query = findSlashCommandQuery('/in', 3)!
-    const applied = applySlashCommand('/in', query, { name: 'intercept' })
-    expect(applied).toEqual({ text: '/intercept ', caret: 11 })
+    const query = findSlashCommandQuery('/ba', 3)!
+    const applied = applySlashCommand('/ba', query, { name: 'battle' })
+    expect(applied).toEqual({ text: '/battle ', caret: 8 })
   })
 })

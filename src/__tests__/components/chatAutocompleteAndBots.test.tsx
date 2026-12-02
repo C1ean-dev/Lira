@@ -100,12 +100,12 @@ describe('Chat autocomplete (@ and /), BotEmbedCard, and BotsIntegrationsTab', (
 
     fireEvent.change(input, { target: { value: '/', selectionStart: 1 } })
     expect(screen.getByRole('listbox', { name: 'Comandos disponíveis' })).toBeTruthy()
-    expect(screen.getByRole('option', { name: /\/intercept/i })).toBeTruthy()
+    expect(screen.getByRole('option', { name: /\/battle/i })).toBeTruthy()
     expect(screen.getByRole('option', { name: /\/hint/i })).toBeTruthy()
 
     fireEvent.change(input, { target: { value: '/hi', selectionStart: 3 } })
     expect(screen.getByRole('option', { name: /\/hint/i })).toBeTruthy()
-    expect(screen.queryByRole('option', { name: /\/intercept/i })).toBeNull()
+    expect(screen.queryByRole('option', { name: /\/battle/i })).toBeNull()
 
     fireEvent.keyDown(input, { key: 'Tab' })
     expect(input.value).toBe('/hint ')

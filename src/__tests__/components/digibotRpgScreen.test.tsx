@@ -7,7 +7,7 @@ import { ChatDrawer } from '../../components/ChatDrawer'
 import { BotEmbedCard } from '../../components/chat/BotEmbedCard'
 import { DigibotRpgScreen } from '../../components/chat/digibot/DigibotRpgScreen'
 import { getDigibotCooldowns } from '../../services/bots/digimonCooldowns'
-import { clearProcessedDigibotMessages, processDigibotMessage } from '../../services/bots/digimonEngine'
+import { clearProcessedDigibotMessages, processDigibotCallTick, processDigibotMessage } from '../../services/bots/digimonEngine'
 import {
   getDigibotSpaceState,
   getOrCreateTamer,
@@ -112,44 +112,64 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     expect(within(rpg).getByText('Lv. 5')).toBeTruthy()
     expect(within(rpg).getAllByText('100 Bits').length).toBeGreaterThanOrEqual(1)
 
-    // 2. Train ATK (+22 stress, +8 fury)
-    const atkButton = screen.getByRole('button', { name: /ATK/i })
+    // 2. Train ATK starts disabled at 0 charges; leveling up grants +1 charge -> +30 stress, 0 XP
+    const atkButtonInitial = screen.getByRole('button', { name: /ATK/i }) as HTMLButtonElement
+    expect(screen.getByText('Cargas: 0')).toBeTruthy()
+    expect(atkButtonInitial.disabled).toBe(true)
+
+    const preLevelTamer = getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg']
+    preLevelTamer.digimons[0].ivs.atk = 10
+    preLevelTamer.digimons[0].xp = preLevelTamer.digimons[0].maxXp - 5
+    act(() => {
+      processDigibotCallTick({
+        roomId: ROOM_ID,
+        channelId: DIGIBOT_CHANNEL_ID,
+        participants: [{ id: 'u-host-rpg', name: 'Tai' }],
+        now: Date.now() + 60_000,
+        rng: () => 0.9,
+      })
+    })
+    expect(screen.getByText('Cargas: 1')).toBeTruthy()
+
+    const atkButton = screen.getByRole('button', { name: /ATK/i }) as HTMLButtonElement
+    expect(atkButton.disabled).toBe(false)
     fireEvent.click(atkButton)
     await flushMicrotasks()
 
     const tamerAfterTrain = getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg']
     expect(tamerAfterTrain.digimons[0].trainedStats.atk).toBe(3)
-    expect(tamerAfterTrain.digimons[0].stress).toBe(22)
+    expect(tamerAfterTrain.digimons[0].stress).toBe(30)
+    expect(tamerAfterTrain.digimons[0].trainingCharges).toBe(0)
 
-    // 3. Care -> enters 30s cooldown across Alimentar / Descansar / Carinho
+    // 3. Care -> /care descansar removes -20 stress and enters 5:00 cooldown + rest lock
     const restBtn = screen.getByRole('button', { name: /Descansar/i }) as HTMLButtonElement
     fireEvent.click(restBtn)
     await flushMicrotasks()
 
-    expect(getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg'].digimons[0].stress).toBe(0)
+    expect(getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg'].digimons[0].stress).toBe(10)
 
     const feedBtn = screen.getByRole('button', { name: /Alimentar/i }) as HTMLButtonElement
     const petBtn = screen.getByRole('button', { name: /Carinho/i }) as HTMLButtonElement
     expect(restBtn.disabled).toBe(true)
     expect(feedBtn.disabled).toBe(true)
     expect(petBtn.disabled).toBe(true)
-    expect(screen.getAllByText('30s').length).toBeGreaterThanOrEqual(3)
+    expect(screen.getAllByText('5:00').length).toBeGreaterThanOrEqual(2)
 
-    // Advance 10s -> 20s remaining
+    // Advance 10s -> 4:50 remaining
     act(() => {
       vi.advanceTimersByTime(10_000)
     })
-    expect(screen.getAllByText('20s').length).toBeGreaterThanOrEqual(3)
+    expect(screen.getAllByText('4:50').length).toBeGreaterThanOrEqual(2)
 
-    // Advance remaining 21s -> buttons re-enable
+    // Advance remaining 291s -> Descansar and Carinho re-enable (Alimentar stays disabled until buying food)
     act(() => {
-      vi.advanceTimersByTime(21_000)
+      vi.advanceTimersByTime(291_000)
     })
     expect(restBtn.disabled).toBe(false)
-    expect(feedBtn.disabled).toBe(false)
     expect(petBtn.disabled).toBe(false)
+    expect(feedBtn.disabled).toBe(true)
 
-    // 4. Anomaly spawn & intercept -> enters 8s cooldown
+    // 4. Anomaly spawn & turn-based battle -> enters 8s cooldown
     const anomalyBtn = screen.getByRole('button', { name: /Detectar Anomalia/i }) as HTMLButtonElement
     fireEvent.click(anomalyBtn)
     await flushMicrotasks()
@@ -158,15 +178,30 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     const activeSpawn = getDigibotSpaceState(ROOM_ID).activeSpawn!
     expect(activeSpawn).toBeTruthy()
 
-    // Intercept by typing the spawned species name into the RPG banner input
-    const interceptInput = screen.getByLabelText('Nome do invasor da anomalia') as HTMLInputElement
-    const { getDigimonSpeciesById } = await import('../../services/bots/digimonCatalog')
-    const wildName = getDigimonSpeciesById(activeSpawn.speciesId)!.name
-    fireEvent.change(interceptInput, { target: { value: wildName } })
-    fireEvent.click(screen.getByRole('button', { name: 'Interceptar' }))
+    // Start battle from RPG anomaly banner
+    const startBattleBtn = screen.getByRole('button', { name: /Batalhar com meu time/i })
+    fireEvent.click(startBattleBtn)
+    await flushMicrotasks()
+
+    const arena = screen.getByTestId('digibot-battle-arena')
+    expect(arena).toBeTruthy()
+    expect(within(arena).getByText(/Turno 1/i)).toBeTruthy()
+
+    // Defend on turn 1 -> advances to Turno 2
+    fireEvent.click(within(arena).getByRole('button', { name: /^Defender$/i }))
+    await flushMicrotasks()
+    expect(within(screen.getByTestId('digibot-battle-arena')).getByText(/Turno 2/i)).toBeTruthy()
+
+    // Finish anomaly battle with Attack
+    const tamerBeforeWin = getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg']
+    const bitsBeforeWin = tamerBeforeWin.bits
+    tamerBeforeWin.activeBattle!.enemy.hp = 1
+    tamerBeforeWin.activeBattle!.party[0].spe = 999
+    fireEvent.click(within(screen.getByTestId('digibot-battle-arena')).getByRole('button', { name: /^Atacar$/i }))
     await flushMicrotasks()
 
     expect(screen.queryByTestId('digibot-anomaly-banner')).toBeNull()
+    expect(getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg'].bits).toBeGreaterThan(bitsBeforeWin)
     const anomalyBtnAfter = screen.getByRole('button', { name: /Detectar Anomalia/i }) as HTMLButtonElement
     expect(anomalyBtnAfter.disabled).toBe(true)
     expect(screen.getByText('8s')).toBeTruthy()
@@ -196,12 +231,17 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Loja/i }))
     fireEvent.click(screen.getByRole('tab', { name: /Loja/i }))
     expect(screen.getByText('Loja Digital')).toBeTruthy()
+    expect(screen.getByText('Fruta Solar')).toBeTruthy()
     expect(screen.getByText('Fruta Digital Serena')).toBeTruthy()
 
-    // Buy Fruta Digital Serena (45 Bits) -> appears in Mochila
-    const buyButtons = screen.getAllByRole('button', { name: 'Comprar' })
-    const calmBerryBuyBtn = buyButtons[buyButtons.length - 1]
-    fireEvent.click(calmBerryBuyBtn)
+    // Buy Fruta Solar (30 Bits) & Fruta Digital Serena (45 Bits) -> appear in Mochila
+    const solarCard = screen.getByText('Fruta Solar').closest('div')!.parentElement!.parentElement!
+    fireEvent.click(within(solarCard).getByRole('button', { name: 'Comprar' }))
+    await flushMicrotasks()
+    expect(screen.getByRole('button', { name: 'Alimentar' })).toBeTruthy()
+
+    const calmBerryCard = screen.getByText('Fruta Digital Serena').closest('div')!.parentElement!.parentElement!
+    fireEvent.click(within(calmBerryCard).getByRole('button', { name: 'Comprar' }))
     await flushMicrotasks()
     expect(screen.getByRole('button', { name: 'Usar' })).toBeTruthy()
 
@@ -254,7 +294,7 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
       />
     )
 
-    const embedRestBtn = screen.getByRole('button', { name: /Descansar.*20s/i }) as HTMLButtonElement
+    const embedRestBtn = screen.getByRole('button', { name: /Descansar.*4:50/i }) as HTMLButtonElement
     expect(embedRestBtn.disabled).toBe(true)
     fireEvent.click(embedRestBtn)
     expect(onAction).not.toHaveBeenCalled()
@@ -296,5 +336,44 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     )
     expect(html).toContain('DIGIVICE RPG')
     expect(html).toContain('Patamon')
+
+    // Also render cleanly in SSR with an active anomaly battle
+    await processDigibotMessage({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'ssr-anomaly',
+      senderId: 'u-ssr',
+      senderName: 'Sora',
+      content: '/anomaly',
+      now: 12_000,
+      rng: () => 0.3,
+      skipDescriptionFetch: true,
+    })
+    await processDigibotMessage({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'ssr-battle',
+      senderId: 'u-ssr',
+      senderName: 'Sora',
+      content: '/battle',
+      now: 13_000,
+      skipDescriptionFetch: true,
+    })
+    const battleState = getDigibotSpaceState(ROOM_ID)
+    const battleHtml = renderToStaticMarkup(
+      <DigibotRpgScreen
+        roomId={ROOM_ID}
+        state={battleState}
+        version={2}
+        tamer={battleState.tamers['u-ssr']}
+        selectedDigimon={getSelectedDigimon(battleState.tamers['u-ssr'])}
+        isInCall={true}
+        cooldowns={getDigibotCooldowns(battleState, battleState.tamers['u-ssr'], 14_000)}
+        playerName="Sora"
+        onExecuteCommand={() => {}}
+      />
+    )
+    expect(battleHtml).toContain('digibot-battle-arena')
+    expect(battleHtml).toContain('Batalha de Anomalia')
   })
 })
