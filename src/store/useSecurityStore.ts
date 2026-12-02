@@ -71,6 +71,7 @@ export interface AggregatedCallSecurity {
   mediaEncryptedCount: number
   totalPeers: number
   primaryPeer: SecurityInspectionTarget | null
+  lowIntegrityPeers: Array<{ peerId: string; displayName: string; reason?: string }>
 }
 
 /**
@@ -87,15 +88,18 @@ export function aggregatePeersSecurity(
       mediaEncryptedCount: 0,
       totalPeers: 0,
       primaryPeer: null,
+      lowIntegrityPeers: [],
     }
   }
 
   let hasMitmBlocked = false
   let hasKeyChanged = false
+  let hasLegacy = false
   let allVerified = true
   let allEncryptedOrVerified = true
   let mediaEncryptedCount = 0
   let urgentTarget: SecurityInspectionTarget | null = null
+  const lowIntegrityPeers: Array<{ peerId: string; displayName: string; reason?: string }> = []
   const firstTarget: SecurityInspectionTarget = {
     peerId: targets[0].id,
     displayName: targets[0].name,
@@ -109,12 +113,47 @@ export function aggregatePeersSecurity(
     if (peers[target.id]?.mediaEncrypted) {
       mediaEncryptedCount++
     }
+    let addedLowIntegrity = false
     if (status === 'mitm_blocked') {
       hasMitmBlocked = true
       urgentTarget = { peerId: resolved?.peerId || target.id, displayName: target.name, candidateIds }
-    } else if (status === 'key_changed' && !hasMitmBlocked) {
-      hasKeyChanged = true
-      urgentTarget = { peerId: resolved?.peerId || target.id, displayName: target.name, candidateIds }
+      lowIntegrityPeers.push({
+        peerId: resolved?.peerId || target.id,
+        displayName: target.name || target.id,
+        reason: resolved?.reason,
+      })
+      addedLowIntegrity = true
+    } else if (status === 'key_changed') {
+      if (!hasMitmBlocked) {
+        hasKeyChanged = true
+        urgentTarget = { peerId: resolved?.peerId || target.id, displayName: target.name, candidateIds }
+      }
+      lowIntegrityPeers.push({
+        peerId: resolved?.peerId || target.id,
+        displayName: target.name || target.id,
+        reason: resolved?.reason,
+      })
+      addedLowIntegrity = true
+    } else if (status === 'legacy') {
+      if (!hasMitmBlocked && !hasKeyChanged) {
+        hasLegacy = true
+        if (!urgentTarget) {
+          urgentTarget = { peerId: resolved?.peerId || target.id, displayName: target.name, candidateIds }
+        }
+      }
+      lowIntegrityPeers.push({
+        peerId: resolved?.peerId || target.id,
+        displayName: target.name || target.id,
+        reason: resolved?.reason,
+      })
+      addedLowIntegrity = true
+    }
+    if (!addedLowIntegrity && requireEncryptedMedia && resolved && resolved.mediaEncrypted === false && resolved.reason) {
+      lowIntegrityPeers.push({
+        peerId: resolved.peerId || target.id,
+        displayName: target.name || target.id,
+        reason: resolved.reason,
+      })
     }
     if (status !== 'verified') allVerified = false
     if (status !== 'verified' && status !== 'encrypted') allEncryptedOrVerified = false
@@ -123,6 +162,7 @@ export function aggregatePeersSecurity(
   let status: PeerSecurityStatus | 'idle'
   if (hasMitmBlocked) status = 'mitm_blocked'
   else if (hasKeyChanged) status = 'key_changed'
+  else if (hasLegacy) status = 'legacy'
   else if (requireEncryptedMedia && mediaEncryptedCount !== targets.length) status = 'pending'
   else if (allVerified) status = 'verified'
   else if (allEncryptedOrVerified) status = 'encrypted'
@@ -133,6 +173,7 @@ export function aggregatePeersSecurity(
     mediaEncryptedCount,
     totalPeers: targets.length,
     primaryPeer: urgentTarget || firstTarget,
+    lowIntegrityPeers,
   }
 }
 
@@ -402,16 +443,36 @@ export const useSecurityStore = create<SecurityStore>((set) => ({
     }),
 
   recordAlert: (alert) =>
-    set((state) => ({
-      alerts: [
-        ...state.alerts.slice(-19),
-        {
-          id: `sec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          ...alert,
-          timestamp: Date.now(),
-        },
-      ],
-    })),
+    set((state) => {
+      const now = Date.now()
+      const existingIdx = state.alerts.findIndex(
+        (a) => a.peerId === alert.peerId && a.reason === alert.reason
+      )
+      if (existingIdx !== -1) {
+        const existing = state.alerts[existingIdx]
+        const remaining = state.alerts.filter((_, idx) => idx !== existingIdx)
+        return {
+          alerts: [
+            ...remaining.slice(-19),
+            {
+              ...existing,
+              message: alert.message,
+              timestamp: now,
+            },
+          ],
+        }
+      }
+      return {
+        alerts: [
+          ...state.alerts.slice(-19),
+          {
+            id: `sec-${now}-${Math.random().toString(36).slice(2, 8)}`,
+            ...alert,
+            timestamp: now,
+          },
+        ],
+      }
+    }),
 
   dismissAlert: (id) =>
     set((state) => ({
