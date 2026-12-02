@@ -179,12 +179,12 @@ A lista abaixo cobre **100% do catálogo** (`#1` a `#148` em [`digimonCatalog.ts
 | Onda | Foco | Quantidade | Concluídos |
 | :--- | :--- | :---: | :---: |
 | **Onda 1** | 4 Iniciais Primários, suas linhas canônicas e Fusão Lendária | 24 | **24** |
-| **Onda 2** | Ramificações das teias dos 4 Iniciais Primários | 31 | **28** |
-| **Onda 3** | Demais 8 Iniciais Escolhíveis (`ALLOWED_PICK_STARTER_IDS`) e suas linhas | 41 | 0 |
+| **Onda 2** | Ramificações das teias dos 4 Iniciais Primários | 31 | **31** |
+| **Onda 3** | Demais 8 Iniciais Escolhíveis (`ALLOWED_PICK_STARTER_IDS`) e suas linhas | 41 | **5** |
 | **Onda 4** | Parceiros de Adventure 02 e Tamers secundários | 15 | 0 |
 | **Onda 5** | Clássicos da Ilha Arquivo, Trevas & Vilões | 32 | 0 |
 | **Onda 6** | Royal Knights & Modernos | 5 | 0 |
-| **Total** | **Catálogo Completo** | **148** | **52 / 148** |
+| **Total** | **Catálogo Completo** | **148** | **60 / 148** |
 
 ---
 
@@ -267,9 +267,9 @@ Completa todas as rotas alternativas, sombrias e catalisadores da teia evolutiva
 - [x] `#141` **Valdurmon** (`Mega` • `Vaccine`) — slug: `Valdurmon`
 
 #### Ramificações da Teia Veemon
-- [ ] `#144` **Veedramon** (`Champion` • `Vaccine`) — slug: `V-dramon`
-- [ ] `#145` **AeroVeedramon** (`Ultimate` • `Vaccine`) — slug: `Aero_V-dramon`
-- [ ] `#146` **UlforceVeedramon** (`Mega` • `Vaccine`) — slug: `Ulforce_V-dramon`
+- [x] `#144` **Veedramon** (`Champion` • `Vaccine`) — slug: `V-dramon` *(dragão azul com V branco no peito e chifre nasal; especial: V-Breath Arrow)*
+- [x] `#145` **AeroVeedramon** (`Ultimate` • `Vaccine`) — slug: `Aero_V-dramon` *(asas carmesim, crista V dourada e lâminas no antebraço; especial: V-Wing Blade)*
+- [x] `#146` **UlforceVeedramon** (`Mega` • `Vaccine`) — slug: `Ulforce_V-dramon` *(armadura cobalto/ouro, Ulforce Saber ciano e asas aero; especial: Shining V Force)*
 
 ---
 
@@ -278,11 +278,11 @@ Completa todas as rotas alternativas, sombrias e catalisadores da teia evolutiva
 Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) e suas respectivas linhas evolutivas.
 
 #### Linha Biyomon
-- [ ] `#17` **Yokomon** (`In-Training` • `Data`) — slug: `Pyocomon`
-- [ ] `#18` **Biyomon** (`Rookie` • `Vaccine`) — slug: `Piyomon`
-- [ ] `#19` **Birdramon** (`Champion` • `Data`) — slug: `Birdramon`
-- [ ] `#20` **Garudamon** (`Ultimate` • `Vaccine`) — slug: `Garudamon`
-- [ ] `#21` **Phoenixmon** (`Mega` • `Vaccine`) — slug: `Hououmon`
+- [x] `#17` **Yokomon** (`In-Training` • `Data`) — slug: `Pyocomon` *(bulbo rosa com flor de lótus azul no topo; especial: bolhas)*
+- [x] `#18` **Biyomon** (`Rookie` • `Vaccine`) — slug: `Piyomon` *(ave rosa com penas ciano e bico dourado; especial: Spiral Twister)*
+- [x] `#19` **Birdramon** (`Champion` • `Data`) — slug: `Birdramon` *(ave flamejante alada; especial: Meteor Wing duplo)*
+- [x] `#20` **Garudamon** (`Ultimate` • `Vaccine`) — slug: `Garudamon` *(guerreiro aviário carmesim com faixas tribais; especial: Wing Blade)*
+- [x] `#21` **Phoenixmon** (`Mega` • `Vaccine`) — slug: `Hououmon` *(fênix sagrada dourada com 4 asas e Holy Ring; especial: Starlight Explosion)*
 
 #### Linha Tentomon
 - [ ] `#22` **Motimon** (`In-Training` • `Data`) — slug: `Mochimon`

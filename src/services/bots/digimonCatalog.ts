@@ -589,6 +589,14 @@ const VOXEL_ARTWORK_BY_SLUG: Record<string, string> = {
   Duftmon: 'Duftmon.png',
   Mitamamon: 'Mitamamon.png',
   Valdurmon: 'Valdurmon.png',
+  'V-dramon': 'V-dramon.png',
+  'Aero_V-dramon': 'Aero_V-dramon.png',
+  'Ulforce_V-dramon': 'Ulforce_V-dramon.png',
+  Pyocomon: 'Pyocomon.png',
+  Piyomon: 'Piyomon.png',
+  Birdramon: 'Birdramon.png',
+  Garudamon: 'Garudamon.png',
+  Hououmon: 'Hououmon.png',
 }
 
 const SLUG_BY_VOXEL_FILE = new Map<string, string>(

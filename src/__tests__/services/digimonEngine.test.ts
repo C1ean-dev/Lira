@@ -102,15 +102,23 @@ describe('digimon catalog & DigiBot engine', () => {
       [139, 'Duftmon'],
       [140, 'Mitamamon'],
       [141, 'Valdurmon'],
+      [144, 'V-dramon'],
+      [145, 'Aero_V-dramon'],
+      [146, 'Ulforce_V-dramon'],
+      [17, 'Pyocomon'],
+      [18, 'Piyomon'],
+      [19, 'Birdramon'],
+      [20, 'Garudamon'],
+      [21, 'Hououmon'],
     ] as const) {
       const sp = getDigimonSpeciesById(id)!
       expect(getDigimonArtworkUrl(sp, '/')).toBe(`/assets/digimon-voxel/${slug}.png`)
     }
 
-    const biyomon = getDigimonSpeciesById(18)!
-    expect(getDigimonArtworkUrl(biyomon, '/')).toBe('https://digi-api.com/images/digimon/w/Piyomon.png')
-    expect(resolveDigimonEmbedArtworkUrl('https://digi-api.com/images/digimon/w/Piyomon.png', '/')).toBe(
-      'https://digi-api.com/images/digimon/w/Piyomon.png'
+    const tentomon = getDigimonSpeciesById(23)!
+    expect(getDigimonArtworkUrl(tentomon, '/')).toBe('https://digi-api.com/images/digimon/w/Tentomon.png')
+    expect(resolveDigimonEmbedArtworkUrl('https://digi-api.com/images/digimon/w/Tentomon.png', '/')).toBe(
+      'https://digi-api.com/images/digimon/w/Tentomon.png'
     )
     expect(buildDigimonHint('Agumon', () => 0.1)).toContain('A')
   })
