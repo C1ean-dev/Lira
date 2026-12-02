@@ -46,9 +46,21 @@ import {
   createSeasarmonVoxelRig,
 } from './patamonBranchQuadrupeds'
 import { createPatamonVoxelRig } from './patamonModel'
+import {
+  createBiyomonVoxelRig,
+  createBirdramonVoxelRig,
+  createGarudamonVoxelRig,
+  createPhoenixmonVoxelRig,
+  createYokomonVoxelRig,
+} from './biyomonLineModels'
 import { createTokomonVoxelRig } from './tokomonModel'
 import { createTsunomonVoxelRig } from './tsunomonModel'
 import { createVeemonVoxelRig } from './veemonModel'
+import {
+  createAeroVeedramonVoxelRig,
+  createUlforceVeedramonVoxelRig,
+  createVeedramonVoxelRig,
+} from './veedramonBranchModels'
 import {
   createDemiVeemonVoxelRig,
   createExVeemonVoxelRig,
@@ -114,6 +126,14 @@ const VOXEL_RIG_BUILDERS: Record<string, () => VoxelRigController> = {
   Duftmon: createLeopardmonVoxelRig,
   Mitamamon: createMitamamonVoxelRig,
   Valdurmon: createValdurmonVoxelRig,
+  'V-dramon': createVeedramonVoxelRig,
+  'Aero_V-dramon': createAeroVeedramonVoxelRig,
+  'Ulforce_V-dramon': createUlforceVeedramonVoxelRig,
+  Pyocomon: createYokomonVoxelRig,
+  Piyomon: createBiyomonVoxelRig,
+  Birdramon: createBirdramonVoxelRig,
+  Garudamon: createGarudamonVoxelRig,
+  Hououmon: createPhoenixmonVoxelRig,
 }
 
 export function getRegisteredVoxelSlugs(): string[] {
