@@ -361,12 +361,12 @@ Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) 
 
 ### Onda 5 — Clássicos da Ilha Arquivo, Trevas & Vilões (32)
 
-As revisões das silhuetas e dos acessórios usam a [enciclopédia oficial do Digimon Web](https://digimon.net/reference_en/) como referências.
+As revisões das silhuetas e dos acessórios usam a [enciclopédia oficial do Digimon Web](https://digimon.net/reference_en/) como referência.
 
 #### Clássicos & Selvagens da Ilha Arquivo
 - [x] `#78` **Elecmon** (`Rookie` • `Data`) — slug: `Elecmon` *(leque de cauda com 9 plumas; especial: Super Thunder Strike)*
 - [x] `#79` **Leomon** (`Champion` • `Vaccine`) — slug: `Leomon` *(juba laranja e espada Shishiou-maru na cintura; especial: Fist of the Beast King)*
-- [x] `#80` **SaberLeomon** (`Mega` • `Data`) — slug: `Saber_Leomon` *(presas de sabre brancas e juba; especial: Howling Crusher)*
+- [x] `#80` **SaberLeomon** (`Mega` • `Data`) — slug: `Saber_Leomon` *(juba em mechas longas amarelas e vermelhas, com presas metálicas; especial: Howling Crusher)*
 - [x] `#81` **Betamon** (`Rookie` • `Virus`) — slug: `Betamon` *(barbatana dorsal carmesim; especial: Electric Shock)*
 - [x] `#82` **Seadramon** (`Champion` • `Data`) — slug: `Seadramon` *(serpente marinha azul enrolada, com elmo dourado; especial: Ice Arrow)*
 - [x] `#83` **MegaSeadramon** (`Ultimate` • `Data`) — slug: `Mega_Seadramon` *(serpente carmesim com lâmina frontal em forma de raio; especial: Lightning Javelin)*
@@ -374,10 +374,10 @@ As revisões das silhuetas e dos acessórios usam a [enciclopédia oficial do Di
 - [x] `#98` **Kuwagamon** (`Champion` • `Virus`) — slug: `Kuwagamon` *(pinças gigantes brancas e asas; especial: Scissor Claw)*
 - [x] `#99` **Airdramon** (`Champion` • `Vaccine`) — slug: `Airdramon` *(serpente alada com elmo de osso; especial: Spinning Needle)*
 - [x] `#102` **Sukamon** (`Champion` • `Virus`) — slug: `Sukamon` *(slime amarelo espiralado; especial: Poop Toss)*
-- [x] `#105` **Wizardmon** (`Champion` • `Data`) — slug: `Wizarmon` *(chapéu roxo, cachecol vermelho e cajado solar; especial: Thunder Cloud)*
+- [x] `#105` **Wizardmon** (`Champion` • `Data`) — slug: `Wizarmon` *(chapéu roxo com caveira, capa com forro bordado e cajado solar; especial: Thunder Cloud)*
 - [x] `#106` **Gotsumon** (`Rookie` • `Data`) — slug: `Gottsumon` *(golem de rocha cinza; especial: Rock Fist)*
 - [x] `#107` **Gazimon** (`Rookie` • `Virus`) — slug: `Gazimon` *(orelhas longas cinza e garras; especial: Electric Stun)*
-- [x] `#108` **Candlemon** (`Rookie` • `Data`) — slug: `Candmon` *(vela creme com chama viva no topo; especial: Bonfire)*
+- [x] `#108` **Candlemon** (`Rookie` • `Data`) — slug: `Candmon` *(vela creme com uma chama de olhos azulados e sorriso no topo; especial: Bonfire)*
 - [x] `#109` **Bakemon** (`Champion` • `Virus`) — slug: `Bakemon` *(fantasma de lençol branco; especial: Evil Charm)*
 - [x] `#110` **Phantomon** (`Ultimate` • `Virus`) — slug: `Fantomon` *(ceifador de manto carmesim e foice; especial: Soul Chopper)*
 - [x] `#113` **Unimon** (`Champion` • `Vaccine`) — slug: `Unimon` *(unicórnio branco com asas escuras, crina dourada e máscara vermelha; especial: Aerial Attack)*
@@ -395,8 +395,8 @@ As revisões das silhuetas e dos acessórios usam a [enciclopédia oficial do Di
 - [x] `#89` **Piedmon** (`Mega` • `Virus`) — slug: `Piemon` *(bobo-da-corte preto/branco com Trump Swords; especial: Trump Sword)*
 - [x] `#90` **Etemon** (`Ultimate` • `Virus`) — slug: `Etemon` *(macaco laranja de óculos escuros; especial: Dark Network)*
 - [x] `#91` **MetalEtemon** (`Mega` • `Virus`) — slug: `Metal_Etemon` *(Chrome Digizoid prateado e óculos escuros; especial: Dark Spirits Deluxe)*
-- [x] `#93` **Puppetmon** (`Mega` • `Virus`) — slug: `Pinochimon` *(marionete de nariz longo e Bullet Hammer; especial: Puppet Pummel)*
-- [x] `#94` **Apocalymon** (`Mega` • `Unknown`) — slug: `Apocalymon` *(poliedro sombrio com torso pálido; especial: Darkness Zone)*
+- [x] `#93` **Puppetmon** (`Mega` • `Virus`) — slug: `Pinochimon` *(marionete metálica com estrutura em X nas costas e martelo com tambor de revólver; especial: Puppet Pummel)*
+- [x] `#94` **Apocalymon** (`Mega` • `Unknown`) — slug: `Apocalymon` *(forma humanoide com elmo curvado, garras vermelhas e capa com forro carmesim; especial: Darkness Zone)*
 - [x] `#95` **Diaboromon** (`Mega` • `Unknown`) — slug: `Diablomon` *(demônio cibernético esguio com núcleo dourado; especial: Web Wrecker)*
 
 ---
