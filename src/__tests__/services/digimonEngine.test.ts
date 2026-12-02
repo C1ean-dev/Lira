@@ -110,15 +110,51 @@ describe('digimon catalog & DigiBot engine', () => {
       [19, 'Birdramon'],
       [20, 'Garudamon'],
       [21, 'Hououmon'],
+      [22, 'Mochimon'],
+      [23, 'Tentomon'],
+      [24, 'Kabuterimon'],
+      [25, 'Atlur_Kabuterimon_(Red)'],
+      [26, 'Herakle_Kabuterimon'],
+      [27, 'Tanemon'],
+      [28, 'Palmon'],
+      [29, 'Togemon'],
+      [30, 'Lilimon'],
+      [31, 'Rosemon'],
+      [32, 'Pukamon'],
+      [33, 'Gomamon'],
+      [34, 'Ikkakumon'],
+      [35, 'Zudomon'],
+      [36, 'Vikemon'],
+      [37, 'Nyaromon'],
+      [38, 'Plotmon'],
+      [39, 'Tailmon'],
+      [40, 'Angewomon'],
+      [41, 'Ofanimon'],
+      [42, 'Holydramon'],
+      [142, 'Lady_Devimon'],
+      [148, 'Lilithmon'],
+      [60, 'Guilmon'],
+      [61, 'Growmon'],
+      [62, 'Megalo_Growmon'],
+      [63, 'Dukemon'],
+      [147, 'Megidramon'],
+      [64, 'Terriermon'],
+      [65, 'Galgomon'],
+      [66, 'Rapidmon_Perfect'],
+      [67, 'Saint_Galgomon'],
+      [68, 'Renamon'],
+      [69, 'Kyubimon'],
+      [70, 'Taomon'],
+      [71, 'Sakuyamon'],
     ] as const) {
       const sp = getDigimonSpeciesById(id)!
       expect(getDigimonArtworkUrl(sp, '/')).toBe(`/assets/digimon-voxel/${slug}.png`)
     }
 
-    const tentomon = getDigimonSpeciesById(23)!
-    expect(getDigimonArtworkUrl(tentomon, '/')).toBe('https://digi-api.com/images/digimon/w/Tentomon.png')
-    expect(resolveDigimonEmbedArtworkUrl('https://digi-api.com/images/digimon/w/Tentomon.png', '/')).toBe(
-      'https://digi-api.com/images/digimon/w/Tentomon.png'
+    const wormmon = getDigimonSpeciesById(51)!
+    expect(getDigimonArtworkUrl(wormmon, '/')).toBe('https://digi-api.com/images/digimon/w/Wormmon.png')
+    expect(resolveDigimonEmbedArtworkUrl('https://digi-api.com/images/digimon/w/Wormmon.png', '/')).toBe(
+      'https://digi-api.com/images/digimon/w/Wormmon.png'
     )
     expect(buildDigimonHint('Agumon', () => 0.1)).toContain('A')
   })

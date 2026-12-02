@@ -22,9 +22,40 @@ import {
 import { createCentarumonVoxelRig, createCerberumonVoxelRig } from './gabumonBranchQuadrupeds'
 import { createGarurumonVoxelRig, createMetalGarurumonVoxelRig } from './garurumonModel'
 import { createGreymonVoxelRig } from './greymonModel'
+import {
+  createAngewomonVoxelRig,
+  createGatomonVoxelRig,
+  createLadyDevimonVoxelRig,
+  createLilithmonVoxelRig,
+  createMagnadramonVoxelRig,
+  createNyaromonVoxelRig,
+  createOphanimonVoxelRig,
+  createSalamonVoxelRig,
+} from './gatomonLineModels'
+import {
+  createBukamonVoxelRig,
+  createGomamonVoxelRig,
+  createIkkakumonVoxelRig,
+  createVikemonVoxelRig,
+  createZudomonVoxelRig,
+} from './gomamonLineModels'
+import {
+  createGallantmonVoxelRig,
+  createGrowlmonVoxelRig,
+  createGuilmonVoxelRig,
+  createMegidramonVoxelRig,
+  createWarGrowlmonVoxelRig,
+} from './guilmonLineModels'
 import { createKoromonVoxelRig } from './koromonModel'
 import { createMetalGreymonVoxelRig } from './metalGreymonModel'
 import { createOmnimonVoxelRig } from './omnimonModel'
+import {
+  createLillymonVoxelRig,
+  createPalmonVoxelRig,
+  createRosemonVoxelRig,
+  createTanemonVoxelRig,
+  createTogemonVoxelRig,
+} from './palmonLineModels'
 import {
   createBaalmonVoxelRig,
   createBastemonVoxelRig,
@@ -53,6 +84,25 @@ import {
   createPhoenixmonVoxelRig,
   createYokomonVoxelRig,
 } from './biyomonLineModels'
+import {
+  createKyubimonVoxelRig,
+  createRenamonVoxelRig,
+  createSakuyamonVoxelRig,
+  createTaomonVoxelRig,
+} from './renamonLineModels'
+import {
+  createHerculesKabuterimonVoxelRig,
+  createKabuterimonVoxelRig,
+  createMegaKabuterimonVoxelRig,
+  createMotimonVoxelRig,
+  createTentomonVoxelRig,
+} from './tentomonLineModels'
+import {
+  createGargomonVoxelRig,
+  createMegaGargomonVoxelRig,
+  createRapidmonVoxelRig,
+  createTerriermonVoxelRig,
+} from './terriermonLineModels'
 import { createTokomonVoxelRig } from './tokomonModel'
 import { createTsunomonVoxelRig } from './tsunomonModel'
 import { createVeemonVoxelRig } from './veemonModel'
@@ -134,6 +184,42 @@ const VOXEL_RIG_BUILDERS: Record<string, () => VoxelRigController> = {
   Birdramon: createBirdramonVoxelRig,
   Garudamon: createGarudamonVoxelRig,
   Hououmon: createPhoenixmonVoxelRig,
+  Mochimon: createMotimonVoxelRig,
+  Tentomon: createTentomonVoxelRig,
+  Kabuterimon: createKabuterimonVoxelRig,
+  'Atlur_Kabuterimon_(Red)': createMegaKabuterimonVoxelRig,
+  Herakle_Kabuterimon: createHerculesKabuterimonVoxelRig,
+  Tanemon: createTanemonVoxelRig,
+  Palmon: createPalmonVoxelRig,
+  Togemon: createTogemonVoxelRig,
+  Lilimon: createLillymonVoxelRig,
+  Rosemon: createRosemonVoxelRig,
+  Pukamon: createBukamonVoxelRig,
+  Gomamon: createGomamonVoxelRig,
+  Ikkakumon: createIkkakumonVoxelRig,
+  Zudomon: createZudomonVoxelRig,
+  Vikemon: createVikemonVoxelRig,
+  Nyaromon: createNyaromonVoxelRig,
+  Plotmon: createSalamonVoxelRig,
+  Tailmon: createGatomonVoxelRig,
+  Angewomon: createAngewomonVoxelRig,
+  Ofanimon: createOphanimonVoxelRig,
+  Holydramon: createMagnadramonVoxelRig,
+  Lady_Devimon: createLadyDevimonVoxelRig,
+  Lilithmon: createLilithmonVoxelRig,
+  Guilmon: createGuilmonVoxelRig,
+  Growmon: createGrowlmonVoxelRig,
+  Megalo_Growmon: createWarGrowlmonVoxelRig,
+  Dukemon: createGallantmonVoxelRig,
+  Megidramon: createMegidramonVoxelRig,
+  Terriermon: createTerriermonVoxelRig,
+  Galgomon: createGargomonVoxelRig,
+  Rapidmon_Perfect: createRapidmonVoxelRig,
+  Saint_Galgomon: createMegaGargomonVoxelRig,
+  Renamon: createRenamonVoxelRig,
+  Kyubimon: createKyubimonVoxelRig,
+  Taomon: createTaomonVoxelRig,
+  Sakuyamon: createSakuyamonVoxelRig,
 }
 
 export function getRegisteredVoxelSlugs(): string[] {

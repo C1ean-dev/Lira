@@ -180,11 +180,11 @@ A lista abaixo cobre **100% do catálogo** (`#1` a `#148` em [`digimonCatalog.ts
 | :--- | :--- | :---: | :---: |
 | **Onda 1** | 4 Iniciais Primários, suas linhas canônicas e Fusão Lendária | 24 | **24** |
 | **Onda 2** | Ramificações das teias dos 4 Iniciais Primários | 31 | **31** |
-| **Onda 3** | Demais 8 Iniciais Escolhíveis (`ALLOWED_PICK_STARTER_IDS`) e suas linhas | 41 | **5** |
+| **Onda 3** | Demais 8 Iniciais Escolhíveis (`ALLOWED_PICK_STARTER_IDS`) e suas linhas | 41 | **41** |
 | **Onda 4** | Parceiros de Adventure 02 e Tamers secundários | 15 | 0 |
 | **Onda 5** | Clássicos da Ilha Arquivo, Trevas & Vilões | 32 | 0 |
 | **Onda 6** | Royal Knights & Modernos | 5 | 0 |
-| **Total** | **Catálogo Completo** | **148** | **60 / 148** |
+| **Total** | **Catálogo Completo** | **148** | **96 / 148** |
 
 ---
 
@@ -285,54 +285,54 @@ Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) 
 - [x] `#21` **Phoenixmon** (`Mega` • `Vaccine`) — slug: `Hououmon` *(fênix sagrada dourada com 4 asas e Holy Ring; especial: Starlight Explosion)*
 
 #### Linha Tentomon
-- [ ] `#22` **Motimon** (`In-Training` • `Data`) — slug: `Mochimon`
-- [ ] `#23` **Tentomon** (`Rookie` • `Vaccine`) — slug: `Tentomon`
-- [ ] `#24` **Kabuterimon** (`Champion` • `Vaccine`) — slug: `Kabuterimon`
-- [ ] `#25` **MegaKabuterimon** (`Ultimate` • `Vaccine`) — slug: `Atlur_Kabuterimon_(Red)`
-- [ ] `#26` **HerculesKabuterimon** (`Mega` • `Vaccine`) — slug: `Herakle_Kabuterimon`
+- [x] `#22` **Motimon** (`In-Training` • `Data`) — slug: `Mochimon` *(mochi rosa com bracinhos curtos; especial: bolhas)*
+- [x] `#23` **Tentomon** (`Rookie` • `Vaccine`) — slug: `Tentomon` *(carapaça joaninha vermelha e olhos verdes; especial: Super Shocker)*
+- [x] `#24` **Kabuterimon** (`Champion` • `Vaccine`) — slug: `Kabuterimon` *(besouro azul com elmo de osso e chifre bifurcado; especial: Electro Shocker)*
+- [x] `#25` **MegaKabuterimon** (`Ultimate` • `Vaccine`) — slug: `Atlur_Kabuterimon_(Red)` *(carapaça carmesim e grande chifre dourado; especial: Horn Buster)*
+- [x] `#26` **HerculesKabuterimon** (`Mega` • `Vaccine`) — slug: `Herakle_Kabuterimon` *(armadura besouro dourada e pinças duplas; especial: Giga Blaster)*
 
 #### Linha Palmon
-- [ ] `#27` **Tanemon** (`In-Training` • `Data`) — slug: `Tanemon`
-- [ ] `#28` **Palmon** (`Rookie` • `Data`) — slug: `Palmon`
-- [ ] `#29` **Togemon** (`Champion` • `Data`) — slug: `Togemon`
-- [ ] `#30` **Lillymon** (`Ultimate` • `Data`) — slug: `Lilimon`
-- [ ] `#31` **Rosemon** (`Mega` • `Data`) — slug: `Rosemon`
+- [x] `#27` **Tanemon** (`In-Training` • `Data`) — slug: `Tanemon` *(broto verde-menta com duas folhas; especial: bolhas)*
+- [x] `#28` **Palmon** (`Rookie` • `Data`) — slug: `Palmon` *(flor rosa no topo e garras de cipó roxas; especial: Poison Ivy)*
+- [x] `#29` **Togemon** (`Champion` • `Data`) — slug: `Togemon` *(cacto robusto com luvas de boxe vermelhas; especial: Needle Spray)*
+- [x] `#30` **Lillymon** (`Ultimate` • `Data`) — slug: `Lilimon` *(fada floral com asas de folha; especial: Flower Cannon)*
+- [x] `#31` **Rosemon** (`Mega` • `Data`) — slug: `Rosemon` *(vestido de pétalas carmesim, máscara e chicote; especial: Forbidden Temptation)*
 
 #### Linha Gomamon
-- [ ] `#32` **Bukamon** (`In-Training` • `Data`) — slug: `Pukamon`
-- [ ] `#33` **Gomamon** (`Rookie` • `Vaccine`) — slug: `Gomamon`
-- [ ] `#34` **Ikkakumon** (`Champion` • `Vaccine`) — slug: `Ikkakumon`
-- [ ] `#35` **Zudomon** (`Ultimate` • `Vaccine`) — slug: `Zudomon`
-- [ ] `#36` **Vikemon** (`Mega` • `Data`) — slug: `Vikemon`
+- [x] `#32` **Bukamon** (`In-Training` • `Data`) — slug: `Pukamon` *(foca creme com moicano vermelho; especial: bolhas)*
+- [x] `#33` **Gomamon** (`Rookie` • `Vaccine`) — slug: `Gomamon` *(foca branca com marcas roxas e moicano laranja; especial: Marching Fishes)*
+- [x] `#34` **Ikkakumon** (`Champion` • `Vaccine`) — slug: `Ikkakumon` *(morsa ártica com juba laranja e chifre-arpão; especial: Harpoon Torpedo)*
+- [x] `#35` **Zudomon** (`Ultimate` • `Vaccine`) — slug: `Zudomon` *(guerreiro com casco de tartaruga e martelo de Thor; especial: Vulcan's Hammer)*
+- [x] `#36` **Vikemon** (`Mega` • `Data`) — slug: `Vikemon` *(viking peludo com elmo de chifres e mangual duplo; especial: Arctic Blizzard)*
 
 #### Linha Salamon / Gatomon (incluindo rota sombria)
-- [ ] `#37` **Nyaromon** (`In-Training` • `Free`) — slug: `Nyaromon`
-- [ ] `#38` **Salamon** (`Rookie` • `Vaccine`) — slug: `Plotmon`
-- [ ] `#39` **Gatomon** (`Champion` • `Free`) — slug: `Tailmon`
-- [ ] `#40` **Angewomon** (`Ultimate` • `Free`) — slug: `Angewomon`
-- [ ] `#41` **Ophanimon** (`Mega` • `Vaccine`) — slug: `Ofanimon`
-- [ ] `#42` **Magnadramon** (`Mega` • `Free`) — slug: `Holydramon`
-- [ ] `#142` **LadyDevimon** (`Ultimate` • `Virus`) — slug: `Lady_Devimon`
-- [ ] `#148` **Lilithmon** (`Mega` • `Virus`) — slug: `Lilithmon`
+- [x] `#37` **Nyaromon** (`In-Training` • `Free`) — slug: `Nyaromon` *(gatinho amarelo com orelhas pontudas e cauda; especial: bolhas)*
+- [x] `#38` **Salamon** (`Rookie` • `Vaccine`) — slug: `Plotmon` *(cãozinho creme com Holy Ring no pescoço; especial: Puppy Howling)*
+- [x] `#39` **Gatomon** (`Champion` • `Free`) — slug: `Tailmon` *(gata branca com luvas tigre amarelas e anel na cauda; especial: Lightning Paw)*
+- [x] `#40` **Angewomon** (`Ultimate` • `Free`) — slug: `Angewomon` *(anjo de 8 asas brancas e fitas rosas; especial: Celestial Arrow)*
+- [x] `#41` **Ophanimon** (`Mega` • `Vaccine`) — slug: `Ofanimon` *(valquíria esmeralda/ouro com lança e 10 asas; especial: Eden's Javelin)*
+- [x] `#42` **Magnadramon** (`Mega` • `Free`) — slug: `Holydramon` *(dragão sagrado rosa com juba creme e asas douradas; especial: Apocalypse)*
+- [x] `#142` **LadyDevimon** (`Ultimate` • `Virus`) — slug: `Lady_Devimon` *(anjo caído gótico com garra carmesim; especial: Darkness Wave)*
+- [x] `#148` **Lilithmon** (`Mega` • `Virus`) — slug: `Lilithmon` *(lorde demônio violeta com Nazar Nail dourado e 4 asas; especial: Phantom Pain)*
 
 #### Linha Guilmon
-- [ ] `#60` **Guilmon** (`Rookie` • `Virus`) — slug: `Guilmon`
-- [ ] `#61` **Growlmon** (`Champion` • `Virus`) — slug: `Growmon`
-- [ ] `#62` **WarGrowlmon** (`Ultimate` • `Virus`) — slug: `Megalo_Growmon`
-- [ ] `#63` **Gallantmon** (`Mega` • `Virus`) — slug: `Dukemon`
-- [ ] `#147` **Megidramon** (`Mega` • `Virus`) — slug: `Megidramon`
+- [x] `#60` **Guilmon** (`Rookie` • `Virus`) — slug: `Guilmon` *(dinossauro carmesim com Digital Hazard; especial: Pyro Sphere)*
+- [x] `#61` **Growlmon** (`Champion` • `Virus`) — slug: `Growmon` *(dragão carmesim com juba branca e lâminas; especial: Pyro Blaster)*
+- [x] `#62` **WarGrowlmon** (`Ultimate` • `Virus`) — slug: `Megalo_Growmon` *(ciborgue prateado com Pendulum Blades; especial: Atomic Blaster)*
+- [x] `#63` **Gallantmon** (`Mega` • `Virus`) — slug: `Dukemon` *(Royal Knight branco/ouro com lança Gram e escudo Aegis; especial: Royal Saber)*
+- [x] `#147` **Megidramon** (`Mega` • `Virus`) — slug: `Megidramon` *(dragão demoníaco negro-carmesim alado; especial: Megiddo Flame)*
 
 #### Linha Terriermon
-- [ ] `#64` **Terriermon** (`Rookie` • `Data`) — slug: `Terriermon`
-- [ ] `#65` **Gargomon** (`Champion` • `Vaccine`) — slug: `Galgomon`
-- [ ] `#66` **Rapidmon** (`Ultimate` • `Vaccine`) — slug: `Rapidmon_Perfect`
-- [ ] `#67` **MegaGargomon** (`Mega` • `Vaccine`) — slug: `Saint_Galgomon`
+- [x] `#64` **Terriermon** (`Rookie` • `Data`) — slug: `Terriermon` *(coelho creme com pontas verdes; especial: Bunny Blast)*
+- [x] `#65` **Gargomon** (`Champion` • `Vaccine`) — slug: `Galgomon` *(comando com jeans azul e metralhadoras duplas; especial: Gargo Laser)*
+- [x] `#66` **Rapidmon** (`Ultimate` • `Vaccine`) — slug: `Rapidmon_Perfect` *(armadura cibernética esmeralda com canhões; especial: Rapid Fire)*
+- [x] `#67` **MegaGargomon** (`Mega` • `Vaccine`) — slug: `Saint_Galgomon` *(mecha pesado oliva com mísseis nos ombros; especial: Burst Shot)*
 
 #### Linha Renamon
-- [ ] `#68` **Renamon** (`Rookie` • `Data`) — slug: `Renamon`
-- [ ] `#69` **Kyubimon** (`Champion` • `Data`) — slug: `Kyubimon`
-- [ ] `#70` **Taomon** (`Ultimate` • `Data`) — slug: `Taomon`
-- [ ] `#71` **Sakuyamon** (`Mega` • `Data`) — slug: `Sakuyamon`
+- [x] `#68` **Renamon** (`Rookie` • `Data`) — slug: `Renamon` *(raposa dourada com manoplas violeta; especial: Diamond Storm)*
+- [x] `#69` **Kyubimon** (`Champion` • `Data`) — slug: `Kyubimon` *(raposa dourada de 9 caudas flamejantes; especial: Fox Tail Inferno)*
+- [x] `#70` **Taomon** (`Ultimate` • `Data`) — slug: `Taomon` *(mago Onmyoji em vestes brancas e máscara dourada; especial: Talisman of Light)*
+- [x] `#71` **Sakuyamon** (`Mega` • `Data`) — slug: `Sakuyamon` *(sacerdotisa dourada com cajado Kongou Shakujou; especial: Amethyst Mandala)*
 
 ---
 
