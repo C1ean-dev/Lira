@@ -143,7 +143,9 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
       'Candmon', 'Bakemon', 'Fantomon', 'Unimon', 'Yukidarumon', 'Mojyamon', 'Vegimon',
       'Pico_Devimon', 'Devimon', 'Vamdemon', 'Venom_Vamdemon', 'Piemon', 'Etemon', 'Metal_Etemon',
       'Pinochimon', 'Apocalymon', 'Diablomon',
+      'DORUmon', 'Alphamon', 'Hackmon', 'JESmon', 'Gammamon',
     ]))
+    expect(slugs).toHaveLength(148)
 
     for (const slug of slugs) {
       expect(hasInteractiveVoxelModel({ imageSlug: slug })).toBe(true)
@@ -209,6 +211,7 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
     'Orgemon', 'Centalmon', 'Drimogemon', 'Cerberumon', 'Cres_Garurumon',
     'Pegasmon', 'Prairiemon', 'Siesamon', 'Baalmon', 'Caturamon', 'Bastemon', 'Kyukimon',
     'Hippogriffomon', 'Tyilinmon', 'Anubimon', 'Kuzuhamon', 'Duftmon', 'Mitamamon', 'Valdurmon',
+    'DORUmon', 'Alphamon', 'Hackmon', 'JESmon', 'Gammamon',
   ])('grounds %s and releases its GPU resources', (imageSlug) => {
     const rig = createVoxelRigForSpecies({ imageSlug })!
     const bounds = new Box3()

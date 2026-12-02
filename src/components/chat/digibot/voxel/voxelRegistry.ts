@@ -151,6 +151,13 @@ import {
   createTaomonVoxelRig,
 } from './renamonLineModels'
 import {
+  createAlphamonVoxelRig,
+  createDorumonVoxelRig,
+  createGammamonVoxelRig,
+  createHackmonVoxelRig,
+  createJesmonVoxelRig,
+} from './royalKnightsModernModels'
+import {
   createHerculesKabuterimonVoxelRig,
   createKabuterimonVoxelRig,
   createMegaKabuterimonVoxelRig,
@@ -327,6 +334,11 @@ const VOXEL_RIG_BUILDERS: Record<string, () => VoxelRigController> = {
   Pinochimon: createPuppetmonVoxelRig,
   Apocalymon: createApocalymonVoxelRig,
   Diablomon: createDiaboromonVoxelRig,
+  DORUmon: createDorumonVoxelRig,
+  Alphamon: createAlphamonVoxelRig,
+  Hackmon: createHackmonVoxelRig,
+  JESmon: createJesmonVoxelRig,
+  Gammamon: createGammamonVoxelRig,
 }
 
 export function getRegisteredVoxelSlugs(): string[] {

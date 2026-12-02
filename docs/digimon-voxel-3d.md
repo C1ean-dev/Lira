@@ -2,7 +2,7 @@
 
 Este documento descreve a arquitetura, os padrões de design, o catálogo de gestos/animações e a lista priorizada de adição dos **148 Digimons** em estilo **Voxel 3D** no `#digibot` do Lira.
 
-> **Status atual:** **52 / 148** concluídos. A Onda 1 e as ramificações das teias de Agumon, Gabumon e Patamon estão completas. Restam as três ramificações de Veemon na Onda 2.
+> **Status atual:** **148 / 148** concluídos (100% do catálogo). Todas as 6 ondas do roadmap foram implementadas em Voxel 3D com sprites pré-renderizados.
 
 ---
 
@@ -183,8 +183,8 @@ A lista abaixo cobre **100% do catálogo** (`#1` a `#148` em [`digimonCatalog.ts
 | **Onda 3** | Demais 8 Iniciais Escolhíveis (`ALLOWED_PICK_STARTER_IDS`) e suas linhas | 41 | **41** |
 | **Onda 4** | Parceiros de Adventure 02 e Tamers secundários | 15 | **15** |
 | **Onda 5** | Clássicos da Ilha Arquivo, Trevas & Vilões | 32 | **32** |
-| **Onda 6** | Royal Knights & Modernos | 5 | 0 |
-| **Total** | **Catálogo Completo** | **148** | **143 / 148** |
+| **Onda 6** | Royal Knights & Modernos | 5 | **5** |
+| **Total** | **Catálogo Completo** | **148** | **148 / 148** |
 
 ---
 
@@ -401,8 +401,8 @@ Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) 
 
 ### Onda 6 — Royal Knights & Modernos (5)
 
-- [ ] `#121` **Dorumon** (`Rookie` • `Data`) — slug: `DORUmon`
-- [ ] `#122` **Alphamon** (`Mega` • `Vaccine`) — slug: `Alphamon`
-- [ ] `#123` **Hackmon** (`Rookie` • `Data`) — slug: `Hackmon`
-- [ ] `#124` **Jesmon** (`Mega` • `Data`) — slug: `JESmon`
-- [ ] `#125` **Gammamon** (`Rookie` • `Virus`) — slug: `Gammamon`
+- [x] `#121` **Dorumon** (`Rookie` • `Data`) — slug: `DORUmon` *(dragão peludo roxo com gema carmesim Digital Interface na testa e asas emplumadas; especial: Metal Cannon)*
+- [x] `#122` **Alphamon** (`Mega` • `Vaccine`) — slug: `Alphamon` *(Royal Knight negro e dourado com capa branca/azul-real e lâmina Seiken Gradalpha; especial: Digitalize of Soul)*
+- [x] `#123` **Hackmon** (`Rookie` • `Data`) — slug: `Hackmon` *(dragão branco com capa encapuzada carmesim e crista dourada; especial: Fifth Rush)*
+- [x] `#124` **Jesmon** (`Mega` • `Data`) — slug: `JESmon` *(Royal Knight branco-carmesim com lâminas OS Generics e espíritos Athó, René e Por; especial: Tekken Seibai)*
+- [x] `#125` **Gammamon** (`Rookie` • `Virus`) — slug: `Gammamon` *(dragão tricerátops branco com cachecol vermelho e detalhes azul-ciano; especial: Horn Attack)*

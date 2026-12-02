@@ -680,6 +680,11 @@ const VOXEL_ARTWORK_BY_SLUG: Record<string, string> = {
   Pinochimon: 'Pinochimon.png',
   Apocalymon: 'Apocalymon.png',
   Diablomon: 'Diablomon.png',
+  DORUmon: 'DORUmon.png',
+  Alphamon: 'Alphamon.png',
+  Hackmon: 'Hackmon.png',
+  JESmon: 'JESmon.png',
+  Gammamon: 'Gammamon.png',
 }
 
 const SLUG_BY_VOXEL_FILE = new Map<string, string>(
