@@ -402,7 +402,7 @@ Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) 
 ### Onda 6 — Royal Knights & Modernos (5)
 
 - [x] `#121` **Dorumon** (`Rookie` • `Data`) — slug: `DORUmon` *(dragão peludo roxo com gema carmesim Digital Interface na testa e asas emplumadas; especial: Metal Cannon)*
-- [x] `#122` **Alphamon** (`Mega` • `Vaccine`) — slug: `Alphamon` *(Royal Knight negro e dourado com capa branca/azul-real e lâmina Seiken Gradalpha; especial: Digitalize of Soul)*
-- [x] `#123` **Hackmon** (`Rookie` • `Data`) — slug: `Hackmon` *(dragão branco com capa encapuzada carmesim e crista dourada; especial: Fifth Rush)*
-- [x] `#124` **Jesmon** (`Mega` • `Data`) — slug: `JESmon` *(Royal Knight branco-carmesim com lâminas OS Generics e espíritos Athó, René e Por; especial: Tekken Seibai)*
-- [x] `#125` **Gammamon** (`Rookie` • `Virus`) — slug: `Gammamon` *(dragão tricerátops branco com cachecol vermelho e detalhes azul-ciano; especial: Horn Attack)*
+- [x] `#122` **Alphamon** (`Mega` • `Vaccine`) — slug: `Alphamon` *(meca negro e dourado com ombreiras elevadas, manto bicolor e espada Seiken Gradalpha; especial: Digitalize of Soul)*
+- [x] `#123` **Hackmon** (`Rookie` • `Data`) — slug: `Hackmon` *(dragão quadrúpede com armadura branca, chifre preto e capa carmesim sobre o dorso; especial: Fifth Rush)*
+- [x] `#124` **Jesmon** (`Mega` • `Data`) — slug: `JESmon` *(meca prateado com cachecol vermelho rasgado e lâminas nos antebraços e na cauda; especial: Tekken Seibai)*
+- [x] `#125` **Gammamon** (`Rookie` • `Virus`) — slug: `Gammamon` *(dragão branco com olhos dourados, três chifres escuros, bandana azul e uma faixa vermelha no braço; especial: Horn Attack)*
