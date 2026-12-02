@@ -193,15 +193,21 @@ describe('digimon catalog & DigiBot engine', () => {
       [93, 'Pinochimon'],
       [94, 'Apocalymon'],
       [95, 'Diablomon'],
+      [121, 'DORUmon'],
+      [122, 'Alphamon'],
+      [123, 'Hackmon'],
+      [124, 'JESmon'],
+      [125, 'Gammamon'],
     ] as const) {
       const sp = getDigimonSpeciesById(id)!
       expect(getDigimonArtworkUrl(sp, '/')).toBe(`/assets/digimon-voxel/${slug}.png`)
     }
 
-    const dorumon = getDigimonSpeciesById(121)!
-    expect(getDigimonArtworkUrl(dorumon, '/')).toBe('https://digi-api.com/images/digimon/w/DORUmon.png')
-    expect(resolveDigimonEmbedArtworkUrl('https://digi-api.com/images/digimon/w/DORUmon.png', '/')).toBe(
-      'https://digi-api.com/images/digimon/w/DORUmon.png'
+    expect(getDigimonArtworkUrl({ imageSlug: 'Unmapped_Digimon' }, '/')).toBe(
+      'https://digi-api.com/images/digimon/w/Unmapped_Digimon.png'
+    )
+    expect(resolveDigimonEmbedArtworkUrl('https://digi-api.com/images/digimon/w/Unmapped_Digimon.png', '/')).toBe(
+      'https://digi-api.com/images/digimon/w/Unmapped_Digimon.png'
     )
     expect(buildDigimonHint('Agumon', () => 0.1)).toContain('A')
   })
