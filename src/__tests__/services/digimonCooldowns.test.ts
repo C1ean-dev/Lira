@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  BATTLE_FLEE_COOLDOWN_MS,
   CARE_COOLDOWN_MS,
+  DIGIMON_REST_LOCK_MS,
   MANUAL_EVENT_COOLDOWN_MS,
   MANUAL_SPAWN_COOLDOWN_MS,
   formatCooldownLabel,
@@ -8,10 +10,12 @@ import {
   getDigibotCooldowns,
 } from '../../services/bots/digimonCooldowns'
 import {
+  createCaughtDigimon,
   getDigibotSpaceState,
   getDigibotStateVersion,
   getOrCreateTamer,
   importDigibotSpaceState,
+  registerDigimonCatch,
   resetDigibotSpaceState,
   saveDigibotSpaceState,
   subscribeDigibotState,
@@ -30,27 +34,50 @@ describe('digimonCooldowns & reactive store notifications', () => {
     const tamer = getOrCreateTamer(state, 'u-1', 'Tai')
     const now = 1_000_000
 
+    expect(CARE_COOLDOWN_MS).toBe(5 * 60_000)
+    expect(DIGIMON_REST_LOCK_MS).toBe(5 * 60_000)
+    expect(BATTLE_FLEE_COOLDOWN_MS).toBe(5 * 60_000)
+
     // No cooldowns active initially
     const initial = getDigibotCooldowns(state, tamer, now)
     expect(initial.care.ready).toBe(true)
     expect(initial.event.ready).toBe(true)
     expect(initial.anomaly.ready).toBe(true)
+    expect(initial.battle.ready).toBe(true)
+    expect(initial.recovery.ready).toBe(true)
 
     // Activate all cooldowns
-    tamer.lastCareAt = now - 10_000 // 20s left
+    const digimon = createCaughtDigimon({
+      speciesId: 2,
+      rareData: false,
+      level: 5,
+      ivs: { hp: 10, atk: 10, def: 10, spa: 10, spd: 10, spe: 10 },
+      ivPercent: 32,
+    })
+    digimon.restingUntil = now + 120_000
+    digimon.recoveryReason = 'rest'
+    registerDigimonCatch(tamer, digimon)
+    tamer.lastCareAt = now - 10_000 // 4m50s left
     tamer.lastEventAt = now - 60_000 // 4m left
+    tamer.battleCooldownUntil = now + 90_000 // 1m30s left
     state.lastManualSpawnAt = now - 3_000 // 5s left
 
-    const active = getDigibotCooldowns(state, tamer, now)
+    const active = getDigibotCooldowns(state, tamer, now, digimon)
     expect(active.care.ready).toBe(false)
     expect(active.care.remainingMs).toBe(CARE_COOLDOWN_MS - 10_000)
-    expect(active.care.remainingRatio).toBeCloseTo(20_000 / CARE_COOLDOWN_MS, 4)
+    expect(active.care.remainingRatio).toBeCloseTo((CARE_COOLDOWN_MS - 10_000) / CARE_COOLDOWN_MS, 4)
 
     expect(active.event.ready).toBe(false)
     expect(active.event.remainingMs).toBe(MANUAL_EVENT_COOLDOWN_MS - 60_000)
 
     expect(active.anomaly.ready).toBe(false)
     expect(active.anomaly.remainingMs).toBe(MANUAL_SPAWN_COOLDOWN_MS - 3_000)
+
+    expect(active.battle.ready).toBe(false)
+    expect(active.battle.remainingMs).toBe(90_000)
+
+    expect(active.recovery.ready).toBe(false)
+    expect(active.recovery.remainingMs).toBe(120_000)
 
     // Pending micro-event allows responding immediately without cooldown
     tamer.pendingEvent = {
@@ -75,9 +102,27 @@ describe('digimonCooldowns & reactive store notifications', () => {
     const snap = getDigibotCooldowns(state, tamer, now)
 
     expect(getCommandCooldown('/care alimentar', snap)?.key).toBe('care')
+    expect(getCommandCooldown('/care alimentar food_light', snap)?.key).toBe('care')
     expect(getCommandCooldown('/cuidar descansar', snap)?.key).toBe('care')
     expect(getCommandCooldown('/care carinho', snap)?.key).toBe('care')
     expect(getCommandCooldown('/care', snap)).toBeNull()
+
+    tamer.battleCooldownUntil = now + 60_000
+    const partner = createCaughtDigimon({
+      speciesId: 2,
+      rareData: false,
+      level: 5,
+      ivs: { hp: 10, atk: 10, def: 10, spa: 10, spd: 10, spe: 10 },
+      ivPercent: 32,
+    })
+    partner.restingUntil = now + 180_000
+    partner.recoveryReason = 'defeat'
+    registerDigimonCatch(tamer, partner)
+    const lockedSnap = getDigibotCooldowns(state, tamer, now, partner)
+    expect(getCommandCooldown('/battle', lockedSnap)?.key).toBe('recovery')
+    expect(getCommandCooldown('/battle attack', lockedSnap)).toBeNull()
+    expect(getCommandCooldown('/train atk', lockedSnap)?.key).toBe('recovery')
+    expect(getCommandCooldown('/dedigivolve', lockedSnap)?.key).toBe('recovery')
 
     expect(getCommandCooldown('/event', snap)?.key).toBe('event')
     expect(getCommandCooldown('/evento', snap)?.key).toBe('event')

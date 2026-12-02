@@ -109,6 +109,7 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     agumon.maxXp = 750
     agumon.stress = 75
     agumon.careMistakes = 1
+    agumon.trainingCharges = 1
 
     const trainReply = await processDigibotMessage({
       roomId: ROOM_ID,
@@ -121,12 +122,24 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       skipDescriptionFetch: true,
     })
 
-    expect(agumon.careMistakes).toBeGreaterThanOrEqual(1)
-    expect(agumon.speciesId).toBe(96) // SkullGreymon
+    expect(agumon.trainingCharges).toBe(0)
+    expect(agumon.level).toBe(29) // Treinar não dá mais XP
+    expect(agumon.careMistakes).toBe(2)
     expect(trainReply.some((m) => m.content.includes('Sobrecarga'))).toBe(true)
-    expect(trainReply.some((m) => m.botEmbed?.title.includes('SkullGreymon'))).toBe(true)
 
-    // De-Digivolve volta para Greymon (com +5 ABI e menos estresse) para tentar outro caminho
+    const callReplies = processDigibotCallTick({
+      roomId: ROOM_ID,
+      channelId: DIGIBOT_CHANNEL_ID,
+      participants: [{ id: 'u-dark', name: 'Tai' }],
+      now: 80_000,
+      rng: () => 0.9,
+    })
+
+    expect(agumon.speciesId).toBe(96) // SkullGreymon
+    expect(agumon.emotions.shadow).toBeGreaterThan(10)
+    expect(callReplies.some((m) => m.botEmbed?.title.includes('SkullGreymon'))).toBe(true)
+
+    // De-Digivolve volta para Greymon (com +5 ABI, menos estresse e emoções reiniciadas) para tentar outro caminho
     const dedigi = await processDigibotMessage({
       roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
@@ -134,12 +147,13 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       senderId: 'u-dark',
       senderName: 'Tai',
       content: '/dedigivolve',
-      now: 30_000,
+      now: 90_000,
       skipDescriptionFetch: true,
     })
     expect(agumon.speciesId).toBe(3) // Greymon
     expect(agumon.abi).toBe(5)
     expect(agumon.level).toBe(16)
+    expect(agumon.emotions).toEqual({ light: 10, fury: 10, harmony: 10, shadow: 10 })
     expect(dedigi[0].botEmbed?.title).toContain('De-Digivolution')
   })
 
@@ -237,7 +251,7 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     expect(tamer.pendingEvent).toBeUndefined()
     expect(evChoose[0].botEmbed?.title).toContain('Resultado')
 
-    // /care descansar reduz estresse e /tree mostra teia
+    // /care descansar reduz estresse (-20) e aplica trava de 5 minutos
     veemon.stress = 50
     const careReply = await processDigibotMessage({
       roomId: ROOM_ID,
@@ -250,7 +264,9 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       skipDescriptionFetch: true,
     })
     expect(careReply[0].content).toContain('descansou')
-    expect(veemon.stress).toBe(15)
+    expect(veemon.stress).toBe(30)
+    expect(veemon.recoveryReason).toBe('rest')
+    expect(veemon.restingUntil).toBe(320_000 + 5 * 60_000)
 
     const treeReply = await processDigibotMessage({
       roomId: ROOM_ID,

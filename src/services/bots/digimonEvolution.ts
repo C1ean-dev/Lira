@@ -27,14 +27,24 @@ export const STAT_LABELS: Record<DigimonStatKey, string> = {
   spe: 'SPE',
 }
 
+export interface FoodItemEffect {
+  emotion: DigimonEmotion
+  emotionGain: number
+  stat: DigimonStatKey
+  statGain: number
+  stressDelta: number
+  bondDelta: number
+}
+
 export interface DigibotShopItem {
   id: string
   name: string
   aliases: string[]
   price: number
-  kind: 'egg' | 'catalyst' | 'consumable'
+  kind: 'egg' | 'catalyst' | 'consumable' | 'food'
   description: string
   emotionBoost?: Partial<Record<DigimonEmotion, number>>
+  foodEffect?: FoodItemEffect
 }
 
 export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
@@ -125,7 +135,51 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     kind: 'consumable',
     description: 'Zera o Estresse, concede +10 Vínculo e recupera 1 Erro de Cuidado.',
   },
+  {
+    id: 'food_light',
+    name: 'Fruta Solar',
+    aliases: ['fruta solar', 'comida luz', 'luz', 'light', 'solar'],
+    price: 30,
+    kind: 'food',
+    description: 'Comida de Luz: -15 Estresse, +5 Vínculo, +10 Luz e +1 SPA.',
+    emotionBoost: { light: 10 },
+    foodEffect: { emotion: 'light', emotionGain: 10, stat: 'spa', statGain: 1, stressDelta: -15, bondDelta: 5 },
+  },
+  {
+    id: 'food_fury',
+    name: 'Carne Rubra',
+    aliases: ['carne rubra', 'comida furia', 'furia', 'fury', 'carne'],
+    price: 30,
+    kind: 'food',
+    description: 'Comida de Fúria: -15 Estresse, +5 Vínculo, +10 Fúria e +1 ATK.',
+    emotionBoost: { fury: 10 },
+    foodEffect: { emotion: 'fury', emotionGain: 10, stat: 'atk', statGain: 1, stressDelta: -15, bondDelta: 5 },
+  },
+  {
+    id: 'food_harmony',
+    name: 'Bolinho Harmônico',
+    aliases: ['bolinho harmonico', 'comida harmonia', 'harmonia', 'harmony', 'bolinho'],
+    price: 30,
+    kind: 'food',
+    description: 'Comida de Harmonia: -15 Estresse, +5 Vínculo, +10 Harmonia e +1 HP.',
+    emotionBoost: { harmony: 10 },
+    foodEffect: { emotion: 'harmony', emotionGain: 10, stat: 'hp', statGain: 1, stressDelta: -15, bondDelta: 5 },
+  },
+  {
+    id: 'food_shadow',
+    name: 'Cogumelo Sombrio',
+    aliases: ['cogumelo sombrio', 'comida sombra', 'sombra', 'shadow', 'cogumelo'],
+    price: 30,
+    kind: 'food',
+    description: 'Comida de Sombra: -15 Estresse, +5 Vínculo, +10 Sombra e +1 SPE.',
+    emotionBoost: { shadow: 10 },
+    foodEffect: { emotion: 'shadow', emotionGain: 10, stat: 'spe', statGain: 1, stressDelta: -15, bondDelta: 5 },
+  },
 ]
+
+export const DIGIBOT_FOOD_ITEMS: readonly DigibotShopItem[] = DIGIBOT_SHOP_ITEMS.filter(
+  (item) => item.kind === 'food'
+)
 
 const SHOP_BY_ID = new Map<string, DigibotShopItem>(DIGIBOT_SHOP_ITEMS.map((item) => [item.id, item]))
 
@@ -149,6 +203,34 @@ export function findShopItem(rawQuery: string): DigibotShopItem | undefined {
   }
 
   for (const item of DIGIBOT_SHOP_ITEMS) {
+    const idNorm = normalizeDigimonName(item.id).replace(/\s+/g, '')
+    const nameNorm = normalizeDigimonName(item.name).replace(/\s+/g, '')
+    if (idNorm.includes(compact) || nameNorm.includes(compact)) {
+      return item
+    }
+    if (item.aliases.some((alias) => normalizeDigimonName(alias).replace(/\s+/g, '').includes(compact))) {
+      return item
+    }
+  }
+
+  return undefined
+}
+
+export function findFoodItem(rawQuery: string): DigibotShopItem | undefined {
+  const norm = normalizeDigimonName(rawQuery)
+  if (!norm) return undefined
+  const compact = norm.replace(/\s+/g, '')
+
+  for (const item of DIGIBOT_FOOD_ITEMS) {
+    if (normalizeDigimonName(item.id) === norm || normalizeDigimonName(item.name) === norm) {
+      return item
+    }
+    if (item.aliases.some((alias) => normalizeDigimonName(alias) === norm)) {
+      return item
+    }
+  }
+
+  for (const item of DIGIBOT_FOOD_ITEMS) {
     const idNorm = normalizeDigimonName(item.id).replace(/\s+/g, '')
     const nameNorm = normalizeDigimonName(item.name).replace(/\s+/g, '')
     if (idNorm.includes(compact) || nameNorm.includes(compact)) {
