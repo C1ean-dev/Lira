@@ -181,10 +181,10 @@ A lista abaixo cobre **100% do catálogo** (`#1` a `#148` em [`digimonCatalog.ts
 | **Onda 1** | 4 Iniciais Primários, suas linhas canônicas e Fusão Lendária | 24 | **24** |
 | **Onda 2** | Ramificações das teias dos 4 Iniciais Primários | 31 | **31** |
 | **Onda 3** | Demais 8 Iniciais Escolhíveis (`ALLOWED_PICK_STARTER_IDS`) e suas linhas | 41 | **41** |
-| **Onda 4** | Parceiros de Adventure 02 e Tamers secundários | 15 | 0 |
+| **Onda 4** | Parceiros de Adventure 02 e Tamers secundários | 15 | **15** |
 | **Onda 5** | Clássicos da Ilha Arquivo, Trevas & Vilões | 32 | 0 |
 | **Onda 6** | Royal Knights & Modernos | 5 | 0 |
-| **Total** | **Catálogo Completo** | **148** | **96 / 148** |
+| **Total** | **Catálogo Completo** | **148** | **111 / 148** |
 
 ---
 
@@ -339,23 +339,23 @@ Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) 
 ### Onda 4 — Parceiros de Adventure 02 e Tamers Secundários (15)
 
 #### Wormmon, Hawkmon e Armadillomon
-- [ ] `#51` **Wormmon** (`Rookie` • `Free`) — slug: `Wormmon`
-- [ ] `#52` **Stingmon** (`Champion` • `Free`) — slug: `Stingmon`
-- [ ] `#53` **Hawkmon** (`Rookie` • `Data`) — slug: `Hawkmon`
-- [ ] `#54` **Aquilamon** (`Champion` • `Free`) — slug: `Aquilamon`
-- [ ] `#55` **Silphymon** (`Ultimate` • `Data`) — slug: `Silphymon`
-- [ ] `#56` **Valkyrimon** (`Mega` • `Data`) — slug: `Valkyrimon`
-- [ ] `#57` **Armadillomon** (`Rookie` • `Free`) — slug: `Armadimon`
-- [ ] `#58` **Ankylomon** (`Champion` • `Free`) — slug: `Ankylomon`
-- [ ] `#59` **Shakkoumon** (`Ultimate` • `Data`) — slug: `Shakkoumon`
+- [x] `#51` **Wormmon** (`Rookie` • `Free`) — slug: `Wormmon` *(lagarta verde com antenas roxas; especial: Sticky Net)*
+- [x] `#52` **Stingmon** (`Champion` • `Free`) — slug: `Stingmon` *(ninja inseto esmeralda com espinho vermelho; especial: Spiking Finish)*
+- [x] `#53` **Hawkmon** (`Rookie` • `Data`) — slug: `Hawkmon` *(falcão carmesim com faixa e pena na testa; especial: Feather Slash)*
+- [x] `#54` **Aquilamon** (`Champion` • `Free`) — slug: `Aquilamon` *(águia gigante carmesim/branca com chifres dourados; especial: Blast Laser)*
+- [x] `#55` **Silphymon** (`Ultimate` • `Data`) — slug: `Silphymon` *(guerreiro-fera alado vermelho e branco; especial: Top Gun)*
+- [x] `#56` **Valkyrimon** (`Mega` • `Data`) — slug: `Valkyrimon` *(valquíria nórdica ouro/branco com espada Fenrir; especial: Aurvandil's Arrow)*
+- [x] `#57` **Armadillomon** (`Rookie` • `Free`) — slug: `Armadimon` *(tatu amarelo com carapaça marrom; especial: Rolling Stone)*
+- [x] `#58` **Ankylomon** (`Champion` • `Free`) — slug: `Ankylomon` *(anquilossauro blindado com clava na cauda; especial: choque sísmico)*
+- [x] `#59` **Shakkoumon** (`Ultimate` • `Data`) — slug: `Shakkoumon` *(estátua Dogū branco e dourado com asas; especial: Justice Beam)*
 
 #### Impmon e Lopmon
-- [ ] `#72` **Impmon** (`Rookie` • `Virus`) — slug: `Impmon`
-- [ ] `#73` **Beelzemon** (`Mega` • `Virus`) — slug: `Beelzebumon`
-- [ ] `#74` **Lopmon** (`Rookie` • `Data`) — slug: `Lopmon`
-- [ ] `#75` **Wendigomon** (`Champion` • `Virus`) — slug: `Wendimon`
-- [ ] `#76` **Antylamon** (`Ultimate` • `Data`) — slug: `Andiramon`
-- [ ] `#77` **Cherubimon** (`Mega` • `Vaccine`) — slug: `Cherubimon_(Virtue)`
+- [x] `#72` **Impmon** (`Rookie` • `Virus`) — slug: `Impmon` *(diabrete roxo com lenço vermelho e carinha no peito; especial: Bada Boom)*
+- [x] `#73` **Beelzemon** (`Mega` • `Virus`) — slug: `Beelzebumon` *(motociclista sombrio com lenço e Berenjenas duplas; especial: Double Impact)*
+- [x] `#74` **Lopmon** (`Rookie` • `Data`) — slug: `Lopmon` *(coelho marrom e rosa com 3 chifrinhos; especial: Blazing Ice)*
+- [x] `#75` **Wendigomon** (`Champion` • `Virus`) — slug: `Wendimon` *(besta corpulenta marrom/magenta com braços longos; especial: Koko Crusher)*
+- [x] `#76` **Antylamon** (`Ultimate` • `Data`) — slug: `Andiramon` *(coelho Deva com lâminas duplas Treasure Axe; especial: Bunny Blades)*
+- [x] `#77` **Cherubimon** (`Mega` • `Vaccine`) — slug: `Cherubimon_(Virtue)` *(querubim rosa/branco com anéis nas orelhas e asas; especial: Lightning Spear)*
 
 ---
 
