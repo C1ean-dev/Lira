@@ -536,8 +536,114 @@ export function buildDigimonHint(name: string, rng: () => number = Math.random):
     .join('')
 }
 
-export function getDigimonArtworkUrl(species: Pick<DigimonSpecies, 'imageSlug'>): string {
+const VOXEL_ARTWORK_BY_SLUG: Record<string, string> = {
+  Agumon: 'Agumon.png',
+  Koromon: 'Koromon.png',
+  Greymon: 'Greymon.png',
+  Metal_Greymon: 'Metal_Greymon.png',
+  War_Greymon: 'War_Greymon.png',
+  Tunomon: 'Tunomon.png',
+  Gabumon: 'Gabumon.png',
+  Garurumon: 'Garurumon.png',
+  Were_Garurumon: 'Were_Garurumon.png',
+  Metal_Garurumon: 'Metal_Garurumon.png',
+  Omegamon: 'Omegamon.png',
+  Tokomon: 'Tokomon.png',
+  Patamon: 'Patamon.png',
+  Angemon: 'Angemon.png',
+  Holy_Angemon: 'Holy_Angemon.png',
+  Seraphimon: 'Seraphimon.png',
+  Chibimon: 'Chibimon.png',
+  'V-mon': 'V-mon.png',
+  'XV-mon': 'XV-mon.png',
+  Paildramon: 'Paildramon.png',
+  'Imperialdramon(Dragon_Mode)': 'Imperialdramon(Dragon_Mode).png',
+  Fladramon: 'Fladramon.png',
+  Lighdramon: 'Lighdramon.png',
+  Magnamon: 'Magnamon.png',
+  Mugendramon: 'Mugendramon.png',
+  Skull_Greymon: 'Skull_Greymon.png',
+  Monzaemon: 'Monzaemon.png',
+  Numemon: 'Numemon.png',
+  Andromon: 'Andromon.png',
+  Meramon: 'Meramon.png',
+  Tyranomon: 'Tyranomon.png',
+  Dark_Tyranomon: 'Dark_Tyranomon.png',
+  Black_War_Greymon: 'Black_War_Greymon.png',
+  Orgemon: 'Orgemon.png',
+  Centalmon: 'Centalmon.png',
+  Drimogemon: 'Drimogemon.png',
+  Cerberumon: 'Cerberumon.png',
+  Cres_Garurumon: 'Cres_Garurumon.png',
+  Pegasmon: 'Pegasmon.png',
+  Prairiemon: 'Prairiemon.png',
+  Siesamon: 'Siesamon.png',
+  Baalmon: 'Baalmon.png',
+  Caturamon: 'Caturamon.png',
+  Bastemon: 'Bastemon.png',
+  Kyukimon: 'Kyukimon.png',
+  Hippogriffomon: 'Hippogriffomon.png',
+  Tyilinmon: 'Tyilinmon.png',
+  Anubimon: 'Anubimon.png',
+  Kuzuhamon: 'Kuzuhamon.png',
+  Duftmon: 'Duftmon.png',
+  Mitamamon: 'Mitamamon.png',
+  Valdurmon: 'Valdurmon.png',
+}
+
+const SLUG_BY_VOXEL_FILE = new Map<string, string>(
+  Object.entries(VOXEL_ARTWORK_BY_SLUG).map(([slug, file]) => [file, slug])
+)
+
+function resolveDigimonAssetBase(base = import.meta.env.BASE_URL): string {
+  return base === '/' && typeof window !== 'undefined' && window.location?.protocol === 'file:'
+    ? './'
+    : base
+}
+
+export function getDigimonFallbackArtworkUrl(species: Pick<DigimonSpecies, 'imageSlug'>): string {
   return `https://digi-api.com/images/digimon/w/${species.imageSlug}.png`
+}
+
+export function getDigimonVoxelArtworkUrl(
+  species: Pick<DigimonSpecies, 'imageSlug'>,
+  base = import.meta.env.BASE_URL
+): string | null {
+  const file = Object.prototype.hasOwnProperty.call(VOXEL_ARTWORK_BY_SLUG, species.imageSlug)
+    ? VOXEL_ARTWORK_BY_SLUG[species.imageSlug]
+    : undefined
+  return file ? `${resolveDigimonAssetBase(base)}assets/digimon-voxel/${file}` : null
+}
+
+export function getDigimonArtworkUrl(
+  species: Pick<DigimonSpecies, 'imageSlug'>,
+  base = import.meta.env.BASE_URL
+): string {
+  return getDigimonVoxelArtworkUrl(species, base) ?? getDigimonFallbackArtworkUrl(species)
+}
+
+export function resolveDigimonEmbedArtworkUrl(
+  url: string | undefined,
+  base = import.meta.env.BASE_URL
+): string | undefined {
+  if (!url) return url
+  const localMatch = url.match(/^\.?\/assets\/digimon-voxel\/([^/?#]+)$/)
+  if (localMatch) {
+    return `${resolveDigimonAssetBase(base)}assets/digimon-voxel/${localMatch[1]}`
+  }
+  const remoteMatch = url.match(/^https:\/\/digi-api\.com\/images\/digimon\/w\/([^/?#]+)\.png$/)
+  if (remoteMatch) {
+    return getDigimonVoxelArtworkUrl({ imageSlug: remoteMatch[1] }, base) ?? url
+  }
+  return url
+}
+
+export function getDigimonFallbackArtworkUrlFromSrc(url: string | undefined): string | undefined {
+  if (!url) return undefined
+  const localMatch = url.match(/(?:^|\/)assets\/digimon-voxel\/([^/?#]+)$/)
+  if (!localMatch) return undefined
+  const slug = SLUG_BY_VOXEL_FILE.get(localMatch[1])
+  return slug ? getDigimonFallbackArtworkUrl({ imageSlug: slug }) : undefined
 }
 
 const descriptionCache = new Map<number, string | null>()

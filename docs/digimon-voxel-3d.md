@@ -1,0 +1,408 @@
+# Guia de Criação, Padrões e Roadmap — Digimons em Voxel 3D (`#digibot`)
+
+Este documento descreve a arquitetura, os padrões de design, o catálogo de gestos/animações e a lista priorizada de adição dos **148 Digimons** em estilo **Voxel 3D** no `#digibot` do Lira.
+
+> **Status atual:** **52 / 148** concluídos. A Onda 1 e as ramificações das teias de Agumon, Gabumon e Patamon estão completas. Restam as três ramificações de Veemon na Onda 2.
+
+---
+
+## 1. Visão Geral e Arquitetura Atual
+
+Para entregar 3D interativo sem sobrecarregar memória de GPU/WebGL nem inflar o instalador, o `#digibot` adota uma **arquitetura híbrida em duas camadas**:
+
+1. **Palco 3D Interativo (`Three.js`)** — usado onde há no máximo 1–2 destaques visíveis por vez:
+   - Pedestal principal do Digivice ([`DigibotRpgScreen.tsx`](../src/components/chat/digibot/DigibotRpgScreen.tsx));
+   - Cartões dos iniciais na tela de escolha;
+   - Card do aliado ativo na arena de batalha ([`DigibotAnomalyBattleCard.tsx`](../src/components/chat/digibot/DigibotAnomalyBattleCard.tsx));
+   - Modal ampliado com rotação livre por clique e arraste ([`DigimonVoxelModal.tsx`](../src/components/chat/digibot/DigimonVoxelModal.tsx)).
+2. **Sprite Voxel 2D Pré-renderizado (`PNG` 512×512 transparente)** — usado em pontos de alta densidade ou envio P2P:
+   - Barra da equipe (`5` slots `sm`), banco de batalha, anomalias, teia evolutiva e embeds do chat ([`DigibotRpgHelpers.tsx`](../src/components/chat/digibot/DigibotRpgHelpers.tsx), [`BotEmbedCard.tsx`](../src/components/chat/BotEmbedCard.tsx)).
+3. **Fallback Automático:**
+   - Espécies sem modelo 3D/sprite voxel usam automaticamente `https://digi-api.com/images/digimon/w/<imageSlug>.png` via [`digimonCatalog.ts`](../src/services/bots/digimonCatalog.ts).
+   - Em ambientes sem suporte a WebGL (ou durante SSR/testes em `jsdom`), [`DigimonVoxelStage.tsx`](../src/components/chat/digibot/DigimonVoxelStage.tsx) faz fallback silencioso para `DigimonSprite`.
+
+### Arquivos centrais do sistema Voxel 3D
+
+| Arquivo | Responsabilidade |
+| :--- | :--- |
+| `src/components/chat/digibot/voxel/voxelBuilder.ts` | Grade inteira `VoxelGrid`, remoção de faces internas (*hidden-face culling*), sombreamento direcional e *Vertex Ambient Occlusion* (AO). |
+| `src/components/chat/digibot/voxel/voxelTypes.ts` | Tipos compartilhados (`VoxelDigimonAction`, `VoxelRigDebugState`, `VoxelRigController` com `setResting`) e `ACTION_DURATION`. |
+| `src/components/chat/digibot/voxel/voxelProps.ts` | Builders reutilizáveis de carne, barra de treino, escudo, orbe de energia e pool de partículas 3D. |
+| `src/components/chat/digibot/voxel/voxelBipedRig.ts` | Rig de bípedes articulados. Cada espécie define sua geometria e seu especial. |
+| `src/components/chat/digibot/voxel/voxelWolfRig.ts` | Rig quadrúpede com articulações para quatro patas e suporte a asas ou braços, como no Centarumon. O especial aceita um projétil e um ponto de disparo próprios da espécie. |
+| `src/components/chat/digibot/voxel/koromonModel.ts` | Modelo de Koromon e rig de corpo arredondado usado também por Tsunomon e Tokomon. |
+| `src/components/chat/digibot/voxel/angemonModel.ts` | Modelos de Angemon, MagnaAngemon e Seraphimon com trajes, asas e especiais próprios. |
+| `src/components/chat/digibot/voxel/*Model.ts` | Modelos articulados por espécie. |
+| `src/components/chat/digibot/voxel/voxelRegistry.ts` | Registro que mapeia `species.imageSlug` para seu `VoxelRigController`. |
+| `src/components/chat/digibot/DigimonVoxelStage.tsx` | Palco WebGL `Three.js`, luzes de estúdio em 3 pontos, pedestal digital, giro automático 360°, arraste, `paused` e fallback sem WebGL. |
+| `src/components/chat/digibot/DigimonVoxelModal.tsx` | Modal ampliado (`createPortal`) onde o usuário gira o modelo livremente e pode pré-visualizar todas as ações. |
+| `src/services/bots/digimonCatalog.ts` | Catálogo das 148 espécies e `VOXEL_ARTWORK_BY_SLUG` para sprites `public/assets/digimon-voxel/*.png`. |
+
+> **Regra importante de empacotamento (`productionPackage.test.ts`):** `three` e `@types/three` devem permanecer **exclusivamente** em `devDependencies` no `package.json` (Vite faz o bundle para `dist/`). Nunca mova pacotes para `dependencies`, pois o pacote de produção valida que apenas `electron-log` e `ws` estejam listados lá.
+
+---
+
+## 2. Padrões de Design para Criação de Modelos Voxel 3D
+
+### 2.1 Grade, escala e coordenadas
+* **Sistema de eixos (`Three.js`):**
+  * `+Y`: para cima (topo da cabeça);
+  * `+Z`: para frente (focinho, garras dos pés, direção do ataque);
+  * `+X`: lado esquerdo do personagem (lado direito da tela quando visto de frente).
+* **Tamanho do voxel:** padrão **`VOXEL_SIZE = 0.12`**.
+* **Apoio no solo (`y = 0`):** a sola dos pés (ou a base de flutuação de Digimons `In-Training`/voadores) deve alinhar em `y = 0` do `root` para encostar exatamente no disco do pedestal digital.
+* **Câmera padrão do palco:** `PerspectiveCamera(34, aspect, 0.1, 100)`, `position = (0, 1.85, 5.4)`, `lookAt = (0, 1.15, 0)`.
+
+### 2.2 Proporções por estágio
+Para que todos os estágios caibam com conforto dentro da câmera padrão (inclusive durante pulos, ataques e props frontais como carne, barra ou bola de fogo), mantenha a **altura visual final entre `1.4` e `2.6` unidades** (ajustando levemente `VOXEL_SIZE` entre `0.09` e `0.13` quando o modelo precisar de mais detalhes):
+
+| Estágio | Altura sugerida em voxels | `VOXEL_SIZE` típico | Observação de silhueta |
+| :--- | :--- | :--- | :--- |
+| **In-Training** | `10–13` voxels | `0.12–0.13` | Corpo compacto/esférico com orelhas, cauda ou asinhas bem marcadas. |
+| **Rookie** | `18–22` voxels | `0.12` | Referência: **Agumon** tem ~21 voxels de altura; proporção *chibi* expressiva (cabeça ~40–45% da altura). |
+| **Champion** | `22–28` voxels | `0.10–0.11` | Postura mais imponente, ombros/asas/cauda maiores sem sair do pedestal `r = 0.92`. |
+| **Ultimate / Mega** | `26–32` voxels | `0.085–0.10` | Permite armaduras, lâminas e asas detalhadas mantendo a altura final ~`2.4–2.6` unidades. |
+
+### 2.3 Silhueta, paleta e acabamento
+1. **Paleta em 3 tons por cor principal:** sempre defina ao menos `base`, `light` (topos, barriga, cristas, sobrancelhas) e `dark` (costas, articulações, parte inferior da mandíbula).
+2. **Quebrar blocos retos:** use `g.clear(...)` nos cantos externos de crânio e tronco para arredondar a silhueta voxel e evitar aparência de "caixa de sapato".
+3. **Separação obrigatória de pés e garras:**
+   * Mantenha pelo menos **1 voxel de espaço aberto** entre a pata esquerda e a pata direita (ex.: pernas em `x = ±3.0 * VOXEL_SIZE` com pés de largura `±2`), evitando que os pés se fundam em um bloco único.
+   * Dedos/garras devem ter espaçamento ou escalonamento em triângulo para leitura clara em tamanho pequeno (`lg` e `md`).
+4. **Olhos legíveis em ângulo 3/4:**
+   * Posicione os olhos na metade **frontal** da lateral da cabeça (no Agumon, `z = 0..2`).
+   * Use **contorno escuro + íris colorida (2 tons) + pupila + 1 voxel de brilho branco** no canto superior frontal.
+5. **Iluminação e AO automáticos:** `buildVoxelGeometry` já aplica sombreamento por face (`+Y: 1.06`, `+Z: 1.00`, `±X: 0.92`, `-Z: 0.88`, `-Y: 0.74`) e *Vertex AO* nos cantos internos; evite texturas externas ou materiais com brilho metálico excessivo (`roughness ~0.55–0.65`, `metalness ~0.04–0.15`, exceto peças metálicas de `MetalGreymon`/`Andromon`).
+
+### 2.4 Articulação, pivôs e prevenção de defeitos
+* **Hierarquia recomendada:**
+  ```text
+  root
+  ├── bodyRoot          (deslocamentos globais: agachamento, pulo, investida em Z)
+  │   ├── leftLeg / rightLeg   (pivô no quadril)
+  │   ├── torso                (pivô no quadril)
+  │   │   ├── headGroup        (pivô no pescoço)
+  │   │   │   └── lowerJaw     (pivô na dobradiça traseira da mandíbula; +rx abre para baixo)
+  │   │   ├── leftArm / rightArm (pivô no ombro; sobrepor 1 voxel ao torso para nunca abrir vão)
+  │   │   ├── tail             (pivô na base traseira do torso)
+  │   │   └── barbellGroup     (prop de treino preso ao torso)
+  │   ├── meatGroup            (prop de comida na frente da boca)
+  │   ├── shieldGroup          (escudo octogonal ciano translúcido à frente do corpo)
+  │   └── fireballGroup / skillProp (prop do ataque especial)
+  └── particleGroup            (pool fixo de ~18 cubinhos reutilizáveis)
+  ```
+* **Evitar *z-fighting*:** nunca deixe voxels de dois subgrupos articulados (ex.: parte superior da cabeça e mandíbula inferior) ocuparem exatamente o mesmo plano externo em `rotation = 0`. Pare a bochecha atrás da dobradiça da mandíbula.
+* **Limpeza de GPU (`dispose`):** toda geometria e todo material criado (incluindo materiais especiais de escudo, projétil e pool de partículas) devem ser explicitamente liberados em `dispose()`.
+
+### 2.5 Padrão do Sprite Estático Complementar (`PNG`)
+Todo Digimon adicionado em 3D também deve possuir um sprite correspondente em `public/assets/digimon-voxel/<imageSlug>.png`:
+* Resolução **`512 × 512` PNG RGBA** com fundo **100% transparente**.
+* Sem plataforma, sem chão, sem sombra projetada no fundo e sem halo colorido nas bordas.
+* Centralizado com margem aproximada de **6%** em volta da silhueta, em ângulo **3/4 frontal** alinhado ao modelo 3D.
+
+---
+
+## 3. Gestos, Animações e Interação na Interface
+
+### 3.1 Contrato de código (`VoxelRigController`)
+Todo modelo registrado em `voxelRegistry.ts` deve implementar `VoxelRigController` (`src/components/chat/digibot/voxel/agumonModel.ts`):
+
+```ts
+export type VoxelDigimonAction =
+  | 'idle'
+  | 'eat'
+  | 'train'
+  | 'attack'
+  | 'defend'
+  | 'special'
+  | 'happy'
+  | 'rest'
+
+export interface VoxelRigDebugState {
+  action: VoxelDigimonAction
+  jawAngle: number
+  meatScale: number
+  shieldScale: number
+  fireballScale: number
+  barbellVisible: boolean
+  bodyZ: number
+}
+```
+
+### 3.2 Catálogo de gestos obrigatórios (8 estados)
+
+| Ação (`type`) | Duração | Badge no palco | Gatilhos na UI / Chat | Diretriz visual e coreografia |
+| :--- | :--- | :--- | :--- | :--- |
+| **`idle`** | Contínuo | `3D` | Estado padrão | Respiração suave em `torso`/`headGroup`, leve balanço dos braços e abano contínuo da cauda. No palco principal gira automaticamente em 360° (`0.58 rad/s`). |
+| **`eat`** | `3.4s` | `Comendo!` | Botão **Alimentar**, item de comida na Mochila ou `/care alimentar [id]` | Palco vira para 3/4 frontal (`0.35 rad`). Surge a **carne no osso** clássica na frente da boca (`12.2v` Y, `11.4v` Z), **3 mordidas rítmicas** com abertura de mandíbula e migalhas 3D com gravidade, finalizando com um pulo feliz e brilhos. |
+| **`train`** | `2.6s` | `Treinando!` | Botões de atributo (`HP/ATK/DEF/SPA/SPD/SPE`) ou `/train <stat>` | **Focado estritamente em esforço físico (proibido corações/alegria).** 4 repetições pesadas de agachamento + levantamento com **barra metálica e anilhas**, tremor muscular, gotas de suor ciano saindo da cabeça e `0.6s` finais curvado ofegando. |
+| **`attack`** | `1.6s` | `Atacando!` | Botão **Atacar** na arena ou `/battle attack` | Recuo de preparação (`bodyZ < 0`), investida rápida para frente (`bodyZ > 0.15`), golpes alternados de garra/membro/cabeçada e faíscas de impacto laranja/amarelo. |
+| **`defend`** | `2.2s` | `Defendendo!` | Botão **Defender** na arena ou `/battle defend` | Postura agachada de guarda, braços cruzados protegendo o rosto/tronco e **escudo octogonal de energia ciano translúcido 3D** pulsando à frente com partículas. |
+| **`special`** | `2.5s` | `Especial!` | Botão **Especial** na arena ou `/battle special` | Carregamento visível do ataque assinatura da espécie (no Agumon: **Bafo de Pimenta / Pepper Breath** carregando na boca aberta) + disparo de projétil/efeito 3D para frente com rastro e explosão de partículas. |
+| **`happy`** | `2.4s` | `Feliz!` | Botão **Carinho** ou `/care carinho` | Pulo duplo animado, braços acenando, cauda rápida e explosão de corações/brilhos voxel. |
+| **`rest`** | Contínuo (`2.8s` em prévia) | `Descansando!` | Botão **Descansar**, `/care descansar` ou estado `restingUntil > now` | Postura relaxada/abaixada, cabeça inclinada sonolenta, respiração lenta profunda e cubinhos azuis flutuando para cima. Permanece ativa via `setResting(true)` enquanto o Digimon estiver em descanso/recuperação (`!cooldowns.recovery.ready`). |
+
+### 3.3 Comportamento de interação na tela principal vs. Modal 3D
+* **Primeira tela (Pedestal principal, Seleção de inicial e Card do aliado em batalha):**
+  * `interactive={false}`: o modelo gira sozinho em 360° e vira para frente quando uma ação (`eat`, `train`, `attack`, `defend`, `special`, `happy`, `rest`) é disparada.
+  * **Clique / Enter / Espaço no palco** abre o [`DigimonVoxelModal`](../src/components/chat/digibot/DigimonVoxelModal.tsx) e pausa o loop WebGL de fundo (`paused={Boolean(expandedVoxel)}`).
+* **Modal 3D ampliado (`DigimonVoxelModal`):**
+  * `interactive={true}`: o usuário pode **clicar e arrastar** para girar o Digimon livremente (360° em Y e inclinação `-0.35..0.45 rad` em X); ao soltar, retoma a rotação suave após `1.8s`.
+  * Inclui barra de pré-visualização rápida para testar todos os 7 gestos ativos em tamanho ampliado (`420×420`).
+
+---
+
+## 4. Passo a Passo para Adicionar um Novo Digimon
+
+1. **Criar o modelo articulado** em `src/components/chat/digibot/voxel/<nome>Model.ts` exportando `create<Nome>VoxelRig(): VoxelRigController`.
+   * Reaproveitar `voxelProps.ts` para carne, barra, escudo e partículas. Usar `voxelBipedRig.ts` ou `voxelWolfRig.ts` quando o modelo tiver a mesma configuração de articulações.
+2. **Registrar no `voxelRegistry.ts`:**
+   * Adicionar o `imageSlug` e a função de criação do rig em `VOXEL_RIG_BUILDERS`.
+3. **Adicionar o sprite estático complementar:**
+   * Salvar `public/assets/digimon-voxel/<imageSlug>.png` (`512×512` transparente).
+   * Mapear `<imageSlug>: '<arquivo>.png'` em `VOXEL_ARTWORK_BY_SLUG` dentro de `src/services/bots/digimonCatalog.ts`.
+4. **Adicionar cobertura de testes** em `src/__tests__/components/digimonVoxelStage.test.tsx` validando ao menos `idle`, `eat`, `train`, `attack`, `defend`, `special` e `dispose()`.
+5. **Inspeção visual em Chromium (WebGL):**
+   * Renderizar o modelo nas poses `idle`, `eat`, `train`, `attack`, `defend` e `special` e verificar visualmente: enquadramento inteiro, pés separados, olhos legíveis, ausência de *z-fighting* e alinhamento correto da carne/barra/escudo/especial.
+6. **Rodar checagens finais:**
+   * `npx tsc --noEmit`
+   * `npx vitest run src/__tests__/components/digimonVoxelStage.test.tsx src/__tests__/components/digibotRpgScreen.test.tsx src/__tests__/services/digimonBattle.test.ts src/__tests__/services/digimonEngine.test.ts src/__tests__/core/productionPackage.test.ts`
+
+---
+
+## 5. Lista de Adição Priorizada — Todos os 148 Digimons
+
+A lista abaixo cobre **100% do catálogo** (`#1` a `#148` em [`digimonCatalog.ts`](../src/services/bots/digimonCatalog.ts)), ordenada em **6 ondas** para adição incremental, priorizando os **4 iniciais primários** (`STARTER_DIGIMON_IDS`: Agumon, Gabumon, Patamon, Veemon) e suas evoluções.
+
+### Resumo de Progresso
+
+| Onda | Foco | Quantidade | Concluídos |
+| :--- | :--- | :---: | :---: |
+| **Onda 1** | 4 Iniciais Primários, suas linhas canônicas e Fusão Lendária | 24 | **24** |
+| **Onda 2** | Ramificações das teias dos 4 Iniciais Primários | 31 | **28** |
+| **Onda 3** | Demais 8 Iniciais Escolhíveis (`ALLOWED_PICK_STARTER_IDS`) e suas linhas | 41 | 0 |
+| **Onda 4** | Parceiros de Adventure 02 e Tamers secundários | 15 | 0 |
+| **Onda 5** | Clássicos da Ilha Arquivo, Trevas & Vilões | 32 | 0 |
+| **Onda 6** | Royal Knights & Modernos | 5 | 0 |
+| **Total** | **Catálogo Completo** | **148** | **52 / 148** |
+
+---
+
+### Onda 1 — 4 Iniciais Primários e suas Linhas Canônicas + Fusão (24)
+
+Prioridade máxima: desbloqueia a experiência 3D completa desde o onboarding até o estágio Mega dos 4 parceiros principais.
+
+#### Linha Agumon (Primário #1)
+- [x] `#1` **Koromon** (`In-Training` • `Data`) — slug: `Koromon` *(esférico com orelhas; especial: Bubble Blow)*
+- [x] `#2` **Agumon** (`Rookie` • `Vaccine`) — slug: `Agumon` *(modelo de referência implementado)*
+- [x] `#3` **Greymon** (`Champion` • `Vaccine`) — slug: `Greymon` *(dinossauro bípede com capacete de osso; especial: Mega Flame)*
+- [x] `#4` **MetalGreymon** (`Ultimate` • `Vaccine`) — slug: `Metal_Greymon` *(asas, braço tridente metálico; especial: Giga Blaster)*
+- [x] `#5` **WarGreymon** (`Mega` • `Vaccine`) — slug: `War_Greymon` *(armadura + Dramon Killers; especial: Gaia Force)*
+
+#### Linha Gabumon (Primário #2)
+- [x] `#6` **Tsunomon** (`In-Training` • `Data`) — slug: `Tunomon` *(esférico com chifre)*
+- [x] `#7` **Gabumon** (`Rookie` • `Data`) — slug: `Gabumon` *(bípede com pele de Garurumon; especial: Blue Blaster)*
+- [x] `#8` **Garurumon** (`Champion` • `Vaccine`) — slug: `Garurumon` *(quadrúpede lobo; especial: Fox Fire)*
+- [x] `#9` **WereGarurumon** (`Ultimate` • `Vaccine`) — slug: `Were_Garurumon` *(bípede ágil; especial: Wolf Claw)*
+- [x] `#10` **MetalGarurumon** (`Mega` • `Data`) — slug: `Metal_Garurumon` *(quadrúpede cibernético alado; especial: Cocytus Breath)*
+
+#### Fusão Lendária (Agumon + Gabumon)
+- [x] `#11` **Omnimon** (`Mega` • `Vaccine`) — slug: `Omegamon` *(capa, Grey Sword e Garuru Cannon)*
+
+#### Linha Patamon (Primário #3)
+- [x] `#12` **Tokomon** (`In-Training` • `Data`) — slug: `Tokomon` *(compacto com orelhas e dentes)*
+- [x] `#13` **Patamon** (`Rookie` • `Data`) — slug: `Patamon` *(quadrúpede alado orelhudo; especial: Air Shot)*
+- [x] `#14` **Angemon** (`Champion` • `Vaccine`) — slug: `Angemon` *(humanoide 6 asas + bastão; especial: Hand of Fate)*
+- [x] `#15` **MagnaAngemon** (`Ultimate` • `Vaccine`) — slug: `Holy_Angemon` *(armadura + lâmina Excalibur; especial: Gate of Destiny)*
+- [x] `#16` **Seraphimon** (`Mega` • `Vaccine`) — slug: `Seraphimon` *(armadura dourada + 10 asas; especial: Seven Heavens)*
+
+#### Linha Veemon (Primário #4)
+- [x] `#43` **DemiVeemon** (`In-Training` • `Free`) — slug: `Chibimon` *(compacto bípede azul)*
+- [x] `#44` **Veemon** (`Rookie` • `Free`) — slug: `V-mon` *(bípede azul com V; especial: Vee Laser)*
+- [x] `#45` **ExVeemon** (`Champion` • `Free`) — slug: `XV-mon` *(dragão alado; especial: Vee Laser)*
+- [x] `#46` **Paildramon** (`Ultimate` • `Data`) — slug: `Paildramon` *(canhões Desperado Blaster)*
+- [x] `#47` **Imperialdramon** (`Mega` • `Free`) — slug: `Imperialdramon(Dragon_Mode)` *(dragão gigante alado; especial: Positron Laser)*
+- [x] `#48` **Flamedramon** (`Champion` • `Free`) — slug: `Fladramon` *(Armor da Coragem; especial: Fire Rocket)*
+- [x] `#49` **Raidramon** (`Champion` • `Free`) — slug: `Lighdramon` *(quadrúpede Armor da Amizade; especial: Blue Thunder)*
+- [x] `#50` **Magnamon** (`Mega` • `Free`) — slug: `Magnamon` *(armadura dourada; especial: Extreme Jihad)*
+
+---
+
+### Onda 2 — Ramificações das Teias dos 4 Iniciais Primários (31)
+
+Completa todas as rotas alternativas, sombrias e catalisadores da teia evolutiva de Agumon, Gabumon, Patamon e Veemon. *(Nota: os cruzamentos `#56 Valkyrimon`, `#73 Beelzemon`, `#86 Devimon` e `#148 Lilithmon` pertencem às Ondas 3, 4 e 5 abaixo.)*
+
+#### Ramificações da Teia Agumon
+- [x] `#92` **Machinedramon** (`Mega` • `Virus`) — slug: `Mugendramon` *(canhões dorsais)*
+- [x] `#96` **SkullGreymon** (`Ultimate` • `Virus`) — slug: `Skull_Greymon` *(esqueleto articulado e projétil dorsal)*
+- [x] `#100` **Monzaemon** (`Ultimate` • `Vaccine`) — slug: `Monzaemon` *(projétil em forma de coração)*
+- [x] `#101` **Numemon** (`Champion` • `Virus`) — slug: `Numemon` *(corpo baixo e olhos articulados)*
+- [x] `#103` **Andromon** (`Ultimate` • `Vaccine`) — slug: `Andromon` *(corte de energia giratório)*
+- [x] `#104` **Meramon** (`Champion` • `Data`) — slug: `Meramon` *(chama lançada pela mão)*
+- [x] `#111` **Tyrannomon** (`Champion` • `Data`) — slug: `Tyranomon` *(hálito de fogo)*
+- [x] `#112` **DarkTyrannomon** (`Champion` • `Virus`) — slug: `Dark_Tyranomon` *(escamas escuras e hálito de fogo rubro)*
+- [x] `#143` **BlackWarGreymon** (`Mega` • `Virus`) — slug: `Black_War_Greymon` *(armadura escura, garras douradas e projétil roxo)*
+
+#### Ramificações da Teia Gabumon
+- [x] `#97` **Ogremon** (`Champion` • `Virus`) — slug: `Orgemon` *(clava de osso e esfera roxa)*
+- [x] `#114` **Centarumon** (`Champion` • `Data`) — slug: `Centalmon` *(quatro patas, braços articulados e canhão no antebraço)*
+- [x] `#118` **Drimogemon** (`Champion` • `Data`) — slug: `Drimogemon` *(broca nasal giratória)*
+- [x] `#130` **Cerberumon** (`Ultimate` • `Vaccine`) — slug: `Cerberumon` *(máscaras de cão nos ombros e chama verde)*
+- [x] `#137` **CresGarurumon** (`Mega` • `Data`) — slug: `Cres_Garurumon` *(armadura dourada e lâmina em haste)*
+
+#### Ramificações da Teia Patamon
+- [x] `#126` **Pegasusmon** (`Champion` • `Free`) — slug: `Pegasmon`
+- [x] `#127` **Prairiemon** (`Champion` • `Vaccine`) — slug: `Prairiemon`
+- [x] `#128` **Seasarmon** (`Champion` • `Vaccine`) — slug: `Siesamon`
+- [x] `#129` **Baalmon** (`Ultimate` • `Free`) — slug: `Baalmon`
+- [x] `#131` **Caturamon** (`Ultimate` • `Data`) — slug: `Caturamon`
+- [x] `#132` **Bastemon** (`Ultimate` • `Virus`) — slug: `Bastemon`
+- [x] `#133` **Kyukimon** (`Ultimate` • `Virus`) — slug: `Kyukimon`
+- [x] `#134` **HippoGryphonmon** (`Ultimate` • `Data`) — slug: `Hippogriffomon`
+- [x] `#135` **Chirinmon** (`Ultimate` • `Vaccine`) — slug: `Tyilinmon`
+- [x] `#136` **Anubismon** (`Mega` • `Vaccine`) — slug: `Anubimon`
+- [x] `#138` **Kuzuhamon** (`Mega` • `Data`) — slug: `Kuzuhamon`
+- [x] `#139` **Leopardmon** (`Mega` • `Data`) — slug: `Duftmon`
+- [x] `#140` **Mitamamon** (`Mega` • `Vaccine`) — slug: `Mitamamon`
+- [x] `#141` **Valdurmon** (`Mega` • `Vaccine`) — slug: `Valdurmon`
+
+#### Ramificações da Teia Veemon
+- [ ] `#144` **Veedramon** (`Champion` • `Vaccine`) — slug: `V-dramon`
+- [ ] `#145` **AeroVeedramon** (`Ultimate` • `Vaccine`) — slug: `Aero_V-dramon`
+- [ ] `#146` **UlforceVeedramon** (`Mega` • `Vaccine`) — slug: `Ulforce_V-dramon`
+
+---
+
+### Onda 3 — Demais 8 Iniciais Escolhíveis e suas Linhas Completas (41)
+
+Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) e suas respectivas linhas evolutivas.
+
+#### Linha Biyomon
+- [ ] `#17` **Yokomon** (`In-Training` • `Data`) — slug: `Pyocomon`
+- [ ] `#18` **Biyomon** (`Rookie` • `Vaccine`) — slug: `Piyomon`
+- [ ] `#19` **Birdramon** (`Champion` • `Data`) — slug: `Birdramon`
+- [ ] `#20` **Garudamon** (`Ultimate` • `Vaccine`) — slug: `Garudamon`
+- [ ] `#21` **Phoenixmon** (`Mega` • `Vaccine`) — slug: `Hououmon`
+
+#### Linha Tentomon
+- [ ] `#22` **Motimon** (`In-Training` • `Data`) — slug: `Mochimon`
+- [ ] `#23` **Tentomon** (`Rookie` • `Vaccine`) — slug: `Tentomon`
+- [ ] `#24` **Kabuterimon** (`Champion` • `Vaccine`) — slug: `Kabuterimon`
+- [ ] `#25` **MegaKabuterimon** (`Ultimate` • `Vaccine`) — slug: `Atlur_Kabuterimon_(Red)`
+- [ ] `#26` **HerculesKabuterimon** (`Mega` • `Vaccine`) — slug: `Herakle_Kabuterimon`
+
+#### Linha Palmon
+- [ ] `#27` **Tanemon** (`In-Training` • `Data`) — slug: `Tanemon`
+- [ ] `#28` **Palmon** (`Rookie` • `Data`) — slug: `Palmon`
+- [ ] `#29` **Togemon** (`Champion` • `Data`) — slug: `Togemon`
+- [ ] `#30` **Lillymon** (`Ultimate` • `Data`) — slug: `Lilimon`
+- [ ] `#31` **Rosemon** (`Mega` • `Data`) — slug: `Rosemon`
+
+#### Linha Gomamon
+- [ ] `#32` **Bukamon** (`In-Training` • `Data`) — slug: `Pukamon`
+- [ ] `#33` **Gomamon** (`Rookie` • `Vaccine`) — slug: `Gomamon`
+- [ ] `#34` **Ikkakumon** (`Champion` • `Vaccine`) — slug: `Ikkakumon`
+- [ ] `#35` **Zudomon** (`Ultimate` • `Vaccine`) — slug: `Zudomon`
+- [ ] `#36` **Vikemon** (`Mega` • `Data`) — slug: `Vikemon`
+
+#### Linha Salamon / Gatomon (incluindo rota sombria)
+- [ ] `#37` **Nyaromon** (`In-Training` • `Free`) — slug: `Nyaromon`
+- [ ] `#38` **Salamon** (`Rookie` • `Vaccine`) — slug: `Plotmon`
+- [ ] `#39` **Gatomon** (`Champion` • `Free`) — slug: `Tailmon`
+- [ ] `#40` **Angewomon** (`Ultimate` • `Free`) — slug: `Angewomon`
+- [ ] `#41` **Ophanimon** (`Mega` • `Vaccine`) — slug: `Ofanimon`
+- [ ] `#42` **Magnadramon** (`Mega` • `Free`) — slug: `Holydramon`
+- [ ] `#142` **LadyDevimon** (`Ultimate` • `Virus`) — slug: `Lady_Devimon`
+- [ ] `#148` **Lilithmon** (`Mega` • `Virus`) — slug: `Lilithmon`
+
+#### Linha Guilmon
+- [ ] `#60` **Guilmon** (`Rookie` • `Virus`) — slug: `Guilmon`
+- [ ] `#61` **Growlmon** (`Champion` • `Virus`) — slug: `Growmon`
+- [ ] `#62` **WarGrowlmon** (`Ultimate` • `Virus`) — slug: `Megalo_Growmon`
+- [ ] `#63` **Gallantmon** (`Mega` • `Virus`) — slug: `Dukemon`
+- [ ] `#147` **Megidramon** (`Mega` • `Virus`) — slug: `Megidramon`
+
+#### Linha Terriermon
+- [ ] `#64` **Terriermon** (`Rookie` • `Data`) — slug: `Terriermon`
+- [ ] `#65` **Gargomon** (`Champion` • `Vaccine`) — slug: `Galgomon`
+- [ ] `#66` **Rapidmon** (`Ultimate` • `Vaccine`) — slug: `Rapidmon_Perfect`
+- [ ] `#67` **MegaGargomon** (`Mega` • `Vaccine`) — slug: `Saint_Galgomon`
+
+#### Linha Renamon
+- [ ] `#68` **Renamon** (`Rookie` • `Data`) — slug: `Renamon`
+- [ ] `#69` **Kyubimon** (`Champion` • `Data`) — slug: `Kyubimon`
+- [ ] `#70` **Taomon** (`Ultimate` • `Data`) — slug: `Taomon`
+- [ ] `#71` **Sakuyamon** (`Mega` • `Data`) — slug: `Sakuyamon`
+
+---
+
+### Onda 4 — Parceiros de Adventure 02 e Tamers Secundários (15)
+
+#### Wormmon, Hawkmon e Armadillomon
+- [ ] `#51` **Wormmon** (`Rookie` • `Free`) — slug: `Wormmon`
+- [ ] `#52` **Stingmon** (`Champion` • `Free`) — slug: `Stingmon`
+- [ ] `#53` **Hawkmon** (`Rookie` • `Data`) — slug: `Hawkmon`
+- [ ] `#54` **Aquilamon** (`Champion` • `Free`) — slug: `Aquilamon`
+- [ ] `#55` **Silphymon** (`Ultimate` • `Data`) — slug: `Silphymon`
+- [ ] `#56` **Valkyrimon** (`Mega` • `Data`) — slug: `Valkyrimon`
+- [ ] `#57` **Armadillomon** (`Rookie` • `Free`) — slug: `Armadimon`
+- [ ] `#58` **Ankylomon** (`Champion` • `Free`) — slug: `Ankylomon`
+- [ ] `#59` **Shakkoumon** (`Ultimate` • `Data`) — slug: `Shakkoumon`
+
+#### Impmon e Lopmon
+- [ ] `#72` **Impmon** (`Rookie` • `Virus`) — slug: `Impmon`
+- [ ] `#73` **Beelzemon** (`Mega` • `Virus`) — slug: `Beelzebumon`
+- [ ] `#74` **Lopmon** (`Rookie` • `Data`) — slug: `Lopmon`
+- [ ] `#75` **Wendigomon** (`Champion` • `Virus`) — slug: `Wendimon`
+- [ ] `#76` **Antylamon** (`Ultimate` • `Data`) — slug: `Andiramon`
+- [ ] `#77` **Cherubimon** (`Mega` • `Vaccine`) — slug: `Cherubimon_(Virtue)`
+
+---
+
+### Onda 5 — Clássicos da Ilha Arquivo, Trevas & Vilões (32)
+
+#### Clássicos & Selvagens da Ilha Arquivo
+- [ ] `#78` **Elecmon** (`Rookie` • `Data`) — slug: `Elecmon`
+- [ ] `#79` **Leomon** (`Champion` • `Vaccine`) — slug: `Leomon`
+- [ ] `#80` **SaberLeomon** (`Mega` • `Data`) — slug: `Saber_Leomon`
+- [ ] `#81` **Betamon** (`Rookie` • `Virus`) — slug: `Betamon`
+- [ ] `#82` **Seadramon** (`Champion` • `Data`) — slug: `Seadramon`
+- [ ] `#83` **MegaSeadramon** (`Ultimate` • `Data`) — slug: `Mega_Seadramon`
+- [ ] `#84` **MetalSeadramon** (`Mega` • `Data`) — slug: `Metal_Seadramon`
+- [ ] `#98` **Kuwagamon** (`Champion` • `Virus`) — slug: `Kuwagamon`
+- [ ] `#99` **Airdramon** (`Champion` • `Vaccine`) — slug: `Airdramon`
+- [ ] `#102` **Sukamon** (`Champion` • `Virus`) — slug: `Sukamon`
+- [ ] `#105` **Wizardmon** (`Champion` • `Data`) — slug: `Wizarmon`
+- [ ] `#106` **Gotsumon** (`Rookie` • `Data`) — slug: `Gottsumon`
+- [ ] `#107` **Gazimon** (`Rookie` • `Virus`) — slug: `Gazimon`
+- [ ] `#108` **Candlemon** (`Rookie` • `Data`) — slug: `Candmon`
+- [ ] `#109` **Bakemon** (`Champion` • `Virus`) — slug: `Bakemon`
+- [ ] `#110` **Phantomon** (`Ultimate` • `Virus`) — slug: `Fantomon`
+- [ ] `#113` **Unimon** (`Champion` • `Vaccine`) — slug: `Unimon`
+- [ ] `#115` **Frigimon** (`Champion` • `Vaccine`) — slug: `Yukidarumon`
+- [ ] `#116` **Whamon** (`Champion` • `Vaccine`) — slug: `Whamon`
+- [ ] `#117` **Shellmon** (`Champion` • `Data`) — slug: `Shellmon`
+- [ ] `#119` **Mojyamon** (`Champion` • `Vaccine`) — slug: `Mojyamon`
+- [ ] `#120` **Vegiemon** (`Champion` • `Virus`) — slug: `Vegimon`
+
+#### Trevas & Vilões Icônicos
+- [ ] `#85` **DemiDevimon** (`Rookie` • `Virus`) — slug: `Pico_Devimon`
+- [ ] `#86` **Devimon** (`Champion` • `Virus`) — slug: `Devimon`
+- [ ] `#87` **Myotismon** (`Ultimate` • `Virus`) — slug: `Vamdemon`
+- [ ] `#88` **VenomMyotismon** (`Mega` • `Virus`) — slug: `Venom_Vamdemon`
+- [ ] `#89` **Piedmon** (`Mega` • `Virus`) — slug: `Piemon`
+- [ ] `#90` **Etemon** (`Ultimate` • `Virus`) — slug: `Etemon`
+- [ ] `#91` **MetalEtemon** (`Mega` • `Virus`) — slug: `Metal_Etemon`
+- [ ] `#93` **Puppetmon** (`Mega` • `Virus`) — slug: `Pinochimon`
+- [ ] `#94` **Apocalymon** (`Mega` • `Unknown`) — slug: `Apocalymon`
+- [ ] `#95` **Diaboromon** (`Mega` • `Unknown`) — slug: `Diablomon`
+
+---
+
+### Onda 6 — Royal Knights & Modernos (5)
+
+- [ ] `#121` **Dorumon** (`Rookie` • `Data`) — slug: `DORUmon`
+- [ ] `#122` **Alphamon** (`Mega` • `Vaccine`) — slug: `Alphamon`
+- [ ] `#123` **Hackmon** (`Rookie` • `Data`) — slug: `Hackmon`
+- [ ] `#124` **Jesmon** (`Mega` • `Data`) — slug: `JESmon`
+- [ ] `#125` **Gammamon** (`Rookie` • `Virus`) — slug: `Gammamon`

@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { Bot } from 'lucide-react'
 import { cn } from '../../../lib/cn'
-import { getDigimonArtworkUrl, type DigimonSpecies } from '../../../services/bots/digimonCatalog'
+import {
+  getDigimonArtworkUrl,
+  getDigimonFallbackArtworkUrl,
+  type DigimonSpecies,
+} from '../../../services/bots/digimonCatalog'
 import { formatCooldownLabel, type CooldownEntry } from '../../../services/bots/digimonCooldowns'
 
 export interface DigimonSpriteProps {
@@ -28,10 +32,14 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
   className,
 }) => {
   const [hasError, setHasError] = useState(false)
-  const url = getDigimonArtworkUrl(species)
+  const [useFallback, setUseFallback] = useState(false)
+  const primaryUrl = getDigimonArtworkUrl(species)
+  const fallbackUrl = getDigimonFallbackArtworkUrl(species)
+  const url = useFallback ? fallbackUrl : primaryUrl
 
   useEffect(() => {
     setHasError(false)
+    setUseFallback(false)
   }, [species.id])
 
   const frameClass = cn(
@@ -85,7 +93,13 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
       <img
         src={url}
         alt={species.name}
-        onError={() => setHasError(true)}
+        onError={() => {
+          if (!useFallback && primaryUrl !== fallbackUrl) {
+            setUseFallback(true)
+            return
+          }
+          setHasError(true)
+        }}
         className="w-full h-full object-contain p-1"
       />
     </div>

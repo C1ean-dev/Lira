@@ -1,0 +1,265 @@
+import { VoxelGrid } from './voxelBuilder'
+import { createVoxelWolfRig } from './voxelWolfRig'
+
+const cream = '#F3E9D6'
+const silver = '#ABBCCB'
+const coal = '#273444'
+const gold = '#F0BD5D'
+const amber = '#A87541'
+const jade = '#62BEA1'
+const red = '#A74B4F'
+
+interface BeastDesign {
+  size: number
+  main: string
+  shadow: string
+  light: string
+  trim: string
+  edge: string
+  eye: string
+  energy: readonly [core: string, mid: string, tip: string]
+  shape: 'pegasus' | 'guardian' | 'armored' | 'gryphon' | 'qilin' | 'fox'
+}
+
+const pegasus: BeastDesign = {
+  size: 0.078, main: '#D9DCE3', shadow: '#A1ADC8', light: '#FFF4DF',
+  trim: '#D39A48', edge: '#F6CE77', eye: '#59BFD6',
+  energy: ['#FFFDE7', '#F9D87B', '#AE85DF'], shape: 'pegasus',
+}
+const seasarmon: BeastDesign = {
+  size: 0.084, main: '#DCE1D8', shadow: '#8CACA6', light: '#F4F1DD',
+  trim: '#A83C44', edge: '#DE766C', eye: '#D56363',
+  energy: ['#EEFFF0', '#86DDAB', '#39896F'], shape: 'guardian',
+}
+const caturamon: BeastDesign = {
+  size: 0.082, main: '#6C92A8', shadow: '#496780', light: '#B6CED5',
+  trim: '#B78342', edge: '#F7C67B', eye: '#FFF0AC',
+  energy: ['#FFF2D3', '#EAB36A', '#A46458'], shape: 'armored',
+}
+const hippogryphon: BeastDesign = {
+  size: 0.077, main: '#776883', shadow: '#514762', light: '#B1A9C4',
+  trim: '#37718E', edge: '#80BEC9', eye: '#C3F9E7',
+  energy: ['#EEFCFF', '#8CBFE7', '#666EB7'], shape: 'gryphon',
+}
+const chirinmon: BeastDesign = {
+  size: 0.079, main: '#9BAFBC', shadow: '#5A788B', light: '#DFE7DF',
+  trim: '#B68A57', edge: '#F2CD79', eye: '#87ECD6',
+  energy: ['#FAFFDB', '#BBDC86', '#6A9C67'], shape: 'qilin',
+}
+const mitamamon: BeastDesign = {
+  size: 0.078, main: '#EAE0DF', shadow: '#A091AE', light: '#FFF7E5',
+  trim: '#AE657B', edge: '#ECD8A5', eye: '#A564BA',
+  energy: ['#FFF4FA', '#EDAFE6', '#AA6AAF'], shape: 'fox',
+}
+
+function bodyGrid(d: BeastDesign) {
+  const grid = new VoxelGrid()
+    .box(-3, -2, -4, 3, 3, 8, d.main)
+    .box(-2, -3, -3, 2, -2, 7, d.shadow)
+    .box(-3, 3, -3, 3, 4, 6, d.light)
+    .box(-4, 0, 4, 4, 3, 8, d.main)
+    .box(-3, 0, 8, 3, 5, 10, d.light)
+    .box(-2, 0, 10, 2, 5, 12, d.main)
+    .box(-1, -2, 9, 1, 1, 11, d.shadow)
+  if (d.shape === 'pegasus' || d.shape === 'qilin') {
+    grid.box(-2, 4, 6, 2, 7, 10, d.light)
+    grid.box(0, 5, 5, 0, 8, 7, d.trim)
+    grid.set(0, 7, 4, d.edge).set(0, 8, 6, d.edge)
+  }
+  if (d.shape === 'fox') {
+    grid.box(-2, 4, 5, 2, 5, 9, d.light)
+    for (const side of [-1, 1]) {
+      grid.box(side * 4, 1, 4, side * 4, 3, 7, d.light)
+      grid.box(side * 4, 3, 6, side * 5, 4, 7, d.trim)
+      grid.set(side * 4, 5, 7, d.edge)
+      grid.set(side * 3, 2, -2, d.trim)
+    }
+  } else if (d.shape === 'guardian') {
+    grid.box(-2, 4, 4, 2, 5, 9, d.edge)
+    for (const side of [-1, 1]) {
+      grid.box(side * 4, 0, 5, side * 4, 3, 8, d.trim)
+      grid.box(side * 3, -1, 8, side * 4, 1, 9, d.edge)
+      grid.set(side * 3, -2, 9, gold)
+      grid.box(side * 3, 1, -2, side * 3, 2, 1, jade)
+    }
+  } else {
+    for (const side of [-1, 1]) {
+      grid.box(side * 3, 0, -2, side * 4, 3, 3, d.trim)
+      grid.box(side * 4, 2, -1, side * 4, 3, 2, d.edge)
+      grid.box(side * 4, 2, 5, side * 5, 4, 8, d.trim)
+      grid.box(side * 4, 4, 6, side * 5, 4, 8, d.edge)
+      grid.set(side * 5, 3, 7, d.light)
+    }
+  }
+  if (d.shape === 'armored') {
+    grid.box(-2, 4, -1, 2, 5, 7, d.trim)
+    grid.box(-1, 5, 1, 1, 6, 4, d.edge)
+    grid.set(0, 6, 2, red)
+  }
+  return grid
+}
+
+function headGrid(d: BeastDesign) {
+  const grid = new VoxelGrid()
+    .box(-3, -1, -3, 3, 4, 2, d.main)
+    .box(-2, 1, 3, 2, 3, 5, d.light)
+    .box(-1, 0, 5, 1, 2, 7, d.main)
+    .box(-1, 1, 7, 1, 2, 7, d.trim)
+    .box(-2, 4, -2, 2, 5, 3, d.edge)
+  for (const side of [-1, 1]) {
+    grid.clear(side * 3, 4, -3)
+    grid.box(side * 3, 1, 1, side * 3, 3, 3, coal)
+    grid.set(side * 3, 2, 3, d.eye)
+    grid.set(side * 3, 3, 3, cream)
+    grid.box(side * 2, 4, -3, side * 3, 6, -2, d.trim)
+    grid.box(side * 3, 6, -3, side * 3, 7, -2, d.edge)
+    grid.set(side * 3, 7, -3, cream)
+    grid.set(side * 2, 0, 5, cream)
+    if (d.shape === 'guardian') {
+      grid.box(side * 3, 0, -4, side * 4, 3, -1, d.light)
+      grid.box(side * 4, 1, -4, side * 5, 2, -3, d.shadow)
+      grid.set(side * 5, 0, -3, d.edge)
+      grid.set(side * 3, 0, 4, cream)
+    }
+    if (d.shape === 'fox') {
+      grid.box(side * 3, 6, -3, side * 4, 9, -2, d.light)
+      grid.box(side * 3, 7, -1, side * 3, 8, -1, d.trim)
+      grid.set(side * 4, 10, -3, d.edge)
+      grid.set(side * 2, 3, 5, d.trim)
+      grid.set(side * 2, 1, 4, d.trim)
+    }
+  }
+  if (d.shape === 'qilin') {
+    grid.box(0, 5, 4, 0, 7, 5, amber)
+    grid.box(0, 7, 5, 0, 8, 6, gold)
+    grid.set(0, 9, 6, cream)
+    grid.box(-1, 2, 6, 1, 3, 6, silver)
+  } else if (d.shape === 'gryphon') {
+    grid.box(-1, 2, 5, 1, 3, 7, gold)
+    grid.box(0, 0, 7, 0, 1, 8, amber)
+    grid.set(0, 2, 8, cream)
+    grid.box(0, 5, -4, 0, 6, -2, d.edge)
+    grid.box(0, 6, -6, 0, 7, -4, d.trim)
+  } else {
+    grid.box(0, 4, 4, 0, 5, 4, d.trim)
+    grid.set(0, 5, 5, d.eye)
+  }
+  return grid
+}
+
+function hooves(d: BeastDesign, rear: boolean) {
+  const grid = new VoxelGrid()
+    .box(-1, -4, rear ? -2 : -1, 1, 1, 1, d.main)
+    .box(-1, -7, -1, 1, -4, 1, d.shadow)
+    .box(-2, -7, 0, 2, -6, 2, d.trim)
+    .box(-1, -6, 2, 1, -5, 2, d.edge)
+    .set(0, -3, 2, d.edge)
+  if (d.shape === 'guardian' || d.shape === 'armored' || d.shape === 'gryphon' || d.shape === 'fox') {
+    grid.box(-1, -7, 1, 1, -6, 2, d.main)
+    for (const x of [-2, 0, 2]) grid.set(x, -7, 3, cream)
+  }
+  return grid
+}
+
+function feathers(d: BeastDesign, side: number) {
+  const grid = new VoxelGrid()
+  for (let x = 0; x <= 12; x++) {
+    const y = 2 + Math.floor(x * 0.69)
+    const z = -Math.floor(x / 3)
+    const bottom = y - Math.min(7, x + 2) + (x > 4 ? x % 3 : 0)
+    grid.box(side * x, bottom, z, side * x, y, z, d.main)
+    grid.box(side * x, y - 1, z, side * x, y, z, d.light)
+    grid.set(side * x, bottom, z, d.trim)
+    if (x > 0 && x % 3 === 0) {
+      grid.box(side * x, bottom + 1, z + 1, side * x, y, z + 1, d.edge)
+    }
+  }
+  return grid
+}
+
+function projectileGrid(d: BeastDesign) {
+  const [core, mid, tip] = d.energy
+  const grid = new VoxelGrid()
+  switch (d.shape) {
+    case 'pegasus':
+      return grid.box(-1, -1, -1, 1, 1, 1, mid)
+        .box(0, -2, 0, 0, 2, 0, core)
+        .box(-2, 0, 0, 2, 0, 0, core)
+        .set(-2, 1, -1, tip).set(2, -1, 1, tip).set(0, 0, 2, core)
+    case 'guardian':
+      return grid.box(-1, -1, -2, 1, 1, 3, mid)
+        .box(-2, -1, -1, 2, 1, 0, tip)
+        .box(0, 0, 1, 0, 0, 5, core)
+        .set(-1, 2, 0, mid).set(1, 2, -2, tip)
+    case 'armored':
+      return grid.box(-2, -1, -1, 2, 1, 2, tip)
+        .box(-1, -2, 0, 1, 2, 3, mid)
+        .box(-1, -1, 3, 1, 1, 4, core)
+    case 'gryphon':
+      for (let x = -3; x <= 3; x++) {
+        const z = 2 - Math.floor(Math.abs(x) * 1.2)
+        grid.box(x, 0, z - 1, x, 0, z, mid).set(x, 1, z, core)
+        if (x % 2 === 0) grid.set(x, -1, z - 2, tip)
+      }
+      return grid
+    case 'qilin':
+      return grid.box(-1, -1, -2, 1, 1, 2, mid)
+        .box(0, -1, 1, 0, 1, 6, core)
+        .box(0, 0, -4, 0, 0, -2, tip)
+        .set(1, 1, 0, tip).set(-1, -1, 0, tip)
+    case 'fox':
+      for (let x = -4; x <= 4; x++) {
+        for (let y = -4; y <= 4; y++) {
+          const radius = x * x + y * y
+          if (radius >= 10 && radius <= 20) grid.set(x, y, 0, radius > 16 ? mid : core)
+        }
+      }
+      return grid.box(-1, -1, 1, 1, 1, 2, tip).set(0, 0, 3, core)
+  }
+}
+
+function createPatamonBeastRig(d: BeastDesign) {
+  const hasWings = d.shape === 'pegasus' || d.shape === 'gryphon'
+  const upright = d.shape === 'pegasus' || d.shape === 'qilin'
+  return createVoxelWolfRig(d.size, d.energy, (body, add) => {
+    const hips = add(body, [0, 7.5, -4.9], bodyGrid(d))
+    const head = add(hips, [0, upright ? 7.5 : 4.9, upright ? 9.9 : 10.7], headGrid(d))
+    const jaw = add(head, [0, -0.62, 1.3], new VoxelGrid()
+      .box(-2, -1, 0, 2, 0, 5, d.shadow)
+      .box(-1, -1, 4, 1, 0, 6, d.light)
+      .box(-1, 0, 1, 1, 0, 4, '#865A66'))
+    const tailGrid = new VoxelGrid()
+      .box(-1, -1, -3, 1, 1, 0, d.main)
+      .box(-1, 0, -5, 1, 1, -3, d.trim)
+      .box(0, 1, -7, 0, 2, -5, d.edge)
+      .set(0, 2, -8, d.light)
+    if (upright) tailGrid.box(0, -2, -6, 0, 0, -4, d.edge)
+    if (d.shape === 'fox') {
+      for (const side of [-1, 1]) {
+        tailGrid.box(side, 0, -4, side * 3, 2, -2, d.light)
+        tailGrid.box(side * 3, 1, -5, side * 4, 3, -4, d.main)
+        tailGrid.box(side * 4, 2, -7, side * 5, 4, -5, d.light)
+        tailGrid.box(side * 5, 4, -8, side * 5, 5, -7, d.edge)
+        tailGrid.set(side * 5, 6, -8, d.trim)
+      }
+    }
+    return {
+      hips, head, jaw,
+      frontGrip: [0, -5.1, 3.6],
+      front: [add(hips, [3.0, 0, 8.2], hooves(d, false)), add(hips, [-3.0, 0, 8.2], hooves(d, false))],
+      rear: [add(hips, [2.75, 0, -2.9], hooves(d, true)), add(hips, [-2.75, 0, -2.9], hooves(d, true))],
+      tail: add(hips, [0, 1.55, -4.2], tailGrid),
+      wings: hasWings ? [
+        add(hips, [3.2, 4.1, 4.2], feathers(d, 1)),
+        add(hips, [-3.2, 4.1, 4.2], feathers(d, -1)),
+      ] : undefined,
+    }
+  }, { grid: projectileGrid(d), anchor: [0, upright ? 8.4 : 5.7, 18.1], travel: 0.61 })
+}
+
+export const createPegasusmonVoxelRig = () => createPatamonBeastRig(pegasus)
+export const createSeasarmonVoxelRig = () => createPatamonBeastRig(seasarmon)
+export const createCaturamonVoxelRig = () => createPatamonBeastRig(caturamon)
+export const createHippoGryphonmonVoxelRig = () => createPatamonBeastRig(hippogryphon)
+export const createChirinmonVoxelRig = () => createPatamonBeastRig(chirinmon)
+export const createMitamamonVoxelRig = () => createPatamonBeastRig(mitamamon)

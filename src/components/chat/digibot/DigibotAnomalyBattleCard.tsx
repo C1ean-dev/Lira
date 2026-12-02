@@ -13,6 +13,8 @@ import {
 import type { WildDigimonSpawn } from '../../../services/bots/digimonStore'
 import { formatCooldownLabel, type CooldownEntry } from '../../../services/bots/digimonCooldowns'
 import { DigimonSprite, RpgProgressBar, type RpgBarTone } from './DigibotRpgHelpers'
+import { DigimonVoxelStage, type VoxelActionTrigger } from './DigimonVoxelStage'
+import { hasInteractiveVoxelModel } from './voxel/voxelRegistry'
 
 const RARITY_LABEL: Record<DigimonSpecies['rarity'], string> = {
   common: 'Comum',
@@ -37,6 +39,9 @@ export interface DigibotAnomalyBattleCardProps {
   battleCooldown?: CooldownEntry
   battleBlockReason?: string | null
   pendingCommands: Record<string, boolean>
+  allyVoxelAction?: VoxelActionTrigger | null
+  pauseVoxel?: boolean
+  onExpandVoxel?: (species: DigimonSpecies, rareGlow?: boolean) => void
   onRunCommand: (command: string, pendingKey?: string) => void
   onImageClick?: (image: { url: string; name: string }) => void
 }
@@ -49,6 +54,9 @@ export const DigibotAnomalyBattleCard: React.FC<DigibotAnomalyBattleCardProps> =
   battleCooldown,
   battleBlockReason,
   pendingCommands,
+  allyVoxelAction = null,
+  pauseVoxel = false,
+  onExpandVoxel,
   onRunCommand,
   onImageClick,
 }) => {
@@ -222,11 +230,28 @@ export const DigibotAnomalyBattleCard: React.FC<DigibotAnomalyBattleCardProps> =
             <div className="rounded-lg border border-lira-accent/50 bg-lira-ground/80 p-2 space-y-1.5">
               <div className="flex items-center gap-2">
                 {activeAllySpecies && (
-                  <DigimonSprite
-                    species={activeAllySpecies}
-                    size="sm"
-                    rareGlow={activeAlly.rareData}
-                  />
+                  hasInteractiveVoxelModel(activeAllySpecies) ? (
+                    <DigimonVoxelStage
+                      species={activeAllySpecies}
+                      action={allyVoxelAction}
+                      size="md"
+                      className="w-16 h-16"
+                      rareGlow={activeAlly.rareData}
+                      interactive={false}
+                      paused={pauseVoxel}
+                      onClick={
+                        onExpandVoxel
+                          ? () => onExpandVoxel(activeAllySpecies, activeAlly.rareData)
+                          : undefined
+                      }
+                    />
+                  ) : (
+                    <DigimonSprite
+                      species={activeAllySpecies}
+                      size="sm"
+                      rareGlow={activeAlly.rareData}
+                    />
+                  )
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1 flex-wrap">

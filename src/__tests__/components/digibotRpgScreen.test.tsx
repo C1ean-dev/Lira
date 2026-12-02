@@ -230,20 +230,25 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Loja/i }))
     fireEvent.click(screen.getByRole('tab', { name: /Loja/i }))
-    expect(screen.getByText('Loja Digital')).toBeTruthy()
-    expect(screen.getByText('Fruta Solar')).toBeTruthy()
-    expect(screen.getByText('Fruta Digital Serena')).toBeTruthy()
+    const shop = within(screen.getByText('Loja Digital').parentElement!.parentElement!)
+    const bag = within(screen.getByText('Mochila', { exact: true }).parentElement!)
+    const inventoryBefore = { ...getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg'].inventory }
 
     // Buy Fruta Solar (30 Bits) & Fruta Digital Serena (45 Bits) -> appear in Mochila
-    const solarCard = screen.getByText('Fruta Solar').closest('div')!.parentElement!.parentElement!
+    const solarCard = shop.getByText('Fruta Solar').closest('div')!.parentElement!.parentElement!
     fireEvent.click(within(solarCard).getByRole('button', { name: 'Comprar' }))
     await flushMicrotasks()
-    expect(screen.getByRole('button', { name: 'Alimentar' })).toBeTruthy()
+    const solarInventoryRow = bag.getByText('Fruta Solar').parentElement!.parentElement!
+    expect(within(solarInventoryRow).getByRole('button', { name: 'Alimentar' })).toBeTruthy()
 
-    const calmBerryCard = screen.getByText('Fruta Digital Serena').closest('div')!.parentElement!.parentElement!
+    const calmBerryCard = shop.getByText('Fruta Digital Serena').closest('div')!.parentElement!.parentElement!
     fireEvent.click(within(calmBerryCard).getByRole('button', { name: 'Comprar' }))
     await flushMicrotasks()
-    expect(screen.getByRole('button', { name: 'Usar' })).toBeTruthy()
+    const inventoryAfter = getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg'].inventory
+    expect(inventoryAfter.food_light).toBe((inventoryBefore.food_light ?? 0) + 1)
+    expect(inventoryAfter.calm_berry).toBe((inventoryBefore.calm_berry ?? 0) + 1)
+    const calmBerryInventoryRow = bag.getByText('Fruta Digital Serena').parentElement!.parentElement!
+    expect(within(calmBerryInventoryRow).getByRole('button', { name: 'Usar' })).toBeTruthy()
 
     // 7. View mode switching (Tela RPG / Chat / RPG + Chat)
     fireEvent.click(screen.getByRole('button', { name: 'Chat' }))
