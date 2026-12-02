@@ -30,23 +30,22 @@ export const DIGIBOT: LiraBotDefinition = {
   accentColor: '#f59f00',
   commands: [
     {
-      name: 'intercept',
-      aliases: ['confrontar', 'scan', 'catch', 'c', 'capturar'],
-      usage: '/intercept <nome>',
-      description: 'Intercepta a anomalia digital ativa para ganhar Bits, XP no parceiro e chance de catalisador',
-      requiresArg: true,
+      name: 'battle',
+      aliases: ['batalhar', 'lutar', 'batalha', 'intercept', 'confrontar', 'scan', 'catch', 'c', 'capturar'],
+      usage: '/battle [attack|special|defend|switch <n>|flee]',
+      description: 'Batalha por turnos com seu time contra a anomalia digital ativa para ganhar Bits, XP e catalisadores',
     },
     {
       name: 'hint',
       aliases: ['h', 'dica'],
       usage: '/hint',
-      description: 'Mostra uma dica com letras da Anomalia Digital atual',
+      description: 'Mostra uma dica tática de atributo da Anomalia Digital atual',
     },
     {
       name: 'anomaly',
       aliases: ['invasao', 'spawn', 'invocar'],
       usage: '/anomaly',
-      description: 'Detecta uma nova Anomalia Digital no canal (dá Bits, XP e catalisadores)',
+      description: 'Detecta uma nova Anomalia Digital no canal para batalhar com seu time (dá Bits, XP e catalisadores)',
     },
     {
       name: 'hatch',
@@ -82,14 +81,14 @@ export const DIGIBOT: LiraBotDefinition = {
     {
       name: 'care',
       aliases: ['cuidar'],
-      usage: '/care [alimentar|descansar|carinho]',
-      description: 'Cuida do Digimon selecionado para reduzir estresse, aumentar vínculo e moldar emoções',
+      usage: '/care [alimentar [elemento]|descansar|carinho]',
+      description: 'Cuida do Digimon selecionado (cooldown 5m; alimentar usa comida elemental da loja; descansar trava por 5m)',
     },
     {
       name: 'train',
       aliases: ['treinar'],
       usage: '/train <hp|atk|def|spa|spd|spe>',
-      description: 'Treina um atributo específico (forçar com estresse alto gera erro de cuidado e Dark Digivolution)',
+      description: 'Consome 1 carga de nível para treinar um atributo (+30 Estresse, 0 XP, teto por IV + ABI×2)',
     },
     {
       name: 'event',
@@ -101,7 +100,7 @@ export const DIGIBOT: LiraBotDefinition = {
       name: 'shop',
       aliases: ['loja'],
       usage: '/shop',
-      description: 'Mostra a loja de Digi-Ovos, Chips, Brasões e frutas usando seus Bits',
+      description: 'Mostra a loja de Digi-Ovos, comidas elementais, Chips, Brasões e frutas usando seus Bits',
     },
     {
       name: 'buy',

@@ -1,10 +1,12 @@
-import type { DigibotSpaceState, TamerProfile } from './digimonStore'
+import { getSelectedDigimon, type CaughtDigimon, type DigibotSpaceState, type TamerProfile } from './digimonStore'
 
-export const CARE_COOLDOWN_MS = 30_000
+export const CARE_COOLDOWN_MS = 5 * 60_000
+export const DIGIMON_REST_LOCK_MS = 5 * 60_000
+export const BATTLE_FLEE_COOLDOWN_MS = 5 * 60_000
 export const MANUAL_EVENT_COOLDOWN_MS = 5 * 60_000
 export const MANUAL_SPAWN_COOLDOWN_MS = 8_000
 
-export type CooldownKey = 'care' | 'event' | 'anomaly'
+export type CooldownKey = 'care' | 'event' | 'anomaly' | 'battle' | 'recovery'
 
 export interface CooldownEntry {
   key: CooldownKey
@@ -44,18 +46,48 @@ export function computeCooldownEntry(
   }
 }
 
+export function computeUntilCooldownEntry(
+  key: CooldownKey,
+  untilAt: number,
+  totalMs: number,
+  now: number
+): CooldownEntry {
+  if (!untilAt || untilAt <= now) {
+    return {
+      key,
+      remainingMs: 0,
+      totalMs,
+      ready: true,
+      remainingRatio: 0,
+    }
+  }
+  const remainingMs = Math.max(0, untilAt - now)
+  const remainingRatio = totalMs > 0 ? Math.min(1, Math.max(0, remainingMs / totalMs)) : 0
+  return {
+    key,
+    remainingMs,
+    totalMs,
+    ready: false,
+    remainingRatio,
+  }
+}
+
 export function getDigibotCooldowns(
   state: DigibotSpaceState,
   tamer: TamerProfile | undefined,
-  now: number
+  now: number,
+  selectedDigimon?: CaughtDigimon
 ): DigibotCooldownSnapshot {
+  const activePartner = selectedDigimon ?? (tamer ? getSelectedDigimon(tamer) : undefined)
   const care = computeCooldownEntry('care', tamer?.lastCareAt ?? 0, CARE_COOLDOWN_MS, now)
   const event = tamer?.pendingEvent
     ? computeCooldownEntry('event', 0, MANUAL_EVENT_COOLDOWN_MS, now)
     : computeCooldownEntry('event', tamer?.lastEventAt ?? 0, MANUAL_EVENT_COOLDOWN_MS, now)
   const anomaly = computeCooldownEntry('anomaly', state.lastManualSpawnAt, MANUAL_SPAWN_COOLDOWN_MS, now)
+  const battle = computeUntilCooldownEntry('battle', tamer?.battleCooldownUntil ?? 0, BATTLE_FLEE_COOLDOWN_MS, now)
+  const recovery = computeUntilCooldownEntry('recovery', activePartner?.restingUntil ?? 0, DIGIMON_REST_LOCK_MS, now)
 
-  return { care, event, anomaly }
+  return { care, event, anomaly, battle, recovery }
 }
 
 const CARE_SUBACTIONS = new Set(['alimentar', 'feed', 'descansar', 'rest', 'carinho', 'pet'])
@@ -74,7 +106,21 @@ export function getCommandCooldown(
   const arg = parts[1]?.toLowerCase()
 
   if (cmd === 'care' || cmd === 'cuidar') {
-    return arg && CARE_SUBACTIONS.has(arg) ? snapshot.care : null
+    if (!arg || !CARE_SUBACTIONS.has(arg)) return null
+    if (!snapshot.recovery.ready && snapshot.recovery.remainingMs >= snapshot.care.remainingMs) {
+      return snapshot.recovery
+    }
+    return snapshot.care
+  }
+  if (cmd === 'train' || cmd === 'treinar' || cmd === 'dedigivolve' || cmd === 'regredir' || cmd === 'catalyst' || cmd === 'item' || cmd === 'catalisador') {
+    return !snapshot.recovery.ready ? snapshot.recovery : null
+  }
+  if (cmd === 'battle' || cmd === 'batalhar' || cmd === 'intercept' || cmd === 'confrontar' || cmd === 'c' || cmd === 'catch' || cmd === 'capturar' || cmd === 'scan') {
+    if (parts.length > 1) return null
+    if (!snapshot.battle.ready && snapshot.battle.remainingMs >= snapshot.recovery.remainingMs) {
+      return snapshot.battle
+    }
+    return !snapshot.recovery.ready ? snapshot.recovery : null
   }
   if (cmd === 'event' || cmd === 'evento') {
     return parts.length === 1 ? snapshot.event : null

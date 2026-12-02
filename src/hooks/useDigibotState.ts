@@ -53,12 +53,16 @@ export function useDigibotState(roomId: string | null | undefined): UseDigibotSt
   }, [version])
 
   const cooldowns = useMemo(
-    () => getDigibotCooldowns(state, tamer, now),
-    [state, tamer, now, version]
+    () => getDigibotCooldowns(state, tamer, now, selectedDigimon),
+    [state, tamer, now, selectedDigimon, version]
   )
 
   const hasActiveCooldown =
-    !cooldowns.care.ready || !cooldowns.event.ready || !cooldowns.anomaly.ready
+    !cooldowns.care.ready ||
+    !cooldowns.event.ready ||
+    !cooldowns.anomaly.ready ||
+    !cooldowns.battle.ready ||
+    !cooldowns.recovery.ready
 
   useEffect(() => {
     if (!hasActiveCooldown) return

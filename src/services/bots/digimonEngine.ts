@@ -6,7 +6,6 @@ import {
   IN_TRAINING_SPECIES_IDS,
   ROOKIE_SPECIES_IDS,
   STARTER_DIGIMON_IDS,
-  buildDigimonHint,
   fetchDigimonDescription,
   findDigimonSpeciesByName,
   getDigimonArtworkUrl,
@@ -19,11 +18,23 @@ import {
   type DigimonStatKey,
 } from './digimonCatalog'
 import {
+  computeAnomalyLevel,
+  createAnomalyBattle,
+  executeBattleTurn,
+  formatAttributeMatchupLabel,
+  getReferenceTeamLevel,
+  getWeaknessAttribute,
+  type ActiveAnomalyBattle,
+  type BattleTurnAction,
+} from './digimonBattle'
+import {
+  DIGIBOT_FOOD_ITEMS,
   DIGIBOT_SHOP_ITEMS,
   EMOTION_META,
   STAT_KEYS,
   STAT_LABELS,
   evaluateEvolutionRoutes,
+  findFoodItem,
   findShopItem,
   formatEmotionSummary,
   formatRouteHint,
@@ -33,6 +44,7 @@ import {
   pickAnomalyDropItem,
   pickRandomMicroEvent,
   type DigibotMicroEvent,
+  type DigibotShopItem,
 } from './digimonEvolution'
 import {
   MAX_TAMER_DIGIMONS,
@@ -45,10 +57,13 @@ import {
   createCaughtDigimon,
   dedigivolveSelectedDigimon,
   getDigibotSpaceState,
+  getDigimonRecoveryRemainingMs,
   getOrCreateTamer,
   getSelectedDigimon,
+  getStatTrainingCap,
   grantDigimonXp,
   grantSelectedDigimonXp,
+  isDigimonLocked,
   registerDigimonCatch,
   rollDigimonIvs,
   saveDigibotSpaceState,
@@ -60,16 +75,19 @@ import {
 } from './digimonStore'
 
 import {
+  BATTLE_FLEE_COOLDOWN_MS,
   CARE_COOLDOWN_MS,
+  DIGIMON_REST_LOCK_MS,
   MANUAL_EVENT_COOLDOWN_MS,
   MANUAL_SPAWN_COOLDOWN_MS,
+  formatCooldownLabel,
 } from './digimonCooldowns'
 
 const BOT_SENDER_ID = `bot:${DIGIBOT_ID}`
 const BOT_SENDER_NAME = 'DigiBot'
 const BOT_ACCENT_COLOR = '#f59f00'
 const AUTO_SPAWN_COOLDOWN_MS = 12_000
-const CALL_BITS_PER_TICK = 5
+const CALL_BITS_PER_TICK = 1
 const CALL_XP_PER_TICK = 10
 const CALL_TICK_MIN_GAP_MS = 55_000
 const AUTO_EVENT_COOLDOWN_MS = 10 * 60_000
@@ -96,12 +114,32 @@ export interface ParsedDigibotInvocation {
 }
 
 const COMMAND_ALIASES: Record<string, string> = {
-  intercept: 'intercept',
-  confrontar: 'intercept',
-  c: 'intercept',
-  catch: 'intercept',
-  capturar: 'intercept',
-  scan: 'intercept',
+  battle: 'battle',
+  batalha: 'battle',
+  batalhar: 'battle',
+  lutar: 'battle',
+  intercept: 'battle',
+  confrontar: 'battle',
+  c: 'battle',
+  catch: 'battle',
+  capturar: 'battle',
+  scan: 'battle',
+  attack: 'battle_attack',
+  atacar: 'battle_attack',
+  atk: 'battle_attack',
+  special: 'battle_special',
+  especial: 'battle_special',
+  skill: 'battle_special',
+  tecnica: 'battle_special',
+  defend: 'battle_defend',
+  defender: 'battle_defend',
+  guarda: 'battle_defend',
+  def: 'battle_defend',
+  switch: 'battle_switch',
+  trocar: 'battle_switch',
+  flee: 'battle_flee',
+  fugir: 'battle_flee',
+  recuar: 'battle_flee',
   h: 'hint',
   hint: 'hint',
   dica: 'hint',
@@ -242,10 +280,11 @@ function makeBotReply(
 function createWildSpawn(
   channelId: string,
   now: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  referenceLevel = 5
 ): { spawn: WildDigimonSpawn; species: DigimonSpecies } {
   const { species, rareData } = pickRandomWildDigimon(rng)
-  const level = 3 + Math.floor(rng() * 33)
+  const level = computeAnomalyLevel(species, referenceLevel, rng)
   const { ivs, ivPercent } = rollDigimonIvs(rng)
   const spawn: WildDigimonSpawn = {
     spawnId: `dspawn-${Math.random().toString(36).slice(2, 10)}`,
@@ -367,11 +406,12 @@ function buildAnomalyEmbed(spawn: WildDigimonSpawn, species: DigimonSpecies, des
     rare: 'Raro',
     mega: 'Mega / Lendário',
   }
+  const weakness = getWeaknessAttribute(species.attribute)
   return {
-    title: 'Uma Anomalia Digital invadiu o canal!',
+    title: `Anomalia Digital detectada: ${spawn.rareData ? '[Raro] ' : ''}${species.name}!`,
     description:
       (description ? `${description}\n\n` : '') +
-      `Identifique e intercepte o invasor com \`/intercept <nome>\` para ganhar **Bits**, **XP bônus** no seu parceiro e chance de **Catalisador**!`,
+      `Enfrente **${species.name}** com o seu time usando \`/battle\` para ganhar **Bits**, **XP bônus** no seu parceiro e chance de **Catalisador**!`,
     color: species.rarity === 'mega' ? '#e64980' : BOT_ACCENT_COLOR,
     imageUrl: getDigimonArtworkUrl(species),
     fields: [
@@ -379,13 +419,130 @@ function buildAnomalyEmbed(spawn: WildDigimonSpawn, species: DigimonSpecies, des
       { name: 'Atributo', value: species.attribute, inline: true },
       { name: 'Raridade', value: rarityLabel[species.rarity], inline: true },
       { name: 'Nível', value: `Lv. ${spawn.level}`, inline: true },
+      { name: 'Fraqueza', value: weakness ? `${weakness} (+30%)` : 'Neutro', inline: true },
     ],
-    footer: 'Anomalia Digital • Não captura — fortalece seu parceiro! Use /hint para dica',
+    footer: 'Anomalia Digital • Batalhe com seu time! Se todo o time cair, a anomalia escapa.',
     actions: [
-      { id: 'hint', label: 'Dica', command: '/hint', variant: 'secondary', autoSubmit: true },
-      { id: 'intercept', label: 'Interceptar', command: '/intercept ', variant: 'primary', autoSubmit: false },
+      { id: 'battle-start', label: 'Batalhar (/battle)', command: '/battle', variant: 'primary', autoSubmit: true },
     ],
   }
+}
+
+function buildTextHpBar(hp: number, maxHp: number): string {
+  const ratio = maxHp > 0 ? Math.max(0, Math.min(1, hp / maxHp)) : 0
+  const filled = Math.round(ratio * 10)
+  return `${'█'.repeat(filled)}${'░'.repeat(10 - filled)} ${hp}/${maxHp}`
+}
+
+function buildBattleEmbed(battle: ActiveAnomalyBattle, tamerName: string, turnLog?: string[]): ChatBotEmbed {
+  const enemy = battle.enemy
+  const active = battle.party[battle.activeMemberIndex] ?? battle.party[0]
+  const enemySpecies = getDigimonSpeciesById(enemy.speciesId)
+  const matchup = formatAttributeMatchupLabel(active.attribute, enemy.attribute)
+
+  const partyLines = battle.party.map((member, idx) => {
+    const label = member.nickname ? `${member.name} "${member.nickname}"` : member.name
+    if (member.hp <= 0) return `#${idx + 1} ${label} — **KO**`
+    const activeTag = idx === battle.activeMemberIndex ? ' **[Ativo]**' : ''
+    return `#${idx + 1} ${label} (Lv.${member.level}) — ${member.hp}/${member.maxHp} HP${activeTag}`
+  })
+
+  const recentLog = (turnLog && turnLog.length ? turnLog : battle.log.slice(-4)).join('\n')
+  const enemyStatusNotes: string[] = []
+  if (enemy.charging) {
+    enemyStatusNotes.push('⚠️ **Carregando Ataque Sobrecarregado!** (Use `/battle defend`)')
+  }
+  const allyStatusNotes: string[] = [matchup.label]
+  if (active.charged) allyStatusNotes.push('Focado (+35% dano)')
+  if (active.specialCooldown > 0) allyStatusNotes.push(`Especial: ${active.specialCooldown}t`)
+
+  const nextAliveIdx = battle.party.findIndex((m, idx) => idx !== battle.activeMemberIndex && m.hp > 0)
+  const actions: ChatBotEmbed['actions'] = [
+    { id: 'battle-attack', label: 'Atacar', command: '/battle attack', variant: 'primary', autoSubmit: true },
+    ...(active.specialCooldown === 0
+      ? [{ id: 'battle-special', label: 'Especial', command: '/battle special', variant: 'secondary' as const, autoSubmit: true }]
+      : []),
+    { id: 'battle-defend', label: 'Defender', command: '/battle defend', variant: 'secondary', autoSubmit: true },
+    ...(nextAliveIdx !== -1
+      ? [
+          {
+            id: 'battle-switch',
+            label: `Trocar → ${battle.party[nextAliveIdx].name}`,
+            command: `/battle switch ${nextAliveIdx + 1}`,
+            variant: 'secondary' as const,
+            autoSubmit: true,
+          },
+        ]
+      : []),
+    { id: 'battle-flee', label: 'Fugir', command: '/battle flee', variant: 'secondary', autoSubmit: true },
+  ]
+
+  return {
+    title: `Batalha de Anomalia — ${tamerName} (Turno ${battle.turn})`,
+    description:
+      `**Inimigo:** ${enemy.rareData ? '[Raro] ' : ''}${enemy.name} (Lv. ${enemy.level} • ${enemy.attribute})\n` +
+      `HP: \`${buildTextHpBar(enemy.hp, enemy.maxHp)}\`\n` +
+      (enemyStatusNotes.length ? `${enemyStatusNotes.join('\n')}\n\n` : '\n') +
+      `**Ativo:** ${active.name} (Lv. ${active.level} • ${active.attribute})\n` +
+      `HP: \`${buildTextHpBar(active.hp, active.maxHp)}\` • ${allyStatusNotes.join(' • ')}\n\n` +
+      `**Time:**\n${partyLines.join('\n')}` +
+      (recentLog ? `\n\n**Combate:**\n${recentLog}` : ''),
+    color: enemy.charging ? '#fa5252' : BOT_ACCENT_COLOR,
+    thumbnailUrl: enemySpecies ? getDigimonArtworkUrl(enemySpecies) : undefined,
+    footer: 'Use os botões abaixo ou /battle <attack|special|defend|switch n|flee>',
+    actions,
+  }
+}
+
+function clearBattlesForSpawn(state: DigibotSpaceState, spawnId: string): void {
+  for (const profile of Object.values(state.tamers)) {
+    if (profile.activeBattle?.spawnId === spawnId) {
+      profile.activeBattle = undefined
+    }
+  }
+}
+
+function parseBattleTurnInput(
+  command: string,
+  args: string
+): { action: BattleTurnAction | null; error?: string } {
+  const normArgs = args.trim()
+  if (command === 'battle_attack') return { action: { type: 'attack' } }
+  if (command === 'battle_special') return { action: { type: 'special' } }
+  if (command === 'battle_defend') return { action: { type: 'defend' } }
+  if (command === 'battle_flee') return { action: { type: 'flee' } }
+  if (command === 'battle_switch') {
+    const slot = Number.parseInt(normArgs, 10)
+    if (!Number.isFinite(slot) || slot < 1) {
+      return { action: null, error: 'Informe o número do parceiro para trocar. Ex.: `/battle switch 2`.' }
+    }
+    return { action: { type: 'switch', targetSlot: slot } }
+  }
+
+  if (!normArgs) return { action: null }
+  const parts = normArgs.split(/\s+/).filter(Boolean)
+  const sub = parts[0].toLowerCase()
+  if (sub === 'attack' || sub === 'atacar' || sub === 'atk') {
+    return { action: { type: 'attack' } }
+  }
+  if (sub === 'special' || sub === 'especial' || sub === 'skill' || sub === 'tecnica') {
+    return { action: { type: 'special' } }
+  }
+  if (sub === 'defend' || sub === 'defender' || sub === 'guarda' || sub === 'def') {
+    return { action: { type: 'defend' } }
+  }
+  if (sub === 'flee' || sub === 'fugir' || sub === 'recuar') {
+    return { action: { type: 'flee' } }
+  }
+  if (sub === 'switch' || sub === 'trocar') {
+    const slot = Number.parseInt(parts[1] ?? '', 10)
+    if (!Number.isFinite(slot) || slot < 1) {
+      return { action: null, error: 'Informe o número do parceiro para trocar. Ex.: `/battle switch 2`.' }
+    }
+    return { action: { type: 'switch', targetSlot: slot } }
+  }
+
+  return { action: null }
 }
 
 function resolveTamerDigimon(
@@ -401,6 +558,60 @@ function resolveTamerDigimon(
   const num = Number.parseInt(rawIndex, 10)
   if (!Number.isFinite(num) || num < 1 || num > tamer.digimons.length) return null
   return { digimon: tamer.digimons[num - 1], index: num }
+}
+
+function formatDigimonLockStatus(digimon: Pick<CaughtDigimon, 'recoveryReason'>): string {
+  return digimon.recoveryReason === 'defeat' ? 'em recuperação' : 'descansando'
+}
+
+function buildLockedDigimonReply(
+  channelId: string,
+  digimon: CaughtDigimon,
+  species: DigimonSpecies,
+  now: number,
+  replyTarget: BotMentionTarget
+): ChatMessage {
+  const remaining = formatCooldownLabel(getDigimonRecoveryRemainingMs(digimon, now)) || '5:00'
+  const reasonLabel = formatDigimonLockStatus(digimon)
+  return makeBotReply(
+    channelId,
+    `**${formatDigimonDisplayName(species, digimon)}** está **${reasonLabel}** por mais **${remaining}**. Durante esse período todas as interações com ele ficam travadas (use \`/select\` se quiser interagir com outro parceiro).`,
+    undefined,
+    now + 1,
+    replyTarget
+  )
+}
+
+function feedDigimonWithItem(
+  tamer: TamerProfile,
+  digimon: CaughtDigimon,
+  species: DigimonSpecies,
+  foodItem: DigibotShopItem,
+  now: number
+): string {
+  const effect = foodItem.foodEffect!
+  tamer.lastCareAt = now
+  adjustStress(digimon, effect.stressDelta)
+  adjustBond(digimon, effect.bondDelta)
+  applyEmotionDelta(digimon, { [effect.emotion]: effect.emotionGain })
+
+  const statCap = getStatTrainingCap(digimon, effect.stat)
+  const currentStat = digimon.trainedStats[effect.stat] ?? 0
+  let statNote = ''
+  if (currentStat < statCap) {
+    const nextStat = Math.min(statCap, currentStat + effect.statGain)
+    const gained = nextStat - currentStat
+    digimon.trainedStats[effect.stat] = nextStat
+    statNote = `, **${STAT_LABELS[effect.stat]} +${gained}** (${nextStat}/${statCap})`
+  } else {
+    statNote = ` (**${STAT_LABELS[effect.stat]}** já no teto ${statCap}/${statCap})`
+  }
+
+  return (
+    `Você alimentou **${species.name}** com **${foodItem.name}**! ` +
+    `Estresse **${digimon.stress}/100**, Vínculo **${digimon.bond}/100** ` +
+    `(${EMOTION_META[effect.emotion].label} +${effect.emotionGain}${statNote}).`
+  )
 }
 
 export interface ProcessDigibotInput {
@@ -443,7 +654,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             description: 'Você pode usar comandos com `/` ou mencionando `@DigiBot`.',
             color: BOT_ACCENT_COLOR,
             fields: [
-              { name: 'Anomalias', value: '`/anomaly`, `/hint`, `/intercept <nome>` (dá Bits, XP e drops)', inline: false },
+              { name: 'Anomalias', value: '`/anomaly`, `/battle [attack|special|defend|switch|flee]`, `/hint` (dá Bits, XP e drops)', inline: false },
               { name: 'Digivice (máx. 5)', value: '`/start`, `/pick`, `/hatch`, `/digimon`, `/select <nº>`, `/info [nº]`', inline: false },
               { name: 'Evolução & Cuidado', value: '`/tree [espécie]`, `/care`, `/train <stat>`, `/event`, `/dedigivolve`', inline: false },
               { name: 'Loja & Coleção', value: '`/shop`, `/buy <item>`, `/catalyst`, `/digidex`, `/nickname`, `/release`, `/ranking`, `/digihelp`', inline: false },
@@ -474,7 +685,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               {
                 name: 'XP & Bits por Chamada',
                 value:
-                  'Fique em uma zona de chamada (mesmo sozinho!) ou em chamada por proximidade para ganhar **+10 XP** no parceiro ativo e **+5 Bits** por minuto. Conversar no chat não dá XP nem altera emoções.',
+                  'Fique em uma zona de chamada (mesmo sozinho!) ou em chamada por proximidade para ganhar **+10 XP** no parceiro ativo e **+1 Bit** por minuto. Conversar no chat não dá XP nem altera emoções.',
                 inline: false,
               },
               {
@@ -486,7 +697,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               {
                 name: 'Cuidado, Treino & Dark Digivolution',
                 value:
-                  'Use `/care` (cooldown 30s) para aliviar estresse e aumentar vínculo. `/train <stat>` fortalece um atributo (+8 Fúria, +22 Estresse), mas **treinar com Estresse ≥ 70** (ou ficar 3 min em chamada com Estresse ≥ 80) gera **Erros de Cuidado** e abre **Dark Digivolution**.',
+                  'Use `/care` (cooldown 5 min): `alimentar` usa comidas dos 4 elementos compradas na `/shop`, `descansar` reduz -20 Estresse (mas trava o Digimon por 5 min) e `carinho` aumenta +10 Vínculo. `/train <stat>` consome **1 carga** (ganha +1 por nível), não dá XP, respeita o teto `valor_base + ABI × 2` e gera **+8 Fúria** e **+30 Estresse**. Treinar com Estresse ≥ 70 (ou ficar 3 min em chamada com Estresse ≥ 80) gera **Erros de Cuidado** e abre **Dark Digivolution**.',
                 inline: false,
               },
               {
@@ -504,7 +715,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               {
                 name: 'Anomalias Digitais',
                 value:
-                  'Anomalias surgem no canal (`/anomaly` ou atividade no chat). Intercepte com `/intercept <nome>` para ganhar **+25 a +75 Bits**, **+15 a +35 XP bônus** no parceiro ativo e chance de dropar **Catalisadores** — sem capturar Digimons prontos.',
+                  'Anomalias surgem no canal (`/anomaly` ou atividade no chat) com nível escalado pelo seu time. Batalhe com `/battle` (bloqueado se Estresse ≥ 80 ou descansando) para ganhar **+25 a +75 Bits**, **+15 a +35 XP bônus** e drops, gerando **+50 Estresse** ao final. Derrota coloca o time em **recuperação (5 min)** e fugir bloqueia novas batalhas por **5 min**.',
                 inline: false,
               },
             ],
@@ -701,7 +912,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(
             input.channelId,
-            `Já há uma Anomalia Digital ativa no canal! Use \`/hint\` para dica ou \`/intercept <nome>\` para derrotá-la.`,
+            `Já há uma Anomalia Digital ativa no canal! Use \`/battle\` para enfrentá-la com seu time ou \`/hint\` para dica tática.`,
             buildAnomalyEmbed(state.activeSpawn, existingSpecies),
             now + 1,
             replyTarget
@@ -724,7 +935,8 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         saveDigibotSpaceState(input.roomId, state)
         return replies
       }
-      const { spawn, species } = createWildSpawn(input.channelId, now, rng)
+      const referenceLevel = getReferenceTeamLevel(state, tamer)
+      const { spawn, species } = createWildSpawn(input.channelId, now, rng, referenceLevel)
       state.activeSpawn = spawn
       state.lastSpawnAt = now
       state.lastManualSpawnAt = now
@@ -750,14 +962,14 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         return replies
       }
       const species = getDigimonSpeciesById(state.activeSpawn.speciesId)!
-      if (!state.activeSpawn.hintText) {
-        state.activeSpawn.hintText = buildDigimonHint(species.name, rng)
-        saveDigibotSpaceState(input.roomId, state)
-      }
+      const weakness = getWeaknessAttribute(species.attribute)
+      const tacticText = weakness
+        ? `Digimons **${weakness}** causam **+30% de dano**!`
+        : `Atributo **${species.attribute}** — neutro contra todos os atributos.`
       replies.push(
         makeBotReply(
           input.channelId,
-          `Dica da Anomalia Digital: \`${state.activeSpawn.hintText}\` (${species.stage} • ${species.attribute})`,
+          `Dica tática — **${species.name}** (${species.stage} • ${species.attribute} • Lv. ${state.activeSpawn.level}): ${tacticText} Use \`/battle\` para enfrentar com seu time.`,
           undefined,
           now + 1,
           replyTarget
@@ -766,8 +978,18 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       return replies
     }
 
-    if (command === 'intercept') {
+    if (
+      command === 'battle' ||
+      command === 'battle_attack' ||
+      command === 'battle_special' ||
+      command === 'battle_defend' ||
+      command === 'battle_switch' ||
+      command === 'battle_flee'
+    ) {
       if (!state.activeSpawn) {
+        if (tamer.activeBattle) {
+          tamer.activeBattle = undefined
+        }
         replies.push(
           makeBotReply(
             input.channelId,
@@ -780,22 +1002,18 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         saveDigibotSpaceState(input.roomId, state)
         return replies
       }
-      if (!args) {
-        replies.push(
-          makeBotReply(input.channelId, `Informe o nome do Digimon invasor. Ex.: \`/intercept agumon\`.`, undefined, now + 1, replyTarget)
-        )
-        saveDigibotSpaceState(input.roomId, state)
-        return replies
-      }
-      const guessed = findDigimonSpeciesByName(args)
+
       const spawn = state.activeSpawn
       const targetSpecies = getDigimonSpeciesById(spawn.speciesId)!
-      const isDirectNormalizedMatch = normalizeDigimonName(args) === normalizeDigimonName(targetSpecies.name)
-      if (!isDirectNormalizedMatch && guessed?.id !== targetSpecies.id) {
+      if (tamer.activeBattle && tamer.activeBattle.spawnId !== spawn.spawnId) {
+        tamer.activeBattle = undefined
+      }
+
+      if (!tamer.digimons.length) {
         replies.push(
           makeBotReply(
             input.channelId,
-            `Esse não é o Digimon da anomalia! Tente novamente ou use \`/hint\`.`,
+            `Você precisa de pelo menos um parceiro no seu time para batalhar! Use \`/start\` para escolher seu inicial.`,
             undefined,
             now + 1,
             replyTarget
@@ -805,81 +1023,268 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         return replies
       }
 
-      state.activeSpawn = null
-      const bitsByRarity: Record<DigimonSpecies['rarity'], number> = {
-        common: 25,
-        uncommon: 35,
-        rare: 50,
-        mega: 75,
-      }
-      const xpByRarity: Record<DigimonSpecies['rarity'], number> = {
-        common: 15,
-        uncommon: 15,
-        rare: 25,
-        mega: 35,
-      }
-      const rewardBits = bitsByRarity[targetSpecies.rarity] + (spawn.rareData ? 25 : 0)
-      const bonusXp = xpByRarity[targetSpecies.rarity]
-      tamer.bits += rewardBits
-      if (!tamer.digidexIds.includes(targetSpecies.id)) {
-        tamer.digidexIds.push(targetSpecies.id)
+      const parsed = parseBattleTurnInput(command, args)
+      if (parsed.error) {
+        replies.push(makeBotReply(input.channelId, parsed.error, undefined, now + 1, replyTarget))
+        saveDigibotSpaceState(input.roomId, state)
+        return replies
       }
 
-      const selectedPartner = getSelectedDigimon(tamer)
-      const partnerSpecies = selectedPartner ? getDigimonSpeciesById(selectedPartner.speciesId) : undefined
-      const xpResult = selectedPartner
-        ? grantSelectedDigimonXp(tamer, bonusXp, now, { bypassCooldown: true })
-        : null
+      if (!tamer.activeBattle) {
+        if (parsed.action?.type === 'flee') {
+          replies.push(
+            makeBotReply(
+              input.channelId,
+              `Você ainda não entrou em batalha contra **${targetSpecies.name}**.`,
+              undefined,
+              now + 1,
+              replyTarget
+            )
+          )
+          saveDigibotSpaceState(input.roomId, state)
+          return replies
+        }
 
-      const droppedItem = pickAnomalyDropItem(targetSpecies.rarity, rng)
-      if (droppedItem) {
-        addInventoryItem(tamer, droppedItem.id, 1)
+        const battleCdUntil = tamer.battleCooldownUntil ?? 0
+        if (battleCdUntil > now) {
+          const waitLabel = formatCooldownLabel(battleCdUntil - now) || '5:00'
+          replies.push(
+            makeBotReply(
+              input.channelId,
+              `Você recuou de uma batalha recentemente. Aguarde **${waitLabel}** antes de entrar em outro combate.`,
+              undefined,
+              now + 1,
+              replyTarget
+            )
+          )
+          saveDigibotSpaceState(input.roomId, state)
+          return replies
+        }
+
+        const selectedForBattle = getSelectedDigimon(tamer)
+        if (selectedForBattle) {
+          const selectedBattleSpecies = getDigimonSpeciesById(selectedForBattle.speciesId)!
+          if (isDigimonLocked(selectedForBattle, now)) {
+            saveDigibotSpaceState(input.roomId, state)
+            replies.push(buildLockedDigimonReply(input.channelId, selectedForBattle, selectedBattleSpecies, now, replyTarget))
+            return replies
+          }
+          if (selectedForBattle.stress >= 80) {
+            saveDigibotSpaceState(input.roomId, state)
+            replies.push(
+              makeBotReply(
+                input.channelId,
+                `**${formatDigimonDisplayName(selectedBattleSpecies, selectedForBattle)}** está com Estresse **${selectedForBattle.stress}/100** (máximo permitido para batalhar: **79**). Cuide do seu Digimon com \`/care\` antes de entrar em combate.`,
+                undefined,
+                now + 1,
+                replyTarget
+              )
+            )
+            return replies
+          }
+        }
+
+        const createdBattle = createAnomalyBattle(spawn, targetSpecies, tamer, now)
+        if (createdBattle.party.length === 0) {
+          saveDigibotSpaceState(input.roomId, state)
+          replies.push(
+            makeBotReply(
+              input.channelId,
+              `Nenhum parceiro do seu Digivice está apto para batalhar agora (descansando, em recuperação ou com Estresse ≥ 80).`,
+              undefined,
+              now + 1,
+              replyTarget
+            )
+          )
+          return replies
+        }
+
+        tamer.activeBattle = createdBattle
+        if (!parsed.action) {
+          saveDigibotSpaceState(input.roomId, state)
+          replies.push(
+            makeBotReply(
+              input.channelId,
+              '',
+              buildBattleEmbed(tamer.activeBattle, tamer.name),
+              now + 1,
+              replyTarget
+            )
+          )
+          return replies
+        }
       }
+
+      if (!parsed.action) {
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(
+          makeBotReply(
+            input.channelId,
+            '',
+            buildBattleEmbed(tamer.activeBattle, tamer.name),
+            now + 1,
+            replyTarget
+          )
+        )
+        return replies
+      }
+
+      const result = executeBattleTurn(tamer.activeBattle, parsed.action, rng)
+      if (result.error) {
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(makeBotReply(input.channelId, result.error, undefined, now + 1, replyTarget))
+        return replies
+      }
+
+      if (result.outcome === 'fled') {
+        tamer.activeBattle = undefined
+        tamer.battleCooldownUntil = now + BATTLE_FLEE_COOLDOWN_MS
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(
+          makeBotReply(
+            input.channelId,
+            `${result.turnLog[0] ?? `Você recuou da batalha contra **${targetSpecies.name}**.`} Você poderá iniciar outra batalha em **5:00**.`,
+            undefined,
+            now + 1,
+            replyTarget
+          )
+        )
+        return replies
+      }
+
+      if (result.outcome === 'defeat') {
+        const battleParty = result.battle.party
+        for (const member of battleParty) {
+          const partner = tamer.digimons.find((d) => d.uid === member.uid)
+          if (!partner) continue
+          adjustStress(partner, 50)
+          partner.restingUntil = now + DIGIMON_REST_LOCK_MS
+          partner.recoveryReason = 'defeat'
+          partner.highStressTicks = 0
+        }
+        state.activeSpawn = null
+        clearBattlesForSpawn(state, spawn.spawnId)
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(
+          makeBotReply(
+            input.channelId,
+            '',
+            {
+              title: `Anomalia Escapou! (${tamer.name} foi derrotado)`,
+              description:
+                result.turnLog.join('\n') +
+                `\n\nTodos os seus parceiros caíram em combate e **${targetSpecies.name}** escapou do canal.\n` +
+                `Todos os parceiros do combate sofreram **+50 Estresse** e entraram **em recuperação por 5:00** (interações travadas nesse período).`,
+              color: '#fa5252',
+              thumbnailUrl: getDigimonArtworkUrl(targetSpecies),
+              footer: 'Cuide e treine seu time • Use /anomaly para procurar outra anomalia',
+            },
+            now + 1,
+            replyTarget
+          )
+        )
+        return replies
+      }
+
+      if (result.outcome === 'victory') {
+        const battleParty = result.battle.party
+        for (const member of battleParty) {
+          if (!member.participated) continue
+          const partner = tamer.digimons.find((d) => d.uid === member.uid)
+          if (!partner) continue
+          adjustStress(partner, 50)
+        }
+        state.activeSpawn = null
+        clearBattlesForSpawn(state, spawn.spawnId)
+        const bitsByRarity: Record<DigimonSpecies['rarity'], number> = {
+          common: 25,
+          uncommon: 35,
+          rare: 50,
+          mega: 75,
+        }
+        const xpByRarity: Record<DigimonSpecies['rarity'], number> = {
+          common: 15,
+          uncommon: 15,
+          rare: 25,
+          mega: 35,
+        }
+        const rewardBits = bitsByRarity[targetSpecies.rarity] + (spawn.rareData ? 25 : 0)
+        const bonusXp = xpByRarity[targetSpecies.rarity]
+        tamer.bits += rewardBits
+        if (!tamer.digidexIds.includes(targetSpecies.id)) {
+          tamer.digidexIds.push(targetSpecies.id)
+        }
+
+        const selectedPartner = getSelectedDigimon(tamer)
+        const partnerSpecies = selectedPartner ? getDigimonSpeciesById(selectedPartner.speciesId) : undefined
+        const xpResult = selectedPartner
+          ? grantSelectedDigimonXp(tamer, bonusXp, now, { bypassCooldown: true })
+          : null
+
+        const droppedItem = pickAnomalyDropItem(targetSpecies.rarity, rng)
+        if (droppedItem) {
+          addInventoryItem(tamer, droppedItem.id, 1)
+        }
+        saveDigibotSpaceState(input.roomId, state)
+
+        const lines: string[] = [
+          ...result.turnLog,
+          '',
+          `Você derrotou **${spawn.rareData ? '[Raro] ' : ''}${targetSpecies.name}** (${targetSpecies.stage} • Lv. ${spawn.level}) e recebeu **+${rewardBits} Bits**!`,
+          `Participantes do combate acumularam **+50 Estresse** pelo desgaste da batalha.`,
+        ]
+        if (partnerSpecies) {
+          lines.push(`Seu parceiro **${partnerSpecies.name}** absorveu **+${bonusXp} XP** dos dados da anomalia!`)
+        }
+        if (droppedItem) {
+          lines.push(`**Drop raro!** Você encontrou **${droppedItem.name}** (adicionado à mochila).`)
+        }
+
+        replies.push(
+          makeBotReply(
+            input.channelId,
+            '',
+            {
+              title: `Anomalia Derrotada por ${tamer.name}!`,
+              description: lines.join('\n'),
+              color: spawn.rareData ? '#fcc419' : '#40c057',
+              thumbnailUrl: getDigimonArtworkUrl(targetSpecies),
+              footer: `Saldo: ${tamer.bits} Bits • Use /shop para comprar DigiTamas e catalisadores`,
+              actions: droppedItem
+                ? [
+                    {
+                      id: 'use-drop',
+                      label: droppedItem.kind === 'consumable' ? `Usar ${droppedItem.name}` : `Equipar ${droppedItem.name}`,
+                      command: `/catalyst ${droppedItem.id}`,
+                      variant: 'primary',
+                      autoSubmit: true,
+                    },
+                  ]
+                : undefined,
+            },
+            now + 1,
+            replyTarget
+          )
+        )
+
+        if (xpResult) {
+          const evoMsg = buildXpNotificationReply(input.channelId, tamer, xpResult, now + 2, replyTarget)
+          if (evoMsg) replies.push(evoMsg)
+        }
+        return replies
+      }
+
+      tamer.activeBattle = result.battle
       saveDigibotSpaceState(input.roomId, state)
-
-      const lines: string[] = [
-        `Você neutralizou **${spawn.rareData ? '[Raro] ' : ''}${targetSpecies.name}** (${targetSpecies.stage}) e recebeu **+${rewardBits} Bits**!`,
-      ]
-      if (partnerSpecies) {
-        lines.push(`Seu parceiro **${partnerSpecies.name}** absorveu **+${bonusXp} XP** dos dados da anomalia!`)
-      } else {
-        lines.push(`Escolha um parceiro com \`/start\` para também absorver XP nas anomalias.`)
-      }
-      if (droppedItem) {
-        lines.push(`**Drop raro!** Você encontrou **${droppedItem.name}** (adicionado à mochila).`)
-      }
-
       replies.push(
         makeBotReply(
           input.channelId,
           '',
-          {
-            title: `Anomalia Interceptada por ${tamer.name}!`,
-            description: lines.join('\n'),
-            color: spawn.rareData ? '#fcc419' : '#40c057',
-            thumbnailUrl: getDigimonArtworkUrl(targetSpecies),
-            footer: `Saldo: ${tamer.bits} Bits • Use /shop para comprar DigiTamas e catalisadores`,
-            actions: droppedItem
-              ? [
-                  {
-                    id: 'use-drop',
-                    label: droppedItem.kind === 'consumable' ? `Usar ${droppedItem.name}` : `Equipar ${droppedItem.name}`,
-                    command: `/catalyst ${droppedItem.id}`,
-                    variant: 'primary',
-                    autoSubmit: true,
-                  },
-                ]
-              : undefined,
-          },
+          buildBattleEmbed(result.battle, tamer.name, result.turnLog),
           now + 1,
           replyTarget
         )
       )
-
-      if (xpResult) {
-        const evoMsg = buildXpNotificationReply(input.channelId, tamer, xpResult, now + 2, replyTarget)
-        if (evoMsg) replies.push(evoMsg)
-      }
       return replies
     }
 
@@ -1097,8 +1502,13 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       const catItem = getShopItemById(digimon.equippedCatalyst)
       const dominantEmotion = getDominantEmotion(digimon.emotions)
       const statsText = STAT_KEYS.map(
-        (k) => `${STAT_LABELS[k]} ${digimon.ivs[k]}${digimon.trainedStats[k] ? `+${digimon.trainedStats[k]}` : ''}`
+        (k) =>
+          `${STAT_LABELS[k]} ${digimon.ivs[k]}${digimon.trainedStats[k] ? `+${digimon.trainedStats[k]}` : ''}/${getStatTrainingCap(digimon, k)}`
       ).join(' • ')
+      const isLocked = isDigimonLocked(digimon, now)
+      const lockLine = isLocked
+        ? `\nStatus: **${formatDigimonLockStatus(digimon)}** (${formatCooldownLabel(getDigimonRecoveryRemainingMs(digimon, now))})`
+        : ''
 
       replies.push(
         makeBotReply(
@@ -1121,8 +1531,9 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
                 name: 'Cuidado & Personalidade',
                 value:
                   `Vínculo: **${digimon.bond}/100** • Estresse: **${digimon.stress}/100**\n` +
-                  `Erros de cuidado: **${digimon.careMistakes}** • ABI: **${digimon.abi}**\n` +
+                  `Erros de cuidado: **${digimon.careMistakes}** • ABI: **${digimon.abi}** • Cargas de treino: **${digimon.trainingCharges}**\n` +
                   `Dominante: **${EMOTION_META[dominantEmotion].label}**` +
+                  lockLine +
                   (catItem ? `\nCatalisador: **${catItem.name}**` : ''),
                 inline: false,
               },
@@ -1215,6 +1626,12 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           makeBotReply(input.channelId, `Selecione um Digimon primeiro com \`/select <nº>\`.`, undefined, now + 1, replyTarget)
         )
         saveDigibotSpaceState(input.roomId, state)
+        return replies
+      }
+      if (isDigimonLocked(resolved.digimon, now)) {
+        const lockedSpecies = getDigimonSpeciesById(resolved.digimon.speciesId)!
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(buildLockedDigimonReply(input.channelId, resolved.digimon, lockedSpecies, now, replyTarget))
         return replies
       }
       if (!args) {
@@ -1392,9 +1809,15 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         return replies
       }
       const species = getDigimonSpeciesById(selected.speciesId)!
-      const action = normalizeDigimonName(args)
+      const rawTrimmed = args.trim()
+      const careParts = rawTrimmed ? rawTrimmed.split(/\s+/) : []
+      const action = normalizeDigimonName(careParts[0] ?? '')
+      const subArg = careParts.slice(1).join(' ').trim()
 
       if (!action) {
+        const lockNote = isDigimonLocked(selected, now)
+          ? `\n**Status:** ${formatDigimonLockStatus(selected)} (${formatCooldownLabel(getDigimonRecoveryRemainingMs(selected, now))})`
+          : ''
         replies.push(
           makeBotReply(
             input.channelId,
@@ -1403,10 +1826,11 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               title: `Cuidado — ${formatDigimonDisplayName(species, selected)}`,
               description:
                 `**Vínculo:** ${selected.bond}/100 • **Estresse:** ${selected.stress}/100 • **Erros:** ${selected.careMistakes}\n` +
-                formatEmotionSummary(selected.emotions),
+                formatEmotionSummary(selected.emotions) +
+                lockNote,
               color: selected.stress >= 70 ? '#fa5252' : '#40c057',
               thumbnailUrl: getDigimonArtworkUrl(species),
-              footer: 'Estresse ≥ 80 em chamadas gera Erros de Cuidado e abre Dark Digivolution.',
+              footer: 'Cooldown de cuidado: 5:00 • Alimentar usa comida elemental (/shop) • Descansar trava por 5:00',
               actions: [
                 { id: 'care-feed', label: 'Alimentar', command: '/care alimentar', variant: 'secondary', autoSubmit: true },
                 { id: 'care-rest', label: 'Descansar', command: '/care descansar', variant: 'primary', autoSubmit: true },
@@ -1421,10 +1845,16 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         return replies
       }
 
-      if (now - tamer.lastCareAt < CARE_COOLDOWN_MS) {
-        const waitSec = Math.ceil((CARE_COOLDOWN_MS - (now - tamer.lastCareAt)) / 1000)
+      if (isDigimonLocked(selected, now)) {
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(buildLockedDigimonReply(input.channelId, selected, species, now, replyTarget))
+        return replies
+      }
+
+      if (tamer.lastCareAt > 0 && now - tamer.lastCareAt < CARE_COOLDOWN_MS) {
+        const waitLabel = formatCooldownLabel(CARE_COOLDOWN_MS - (now - tamer.lastCareAt)) || '5:00'
         replies.push(
-          makeBotReply(input.channelId, `Aguarde ${waitSec}s antes de cuidar do seu Digimon novamente.`, undefined, now + 1, replyTarget)
+          makeBotReply(input.channelId, `Aguarde **${waitLabel}** antes de cuidar do seu Digimon novamente.`, undefined, now + 1, replyTarget)
         )
         saveDigibotSpaceState(input.roomId, state)
         return replies
@@ -1432,18 +1862,103 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
 
       let messageText = ''
       if (action === 'alimentar' || action === 'feed') {
-        tamer.lastCareAt = now
-        adjustStress(selected, -15)
-        adjustBond(selected, 6)
-        applyEmotionDelta(selected, { harmony: 6 })
-        messageText = `Você alimentou **${species.name}**! Estresse **${selected.stress}/100**, Vínculo **${selected.bond}/100** (Harmonia +6).`
+        if (subArg) {
+          const foodItem = findFoodItem(subArg)
+          if (!foodItem) {
+            saveDigibotSpaceState(input.roomId, state)
+            replies.push(
+              makeBotReply(
+                input.channelId,
+                `Comida não encontrada. Opções na \`/shop\`: \`food_light\` (Fruta Solar), \`food_fury\` (Carne Rubra), \`food_harmony\` (Bolinho Harmônico) e \`food_shadow\` (Cogumelo Sombrio).`,
+                undefined,
+                now + 1,
+                replyTarget
+              )
+            )
+            return replies
+          }
+          if (!consumeInventoryItem(tamer, foodItem.id)) {
+            saveDigibotSpaceState(input.roomId, state)
+            replies.push(
+              makeBotReply(
+                input.channelId,
+                `Você não possui **${foodItem.name}** na mochila. Compre na \`/shop\` por **${foodItem.price} Bits** (\`/buy ${foodItem.id}\`).`,
+                undefined,
+                now + 1,
+                replyTarget
+              )
+            )
+            return replies
+          }
+          messageText = feedDigimonWithItem(tamer, selected, species, foodItem, now)
+        } else {
+          const ownedFoods = DIGIBOT_FOOD_ITEMS.filter((item) => (tamer.inventory[item.id] ?? 0) > 0)
+          if (ownedFoods.length === 0) {
+            saveDigibotSpaceState(input.roomId, state)
+            replies.push(
+              makeBotReply(
+                input.channelId,
+                `Você precisa comprar comida elemental na \`/shop\` (**30 Bits** cada: **Fruta Solar**, **Carne Rubra**, **Bolinho Harmônico** ou **Cogumelo Sombrio**) antes de alimentar **${species.name}**.`,
+                undefined,
+                now + 1,
+                replyTarget
+              )
+            )
+            return replies
+          }
+          if (ownedFoods.length === 1) {
+            consumeInventoryItem(tamer, ownedFoods[0].id)
+            messageText = feedDigimonWithItem(tamer, selected, species, ownedFoods[0], now)
+          } else {
+            saveDigibotSpaceState(input.roomId, state)
+            replies.push(
+              makeBotReply(
+                input.channelId,
+                '',
+                {
+                  title: `Escolha uma comida para ${formatDigimonDisplayName(species, selected)}`,
+                  description: ownedFoods
+                    .map((item) => `• **${item.name}** (\`${item.id}\`) x${tamer.inventory[item.id]} — ${item.description}`)
+                    .join('\n'),
+                  color: '#40c057',
+                  footer: 'Use /care alimentar <comida> ou clique em uma opção abaixo',
+                  actions: ownedFoods.map((item) => ({
+                    id: `feed-${item.id}`,
+                    label: `${item.name} (x${tamer.inventory[item.id]})`,
+                    command: `/care alimentar ${item.id}`,
+                    variant: 'secondary' as const,
+                    autoSubmit: true,
+                  })),
+                },
+                now + 1,
+                replyTarget
+              )
+            )
+            return replies
+          }
+        }
       } else if (action === 'descansar' || action === 'rest') {
+        if (tamer.activeBattle?.party.some((member) => member.uid === selected.uid)) {
+          saveDigibotSpaceState(input.roomId, state)
+          replies.push(
+            makeBotReply(
+              input.channelId,
+              `**${species.name}** está em combate ativo agora! Finalize ou recue da batalha antes de descansar.`,
+              undefined,
+              now + 1,
+              replyTarget
+            )
+          )
+          return replies
+        }
         tamer.lastCareAt = now
-        adjustStress(selected, -35)
+        adjustStress(selected, -20)
         selected.highStressTicks = 0
         adjustBond(selected, 4)
         applyEmotionDelta(selected, { light: 5 })
-        messageText = `**${species.name}** descansou bastante! Estresse caiu para **${selected.stress}/100** (Luz +5).`
+        selected.restingUntil = now + DIGIMON_REST_LOCK_MS
+        selected.recoveryReason = 'rest'
+        messageText = `**${species.name}** descansou (**-20 Estresse**, agora **${selected.stress}/100**, Luz +5, Vínculo +4) e ficará **descansando por 5:00** (todas as interações e batalhas travadas durante esse tempo).`
       } else if (action === 'carinho' || action === 'pet') {
         tamer.lastCareAt = now
         adjustStress(selected, -10)
@@ -1451,7 +1966,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         applyEmotionDelta(selected, { light: 8 })
         messageText = `**${species.name}** adorou o carinho! Vínculo **${selected.bond}/100**, Estresse **${selected.stress}/100** (Luz +8).`
       } else {
-        messageText = `Ação inválida. Use \`/care alimentar\`, \`/care descansar\` ou \`/care carinho\`.`
+        messageText = `Ação inválida. Use \`/care alimentar [comida]\`, \`/care descansar\` ou \`/care carinho\`.`
       }
 
       saveDigibotSpaceState(input.roomId, state)
@@ -1479,8 +1994,10 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             {
               title: `Treinamento — ${formatDigimonDisplayName(species, selected)}`,
               description:
-                `Treinar aumenta **+3** no atributo escolhido, **+10 XP** e **+8 Fúria**, mas sobe **+22 Estresse**.\n` +
-                (selected.stress >= 70
+                `Cada sessão consome **1 carga de treino** (disponíveis: **${selected.trainingCharges}**), aumenta até **+3** até o teto (**IV + ABI × 2**), gera **0 XP**, **+8 Fúria** e **+30 Estresse**.\n` +
+                (selected.stress >= 100
+                  ? `**Bloqueado:** Estresse máximo (**100/100**). Reduza com \`/care\`.\n`
+                  : selected.stress >= 70
                   ? `**Atenção:** Estresse atual em **${selected.stress}/100**! Treinar agora causará **Sobrecarga (+1 Erro de Cuidado & Sombra ↑)**.\n`
                   : `Estresse atual: **${selected.stress}/100**\n`) +
                 `Escolha o foco em \`/train <hp|atk|def|spa|spd|spe>\`:`,
@@ -1501,9 +2018,61 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         return replies
       }
 
+      if (isDigimonLocked(selected, now)) {
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(buildLockedDigimonReply(input.channelId, selected, species, now, replyTarget))
+        return replies
+      }
+
+      if (selected.trainingCharges <= 0) {
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(
+          makeBotReply(
+            input.channelId,
+            `**${species.name}** não possui cargas de treino disponíveis (**0**). Suba de nível em chamada ou batalhas para ganhar **+1 carga** por nível!`,
+            undefined,
+            now + 1,
+            replyTarget
+          )
+        )
+        return replies
+      }
+
+      if (selected.stress >= 100) {
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(
+          makeBotReply(
+            input.channelId,
+            `**${species.name}** está com Estresse máximo (**100/100**) e não pode treinar agora. Cuide do seu Digimon com \`/care\` antes de treinar novamente.`,
+            undefined,
+            now + 1,
+            replyTarget
+          )
+        )
+        return replies
+      }
+
+      const statCap = getStatTrainingCap(selected, statArg)
+      const currentTrained = selected.trainedStats[statArg] ?? 0
+      if (currentTrained >= statCap) {
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(
+          makeBotReply(
+            input.channelId,
+            `**${STAT_LABELS[statArg]}** de **${species.name}** já atingiu o teto de treinamento (**${currentTrained}/${statCap}** = IV ${selected.ivs[statArg]} + ABI ${selected.abi} × 2). Use \`/dedigivolve\` para aumentar o ABI e expandir o teto!`,
+            undefined,
+            now + 1,
+            replyTarget
+          )
+        )
+        return replies
+      }
+
       const overloaded = selected.stress >= 70
-      selected.trainedStats[statArg] = (selected.trainedStats[statArg] ?? 0) + 3
-      adjustStress(selected, 22)
+      const gained = Math.min(3, statCap - currentTrained)
+      selected.trainingCharges -= 1
+      selected.trainedStats[statArg] = currentTrained + gained
+      adjustStress(selected, 30)
       applyEmotionDelta(selected, { fury: 8 })
       if (overloaded) {
         selected.careMistakes += 1
@@ -1511,26 +2080,21 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         adjustBond(selected, -6)
       }
 
-      const xpResult = grantSelectedDigimonXp(tamer, 10, now, { bypassCooldown: true })
       saveDigibotSpaceState(input.roomId, state)
 
       const warningLine = overloaded
         ? `\n**Sobrecarga!** Você forçou demais seu Digimon — **Erro de Cuidado +1** (total: ${selected.careMistakes}, Sombra +14, Estresse ${selected.stress}/100).`
-        : `\nEstresse atual: **${selected.stress}/100** • Fúria +8`
+        : `\nEstresse atual: **${selected.stress}/100** • Fúria +8 • 0 XP`
 
       replies.push(
         makeBotReply(
           input.channelId,
-          `**${species.name}** treinou **${STAT_LABELS[statArg]} +3** e ganhou **+10 XP**!${warningLine}`,
+          `**${species.name}** treinou **${STAT_LABELS[statArg]} +${gained}** (${selected.trainedStats[statArg]}/${statCap})! Cargas restantes: **${selected.trainingCharges}**.${warningLine}`,
           undefined,
           now + 1,
           replyTarget
         )
       )
-      if (xpResult) {
-        const evoMsg = buildXpNotificationReply(input.channelId, tamer, xpResult, now + 2, replyTarget)
-        if (evoMsg) replies.push(evoMsg)
-      }
       return replies
     }
 
@@ -1566,6 +2130,12 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         const pending = tamer.pendingEvent
         const ev = getMicroEventById(pending.eventId)
         const targetDigimon = tamer.digimons.find((d) => d.uid === pending.digimonUid)
+        if (targetDigimon && isDigimonLocked(targetDigimon, now)) {
+          const lockedSpecies = getDigimonSpeciesById(targetDigimon.speciesId)!
+          saveDigibotSpaceState(input.roomId, state)
+          replies.push(buildLockedDigimonReply(input.channelId, targetDigimon, lockedSpecies, now, replyTarget))
+          return replies
+        }
         tamer.pendingEvent = undefined
 
         if (!ev) {
@@ -1648,6 +2218,11 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         return replies
       }
       const species = getDigimonSpeciesById(selected.speciesId)!
+      if (isDigimonLocked(selected, now)) {
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(buildLockedDigimonReply(input.channelId, selected, species, now, replyTarget))
+        return replies
+      }
 
       if (now - tamer.lastEventAt < MANUAL_EVENT_COOLDOWN_MS) {
         const waitSec = Math.ceil((MANUAL_EVENT_COOLDOWN_MS - (now - tamer.lastEventAt)) / 1000)
@@ -1710,7 +2285,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(
             input.channelId,
-            `Bits insuficientes! **${item.name}** custa **${item.price} Bits** (seu saldo: **${tamer.bits} Bits**). Fique em chamada ou intercepte anomalias para ganhar mais Bits.`,
+            `Bits insuficientes! **${item.name}** custa **${item.price} Bits** (seu saldo: **${tamer.bits} Bits**). Fique em chamada ou derrote anomalias em \`/battle\` para ganhar mais Bits.`,
             undefined,
             now + 1,
             replyTarget
@@ -1737,10 +2312,17 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
                 label:
                   item.kind === 'egg'
                     ? `Chocar ${item.name}`
+                    : item.kind === 'food'
+                    ? `Alimentar com ${item.name}`
                     : item.kind === 'consumable'
                     ? `Usar ${item.name}`
                     : `Equipar ${item.name}`,
-                command: item.kind === 'egg' ? `/hatch ${item.id}` : `/catalyst ${item.id}`,
+                command:
+                  item.kind === 'egg'
+                    ? `/hatch ${item.id}`
+                    : item.kind === 'food'
+                    ? `/care alimentar ${item.id}`
+                    : `/catalyst ${item.id}`,
                 variant: 'primary',
                 autoSubmit: true,
               },
@@ -1764,6 +2346,12 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       }
       const species = getDigimonSpeciesById(selected.speciesId)!
       const norm = normalizeDigimonName(args)
+
+      if (norm && isDigimonLocked(selected, now)) {
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(buildLockedDigimonReply(input.channelId, selected, species, now, replyTarget))
+        return replies
+      }
 
       if (!norm) {
         const equipped = getShopItemById(selected.equippedCatalyst)
@@ -1821,6 +2409,28 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         saveDigibotSpaceState(input.roomId, state)
         return replies
       }
+      if (item?.kind === 'food') {
+        if ((tamer.inventory[item.id] ?? 0) <= 0) {
+          replies.push(
+            makeBotReply(input.channelId, `Você não possui **${item.name}** na mochila. Compre em \`/shop\`.`, undefined, now + 1, replyTarget)
+          )
+          saveDigibotSpaceState(input.roomId, state)
+          return replies
+        }
+        if (tamer.lastCareAt > 0 && now - tamer.lastCareAt < CARE_COOLDOWN_MS) {
+          const waitLabel = formatCooldownLabel(CARE_COOLDOWN_MS - (now - tamer.lastCareAt)) || '5:00'
+          replies.push(
+            makeBotReply(input.channelId, `Aguarde **${waitLabel}** antes de cuidar do seu Digimon novamente.`, undefined, now + 1, replyTarget)
+          )
+          saveDigibotSpaceState(input.roomId, state)
+          return replies
+        }
+        consumeInventoryItem(tamer, item.id)
+        const feedMsg = feedDigimonWithItem(tamer, selected, species, item, now)
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(makeBotReply(input.channelId, feedMsg, undefined, now + 1, replyTarget))
+        return replies
+      }
       if (!item || !consumeInventoryItem(tamer, item.id)) {
         replies.push(
           makeBotReply(input.channelId, `Você não possui esse item na mochila. Compre em \`/shop\`.`, undefined, now + 1, replyTarget)
@@ -1868,6 +2478,13 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
     }
 
     if (command === 'dedigivolve') {
+      const preSelected = getSelectedDigimon(tamer)
+      if (preSelected && isDigimonLocked(preSelected, now)) {
+        const preSpecies = getDigimonSpeciesById(preSelected.speciesId)!
+        saveDigibotSpaceState(input.roomId, state)
+        replies.push(buildLockedDigimonReply(input.channelId, preSelected, preSpecies, now, replyTarget))
+        return replies
+      }
       const result = dedigivolveSelectedDigimon(tamer)
       if (!result) {
         replies.push(
@@ -1893,7 +2510,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           {
             title: `De-Digivolution: ${fromSpecies.name} → ${toSpecies.name}!`,
             description:
-              `**${toSpecies.name}** voltou ao estágio **${toSpecies.stage}** (Lv. ${result.newLevel}) com **Sincronia (ABI) ${result.newAbi}** e Estresse reduzido!\nAgora você pode treinar ou usar outro catalisador para seguir um novo galho da teia.`,
+              `**${toSpecies.name}** voltou ao estágio **${toSpecies.stage}** (Lv. ${result.newLevel}) com **Sincronia (ABI) ${result.newAbi}**, Estresse reduzido e emoções reiniciadas (Luz/Fúria/Harmonia/Sombra = 10)!\nAgora você pode treinar ou usar outro catalisador para seguir um novo galho da teia.`,
             color: '#4c6ef5',
             thumbnailUrl: getDigimonArtworkUrl(toSpecies),
             actions: [
@@ -1911,7 +2528,8 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
   // Mensagens normais no canal do bot contam apenas para Anomalias Digitais (XP e Bits vêm por tempo em chamada)
   state.messageCounter += 1
   if (!state.activeSpawn && state.messageCounter >= state.nextSpawnAtCount && now - state.lastSpawnAt >= AUTO_SPAWN_COOLDOWN_MS) {
-    const { spawn, species } = createWildSpawn(input.channelId, now, rng)
+    const referenceLevel = getReferenceTeamLevel(state, tamer)
+    const { spawn, species } = createWildSpawn(input.channelId, now, rng, referenceLevel)
     state.activeSpawn = spawn
     state.messageCounter = 0
     state.nextSpawnAtCount = 5 + Math.floor(rng() * 4)
@@ -1962,7 +2580,9 @@ export function processDigibotCallTick(input: ProcessDigibotCallTickInput): Chat
     if (!selected) continue
 
     const selectedSpecies = getDigimonSpeciesById(selected.speciesId)
-    if (selected.stress >= 80) {
+    if (isDigimonLocked(selected, now)) {
+      selected.highStressTicks = 0
+    } else if (selected.stress >= 80) {
       selected.highStressTicks += 1
       if (selected.highStressTicks >= 3) {
         selected.highStressTicks = 0
