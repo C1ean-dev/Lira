@@ -11,6 +11,7 @@ import {
   createVoxelParticlePool,
 } from './voxelProps'
 import { ACTION_DURATION, type VoxelDigimonAction, type VoxelRigController } from './voxelTypes'
+import { ellipsoid, voxelLine } from './voxelSculpt'
 
 const VOXEL_SIZE = 0.125
 
@@ -28,18 +29,9 @@ const PALETTE = {
 
 function buildKoromonHead(): VoxelGrid {
   const g = new VoxelGrid()
-  // Plump spherical pink body resting at y=0 (lower jaw carved out at front z=3..5, y=1..2)
-  g.box(-4, 2, -4, 4, 8, 4, PALETTE.pink)
-  g.box(-5, 3, -3, 5, 7, 3, PALETTE.pink)
-  g.box(-3, 9, -3, 3, 9, 3, PALETTE.pinkLight)
-  g.box(-3, 0, -3, 3, 1, 2, PALETTE.pinkDark)
-  // Bevel outer edges for smooth rounded silhouette
-  g.clear(-4, 8, -4)
-  g.clear(4, 8, -4)
-  g.clear(-4, 8, 4)
-  g.clear(4, 8, 4)
-  g.clear(-4, 2, -4)
-  g.clear(4, 2, -4)
+  ellipsoid(g, [0, 4.5, -0.5], [5.8, 4.8, 5], PALETTE.pink)
+  ellipsoid(g, [0, 8, -1], [3.8, 1.4, 3.4], PALETTE.pinkLight)
+  ellipsoid(g, [0, 1, -1], [4.4, 1.1, 3.3], PALETTE.pinkDark)
 
   // Upper mouth roof & cheek hinge stop before jaw
   g.box(-2, 3, 2, 2, 3, 4, PALETTE.mouthDark)
@@ -48,16 +40,13 @@ function buildKoromonHead(): VoxelGrid {
 
   // Large front-facing expressive red eyes (Koromon signature look in 3/4 view)
   for (const side of [-1, 1] as const) {
-    const cx = side * 2
-    g.box(cx - (side === 1 ? 0 : 1), 5, 4, cx + (side === 1 ? 1 : 0), 7, 4, PALETTE.pupil)
-    // Bright red iris + white glint on front face z=4
-    const ix = side * 2
-    g.set(ix, 6, 4, PALETTE.eyeRedDark)
-    g.set(ix, 5, 4, PALETTE.eyeRed)
-    g.set(ix + side, 5, 4, PALETTE.eyeRed)
-    g.set(ix + side, 6, 4, PALETTE.eyeRed)
-    g.set(ix, 7, 4, PALETTE.white)
-    g.set(ix + side, 7, 4, PALETTE.eyeRed)
+    const x = side * 2
+    ellipsoid(g, [x, 6, 3.8], [1.5, 2, 1.3], PALETTE.pupil)
+    g.set(x, 5, 5, PALETTE.eyeRed)
+    g.set(x + side, 6, 4, PALETTE.eyeRed)
+    g.set(x, 6, 5, PALETTE.eyeRedDark)
+    g.set(x, 7, 5, PALETTE.white)
+    g.set(side * 4, 4, 4, PALETTE.pinkDark)
   }
 
   return g
@@ -73,11 +62,11 @@ function buildKoromonLowerJaw(): VoxelGrid {
 
 function buildEar(side: 1 | -1): VoxelGrid {
   const g = new VoxelGrid()
-  // Long floppy ear curving outward & down from top-side of head
-  g.box(0, 0, -1, side * 1, 1, 1, PALETTE.pink)
-  g.box(side * 1, -2, -1, side * 2, 0, 1, PALETTE.pinkLight)
-  g.box(side * 2, -4, -1, side * 3, -1, 0, PALETTE.pink)
-  g.box(side * 2, -5, -1, side * 3, -5, 0, PALETTE.pinkDark)
+  voxelLine(g, [0, -1, 0], [side * 2, 2, -1], PALETTE.pink, 1.5)
+  voxelLine(g, [side * 2, 2, -1], [side * 4, 1, -2], PALETTE.pink, 1.45)
+  voxelLine(g, [side * 4, 1, -2], [side * 5, -3, -3], PALETTE.pinkDark, 1.15)
+  voxelLine(g, [side, 0, 1], [side * 4, 1, -1], PALETTE.pinkLight)
+  g.set(side * 5, -4, -3, PALETTE.pinkDark)
   return g
 }
 
@@ -86,6 +75,7 @@ export function createKoromonVoxelRig(): VoxelRigController {
     body: buildKoromonHead(),
     jaw: buildKoromonLowerJaw(),
     ears: buildEar,
+    earName: 'floppy-ear',
     bubbleColors: ['#FFFFFF', '#F9A8D4', '#EC4899'],
   })
 }
@@ -94,6 +84,9 @@ interface RoundVoxelDesign {
   body: VoxelGrid
   jaw: VoxelGrid
   ears?: (side: 1 | -1) => VoxelGrid
+  earName?: string
+  jawName?: string
+  crest?: { name: string; grid: VoxelGrid }
   bubbleColors: readonly [string, string, string]
   bubbleTravel?: number
 }
@@ -107,9 +100,15 @@ export function createRoundVoxelRig(design: RoundVoxelDesign): VoxelRigControlle
   const bodyGroup = new THREE.Group()
   bodyGroup.position.set(0, 0.5 * VOXEL_SIZE, 0)
   bodyGroup.add(buildVoxelMesh(design.body.toCells(), material, VOXEL_SIZE))
+  if (design.crest) {
+    const crest = buildVoxelMesh(design.crest.grid.toCells(), material, VOXEL_SIZE)
+    crest.name = design.crest.name
+    bodyGroup.add(crest)
+  }
   bodyRoot.add(bodyGroup)
 
   const lowerJaw = new THREE.Group()
+  if (design.jawName) lowerJaw.name = design.jawName
   lowerJaw.position.set(0, 2.2 * VOXEL_SIZE, 2.1 * VOXEL_SIZE)
   lowerJaw.add(buildVoxelMesh(design.jaw.toCells(), material, VOXEL_SIZE))
   bodyGroup.add(lowerJaw)
@@ -123,6 +122,7 @@ export function createRoundVoxelRig(design: RoundVoxelDesign): VoxelRigControlle
   rightEar.position.set(-3.4 * VOXEL_SIZE, 7.6 * VOXEL_SIZE, -0.5 * VOXEL_SIZE)
   if (design.ears) rightEar.add(buildVoxelMesh(design.ears(-1).toCells(), material, VOXEL_SIZE))
   bodyGroup.add(rightEar)
+  if (design.earName) leftEar.name = rightEar.name = design.earName
 
   const meatGroup = new THREE.Group()
   meatGroup.position.set(0, 3.8 * VOXEL_SIZE, 9.2 * VOXEL_SIZE)
