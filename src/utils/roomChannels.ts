@@ -108,14 +108,18 @@ const channelTypeOf = (id: string, botId?: string): ChannelType =>
 
 export function applyRoomChannels(current: Channel[], room: RoomChannel[]): Channel[] {
   const previous = new Map(current.map((c) => [c.id, c]))
-  const roomChannels: Channel[] = room.map((rc) => ({
-    id: rc.id,
-    name: rc.name,
-    type: channelTypeOf(rc.id, rc.botId),
-    description: rc.description,
-    botId: rc.botId,
-    unreadCount: previous.get(rc.id)?.unreadCount || 0,
-  }))
+  const roomChannels: Channel[] = room.map((rc) => {
+    const prev = previous.get(rc.id)
+    return {
+      id: rc.id,
+      name: rc.name,
+      type: channelTypeOf(rc.id, rc.botId),
+      description: rc.description,
+      botId: rc.botId,
+      unreadCount: prev?.unreadCount || 0,
+      ...(prev?.unreadMentionCount ? { unreadMentionCount: prev.unreadMentionCount } : {}),
+    }
+  })
   return [
     ...roomChannels,
     ...current.filter((c) => c.type === 'zone'),
@@ -141,7 +145,7 @@ export function getChannelMenu(
     items.push({ action: 'mark-read', label: 'Marcar como lido', disabled: !channel.unreadCount })
     items.push({
       action: 'toggle-mute',
-      label: ctx.isMuted ? 'Ativar notificações' : 'Silenciar canal (só @menções)',
+      label: ctx.isMuted ? 'Ativar notificações' : 'Silenciar canal',
     })
   }
   if (!ctx.canManage) {
