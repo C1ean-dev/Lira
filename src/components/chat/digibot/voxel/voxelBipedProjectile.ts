@@ -10,6 +10,7 @@ interface ProjectileDesign {
   size: number
   colors: readonly [core: string, mid: string, tip: string]
   joint: 'head' | 'torso' | 'hand'
+  hand?: 0 | 1
   origins: Point[]
   range: number
   arc?: number
@@ -19,7 +20,7 @@ interface ProjectileDesign {
 export function createVoxelBipedProjectile(design: ProjectileDesign) {
   return (effects: THREE.Group, parts: VoxelBipedParts, particles: VoxelParticlePool) => {
     const { head, torso, arms, jaw, wings } = parts
-    const anchor = design.joint === 'hand' ? arms[0] : parts[design.joint]
+    const anchor = design.joint === 'hand' ? arms[design.hand ?? 0] : parts[design.joint]
     const origin = new THREE.Vector3()
     const material = createEnergyMaterial(design.colors[2], 0.92)
     const first = buildVoxelMesh(design.grid.toCells(), material, design.size)

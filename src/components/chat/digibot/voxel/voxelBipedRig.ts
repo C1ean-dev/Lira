@@ -19,7 +19,7 @@ export interface VoxelBipedParts {
   head: THREE.Group
   jaw: THREE.Group
   arms: LimbPair
-  legs: LimbPair
+  legs?: LimbPair
   wings?: LimbPair
   tail?: THREE.Group
 }
@@ -56,9 +56,8 @@ export function createVoxelBipedRig(
   }
 
   const parts = build(body, addPart)
-  const { torso, head, jaw, arms, legs, wings, tail } = parts
+  const { torso, head, jaw, arms, legs = [], wings, tail } = parts
   const [leftArm, rightArm] = arms
-  const [leftLeg, rightLeg] = legs
   const meat = buildMeatMesh(material, voxelSize)
   meat.position.set(...mouth).multiplyScalar(voxelSize)
   meat.rotation.z = 0.2
@@ -164,7 +163,7 @@ export function createVoxelBipedRig(
         torso.rotation.z = tremor
         head.rotation.x = 0.11 * effort + 0.18 * pant
         jaw.rotation.x = 0.16 * effort + 0.24 * pant
-        leftLeg.rotation.x = rightLeg.rotation.x = -0.18 * effort
+        for (const leg of legs) leg.rotation.x = -0.18 * effort
         body.position.y = -0.045 * effort
         raiseArms(time < 2 ? 0.69 + 0.84 * effort : 0.24 * pant)
         bar.visible = time < 2
