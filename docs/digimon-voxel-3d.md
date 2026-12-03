@@ -278,32 +278,32 @@ Completa todas as rotas alternativas, sombrias e catalisadores da teia evolutiva
 Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) e suas respectivas linhas evolutivas.
 
 #### Linha Biyomon
-- [x] `#17` **Yokomon** (`In-Training` • `Data`) — slug: `Pyocomon` *(bulbo rosa com flor de lótus azul no topo; especial: bolhas)*
-- [x] `#18` **Biyomon** (`Rookie` • `Vaccine`) — slug: `Piyomon` *(ave rosa com penas ciano e bico dourado; especial: Spiral Twister)*
-- [x] `#19` **Birdramon** (`Champion` • `Data`) — slug: `Birdramon` *(ave flamejante alada; especial: Meteor Wing duplo)*
-- [x] `#20` **Garudamon** (`Ultimate` • `Vaccine`) — slug: `Garudamon` *(guerreiro aviário carmesim com faixas tribais; especial: Wing Blade)*
-- [x] `#21` **Phoenixmon** (`Mega` • `Vaccine`) — slug: `Hououmon` *(fênix sagrada dourada com 4 asas e Holy Ring; especial: Starlight Explosion)*
+- [x] `#17` **Yokomon** (`In-Training` • `Data`) — slug: `Pyocomon` *(bulbo rosa com tentáculos em forma de raízes e flor azul de pétalas abertas; especial: bolhas)*
+- [x] `#18` **Biyomon** (`Rookie` • `Vaccine`) — slug: `Piyomon` *(ave rosa com topete, asas em forma de mãos e cauda em leque com pontas ciano, bico curvo dourado e anel no tornozelo; especial: Spiral Twister)*
+- [x] `#19` **Birdramon** (`Champion` • `Data`) — slug: `Birdramon` *(ave flamejante com bico dentado, garras escuras e penas longas nas asas e na cauda; especial: Meteor Wing duplo)*
+- [x] `#20` **Garudamon** (`Ultimate` • `Vaccine`) — slug: `Garudamon` *(guerreiro aviário carmesim com manto de penas claras, faixa tribal e braços com garras; especial: Wing Blade)*
+- [x] `#21` **Phoenixmon** (`Mega` • `Vaccine`) — slug: `Hououmon` *(fênix sagrada com quatro asas douradas, crista rubra e dois Holy Rings; especial: Starlight Explosion)*
 
 #### Linha Tentomon
-- [x] `#22` **Motimon** (`In-Training` • `Data`) — slug: `Mochimon` *(mochi rosa com bracinhos curtos; especial: bolhas)*
-- [x] `#23` **Tentomon** (`Rookie` • `Vaccine`) — slug: `Tentomon` *(carapaça joaninha vermelha e olhos verdes; especial: Super Shocker)*
-- [x] `#24` **Kabuterimon** (`Champion` • `Vaccine`) — slug: `Kabuterimon` *(besouro azul com elmo de osso e chifre bifurcado; especial: Electro Shocker)*
-- [x] `#25` **MegaKabuterimon** (`Ultimate` • `Vaccine`) — slug: `Atlur_Kabuterimon_(Red)` *(carapaça carmesim e grande chifre dourado; especial: Horn Buster)*
-- [x] `#26` **HerculesKabuterimon** (`Mega` • `Vaccine`) — slug: `Herakle_Kabuterimon` *(armadura besouro dourada e pinças duplas; especial: Giga Blaster)*
+- [x] `#22` **Motimon** (`In-Training` • `Data`) — slug: `Mochimon` *(mochi rosa arredondado com saliências na base e bracinhos curtos; especial: bolhas)*
+- [x] `#23` **Tentomon** (`Rookie` • `Vaccine`) — slug: `Tentomon` *(carapaça vermelha arqueada com pintas escuras, abdômen dourado segmentado, olhos verdes e três pares de membros; especial: Super Shocker)*
+- [x] `#24` **Kabuterimon** (`Champion` • `Vaccine`) — slug: `Kabuterimon` *(besouro azul com elmo metálico, chifre bifurcado e dois pares de braços; especial: Electro Shocker)*
+- [x] `#25` **MegaKabuterimon** (`Ultimate` • `Vaccine`) — slug: `Atlur_Kabuterimon_(Red)` *(carapaça carmesim, antebraços robustos e chifre curvo de metal; especial: Horn Buster)*
+- [x] `#26` **HerculesKabuterimon** (`Mega` • `Vaccine`) — slug: `Herakle_Kabuterimon` *(besouro de armadura dourada com chifre central e grandes pinças laterais na cabeça; especial: Giga Blaster)*
 
 #### Linha Palmon
-- [x] `#27` **Tanemon** (`In-Training` • `Data`) — slug: `Tanemon` *(broto verde-menta com duas folhas; especial: bolhas)*
-- [x] `#28` **Palmon** (`Rookie` • `Data`) — slug: `Palmon` *(flor rosa no topo e garras de cipó roxas; especial: Poison Ivy)*
-- [x] `#29` **Togemon** (`Champion` • `Data`) — slug: `Togemon` *(cacto robusto com luvas de boxe vermelhas; especial: Needle Spray)*
-- [x] `#30` **Lillymon** (`Ultimate` • `Data`) — slug: `Lilimon` *(fada floral com asas de folha; especial: Flower Cannon)*
-- [x] `#31` **Rosemon** (`Mega` • `Data`) — slug: `Rosemon` *(vestido de pétalas carmesim, máscara e chicote; especial: Forbidden Temptation)*
+- [x] `#27` **Tanemon** (`In-Training` • `Data`) — slug: `Tanemon` *(bulbo verde-claro com quatro patas curtas e duas folhas largas; especial: bolhas)*
+- [x] `#28` **Palmon** (`Rookie` • `Data`) — slug: `Palmon` *(hibisco rosa aberto, pés em forma de raiz e garras de cipó roxas; especial: Poison Ivy)*
+- [x] `#29` **Togemon** (`Champion` • `Data`) — slug: `Togemon` *(cacto com nervuras, espinhos, topete laranja e luvas de boxe vermelhas; especial: Needle Spray)*
+- [x] `#30` **Lillymon** (`Ultimate` • `Data`) — slug: `Lilimon` *(fada com chapéu e saia de pétalas e quatro asas de folha; especial: Flower Cannon)*
+- [x] `#31` **Rosemon** (`Mega` • `Data`) — slug: `Rosemon` *(coroa de rosa carmesim, joia Tifaret no peito, manto e chicote de espinhos; especial: Forbidden Temptation)*
 
 #### Linha Gomamon
-- [x] `#32` **Bukamon** (`In-Training` • `Data`) — slug: `Pukamon` *(foca creme com moicano vermelho; especial: bolhas)*
-- [x] `#33` **Gomamon** (`Rookie` • `Vaccine`) — slug: `Gomamon` *(foca branca com marcas roxas e moicano laranja; especial: Marching Fishes)*
-- [x] `#34` **Ikkakumon** (`Champion` • `Vaccine`) — slug: `Ikkakumon` *(morsa ártica com juba laranja e chifre-arpão; especial: Harpoon Torpedo)*
-- [x] `#35` **Zudomon** (`Ultimate` • `Vaccine`) — slug: `Zudomon` *(guerreiro com casco de tartaruga e martelo de Thor; especial: Vulcan's Hammer)*
-- [x] `#36` **Vikemon** (`Mega` • `Data`) — slug: `Vikemon` *(viking peludo com elmo de chifres e mangual duplo; especial: Arctic Blizzard)*
+- [x] `#32` **Bukamon** (`In-Training` • `Data`) — slug: `Pukamon` *(filhote aquático creme com cauda longa, nadadeiras e crista avermelhada; especial: bolhas)*
+- [x] `#33` **Gomamon** (`Rookie` • `Vaccine`) — slug: `Gomamon` *(foca branca com manchas violetas, crista laranja e quatro nadadeiras com garras; especial: Marching Fishes)*
+- [x] `#34` **Ikkakumon** (`Champion` • `Vaccine`) — slug: `Ikkakumon` *(morsa ártica com pelo em camadas, presas curvas e chifre-arpão de mithril; especial: Harpoon Torpedo)*
+- [x] `#35` **Zudomon** (`Ultimate` • `Vaccine`) — slug: `Zudomon` *(guerreiro de pelo acobreado com casco espinhoso, chifre serrilhado e martelo de Thor; especial: Vulcan's Hammer)*
+- [x] `#36` **Vikemon** (`Mega` • `Data`) — slug: `Vikemon` *(viking com barba em mechas cristalinas, elmo de chifres e duas maças espinhadas nas costas; especial: Arctic Blizzard)*
 
 #### Linha Salamon / Gatomon (incluindo rota sombria)
 - [x] `#37` **Nyaromon** (`In-Training` • `Free`) — slug: `Nyaromon` *(gatinho amarelo com orelhas pontudas e cauda; especial: bolhas)*

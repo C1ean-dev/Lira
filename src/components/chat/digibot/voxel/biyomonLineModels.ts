@@ -2,140 +2,122 @@ import { createRoundVoxelRig } from './koromonModel'
 import { createVoxelBipedProjectile } from './voxelBipedProjectile'
 import { createVoxelBipedRig } from './voxelBipedRig'
 import { VoxelGrid } from './voxelBuilder'
+import { ellipsoid, named, sweptWing, voxelLine } from './voxelSculpt'
 
 type EnergyColors = readonly [core: string, mid: string, edge: string]
 
 export function createYokomonVoxelRig() {
-  const pink = '#F472B6'
-  const pinkLight = '#FBCFE8'
-  const pinkDark = '#DB2777'
-  const leaf = '#22C55E'
-  const leafDark = '#15803D'
-  const lotus = '#38BDF8'
-  const lotusDeep = '#2563EB'
-  const gold = '#FACC15'
-  const mouth = '#7F1D1D'
-  const tongue = '#FB7185'
+  const pink = '#E88DB8'
+  const light = '#F8BCD9'
+  const shade = '#BF6799'
+  const petal = '#6AABDF'
+  const body = ellipsoid(new VoxelGrid(), [0, 3.8, 0], [4.55, 3.9, 4.1], pink)
+  ellipsoid(body, [0, 2.6, 2.25], [3.62, 2.38, 2.25], light)
+  ellipsoid(body, [0, 7.3, -0.3], [2.8, 1.12, 2.45], '#77A36D')
 
-  const body = new VoxelGrid()
-    .box(-3, 1, -3, 3, 7, 3, pink)
-    .box(-4, 2, -2, 4, 6, 2, pink)
-    .box(-2, 7, -2, 2, 8, 2, pinkLight)
-    .box(-3, 0, -2, 3, 1, 2, pinkDark)
-    // Lower jaw pocket + smooth bulb cheek contour (flush at z=3)
-    .box(-1, 2, 2, 1, 2, 3, mouth)
-    .box(-2, 3, 3, 2, 4, 3, pinkLight)
-    // Green calyx + blooming blue lotus crown on head
-    .box(-2, 8, -2, 2, 8, 2, leaf)
-    .set(0, 9, 0, gold)
-    .set(-1, 9, 0, leafDark)
-    .set(1, 9, 0, leafDark)
-    .set(0, 9, -1, leafDark)
-    .set(0, 9, 1, leafDark)
-    .set(-1, 9, -1, lotusDeep)
-    .set(1, 9, -1, lotusDeep)
-    .set(-1, 9, 1, lotusDeep)
-    .set(1, 9, 1, lotusDeep)
-    .set(-2, 10, 0, lotus)
-    .set(2, 10, 0, lotus)
-    .set(0, 10, -2, lotus)
-    .set(0, 10, 2, lotus)
+  for (let index = 0; index < 8; index++) {
+    const angle = index * Math.PI / 4
+    const x = Math.cos(angle)
+    const z = Math.sin(angle)
+    const reaches = index % 2 === 0 ? 6.1 : 5.55
+    voxelLine(body, [x * 2, 1.2, z * 2], [x * 4.2, 1, z * 4.2], shade, 1.05)
+    voxelLine(body, [x * 4.2, 1, z * 4.2], [x * reaches, 0.4, z * reaches], pink)
+    body.set(x * reaches, 0, z * reaches, light)
 
-  for (const side of [-1, 1] as const) {
-    body.clear(side * 3, 7, -3)
-    // Root-like stubby bulb tentacles resting on ground
-    body.box(side * 3, 0, -2, side * 4, 0, 2, pinkDark)
-    body.set(side * 4, 0, 3, pink)
-    // Big expressive sky-blue eyes flush on z=3 face
-    body.box(side * 2, 4, 3, side * 3, 6, 3, '#0F172A')
-    body.set(side * 2, 4, 3, '#38BDF8')
-    body.set(side * 3, 4, 3, '#2563EB')
-    body.set(side * 2, 6, 3, '#FFFFFF')
-    body.set(side * 3, 5, 3, '#2563EB')
+    const tip = index % 2 === 0 ? 4.2 : 3.55
+    voxelLine(body, [x * 1.1, 8.0, z * 1.1 - 0.3], [x * 3, 9.35, z * 3 - 0.3], '#597EB7', 1.18)
+    voxelLine(body, [x * 2.35, 8.75, z * 2.35 - 0.3], [x * tip, 10.25, z * tip - 0.3], petal, 1.08)
+    body.set(x * tip, 10.75, z * tip - 0.3, '#B8DFF0')
   }
+  ellipsoid(body, [0, 8.65, -0.2], [1.65, 0.85, 1.65], '#F3D583')
+  body.set(0, 9, 0, '#FFEEAD')
 
-  const jaw = new VoxelGrid()
-    .box(-1, 0, 1, 1, 0, 1, '#E11D48')
-    .box(-1, 0, 0, 1, 0, 0, tongue)
-
-  const lotusPetal = (side: 1 | -1) =>
-    new VoxelGrid()
-      .box(0, 0, -1, side, 1, 1, lotusDeep)
-      .box(side, 1, -1, side * 2, 2, 1, lotus)
-      .set(side * 2, 3, 0, '#BAE6FD')
+  for (const side of [-1, 1]) {
+    ellipsoid(body, [side * 2.1, 4.15, 3.9], [1.04, 1.55, 0.98], '#473255')
+    body.set(side * 2, 3, 5, '#6CA6D8').set(side * 2, 4, 5, '#473255')
+      .set(side * 2, 5, 4, '#FFF5FC').set(side * 3, 2, 4, '#DE75A5')
+  }
+  body.box(-1, 2, 4, 1, 2, 4, '#813754')
+  const jaw = new VoxelGrid().box(-1, 0, 1, 1, 0, 2, '#9C466B').set(0, 0, 2, '#E994B4')
 
   return createRoundVoxelRig({
     body,
     jaw,
-    ears: lotusPetal,
     bubbleColors: ['#FFFFFF', '#FBCFE8', '#EC4899'],
     bubbleTravel: 7.5,
   })
 }
 
 export function createBiyomonVoxelRig() {
-  const size = 0.095
-  const pink = '#F472B6'
-  const pinkLight = '#FBCFE8'
-  const pinkDark = '#DB2777'
-  const cyan = '#38BDF8'
-  const blue = '#0284C7'
-  const beak = '#FACC15'
-  const gold = '#EAB308'
-  const dark = '#0F172A'
+  const size = 0.069
+  const pink = '#EB85AD'
+  const pinkLight = '#F7B2CC'
+  const pinkDark = '#B85285'
+  const cyan = '#73C9E3'
+  const blue = '#3A8EC4'
+  const gold = '#DA973E'
+  const yellow = '#F6CE65'
+  const dark = '#372646'
 
-  const torso = new VoxelGrid()
-    .box(-2, 0, -2, 2, 5, 2, pink)
-    .box(-3, 1, -1, 3, 4, 2, pink)
-    .box(-2, 2, 2, 2, 5, 3, pinkLight)
-    .box(-1, 5, -1, 1, 6, 1, pink)
+  const torso = ellipsoid(new VoxelGrid(), [0, 3.6, -0.35], [4.35, 4.05, 3.55], pink)
+  ellipsoid(torso, [0, 3.4, 1.8], [3.2, 3.05, 2.02], pinkLight)
+  voxelLine(torso, [0, 4.6, 3.5], [0, 6.9, 2.1], '#F9C4D6', 1.1)
 
-  const head = new VoxelGrid()
-    .box(-3, 0, -2, 3, 4, 2, pink)
-    .box(-2, 4, -2, 2, 5, 2, pinkLight)
-    .box(-2, 1, 2, 2, 3, 3, pinkLight)
-    // Hooked yellow beak
-    .box(-1, 1, 4, 1, 2, 5, beak)
-    .set(0, 1, 6, gold)
-    // Signature crest feather tipped in cyan
-    .box(0, 5, 0, 0, 7, 1, pinkDark)
-    .box(0, 7, -1, 0, 8, 0, cyan)
-    .set(0, 8, -2, blue)
+  const head = ellipsoid(new VoxelGrid(), [0, 2.75, 0.3], [5.25, 5.1, 4.75], pink)
+  ellipsoid(head, [0, 1.4, 2.8], [4.55, 3.3, 2.55], pinkLight)
+  const crest = voxelLine(new VoxelGrid(), [0, 6.1, 0], [0, 9.2, -0.4], pinkDark, 1.55)
+  voxelLine(crest, [0, 8.2, 0], [0, 10.55, -1.2], pink, 1.22)
+  voxelLine(crest, [0, 10.2, -1.2], [-0.7, 11.5, -3.1], cyan, 1.12)
+  voxelLine(crest, [-0.7, 11.5, -3.1], [-1.6, 11.25, -4.65], blue)
 
   for (const side of [-1, 1]) {
-    head.box(side * 2, 2, 3, side * 3, 4, 3, dark)
-    head.set(side * 2, 2, 3, '#38BDF8')
-    head.set(side * 3, 2, 3, '#1D4ED8')
-    head.set(side * 2, 4, 3, '#FFFFFF')
+    ellipsoid(head, [side * 2.8, 3.1, 4.2], [1.63, 2.28, 1.31], dark)
+    ellipsoid(head, [side * 2.78, 2.8, 4.8], [1.28, 1.65, 1.1], blue)
+    head.set(side * 3, 2, 6, cyan).set(side * 2, 3, 6, dark)
+      .set(side * 3, 3, 6, dark).set(side * 2, 4, 6, '#FFFAFC')
+    voxelLine(head, [side * 3.6, 1, 4.35], [side * 4.65, 0.7, 3.4], '#DA709E')
+    voxelLine(crest, [side, 6.65, 0], [side * 2.4, 8.95, -1.3], pinkLight, 1.07)
+    voxelLine(crest, [side * 2.4, 8.95, -1.3], [side * 3.21, 9.4, -2.7], cyan)
   }
 
-  const jaw = new VoxelGrid()
-    .box(-1, -1, 0, 1, 0, 4, gold)
-    .set(0, 0, 2, '#FB7185')
+  const beak = ellipsoid(new VoxelGrid(), [0, 0.65, 1.1], [2.4, 1.7, 2.6], yellow)
+  voxelLine(beak, [0, 1, 2], [0, 0, 3.8], '#FFE298', 1.08)
+  beak.set(0, -1, 4, gold)
+  const jaw = ellipsoid(new VoxelGrid(), [0, 0, 1.35], [1.87, 0.75, 2.25], gold)
 
-  const wingArm = (side: number) =>
-    new VoxelGrid()
-      .box(0, -3, -1, side * 2, 0, 1, pink)
-      .box(side * 2, -4, -1, side * 3, -1, 1, pinkLight)
-      .box(side * 2, -5, -1, side * 3, -4, 1, cyan)
-      .set(side * 3, -5, 0, blue)
-
-  const foot = (hasBand: boolean) => {
-    const g = new VoxelGrid()
-      .box(-1, -3, -1, 1, 0, 1, beak)
-      .box(-1, -4, -1, 1, -4, 2, gold)
-      .set(-1, -4, 3, '#FEF08A')
-      .set(1, -4, 3, '#FEF08A')
-    if (hasBand) g.box(-1, -2, -1, 1, -2, 1, '#94A3B8')
-    return g
+  const wingArm = (side: number) => {
+    const wing = ellipsoid(new VoxelGrid(), [side * 1.1, -1.9, -0.1], [2.0, 3.35, 1.8], pink)
+    for (const [offset, tipY, tipZ] of [[0, -6, 2], [1, -7, 0], [2, -5, -2]]) {
+      const tipX = side * (offset + 2)
+      voxelLine(wing, [side * 1.65, -2.9, 0], [tipX, tipY + 1, tipZ], pinkLight, 1.18)
+      voxelLine(wing, [tipX, tipY + 1, tipZ], [tipX, tipY, tipZ], cyan, 1.05)
+      wing.set(tipX, tipY, tipZ - 1, blue)
+    }
+    return wing
   }
+
+  const foot = () => {
+    const leg = voxelLine(new VoxelGrid(), [0, 0, -0.35], [0, -5.2, 0.3], gold, 1.12)
+    ellipsoid(leg, [0, -5.15, 0.95], [1.8, 1.3, 1.95], yellow)
+    for (const toe of [-1, 0, 1]) {
+      const tip = 4 - Math.abs(toe)
+      voxelLine(leg, [toe, -5, 1], [toe * 2, -6, tip], yellow)
+      leg.set(toe * 2, -6, tip + 1, '#FFF1CF')
+    }
+    return leg
+  }
+  const ankleRing = ellipsoid(new VoxelGrid(), [0, 0, 0], [1.65, 0.7, 1.65], '#A7ACBE')
+  ankleRing.set(-1, 0, 1, '#DCE0E9').set(0, 0, 1, '#C8CAD6')
 
   const tail = new VoxelGrid()
-    .box(-1, 0, -3, 1, 1, 0, pink)
-    .box(-1, 1, -5, 1, 2, -3, pinkDark)
-    .set(-1, 2, -6, cyan)
-    .set(1, 2, -6, cyan)
-    .set(0, 3, -6, blue)
+  for (const feather of [-1, 0, 1]) {
+    const x = feather * 3
+    const tipY = 4 - Math.abs(feather)
+    const tipZ = -8 + Math.abs(feather)
+    voxelLine(tail, [feather, 0, 0], [x, tipY - 1, tipZ + 2], feather === 0 ? pinkLight : pinkDark, 1.28)
+    voxelLine(tail, [x, tipY - 1, tipZ + 2], [x, tipY, tipZ], cyan, 1.12)
+    tail.set(x, tipY, tipZ - 1, blue)
+  }
 
   const twister = new VoxelGrid()
   for (let y = -3; y <= 3; y++) {
@@ -146,23 +128,29 @@ export function createBiyomonVoxelRig() {
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 4.5, 0], torso)
-      const h = add(t, [0, 6.2, 0.3], head)
-      const j = add(h, [0, 0.4, 1.1], jaw)
+      const t = add(body, [0, 6.5, 0], torso)
+      const h = add(t, [0, 7.6, 0.45], head)
+      named(add(h, [0, 0, 0], crest), 'crest-feathers')
+      named(add(h, [0, 0, 4.65], beak), 'hooked-beak')
+      const rightFoot = add(body, [2.35, 6.5, 0.25], foot())
+      named(add(rightFoot, [0, -2, 0], ankleRing), 'ankle-ring')
       return {
         torso: t,
         head: h,
-        jaw: j,
-        arms: [add(t, [3.1, 4.2, 0], wingArm(1)), add(t, [-3.1, 4.2, 0], wingArm(-1))],
-        legs: [add(body, [2.0, 4.5, 0.1], foot(true)), add(body, [-2.0, 4.5, 0.1], foot(false))],
-        tail: add(t, [0, 1.4, -2.2], tail),
+        jaw: add(h, [0, -1.34, 4.6], jaw),
+        arms: [
+          named(add(t, [3.35, 5.45, 0.1], wingArm(1)), 'feathered-wing'),
+          named(add(t, [-3.35, 5.45, 0.1], wingArm(-1)), 'feathered-wing'),
+        ],
+        legs: [rightFoot, add(body, [-2.35, 6.5, 0.25], foot())],
+        tail: named(add(t, [0, 1.5, -2.75], tail), 'fan-tail'),
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.5, 8.0],
-      chest: [0, 9.2, 8.8],
-      grip: [0, 3.0, 7.8],
+      mouth: [0, -0.65, 9.6],
+      chest: [0, 10.3, 7.7],
+      grip: [0, 3.6, 7.6],
       special: createVoxelBipedProjectile({
         grid: twister,
         size,
@@ -195,14 +183,14 @@ interface AvianDesign {
 const BIRDRAMON: AvianDesign = {
   tier: 'champion',
   voxelSize: 0.076,
-  primary: '#EA580C',
-  secondary: '#F97316',
-  deep: '#9A3412',
-  belly: '#FEF3C7',
-  beak: '#FACC15',
-  crest: '#FDE047',
-  claw: '#FFFBEB',
-  eye: '#38BDF8',
+  primary: '#E56A2D',
+  secondary: '#FA9340',
+  deep: '#9F3830',
+  belly: '#FFB45C',
+  beak: '#F3B954',
+  crest: '#FFE099',
+  claw: '#564354',
+  eye: '#72C5DA',
   energy: ['#FFFBEB', '#FDBA74', '#DC2626'],
   origins: [
     [0.24, 0.48, 0.56],
@@ -214,14 +202,14 @@ const BIRDRAMON: AvianDesign = {
 const GARUDAMON: AvianDesign = {
   tier: 'ultimate',
   voxelSize: 0.079,
-  primary: '#DC2626',
-  secondary: '#EF4444',
-  deep: '#7F1D1D',
-  belly: '#FEF3C7',
-  beak: '#F59E0B',
-  crest: '#FACC15',
-  claw: '#FFFBEB',
-  eye: '#38BDF8',
+  primary: '#B4414B',
+  secondary: '#D45A55',
+  deep: '#763344',
+  belly: '#F3DFCD',
+  beak: '#DCA454',
+  crest: '#F7C66B',
+  claw: '#3E3546',
+  eye: '#C9E7F3',
   energy: ['#FFFBEB', '#F97316', '#DC2626'],
   origins: [[0, 0.54, 0.6]],
   spin: 5,
@@ -230,130 +218,137 @@ const GARUDAMON: AvianDesign = {
 const PHOENIXMON: AvianDesign = {
   tier: 'mega',
   voxelSize: 0.074,
-  primary: '#F59E0B',
-  secondary: '#FBBF24',
-  deep: '#B45309',
-  belly: '#FEF08A',
-  beak: '#FDE047',
-  crest: '#DC2626',
-  claw: '#FFFBEB',
-  eye: '#38BDF8',
+  primary: '#D8A147',
+  secondary: '#F0BE55',
+  deep: '#AB6842',
+  belly: '#FFDA76',
+  beak: '#E4AD5D',
+  crest: '#B94749',
+  claw: '#F6E2B6',
+  eye: '#82B1CF',
   energy: ['#FFFFFF', '#FDE047', '#F59E0B'],
   origins: [[0, 0.56, 0.6]],
   spin: 2.5,
 }
 
 function avianTorso(d: AvianDesign): VoxelGrid {
-  const g = new VoxelGrid()
-    .box(-3, 0, -2, 3, 8, 2, d.primary)
-    .box(-4, 5, -2, 4, 8, 2, d.secondary)
-    .box(-2, 8, -1, 2, 10, 1, d.primary)
-    .box(-2, 1, 3, 2, 7, 3, d.belly)
-
-  if (d.tier === 'ultimate') {
-    // Garudamon dark tribal chest harness & crimson torso
-    g.box(-3, 4, 3, 3, 6, 3, '#1E293B')
-      .box(-2, 1, 3, 2, 4, 3, d.deep)
-      .set(0, 5, 4, d.crest)
-  } else if (d.tier === 'mega') {
-    // Phoenixmon Holy Ring & crimson jewel chest
-    g.box(-1, 3, 4, 1, 6, 4, d.crest)
-      .box(-2, 0, 3, 2, 1, 3, '#FDE047')
-      .set(0, 5, 4, '#FFFFFF')
+  const warrior = d.tier === 'ultimate'
+  const width = warrior ? 5.25 : 4.1
+  const g = ellipsoid(new VoxelGrid(), [0, 4.7, -0.3], [width, 5.25, warrior ? 3.15 : 3.95], d.primary)
+  ellipsoid(g, [0, 7.2, 0.3], [warrior ? 5.6 : 3.5, 3.15, 2.8], d.secondary)
+  ellipsoid(g, [0, 4.75, 2.18], [3.28, 4.12, 2.08], d.belly)
+  if (warrior) {
+    ellipsoid(g, [0, 1.1, 0.4], [3.47, 2.9, 2.8], d.deep)
+    for (const side of [-1, 1]) {
+      voxelLine(g, [side * 1.2, 8.8, 1.5], [side * 4.8, 8.15, 2.45], d.belly, 1.29)
+      voxelLine(g, [side * 4.5, 8.25, 2.48], [side * 5.39, 6.15, 2.75], '#B9A4A9', 1.15)
+    }
   } else {
-    // Birdramon blazing orange chest plumage
-    g.box(-2, 3, 3, 2, 7, 3, d.secondary)
-      .box(-1, 4, 4, 1, 6, 4, d.crest)
+    voxelLine(g, [0, 5.6, 3.7], [0, 9.25, 1.5], d.belly, 1.58)
+    for (const side of [-1, 1]) {
+      voxelLine(g, [side * 3.35, 5.1, 0.65], [side * 1.2, 1.25, 2.85], d.secondary, 1.12)
+      voxelLine(g, [side * 3.5, 3.85, -0.15], [side * 1.5, 0.65, 1.7], d.deep)
+    }
+    if (d.tier === 'mega') g.set(0, 7, 4, d.crest).set(0, 6, 5, '#E36652')
   }
-
   return g
 }
 
-function avianHead(d: AvianDesign): VoxelGrid {
-  const g = new VoxelGrid()
-    .box(-2, 0, -3, 2, 5, 2, d.primary)
-    .box(-2, 1, 3, 2, 3, 4, d.beak)
-    .box(-1, 2, 4, 1, 3, 6, d.beak)
-    .box(0, 1, 6, 0, 2, 7, d.crest)
-    .box(-1, 5, -4, 1, 7, -1, d.secondary)
-    .box(0, 7, -6, 0, 9, -3, d.crest)
-
+function garudaHarness(d: AvianDesign) {
+  const grid = new VoxelGrid()
   for (const side of [-1, 1]) {
-    g.box(side * 2, 3, 2, side * 2, 4, 3, '#0F172A')
-    g.set(side * 2, 4, 3, d.eye)
-    // Fierce crest horns / helmet side plumes
-    g.box(side * 2, 5, -2, side * 3, 7, 0, d.crest)
+    voxelLine(grid, [side * 3.8, 7.7, 3.05], [0, 4.6, 4.4], '#392F43', 1.05)
+    voxelLine(grid, [side * 3.6, 7.3, 3.15], [side * 0.6, 4.5, 4.48], '#557C8D')
+    grid.set(side * 2, 6, 4, d.crest)
   }
+  grid.set(0, 4, 5, '#78A8B0').set(0, 5, 5, d.crest).box(-2, 1, 2, 2, 1, 3, '#372E42')
+  return grid
+}
 
-  if (d.tier === 'mega') {
-    // Phoenixmon golden crown helmet with ruby gem (above eyes at y=5..6)
-    g.box(-2, 5, 1, 2, 6, 3, '#FDE047')
-      .set(0, 5, 4, d.crest)
+function avianHead(d: AvianDesign): VoxelGrid {
+  const sacred = d.tier === 'mega'
+  const warrior = d.tier === 'ultimate'
+  const skull = sacred ? '#E9DBB9' : d.primary
+  const g = ellipsoid(new VoxelGrid(), [0, 2.3, -0.3], [3.35, 3.75, 3.42], skull)
+  ellipsoid(g, [0, 1.82, 3.4], [2.5, 1.6, 2.6], d.beak)
+  voxelLine(g, [0, 2.1, 4.2], [0, 1.9, sacred ? 5.8 : 6.65], d.beak, 1.18)
+  g.set(0, 1, sacred ? 6 : 7, d.deep)
+  voxelLine(g, [0, 4.1, 0.85], [0, 6.7, -2.8], sacred ? d.crest : d.secondary, 1.42)
+  voxelLine(g, [0, 6.6, -2.8], [0, 8.35, -6.35], d.crest, 1.12)
+  for (const side of [-1, 1]) {
+    ellipsoid(g, [side * 2.25, 3, 2.55], [1.48, 1.3, 1.25], warrior ? '#40526E' : '#583D42')
+    g.set(side * 2, 3, 4, d.eye).set(side * 3, 3, 3, '#2D2736')
+    voxelLine(g, [side * 1.75, 4, 1.3], [side * 3.3, 4.35, -0.9], skull, 1.12)
+    voxelLine(g, [side * 2.15, 3.8, 0.65], [side * 4.15, 5.78, -3.55], warrior ? d.belly : d.secondary, 1.17)
+    voxelLine(g, [side * 3.57, 5.15, -2.5], [side * 4.65, 6.0, -4.25], d.crest)
+    if (d.tier === 'champion') {
+      g.set(side * 2, 0, 4, '#FFF0D0').set(side, 0, 5, '#FFF0D0')
+      g.set(side, 0, 6, '#FFF0D0')
+    }
+  }
+  if (sacred) {
+    voxelLine(g, [-2.1, 4.35, 2.4], [2.1, 4.35, 2.4], '#FFE0A0')
+    g.set(0, 4, 4, d.crest).set(0, 5, 3, '#E57260')
   }
   return g
 }
 
 function avianArm(d: AvianDesign, side: number): VoxelGrid {
-  if (d.tier === 'ultimate') {
-    // Muscular crimson warrior arm + tribal band + 3 claws
-    return new VoxelGrid()
-      .box(-1, -4, -1, 1, 1, 1, d.primary)
-      .box(-1, -7, 0, 1, -4, 2, d.deep)
-      .box(-1, -6, 0, 1, -5, 2, d.belly)
-      .set(-1, -7, 3, d.claw)
-      .set(0, -7, 3, d.claw)
-      .set(1, -7, 3, d.claw)
+  if (d.tier !== 'ultimate') {
+    return voxelLine(new VoxelGrid(), [0, 0, 0], [side * 1.5, -2.7, -0.75], d.primary, 1.18)
   }
-  // Small secondary bird wing-arm for Birdramon / Phoenixmon
-  return new VoxelGrid()
-    .box(0, -3, -1, side, 0, 1, d.primary)
-    .box(side, -4, -1, side * 2, -2, 1, d.secondary)
-    .set(side * 2, -5, 0, d.crest)
+  const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 1.1, -4.2, -0.05], d.primary, 1.79)
+  ellipsoid(g, [side * 0.7, -0.7, 0.15], [2.15, 2, 1.95], d.secondary)
+  voxelLine(g, [side * 1.1, -3.95, 0.05], [side * 1.38, -6.1, 1.55], d.deep, 1.68)
+  ellipsoid(g, [side * 1.35, -5.13, 1.05], [1.85, 0.85, 1.85], d.belly)
+  for (const x of [-1, 0, 1]) {
+    voxelLine(g, [side + x, -6.1, 2.1], [side + x, -7.7, 3.2], d.beak)
+    g.set(side + x, -8, 3, d.claw)
+  }
+  g.set(0, -6, 3, d.beak)
+  return g
 }
 
-function avianLeg(d: AvianDesign): VoxelGrid {
-  const g = new VoxelGrid()
-    .box(-1, -4, -1, 1, 0, 1, d.deep)
-    .box(-1, -6, -1, 1, -4, 1, d.beak)
-    .box(-1, -7, -1, 1, -6, 3, d.beak)
-    .set(-1, -7, 4, d.claw)
-    .set(0, -7, 4, d.claw)
-    .set(1, -7, 4, d.claw)
+function avianLeg(d: AvianDesign, side: number): VoxelGrid {
+  const g = ellipsoid(new VoxelGrid(), [side * 0.36, -0.8, 0], [1.87, 2.83, 1.94], d.primary)
+  voxelLine(g, [0, -1.2, -0.65], [side * 0.4, -4.6, 0.1], d.deep, 1.21)
+  voxelLine(g, [side * 0.4, -3.45, 0.1], [side * 0.27, -6.15, 1.1], d.beak, 1.13)
+  ellipsoid(g, [side * 0.21, -6.02, 1.54], [1.75, 1.32, 2.03], d.beak)
+  for (const toe of [-1, 0, 1]) {
+    const reach = 5 - Math.abs(toe)
+    voxelLine(g, [toe, -6, 2], [toe * 2, -6, reach], d.beak)
+    g.set(toe * 2, -7, reach + 1, d.claw)
+  }
+  g.set(side, -6, -1, d.claw)
   if (d.tier === 'ultimate') {
-    g.box(-1, -4, -1, 1, -3, 1, d.belly)
-  } else if (d.tier === 'mega') {
-    // Golden Holy Ring around ankle
-    g.box(-1, -4, -1, 1, -4, 1, '#FDE047')
+    voxelLine(g, [-1.05, -2.05, 1], [1.05, -2.05, 1], d.belly, 1.08)
   }
   return g
 }
 
-function avianWing(d: AvianDesign, side: number): VoxelGrid {
-  const g = new VoxelGrid()
-  const tiers = d.tier === 'mega' ? 2 : 1
-  for (let tier = 0; tier < tiers; tier++) {
-    const span = (d.tier === 'champion' ? 13 : 12) - tier * 3
-    for (let x = 0; x <= span; x++) {
-      const y = Math.floor(x * (0.68 - tier * 0.3)) - tier * 4
-      const z = -Math.floor(x / 4) - tier
-      const bottom = y - Math.min(x + 2, 5) + (x > 5 ? x % 2 : 0)
-      g.box(side * x, bottom, z, side * x, y, z, tier === 1 ? d.crest : d.secondary)
-      g.set(side * x, y, z, d.tier === 'mega' ? '#FEF08A' : d.crest)
-      g.set(side * x, bottom, z, tier === 1 ? '#DC2626' : d.deep)
-    }
+function avianWing(d: AvianDesign, side: number, lower = false): VoxelGrid {
+  const span = lower ? 12 : d.tier === 'ultimate' ? 14 : 17
+  const rise = lower ? 2 : d.tier === 'ultimate' ? 7 : 11
+  const tip = d.tier === 'mega' ? '#FFE7A0' : d.crest
+  const g = sweptWing(side, span, rise, lower ? 6 : 8, d.primary, d.secondary, tip, 'feather')
+  for (let x = 3; x <= span; x += 2) {
+    const y = Math.round(rise * Math.sin(x / span * Math.PI * 0.58))
+    const z = -Math.floor(x * 0.37)
+    const arrow = Math.min(5, span - x + 2)
+    voxelLine(g, [side * x, y - 2, z], [side * (x + 1), y - arrow - 2, z - 2], d.secondary, 1.18)
+    voxelLine(g, [side * (x + 1), y - arrow - 1, z - 2], [side * (x + 3), y - arrow - 3, z - 4], lower ? d.deep : tip)
   }
   return g
 }
 
 function avianTail(d: AvianDesign): VoxelGrid {
   const g = new VoxelGrid()
-  for (let x = -2; x <= 2; x++) {
-    const end = -9 + Math.abs(x)
-    g.box(x, -1, end, x, 0, -2, d.primary)
-    g.set(x, 0, end, d.crest)
-    if (d.tier === 'mega' && Math.abs(x) <= 1) {
-      g.box(x, 1, end - 2, x, 1, end, '#DC2626')
-    }
+  const length = d.tier === 'mega' ? 13 : d.tier === 'champion' ? 10 : 7
+  for (const ray of [-2, -1, 0, 1, 2]) {
+    const x = ray * 2
+    const end = -length + Math.abs(ray)
+    voxelLine(g, [ray, 0, 0], [x, Math.abs(ray) - 1, end + 2], ray % 2 === 0 ? d.primary : d.deep, 1.13)
+    voxelLine(g, [x, Math.abs(ray) - 1, end + 2], [x + Math.sign(ray), Math.abs(ray) - 2, end], d.crest)
   }
   return g
 }
@@ -389,39 +384,59 @@ function avianEffect(d: AvianDesign): VoxelGrid {
     .set(0, 4, 0, edge)
 }
 
+function phoenixRing() {
+  const ring = new VoxelGrid()
+  for (let step = 0; step < 24; step++) {
+    const angle = (step * Math.PI) / 12
+    const x = Math.cos(angle) * 2.15
+    const z = Math.sin(angle) * 2.1
+    ring.set(x, 0, z, '#B87932').set(x, 1, z, '#F8D785')
+  }
+  return ring.set(0, 0, 2, '#7FB3CA')
+}
+
 function createAvianVoxelRig(d: AvianDesign) {
+  const sacred = d.tier === 'mega'
+  const warrior = d.tier === 'ultimate'
+  const wingName = sacred ? 'golden-wing' : d.tier === 'champion' ? 'meteor-wing' : 'warrior-wing'
   return createVoxelBipedRig(
     (body, add) => {
       const torso = add(body, [0, 7.5, 0], avianTorso(d))
-      const head = add(torso, [0, 10.2, 0.8], avianHead(d))
+      const head = add(torso, [0, warrior ? 10.15 : 9.75, warrior ? 0.9 : 1.88], avianHead(d))
       const jaw = add(
         head,
-        [0, 0.6, 1.3],
-        new VoxelGrid().box(-1, -1, 0, 1, 0, 4, d.beak).set(0, 0, 3, '#8E2B2B')
+        [0, -0.45, 2.9],
+        ellipsoid(new VoxelGrid(), [0, 0, 1.65], [1.6, 0.85, 2.15], d.beak).set(0, 0, 3, '#8E453B')
       )
+      const arm = (side: number) => named(
+        add(torso, [side * (warrior ? 4.45 : 3), warrior ? 7.25 : 6.3, 0.35], avianArm(d, side)),
+        warrior ? 'warrior-arm' : 'shoulder-plumage'
+      )
+      const leg = (side: number) => {
+        const foot = add(body, [side * (warrior ? 3.3 : 2.65), 7.5, 0], avianLeg(d, side))
+        if (sacred) named(add(foot, [0, -4.3, 0.05], phoenixRing()), 'holy-ring')
+        return foot
+      }
+      const wing = (side: number) => {
+        const upper = named(add(torso, [side * 2.9, 8.1, -3.25], avianWing(d, side)), wingName)
+        if (sacred) named(add(upper, [side * 0.85, -3.9, 0.85], avianWing(d, side, true)), wingName)
+        return upper
+      }
+      if (warrior) named(add(torso, [0, 0, 0], garudaHarness(d)), 'tribal-harness')
 
       return {
         torso,
         head,
         jaw,
-        arms: [
-          add(torso, [3.5, 6.2, 0.4], avianArm(d, 1)),
-          add(torso, [-3.5, 6.2, 0.4], avianArm(d, -1)),
-        ],
-        legs: [
-          add(body, [2.5, 7.5, 0], avianLeg(d)),
-          add(body, [-2.5, 7.5, 0], avianLeg(d)),
-        ],
-        wings: [
-          add(torso, [2.9, 8.0, -3.2], avianWing(d, 1)),
-          add(torso, [-2.9, 8.0, -3.2], avianWing(d, -1)),
-        ],
-        tail: add(torso, [0, 1.8, -2.5], avianTail(d)),
+        arms: [arm(1), arm(-1)],
+        legs: [leg(1), leg(-1)],
+        wings: [wing(1), wing(-1)],
+        tail: add(torso, [0, 1.8, -3.65], avianTail(d)),
       }
     },
     {
       voxelSize: d.voxelSize,
-      mouth: [0, 0.55, 9.0],
+      mouth: [0, 0.45, 8.3],
       chest: [0, 13.0, 10.4],
       grip: [0, 3.6, 9.2],
       special: createVoxelBipedProjectile({
