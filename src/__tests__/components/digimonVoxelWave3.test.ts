@@ -12,6 +12,52 @@ function visibleBounds(part: Object3D) {
 
 describe('Wave 3 voxel Digimon', () => {
   it.each([
+    ['Tanemon', 0.58, 0.56],
+    ['Pukamon', 0.6, 0.75],
+  ])('grounds %s and gives its new silhouette depth', (imageSlug, width, depth) => {
+    const rig = createVoxelRigForSpecies({ imageSlug })!
+    try {
+      rig.root.updateMatrixWorld(true)
+      const bounds = visibleBounds(rig.root)
+      expect(bounds.min.y).toBeCloseTo(0)
+      expect(bounds.max.x).toBeGreaterThan(width)
+      expect(bounds.min.z).toBeLessThan(-depth)
+    } finally {
+      rig.dispose()
+    }
+  })
+
+  it.each([
+    ['Palmon', 'hibiscus', 1, 0.65],
+    ['Palmon', 'vine-claws', 2, 0.5],
+    ['Togemon', 'boxing-glove', 2, 0.45],
+    ['Lilimon', 'leaf-wing', 4, 0.38],
+    ['Rosemon', 'tifaret', 1, 0.13],
+    ['Rosemon', 'thorn-whip', 1, 0.65],
+    ['Gomamon', 'dorsal-crest', 1, 0.48],
+    ['Gomamon', 'clawed-flipper', 4, 0.42],
+    ['Ikkakumon', 'mithril-horn', 1, 0.48],
+    ['Ikkakumon', 'walrus-tusk', 2, 0.24],
+    ['Zudomon', 'shell-armor', 1, 0.85],
+    ['Zudomon', 'thor-hammer', 1, 0.65],
+    ['Vikemon', 'back-morningstar', 2, 0.7],
+    ['Vikemon', 'crystal-beard', 1, 0.45],
+  ] as const)('grounds %s and gives it visible geometry for %s', (imageSlug, name, count, extent) => {
+    const rig = createVoxelRigForSpecies({ imageSlug })!
+    try {
+      rig.root.updateMatrixWorld(true)
+      expect(visibleBounds(rig.root).min.y).toBeCloseTo(0)
+      const parts = rig.root.getObjectsByProperty('name', name)
+      expect(parts).toHaveLength(count)
+      for (const part of parts) {
+        expect(visibleBounds(part).getSize(new Vector3()).length()).toBeGreaterThan(extent)
+      }
+    } finally {
+      rig.dispose()
+    }
+  })
+
+  it.each([
     ['Pyocomon', 0.78, 0.5],
     ['Mochimon', 0.66, 0.62],
   ])('grounds %s and gives it volume beyond a rectangular body', (imageSlug, width, depth) => {
