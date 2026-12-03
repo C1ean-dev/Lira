@@ -2,6 +2,7 @@ import { createRoundVoxelRig } from './koromonModel'
 import { createVoxelBipedProjectile } from './voxelBipedProjectile'
 import { createVoxelBipedRig } from './voxelBipedRig'
 import { VoxelGrid } from './voxelBuilder'
+import { ellipsoid, named, voxelLine } from './voxelSculpt'
 
 type EnergyColors = readonly [core: string, mid: string, edge: string]
 
@@ -74,68 +75,75 @@ export function createYokomonVoxelRig() {
 }
 
 export function createBiyomonVoxelRig() {
-  const size = 0.095
-  const pink = '#F472B6'
-  const pinkLight = '#FBCFE8'
-  const pinkDark = '#DB2777'
-  const cyan = '#38BDF8'
-  const blue = '#0284C7'
-  const beak = '#FACC15'
-  const gold = '#EAB308'
-  const dark = '#0F172A'
+  const size = 0.069
+  const pink = '#EB85AD'
+  const pinkLight = '#F7B2CC'
+  const pinkDark = '#B85285'
+  const cyan = '#73C9E3'
+  const blue = '#3A8EC4'
+  const gold = '#DA973E'
+  const yellow = '#F6CE65'
+  const dark = '#372646'
 
-  const torso = new VoxelGrid()
-    .box(-2, 0, -2, 2, 5, 2, pink)
-    .box(-3, 1, -1, 3, 4, 2, pink)
-    .box(-2, 2, 2, 2, 5, 3, pinkLight)
-    .box(-1, 5, -1, 1, 6, 1, pink)
+  const torso = ellipsoid(new VoxelGrid(), [0, 3.6, -0.35], [4.35, 4.05, 3.55], pink)
+  ellipsoid(torso, [0, 3.4, 1.8], [3.2, 3.05, 2.02], pinkLight)
+  voxelLine(torso, [0, 4.6, 3.5], [0, 6.9, 2.1], '#F9C4D6', 1.1)
 
-  const head = new VoxelGrid()
-    .box(-3, 0, -2, 3, 4, 2, pink)
-    .box(-2, 4, -2, 2, 5, 2, pinkLight)
-    .box(-2, 1, 2, 2, 3, 3, pinkLight)
-    // Hooked yellow beak
-    .box(-1, 1, 4, 1, 2, 5, beak)
-    .set(0, 1, 6, gold)
-    // Signature crest feather tipped in cyan
-    .box(0, 5, 0, 0, 7, 1, pinkDark)
-    .box(0, 7, -1, 0, 8, 0, cyan)
-    .set(0, 8, -2, blue)
+  const head = ellipsoid(new VoxelGrid(), [0, 2.75, 0.3], [5.25, 5.1, 4.75], pink)
+  ellipsoid(head, [0, 1.4, 2.8], [4.55, 3.3, 2.55], pinkLight)
+  const crest = voxelLine(new VoxelGrid(), [0, 6.1, 0], [0, 9.2, -0.4], pinkDark, 1.55)
+  voxelLine(crest, [0, 8.2, 0], [0, 10.55, -1.2], pink, 1.22)
+  voxelLine(crest, [0, 10.2, -1.2], [-0.7, 11.5, -3.1], cyan, 1.12)
+  voxelLine(crest, [-0.7, 11.5, -3.1], [-1.6, 11.25, -4.65], blue)
 
   for (const side of [-1, 1]) {
-    head.box(side * 2, 2, 3, side * 3, 4, 3, dark)
-    head.set(side * 2, 2, 3, '#38BDF8')
-    head.set(side * 3, 2, 3, '#1D4ED8')
-    head.set(side * 2, 4, 3, '#FFFFFF')
+    ellipsoid(head, [side * 2.8, 3.1, 4.2], [1.63, 2.28, 1.31], dark)
+    ellipsoid(head, [side * 2.78, 2.8, 4.8], [1.28, 1.65, 1.1], blue)
+    head.set(side * 3, 2, 6, cyan).set(side * 2, 3, 6, dark)
+      .set(side * 3, 3, 6, dark).set(side * 2, 4, 6, '#FFFAFC')
+    voxelLine(head, [side * 3.6, 1, 4.35], [side * 4.65, 0.7, 3.4], '#DA709E')
+    voxelLine(crest, [side, 6.65, 0], [side * 2.4, 8.95, -1.3], pinkLight, 1.07)
+    voxelLine(crest, [side * 2.4, 8.95, -1.3], [side * 3.21, 9.4, -2.7], cyan)
   }
 
-  const jaw = new VoxelGrid()
-    .box(-1, -1, 0, 1, 0, 4, gold)
-    .set(0, 0, 2, '#FB7185')
+  const beak = ellipsoid(new VoxelGrid(), [0, 0.65, 1.1], [2.4, 1.7, 2.6], yellow)
+  voxelLine(beak, [0, 1, 2], [0, 0, 3.8], '#FFE298', 1.08)
+  beak.set(0, -1, 4, gold)
+  const jaw = ellipsoid(new VoxelGrid(), [0, 0, 1.35], [1.87, 0.75, 2.25], gold)
 
-  const wingArm = (side: number) =>
-    new VoxelGrid()
-      .box(0, -3, -1, side * 2, 0, 1, pink)
-      .box(side * 2, -4, -1, side * 3, -1, 1, pinkLight)
-      .box(side * 2, -5, -1, side * 3, -4, 1, cyan)
-      .set(side * 3, -5, 0, blue)
-
-  const foot = (hasBand: boolean) => {
-    const g = new VoxelGrid()
-      .box(-1, -3, -1, 1, 0, 1, beak)
-      .box(-1, -4, -1, 1, -4, 2, gold)
-      .set(-1, -4, 3, '#FEF08A')
-      .set(1, -4, 3, '#FEF08A')
-    if (hasBand) g.box(-1, -2, -1, 1, -2, 1, '#94A3B8')
-    return g
+  const wingArm = (side: number) => {
+    const wing = ellipsoid(new VoxelGrid(), [side * 1.1, -1.9, -0.1], [2.0, 3.35, 1.8], pink)
+    for (const [offset, tipY, tipZ] of [[0, -6, 2], [1, -7, 0], [2, -5, -2]]) {
+      const tipX = side * (offset + 2)
+      voxelLine(wing, [side * 1.65, -2.9, 0], [tipX, tipY + 1, tipZ], pinkLight, 1.18)
+      voxelLine(wing, [tipX, tipY + 1, tipZ], [tipX, tipY, tipZ], cyan, 1.05)
+      wing.set(tipX, tipY, tipZ - 1, blue)
+    }
+    return wing
   }
+
+  const foot = () => {
+    const leg = voxelLine(new VoxelGrid(), [0, 0, -0.35], [0, -5.2, 0.3], gold, 1.12)
+    ellipsoid(leg, [0, -5.15, 0.95], [1.8, 1.3, 1.95], yellow)
+    for (const toe of [-1, 0, 1]) {
+      const tip = 4 - Math.abs(toe)
+      voxelLine(leg, [toe, -5, 1], [toe * 2, -6, tip], yellow)
+      leg.set(toe * 2, -6, tip + 1, '#FFF1CF')
+    }
+    return leg
+  }
+  const ankleRing = ellipsoid(new VoxelGrid(), [0, 0, 0], [1.65, 0.7, 1.65], '#A7ACBE')
+  ankleRing.set(-1, 0, 1, '#DCE0E9').set(0, 0, 1, '#C8CAD6')
 
   const tail = new VoxelGrid()
-    .box(-1, 0, -3, 1, 1, 0, pink)
-    .box(-1, 1, -5, 1, 2, -3, pinkDark)
-    .set(-1, 2, -6, cyan)
-    .set(1, 2, -6, cyan)
-    .set(0, 3, -6, blue)
+  for (const feather of [-1, 0, 1]) {
+    const x = feather * 3
+    const tipY = 4 - Math.abs(feather)
+    const tipZ = -8 + Math.abs(feather)
+    voxelLine(tail, [feather, 0, 0], [x, tipY - 1, tipZ + 2], feather === 0 ? pinkLight : pinkDark, 1.28)
+    voxelLine(tail, [x, tipY - 1, tipZ + 2], [x, tipY, tipZ], cyan, 1.12)
+    tail.set(x, tipY, tipZ - 1, blue)
+  }
 
   const twister = new VoxelGrid()
   for (let y = -3; y <= 3; y++) {
@@ -146,23 +154,29 @@ export function createBiyomonVoxelRig() {
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 4.5, 0], torso)
-      const h = add(t, [0, 6.2, 0.3], head)
-      const j = add(h, [0, 0.4, 1.1], jaw)
+      const t = add(body, [0, 6.5, 0], torso)
+      const h = add(t, [0, 7.6, 0.45], head)
+      named(add(h, [0, 0, 0], crest), 'crest-feathers')
+      named(add(h, [0, 0, 4.65], beak), 'hooked-beak')
+      const rightFoot = add(body, [2.35, 6.5, 0.25], foot())
+      named(add(rightFoot, [0, -2, 0], ankleRing), 'ankle-ring')
       return {
         torso: t,
         head: h,
-        jaw: j,
-        arms: [add(t, [3.1, 4.2, 0], wingArm(1)), add(t, [-3.1, 4.2, 0], wingArm(-1))],
-        legs: [add(body, [2.0, 4.5, 0.1], foot(true)), add(body, [-2.0, 4.5, 0.1], foot(false))],
-        tail: add(t, [0, 1.4, -2.2], tail),
+        jaw: add(h, [0, -1.34, 4.6], jaw),
+        arms: [
+          named(add(t, [3.35, 5.45, 0.1], wingArm(1)), 'feathered-wing'),
+          named(add(t, [-3.35, 5.45, 0.1], wingArm(-1)), 'feathered-wing'),
+        ],
+        legs: [rightFoot, add(body, [-2.35, 6.5, 0.25], foot())],
+        tail: named(add(t, [0, 1.5, -2.75], tail), 'fan-tail'),
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.5, 8.0],
-      chest: [0, 9.2, 8.8],
-      grip: [0, 3.0, 7.8],
+      mouth: [0, -0.65, 9.6],
+      chest: [0, 10.3, 7.7],
+      grip: [0, 3.6, 7.6],
       special: createVoxelBipedProjectile({
         grid: twister,
         size,
