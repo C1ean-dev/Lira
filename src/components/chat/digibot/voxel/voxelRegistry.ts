@@ -93,13 +93,8 @@ import {
   createVikemonVoxelRig,
   createZudomonVoxelRig,
 } from './gomamonLineModels'
-import {
-  createGallantmonVoxelRig,
-  createGrowlmonVoxelRig,
-  createGuilmonVoxelRig,
-  createMegidramonVoxelRig,
-  createWarGrowlmonVoxelRig,
-} from './guilmonLineModels'
+import { createGrowlmonVoxelRig, createGuilmonVoxelRig, createWarGrowlmonVoxelRig } from './guilmonLineModels'
+import { createGallantmonVoxelRig, createMegidramonVoxelRig } from './guilmonMegaModels'
 import { createKoromonVoxelRig } from './koromonModel'
 import { createMetalGreymonVoxelRig } from './metalGreymonModel'
 import { createOmnimonVoxelRig } from './omnimonModel'

@@ -12,6 +12,131 @@ function visibleBounds(part: Object3D) {
 
 describe('Wave 3 voxel Digimon', () => {
   it.each([
+    ['Plotmon', 'floppy-ear', 2, 0.48],
+    ['Plotmon', 'neck-holy-ring', 1, 0.6],
+    ['Tailmon', 'saberleomon-glove', 2, 0.48],
+    ['Tailmon', 'tail-holy-ring', 1, 0.38],
+    ['Angewomon', 'celestial-feather-wing', 8, 0.45],
+    ['Ofanimon', 'golden-seraph-wing', 10, 0.52],
+    ['Ofanimon', 'edens-javelin', 1, 1.35],
+    ['Ofanimon', 'holy-shield', 1, 0.6],
+    ['Holydramon', 'dragon-feather-wing', 10, 0.44],
+    ['Lady_Devimon', 'crimson-left-claw', 1, 0.48],
+    ['Lady_Devimon', 'black-neck-demon', 1, 0.55],
+    ['Lilithmon', 'right-nazar-nail', 1, 0.42],
+    ['Guilmon', 'wing-ear', 2, 0.38],
+    ['Growmon', 'white-mane', 1, 0.68],
+    ['Growmon', 'plasma-blade', 2, 0.49],
+    ['Megalo_Growmon', 'vernier-thruster', 2, 0.56],
+    ['Megalo_Growmon', 'pendulum-blade', 2, 0.6],
+    ['Megalo_Growmon', 'atomic-blaster', 2, 0.42],
+    ['Dukemon', 'gram-lance', 1, 1.4],
+    ['Dukemon', 'aegis-shield', 1, 0.74],
+    ['Megidramon', 'serpentine-body', 1, 1.0],
+    ['Megidramon', 'tattered-dragon-wing', 2, 0.9],
+    ['Terriermon', 'forehead-horn', 1, 0.32],
+    ['Terriermon', 'floppy-ear', 2, 0.94],
+    ['Galgomon', 'ammo-bandolier', 1, 0.59],
+    ['Galgomon', 'twin-vulcan', 2, 0.55],
+    ['Rapidmon_Perfect', 'radar-ear', 2, 0.71],
+    ['Rapidmon_Perfect', 'back-revolver', 1, 0.55],
+    ['Saint_Galgomon', 'shoulder-missile', 2, 0.72],
+    ['Saint_Galgomon', 'gun-gauntlet', 2, 0.62],
+    ['Renamon', 'violet-gauntlet', 2, 0.6],
+    ['Renamon', 'white-tipped-tail', 1, 0.88],
+    ['Kyubimon', 'fox-tail', 9, 0.56],
+    ['Kyubimon', 'paw-foxfire', 4, 0.2],
+    ['Kyubimon', 'braided-neck-rope', 1, 0.6],
+    ['Taomon', 'wide-sleeve', 2, 0.53],
+    ['Taomon', 'talisman-brush', 1, 1.25],
+    ['Sakuyamon', 'kongou-shakujou', 1, 1.75],
+    ['Sakuyamon', 'fox-pipe', 4, 0.32],
+  ] as const)('gives %s visible geometry for %s', (imageSlug, feature, count, extent) => {
+    const rig = createVoxelRigForSpecies({ imageSlug })!
+    try {
+      rig.root.updateMatrixWorld(true)
+      const parts = rig.root.getObjectsByProperty('name', feature)
+      expect(parts).toHaveLength(count)
+      for (const part of parts) {
+        expect(visibleBounds(part).getSize(new Vector3()).length()).toBeGreaterThan(extent)
+      }
+    } finally {
+      rig.dispose()
+    }
+  })
+
+  it.each([
+    ['Lady_Devimon', 'tattered-bat-wing', 2],
+    ['Lilithmon', 'demon-lord-wing', 4],
+  ] as const)('keeps the large wings of %s pointed down', (imageSlug, wingName, count) => {
+    const rig = createVoxelRigForSpecies({ imageSlug })!
+    try {
+      rig.root.updateMatrixWorld(true)
+      const wings = rig.root.getObjectsByProperty('name', wingName)
+      expect(wings).toHaveLength(count)
+      const wingBounds = wings.map((wing) => ({
+        bounds: visibleBounds(wing),
+        pivotY: wing.getWorldPosition(new Vector3()).y,
+      }))
+      const largeWings = wingBounds.filter(({ bounds }) => bounds.getSize(new Vector3()).x > 0.7)
+      expect(largeWings).toHaveLength(2)
+      for (const { bounds, pivotY } of largeWings) {
+        expect(pivotY - bounds.min.y).toBeGreaterThan(0.75)
+        expect(bounds.max.y - pivotY).toBeLessThan(0.06)
+      }
+      if (imageSlug === 'Lilithmon') {
+        const [upper, lower] = wingBounds
+        expect(upper.bounds.min.y).toBeGreaterThan(lower.bounds.max.y)
+      }
+    } finally {
+      rig.dispose()
+    }
+  })
+
+  it('hangs both of Terriermon’s ears from beside the head down to its paws', () => {
+    const rig = createVoxelRigForSpecies({ imageSlug: 'Terriermon' })!
+    try {
+      rig.root.updateMatrixWorld(true)
+      const ears = rig.root.getObjectsByProperty('name', 'floppy-ear')
+      expect(ears).toHaveLength(2)
+      for (const ear of ears) {
+        const bounds = visibleBounds(ear)
+        expect(bounds.min.y).toBeGreaterThan(-0.001)
+        expect(bounds.min.y).toBeLessThan(0.18)
+        expect(bounds.max.y).toBeGreaterThan(1.5)
+      }
+    } finally {
+      rig.dispose()
+    }
+  })
+
+  it.each([
+    'Nyaromon', 'Plotmon', 'Tailmon', 'Angewomon', 'Ofanimon', 'Holydramon', 'Lady_Devimon', 'Lilithmon',
+    'Guilmon', 'Growmon', 'Megalo_Growmon', 'Dukemon', 'Megidramon',
+    'Terriermon', 'Galgomon', 'Rapidmon_Perfect', 'Saint_Galgomon',
+    'Renamon', 'Kyubimon', 'Taomon', 'Sakuyamon',
+  ])(
+    'grounds %s and keeps the special playable',
+    (imageSlug) => {
+      const rig = createVoxelRigForSpecies({ imageSlug })!
+      try {
+        rig.root.updateMatrixWorld(true)
+        const bounds = visibleBounds(rig.root)
+        expect(bounds.min.y).toBeCloseTo(0)
+        expect(bounds.max.y).toBeLessThan(2.6)
+        rig.playAction('special')
+        for (let step = 1; step <= 12; step++) rig.update(0.1, step * 0.1)
+        expect(rig.getCurrentAction()).toBe('special')
+        expect(rig.getDebugState().fireballScale).toBeGreaterThan(0)
+        for (let step = 13; step <= 30; step++) rig.update(0.1, step * 0.1)
+        expect(rig.getCurrentAction()).toBe('idle')
+      } finally {
+        rig.dispose()
+      }
+    }
+  )
+
+  it.each([
     ['Tanemon', 0.58, 0.56],
     ['Pukamon', 0.6, 0.75],
   ])('grounds %s and gives its new silhouette depth', (imageSlug, width, depth) => {
