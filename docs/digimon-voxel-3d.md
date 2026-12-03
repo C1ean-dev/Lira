@@ -278,18 +278,18 @@ Completa todas as rotas alternativas, sombrias e catalisadores da teia evolutiva
 Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) e suas respectivas linhas evolutivas.
 
 #### Linha Biyomon
-- [x] `#17` **Yokomon** (`In-Training` • `Data`) — slug: `Pyocomon` *(bulbo rosa com flor de lótus azul no topo; especial: bolhas)*
+- [x] `#17` **Yokomon** (`In-Training` • `Data`) — slug: `Pyocomon` *(bulbo rosa com tentáculos em forma de raízes e flor azul de pétalas abertas; especial: bolhas)*
 - [x] `#18` **Biyomon** (`Rookie` • `Vaccine`) — slug: `Piyomon` *(ave rosa com topete, asas em forma de mãos e cauda em leque com pontas ciano, bico curvo dourado e anel no tornozelo; especial: Spiral Twister)*
-- [x] `#19` **Birdramon** (`Champion` • `Data`) — slug: `Birdramon` *(ave flamejante alada; especial: Meteor Wing duplo)*
-- [x] `#20` **Garudamon** (`Ultimate` • `Vaccine`) — slug: `Garudamon` *(guerreiro aviário carmesim com faixas tribais; especial: Wing Blade)*
-- [x] `#21` **Phoenixmon** (`Mega` • `Vaccine`) — slug: `Hououmon` *(fênix sagrada dourada com 4 asas e Holy Ring; especial: Starlight Explosion)*
+- [x] `#19` **Birdramon** (`Champion` • `Data`) — slug: `Birdramon` *(ave flamejante com bico dentado, garras escuras e penas longas nas asas e na cauda; especial: Meteor Wing duplo)*
+- [x] `#20` **Garudamon** (`Ultimate` • `Vaccine`) — slug: `Garudamon` *(guerreiro aviário carmesim com manto de penas claras, faixa tribal e braços com garras; especial: Wing Blade)*
+- [x] `#21` **Phoenixmon** (`Mega` • `Vaccine`) — slug: `Hououmon` *(fênix sagrada com quatro asas douradas, crista rubra e dois Holy Rings; especial: Starlight Explosion)*
 
 #### Linha Tentomon
-- [x] `#22` **Motimon** (`In-Training` • `Data`) — slug: `Mochimon` *(mochi rosa com bracinhos curtos; especial: bolhas)*
+- [x] `#22` **Motimon** (`In-Training` • `Data`) — slug: `Mochimon` *(mochi rosa arredondado com saliências na base e bracinhos curtos; especial: bolhas)*
 - [x] `#23` **Tentomon** (`Rookie` • `Vaccine`) — slug: `Tentomon` *(carapaça vermelha arqueada com pintas escuras, abdômen dourado segmentado, olhos verdes e três pares de membros; especial: Super Shocker)*
-- [x] `#24` **Kabuterimon** (`Champion` • `Vaccine`) — slug: `Kabuterimon` *(besouro azul com elmo de osso e chifre bifurcado; especial: Electro Shocker)*
-- [x] `#25` **MegaKabuterimon** (`Ultimate` • `Vaccine`) — slug: `Atlur_Kabuterimon_(Red)` *(carapaça carmesim e grande chifre dourado; especial: Horn Buster)*
-- [x] `#26` **HerculesKabuterimon** (`Mega` • `Vaccine`) — slug: `Herakle_Kabuterimon` *(armadura besouro dourada e pinças duplas; especial: Giga Blaster)*
+- [x] `#24` **Kabuterimon** (`Champion` • `Vaccine`) — slug: `Kabuterimon` *(besouro azul com elmo metálico, chifre bifurcado e dois pares de braços; especial: Electro Shocker)*
+- [x] `#25` **MegaKabuterimon** (`Ultimate` • `Vaccine`) — slug: `Atlur_Kabuterimon_(Red)` *(carapaça carmesim, antebraços robustos e chifre curvo de metal; especial: Horn Buster)*
+- [x] `#26` **HerculesKabuterimon** (`Mega` • `Vaccine`) — slug: `Herakle_Kabuterimon` *(besouro de armadura dourada com chifre central e grandes pinças laterais na cabeça; especial: Giga Blaster)*
 
 #### Linha Palmon
 - [x] `#27` **Tanemon** (`In-Training` • `Data`) — slug: `Tanemon` *(broto verde-menta com duas folhas; especial: bolhas)*
