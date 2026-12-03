@@ -1,5 +1,6 @@
 import { VoxelGrid } from './voxelBuilder'
 import { createVoxelWolfRig } from './voxelWolfRig'
+import { ellipsoid, named, sweptWing, voxelLine } from './voxelSculpt'
 
 const navy = '#273552'
 const graphite = '#3E4A5D'
@@ -15,9 +16,9 @@ const darkSteel = '#4F6479'
 const bronzeRed = '#A85D3B'
 
 function bodyGrid(dragon: boolean) {
-  const grid = new VoxelGrid()
-    .box(-3, -2, -3, 3, 3, 9, dragon ? graphite : navy)
-    .box(-2, -3, -2, 2, -2, 8, dragon ? red : silver)
+  const grid = ellipsoid(new VoxelGrid(), [0, 0.4, 2.75], [4.25, 4, 7.4], dragon ? graphite : navy)
+  ellipsoid(grid, [0, -1.25, 4.6], [3.35, 2.4, 5.5], dragon ? red : silver)
+  grid
     .box(-4, 0, 5, 4, 3, 9, dragon ? silver : blue)
     .box(-3, 0, 9, 3, 5, 11, dragon ? graphite : navy)
     .box(-2, 1, 11, 2, 5, 12, dragon ? scarlet : pale)
@@ -30,19 +31,13 @@ function bodyGrid(dragon: boolean) {
     grid.box(side * 4, 2, 5, side * 5, 4, 8, dragon ? red : brightBlue)
     grid.box(side * 4, 4, 6, side * 5, 4, 8, dragon ? scarlet : silver)
     grid.set(side * 5, 3, 7, dragon ? pale : gold)
-    if (!dragon) {
-      grid.box(side, 4, 5, side * 2, 5, 8, graphite)
-      grid.box(side * 2, 5, 6, side * 2, 6, 7, gold)
-      grid.set(side * 2, 6, 8, pale)
+    if (dragon) {
+      voxelLine(grid, [side * 4, 3, 2], [side * 5, 4, 5], silver, 1.2)
+      voxelLine(grid, [side * 5, 4, 5], [side * 6, 5, 8], scarlet)
+    } else {
+      voxelLine(grid, [side * 4, 0, 0], [side * 4, 3, 5], brightBlue)
+      voxelLine(grid, [side * 5, 2, 5], [side * 4, 3, 8], gold)
     }
-  }
-  if (dragon) {
-    grid.box(-2, 4, -2, 2, 6, 3, navy)
-      .box(-1, 6, -1, 1, 8, 4, graphite)
-      .box(-1, 7, 3, 1, 9, 7, silver)
-      .box(-1, 7, 8, 1, 9, 8, darkSteel)
-      .set(0, 8, 8, '#571B35')
-      .set(0, 9, 7, red)
   }
   return grid
 }
@@ -98,18 +93,24 @@ function tailGrid(dragon: boolean) {
 }
 
 function dragonWingGrid(side: number) {
-  const grid = new VoxelGrid()
-  for (let x = 0; x <= 12; x++) {
-    const y = 2 + Math.floor(x * 0.69)
-    const depth = -Math.floor(x / 3.4)
-    const bottom = y - Math.min(x + 2, 8) + (x > 4 ? x % 4 : 0)
-    grid.box(side * x, bottom, depth, side * x, y, depth, red)
-    grid.box(side * x, y - 1, depth, side * x, y, depth, graphite)
-    grid.set(side * x, y, depth, silver)
-    grid.set(side * x, bottom, depth, x % 3 === 1 ? scarlet : bronzeRed)
-    if (x > 0 && depth !== -Math.floor((x - 1) / 3.4)) {
-      grid.box(side * x, bottom + 1, depth + 1, side * x, y - 1, depth + 1, darkSteel)
-    }
+  const grid = sweptWing(side, 18, 10, 12, graphite, '#87333B', '#A8B6BE', 'membrane')
+  for (const [x, y] of [[6, -5], [10, -2], [14, 4]]) {
+    voxelLine(grid, [0, 0, 0], [side * x, y, -Math.floor(x * 0.37)], scarlet)
+    grid.set(side * x, y - 1, -Math.floor(x * 0.37), bronzeRed)
+  }
+  return grid
+}
+
+function positronCannonGrid() {
+  const grid = ellipsoid(new VoxelGrid(), [0, 1, -1.5], [2.6, 2.2, 3.7], navy)
+  grid.box(-2, 1, -2, 2, 4, 2, graphite)
+    .box(-1, 2, 1, 1, 4, 8, darkSteel)
+    .box(-2, 1, 7, 2, 5, 9, silver)
+    .box(-1, 2, 9, 1, 4, 9, graphite)
+    .set(0, 3, 9, '#9E2F62')
+  for (const side of [-1, 1]) {
+    grid.box(side * 2, 2, -1, side * 2, 3, 5, '#C25354')
+    grid.set(side, 4, 6, pale)
   }
   return grid
 }
@@ -140,6 +141,16 @@ function createQuadrupedRig(dragon: boolean) {
   return createVoxelWolfRig(size, colors, (body, add) => {
     const hips = add(body, [0, 7.5, -4.2], bodyGrid(dragon))
     const head = add(hips, [0, 4.8, 10.6], headGrid(dragon))
+    if (dragon) {
+      named(add(hips, [0, 5.2, 0.25], positronCannonGrid()), 'positron-laser')
+    } else {
+      for (const [x, y, z, reach] of [[-2, 4, 5.5, 4], [0, 4.65, 4.7, 6], [2, 4, 5.5, 4]]) {
+        const spike = new VoxelGrid().box(-1, 0, -1, 1, 1, 1, darkSteel)
+        voxelLine(spike, [0, 1, 0], [0, reach - 1, -1], gold, 1.15)
+        voxelLine(spike, [0, reach - 1, -1], [0, reach, -2], pale)
+        named(add(hips, [x, y, z], spike), 'lightning-spike')
+      }
+    }
     const jaw = add(head, [0, -0.42, 1.2], new VoxelGrid()
       .box(-2, -1, 0, 2, 0, 4, dragon ? graphite : navy)
       .box(-1, -1, 4, 1, 0, 6, dragon ? red : silver)

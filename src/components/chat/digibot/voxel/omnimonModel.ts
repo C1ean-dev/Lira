@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { createVoxelBipedRig } from './voxelBipedRig'
-import { buildVoxelMesh, createVoxelMaterial, VoxelGrid } from './voxelBuilder'
+import { buildVoxelMesh, VoxelGrid } from './voxelBuilder'
+import { ellipsoid, named, voxelLine } from './voxelSculpt'
 import { createEnergyMaterial } from './voxelProps'
 
 const size = 0.078
@@ -53,15 +54,16 @@ function helmetGrid() {
 
 function capeGrid() {
   const grid = new VoxelGrid()
-  for (let y = 0; y >= -15; y--) {
-    const edge = 3 + Math.floor(-y / 3)
-    const fold = -Math.floor(-y / 4)
+  for (let y = 0; y >= -17; y--) {
+    const edge = 4 + Math.floor(-y * 0.45)
+    const sweep = Math.floor(-y * 0.23)
     for (let x = -edge; x <= edge; x++) {
-      const z = fold + (Math.abs(x) % 4 === 2 ? -1 : 0)
-      grid.set(x, y, z, Math.abs(x) === edge ? gold : red)
-      if (Math.abs(x) % 4 === 2) grid.set(x, y, z + 1, vermilion)
+      if (y < -14 && Math.abs(x) > edge - 2 + (x < 0 ? 1 : 0)) continue
+      const fold = Math.round(1.1 * Math.cos(x * 0.75))
+      const z = Math.floor(y * 0.47) + fold + Math.round(Math.abs(x) / 4)
+      grid.set(x + sweep, y, z, fold < 0 ? silver : snow)
+      grid.set(x + sweep, y, z + 1, fold < 0 ? red : vermilion)
     }
-    if (y < 0 && y % 4 === 0) grid.box(-edge + 1, y, fold + 1, edge - 1, y, fold + 1, red)
   }
   return grid
 }
@@ -87,9 +89,14 @@ function armGrid(dragon: boolean) {
     grid.box(-1, -8, 4, -1, -7, 5, ivory)
     grid.box(1, -8, 4, 1, -7, 5, ivory)
   } else {
-    grid.box(-1, -7, 5, 1, -5, 7, blue)
-    grid.box(-1, -7, 8, 1, -5, 8, steelRim)
-    grid.set(0, -6, 8, dark)
+    ellipsoid(grid, [0, -5, 2.8], [3.2, 2.7, 2.6], blue)
+    grid.box(-1, -7, 5, 1, -5, 9, steelRim)
+    grid.box(-1, -7, 10, 1, -5, 10, silver)
+    grid.set(0, -6, 10, dark)
+    for (const s of [-1, 1]) {
+      voxelLine(grid, [s * 2, -4, 1], [s * 3, -2, -1], silver)
+      grid.set(s * 2, -5, 5, cyan)
+    }
   }
   return grid
 }
@@ -113,7 +120,18 @@ export function createOmnimonVoxelRig() {
       .box(-2, -1, 0, 2, 0, 3, silver)
       .box(-1, 0, 3, 1, 0, 3, ivory))
     const dragonArm = add(torso, [5.4, 8.4, 0], armGrid(true))
-    const cannonArm = add(torso, [-5.4, 8.4, 0], armGrid(false))
+    const cannonArm = named(add(torso, [-5.4, 8.4, 0], armGrid(false)), 'garuru-cannon')
+    const sword = new VoxelGrid().box(-2, -1, -1, 2, 0, 1, steelRim)
+    for (let reach = 1; reach <= 14; reach++) {
+      const width = reach < 10 ? 2 : reach < 13 ? 1 : 0
+      const z = Math.floor(reach * 0.42)
+      sword.box(-width, -reach, z, width, -reach, z + 1, silver)
+      sword.set(width, -reach, z + 1, snow)
+      sword.set(-width, -reach, z + 1, snow)
+      if (width > 0) sword.set(0, -reach, z + 1, reach < 6 ? gold : steelRim)
+    }
+    const greySword = named(add(dragonArm, [0, -7, 4.5], sword), 'grey-sword')
+    greySword.rotation.set(-1.1, 0.28, 0.19)
     return {
       torso, head, jaw,
       arms: [dragonArm, cannonArm],
@@ -133,7 +151,7 @@ export function createOmnimonVoxelRig() {
         .box(0, 0, 8, 0, 0, 9, snow)
         .set(0, 1, 5, '#92E8F1')
         .set(0, 1, 7, gold)
-      const blade = buildVoxelMesh(swordGrid.toCells(), createVoxelMaterial(), size)
+      const blade = buildVoxelMesh(swordGrid.toCells(), createEnergyMaterial('#9ED9F7', 0.6), size)
       const beamGrid = new VoxelGrid()
         .box(-1, -1, 0, 1, 1, 5, '#53B9F4')
         .box(0, 0, 1, 0, 0, 8, '#E6FFFF')
@@ -165,7 +183,7 @@ export function createOmnimonVoxelRig() {
         blade.visible = bladeStrength > 0.02
         const beamStrength = THREE.MathUtils.smoothstep(time, 1.18, 1.44)
           * (1 - THREE.MathUtils.smoothstep(time, 1.96, 2.28))
-        arms[1].localToWorld(muzzle.set(0, -6 * size, 8 * size))
+        arms[1].localToWorld(muzzle.set(0, -6 * size, 10.5 * size))
         beam.position.copy(parent.worldToLocal(muzzle))
         beam.position.z += 1.12 * flight
         beam.scale.set(beamStrength, beamStrength, beamStrength * (0.8 + flight))

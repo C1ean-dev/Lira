@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { ellipsoid, named, voxelLine } from './voxelSculpt'
 import { VoxelGrid, buildVoxelMesh, createVoxelMaterial } from './voxelBuilder'
 import {
   PROP_PALETTE,
@@ -16,10 +17,10 @@ const VOXEL_SIZE = 0.088
 const PROP_VOXEL_SIZE = 0.115
 
 const PALETTE = {
-  orange: '#F58B20',
-  orangeLight: '#FFA83E',
-  orangeDark: '#D86E0E',
-  wingInner: '#FDBA74',
+  orange: '#E29A42',
+  orangeLight: '#F4B85B',
+  orangeDark: '#AB5C3C',
+  wingInner: '#D98464',
   cream: '#FFF6E6',
   creamShadow: '#F2DFC0',
   cheek: '#FDA4AF',
@@ -35,9 +36,9 @@ const PALETTE = {
 } as const
 
 function isInsidePatamonBody(x: number, y: number, z: number): boolean {
-  const dx = x / 6.3
-  const dy = (y - 6.5) / 5.3
-  const dz = (z - 0.1) / 7.1
+  const dx = x / 6.5
+  const dy = (y - 6.3) / 5.4
+  const dz = (z - 0.15) / 7.2
   return dx * dx + dy * dy + dz * dz <= 1.0
 }
 
@@ -136,35 +137,30 @@ function buildPatamonLowerJawMesh(material: THREE.Material): THREE.Mesh {
 function buildPawMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
   // Compact stubby paw extending up to y=1 so it always connects cleanly into the belly
-  g.box(0, -1, 0, 1, 1, 1, PALETTE.orangeDark)
-  g.box(0, -2, 0, 1, -2, 1, PALETTE.cream)
+  ellipsoid(g, [0.5, -0.45, 0.65], [1.35, 2, 1.7], PALETTE.orange)
+  g.box(0, -2, 0, 1, -2, 2, PALETTE.cream)
+  g.set(0, -1, 2, PALETTE.creamShadow).set(1, -1, 2, PALETTE.creamShadow)
   return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
 }
 
 function buildEarWingMesh(material: THREE.Material, side: 1 | -1): THREE.Mesh {
   const g = new VoxelGrid()
-  // Thin, broad bat-like ear-wings with 3 scalloped tips
-  // Base attachment into top-side of head
-  g.box(0, 0, -1, side * 1, 1, 1, PALETTE.orange)
-  g.box(side * 2, 0, -1, side * 3, 1, 1, PALETTE.orangeLight)
-
-  // Leading upper edge sweeping outward, slightly upward and back
-  g.box(side * 3, 1, 0, side * 5, 2, 0, PALETTE.orangeLight)
-  g.box(side * 5, 2, -1, side * 7, 2, 0, PALETTE.orange)
-  g.box(side * 7, 2, -2, side * 9, 3, -1, PALETTE.orangeLight)
-
-  // Thin 1-voxel wing membrane with scalloped trailing edge
-  g.box(side * 2, 0, -2, side * 4, 0, -1, PALETTE.wingInner)
-  g.box(side * 4, 1, -3, side * 6, 1, -1, PALETTE.orange)
-  g.box(side * 6, 2, -3, side * 8, 2, -2, PALETTE.wingInner)
-
-  // 3 distinct scalloped bat-wing tips along back/outer edge
-  g.set(side * 3, -1, -3, PALETTE.orangeDark)
-  g.set(side * 6, 0, -4, PALETTE.orangeDark)
-  g.set(side * 9, 2, -3, PALETTE.orangeDark)
-  g.set(side * 9, 3, -2, PALETTE.orangeLight)
-
-  return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
+  const scallops = [-1, -1, -2, -4, -3, -2, -3, -4, -2, -1, -2, -2, 0]
+  for (const [x, trailing] of scallops.entries()) {
+    const y = Math.round(0.34 * x + 0.022 * x ** 2)
+    const z = -Math.floor(0.28 * x)
+    const bottom = y + trailing
+    g.box(side * x, bottom, z, side * x, y, z, PALETTE.wingInner)
+    g.set(side * x, y, z, PALETTE.orangeLight)
+    g.set(side * x, bottom, z, PALETTE.orangeDark)
+    if (x < 5) g.set(side * x, y - 1, z + 1, PALETTE.orange)
+  }
+  for (const x of [3, 7, 11]) {
+    const y = Math.round(0.34 * x + 0.022 * x ** 2)
+    const z = -Math.floor(0.28 * x)
+    voxelLine(g, [side * (x - 1), y, z + 1], [side * x, y - 4, z - 1], PALETTE.orange)
+  }
+  return named(buildVoxelMesh(g.toCells(), material, VOXEL_SIZE), 'membrane-ear')
 }
 
 /**

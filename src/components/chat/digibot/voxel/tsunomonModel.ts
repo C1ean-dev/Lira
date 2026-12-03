@@ -1,5 +1,6 @@
 import { createRoundVoxelRig } from './koromonModel'
 import { VoxelGrid } from './voxelBuilder'
+import { ellipsoid, voxelLine } from './voxelSculpt'
 
 const fur = '#D86F2F'
 const furLight = '#F6A849'
@@ -12,34 +13,27 @@ const hornShade = '#657381'
 const hornLight = '#E5EBED'
 
 export function createTsunomonVoxelRig() {
-  const body = new VoxelGrid()
-    .box(-3, 0, -3, 3, 1, 2, furDark)
-    .box(-4, 2, -4, 4, 7, 4, fur)
-    .box(-5, 3, -3, 5, 6, 3, fur)
-    .box(-3, 8, -3, 3, 8, 3, furLight)
-    .box(-2, 9, -2, 2, 9, 2, furLight)
-    .box(-3, 2, 3, 3, 2, 4, furDark)
-    .box(-3, 3, 5, 3, 5, 5, muzzle)
-    .box(-2, 5, 5, 2, 5, 5, muzzleLight)
-    .box(-1, 3, 6, 1, 4, 6, muzzle)
-    .box(-1, 3, 3, 1, 3, 4, '#6B3635')
-    .set(0, 4, 6, '#563B32')
-    // Stepped silver horn curves upward and toward the forehead.
-    .box(-2, 8, 0, 2, 9, 3, hornShade)
-    .box(-1, 9, 1, 1, 10, 3, horn)
-    .box(-1, 11, 2, 1, 11, 3, horn)
-    .box(0, 11, 4, 0, 12, 4, hornLight)
-    .set(0, 13, 4, hornLight)
+  const body = ellipsoid(new VoxelGrid(), [0, 4.5, 0], [5.7, 4.6, 4.8], fur)
+  ellipsoid(body, [0, 1, -1], [4, 1.1, 3.4], furDark)
+  ellipsoid(body, [0, 7.7, 0], [3.7, 1.8, 3.3], furLight)
+  ellipsoid(body, [0, 3.8, 3.7], [4.3, 2.8, 2.5], muzzle)
+  ellipsoid(body, [0, 5, 4.5], [3.1, 1.4, 1.4], muzzleLight)
+  body.box(-1, 4, 6, 1, 4, 6, '#563B32').set(0, 3, 6, '#6B3635')
+  const crest = ellipsoid(new VoxelGrid(), [0, 8.7, 0.4], [2.4, 1.3, 2.3], hornShade)
+  voxelLine(crest, [0, 9, 1], [0, 11, 2], horn, 1.55)
+  voxelLine(crest, [0, 11, 2], [0, 13, 4], hornLight, 1.05)
+  crest.set(0, 14, 5, hornLight)
 
   for (const side of [-1, 1]) {
-    body.clear(side * 4, 7, -4).clear(side * 4, 7, 4)
     body.box(side * 2, 5, 5, side * 3, 7, 5, '#432D2B')
     body.set(side * 2, 5, 5, '#813A30')
     body.set(side * 3, 5, 5, '#AC5743')
     body.set(side * 2, 7, 5, muzzleLight)
     body.box(side * 4, 3, 4, side * 4, 4, 4, muzzleShade)
-    body.box(side * 5, 3, -1, side * 6, 4, 0, furDark)
-    body.set(side * 6, 4, 0, furLight)
+    for (const [y, z] of [[3, -2], [5, -1], [4, 1]]) {
+      voxelLine(body, [side * 4, y - 1, z + 1], [side * 6, y, z - 1], furDark, 1)
+      body.set(side * 6, y, z - 1, furLight)
+    }
   }
 
   const jaw = new VoxelGrid()
@@ -47,5 +41,8 @@ export function createTsunomonVoxelRig() {
     .box(-1, -1, 4, 1, 0, 4, muzzle)
     .box(-1, 0, 1, 1, 0, 3, '#C76A61')
 
-  return createRoundVoxelRig({ body, jaw, bubbleColors: ['#FFF9DC', '#F7CB73', '#E2893A'] })
+  return createRoundVoxelRig({
+    body, jaw, crest: { name: 'curved-steel-horn', grid: crest },
+    bubbleColors: ['#FFF9DC', '#F7CB73', '#E2893A'],
+  })
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { buildVoxelMesh, VoxelGrid } from './voxelBuilder'
 import { createVoxelBipedRig } from './voxelBipedRig'
 import { createEnergyMaterial } from './voxelProps'
+import { ellipsoid, named, voxelLine } from './voxelSculpt'
 
 const size = 0.09
 const fur = '#BACCE4'
@@ -21,16 +22,16 @@ const gold = '#E9BD5B'
 function torsoGrid() {
   const grid = new VoxelGrid()
     .box(-3, 0, -2, 3, 3, 2, denimShade)
-    .box(-3, 2, -3, 3, 7, 3, fur)
-    .box(-4, 5, -2, 4, 9, 2, fur)
-    .box(-3, 7, -3, 3, 9, 3, pale)
-    .box(-2, 4, 3, 2, 8, 3, pale)
+    .box(-3, 2, -2, 3, 6, 2, fur)
     .box(-2, 9, -2, 2, 10, 2, pale)
     .box(-1, 9, 3, 1, 9, 4, pale)
     .box(-3, 1, 3, 3, 2, 3, belt)
     .box(-1, 1, 4, 1, 2, 4, copper)
     .set(0, 2, 4, steel)
+  ellipsoid(grid, [0, 6.75, 0], [4.8, 3.45, 3.35], fur)
+  ellipsoid(grid, [0, 6.55, 2], [3.75, 3.45, 2.1], pale)
   for (const side of [-1, 1]) {
+    voxelLine(grid, [side * 2, 8, 3], [side * 4, 9, 0], shade, 1)
     grid.box(side * 3, 4, -2, side * 3, 5, 1, blue)
     grid.box(side * 4, 7, -2, side * 4, 8, 1, blue)
     grid.box(side * 3, 7, 3, side * 3, 8, 4, fur)
@@ -47,8 +48,8 @@ function headGrid() {
     .box(-1, 2, 6, 1, 3, 6, ink)
     .box(-1, 4, 3, 1, 4, 4, blue)
     .box(-2, 6, -4, 2, 7, -2, blue)
-    .box(-1, 7, -6, 1, 8, -4, blueLight)
-    .set(0, 8, -7, blue)
+  voxelLine(grid, [0, 6, -2], [0, 8, -6], blue, 1.45)
+  voxelLine(grid, [0, 8, -6], [0, 10, -8], blueLight)
   for (const side of [-1, 1]) {
     grid.clear(side * 3, 5, -3)
     grid.box(side * 2, 5, -3, side * 3, 7, -2, blue)
@@ -95,7 +96,9 @@ function legGrid(side: number) {
     .box(-2, -7, 1, 2, -6, 3, fur)
     .box(side, -4, 2, side * 2, -3, 2, pale)
     .set(side * 2, -1, 2, copper)
-  for (const x of [-2, 0, 2]) grid.set(x, -7, 4, pale)
+  voxelLine(grid, [-2, -3, 3], [1, -2, 3], denimShade)
+  voxelLine(grid, [-1, -4, 3], [2, -3, 3], pale)
+  for (const x of [-2, 0, 2]) grid.box(x, -7, 4, x, -7, 5, pale)
   return grid
 }
 
@@ -112,7 +115,10 @@ export function createWereGarurumonVoxelRig() {
     return {
       torso, head, jaw,
       arms: [add(torso, [4.05, 8, 0.2], armGrid(1)), add(torso, [-4.05, 8, 0.2], armGrid(-1))],
-      legs: [add(body, [2.9, 7.5, 0], legGrid(1)), add(body, [-2.9, 7.5, 0], legGrid(-1))],
+      legs: [
+        named(add(body, [2.9, 7.5, 0], legGrid(1)), 'ripped-denim-leg'),
+        named(add(body, [-2.9, 7.5, 0], legGrid(-1)), 'ripped-denim-leg'),
+      ],
     }
   }, {
     voxelSize: size,
