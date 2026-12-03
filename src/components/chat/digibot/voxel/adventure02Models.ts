@@ -1,58 +1,67 @@
 import { createVoxelBipedProjectile } from './voxelBipedProjectile'
 import { createVoxelBipedRig } from './voxelBipedRig'
 import { VoxelGrid } from './voxelBuilder'
+import { ellipsoid, named, sweptWing, voxelLine, voxelRing } from './voxelSculpt'
 import { createVoxelWolfRig } from './voxelWolfRig'
 
 export function createWormmonVoxelRig() {
-  const green = '#22C55E'
-  const lime = '#4ADE80'
-  const darkGreen = '#15803D'
-  const white = '#F8FAFC'
-  const purple = '#9333EA'
-
+  const green = '#6AA948'
+  const lime = '#B3CE63'
+  const darkGreen = '#3F744D'
+  const white = '#E5E4CD'
+  const purple = '#80659B'
   const hips = new VoxelGrid()
-    .box(-2, -2, -3, 2, 2, 7, green)
-    .box(-2, -3, -2, 2, -2, 6, white)
-    .box(-2, 2, -2, 2, 3, 6, lime)
-    .box(-2, 1, 5, 2, 3, 7, darkGreen)
-
-  const head = new VoxelGrid()
-    .box(-3, -1, -2, 3, 4, 2, green)
-    .box(-2, 0, 2, 2, 2, 4, lime)
-    .set(0, 1, 4, darkGreen)
-    .box(-1, 3, 3, 1, 4, 4, purple)
-  for (const side of [-1, 1]) {
-    head.box(side * 2, 2, 2, side * 3, 3, 3, '#0F172A')
-    head.set(side * 2, 2, 3, '#FACC15')
-    head.set(side * 2, 3, 3, '#FFFFFF')
-    head.box(side * 2, 4, 0, side * 2, 7, 1, purple)
+  for (let segment = 0; segment < 5; segment++) {
+    const z = -4.5 + segment * 2.65
+    const radius = 2.25 + segment * 0.36
+    ellipsoid(hips, [0, 0.75 + segment * 0.12, z], [radius, radius * 0.78, 1.85], segment % 2 ? green : darkGreen)
+    ellipsoid(hips, [0, 1.7, z], [radius * 0.9, radius * 0.62, 1.41], lime)
+    ellipsoid(hips, [0, -0.55, z + 0.2], [radius * 0.78, radius * 0.67, 1.6], white)
+    for (const side of [-1, 1]) {
+      hips.set(side * (radius + 0.15), 0, z, darkGreen)
+      if (segment > 0 && segment < 4) {
+        voxelLine(hips, [side * 2.2, -1, z], [side * (radius + 1.15), -3, z + 0.6], green, 1)
+        hips.set(side * (radius + 1.1), -4, z + 0.9, purple)
+      }
+    }
   }
-
-  const stub = () =>
-    new VoxelGrid()
-      .box(-1, -4, -1, 1, 1, 1, green)
-      .box(-1, -5, -1, 1, -4, 1, darkGreen)
-
+  const head = ellipsoid(new VoxelGrid(), [0, 1.6, 0.35], [4.65, 3.85, 3.85], green)
+  ellipsoid(head, [0, 2.8, 0.55], [4.1, 2.75, 3.3], lime)
+  ellipsoid(head, [0, -0.25, 2.45], [3.75, 2.35, 2.6], white)
+  const crease = '#3D3F58'
+  for (const side of [-1, 1]) {
+    head.box(side * 2, 1, 3, side * 3, 3, 4, crease)
+      .box(side * 2, 1, 4, side * 3, 2, 4, '#397EAE')
+      .set(side * 2, 2, 5, '#E4F8FA')
+    voxelLine(head, [side * 2.3, 4, -0.2], [side * 3.3, 6, -1.7], purple, 1)
+    voxelLine(head, [side * 3.3, 6, -1.7], [side * 5.6, 7, -2.1], '#B1A0BE')
+    head.set(side, 3, 4, '#D97C9D')
+  }
+  head.set(0, 2, 4, '#DC7595').box(-1, 0, 5, 1, 0, 5, purple).set(0, -1, 5, crease)
+  const stub = () => ellipsoid(new VoxelGrid(), [0, -1.5, 0], [1.55, 2.6, 1.45], green)
+    .box(-1, -4, 0, 1, -3, 1, lime).set(-1, -4, 2, purple).set(1, -4, 2, purple)
   const stickyNet = new VoxelGrid()
-    .box(-2, 0, -1, 2, 0, 2, '#FFFFFF')
-    .box(0, -2, -1, 0, 2, 2, '#FFFFFF')
-    .box(-1, -1, 0, 1, 1, 1, '#CBD5E1')
+  voxelRing(stickyNet, [0, 0, 0.4], [3.4, 2.65], white)
+  voxelLine(stickyNet, [-3, 0, 0], [3, 0, 1], '#ECF9F4')
+  voxelLine(stickyNet, [0, -2, 0], [0, 2, 1], '#ECF9F4')
+  voxelLine(stickyNet, [-2, -2, 0], [2, 2, 1], white)
+  voxelLine(stickyNet, [2, -2, 0], [-2, 2, 1], white)
 
   return createVoxelWolfRig(
     0.09,
     ['#FFFFFF', '#E2E8F0', '#94A3B8'],
     (body, add) => {
-      const hGrid = add(body, [0, 5.5, -4.0], hips)
-      const headGroup = add(hGrid, [0, 4.0, 8.5], head)
+      const hGrid = named(add(body, [0, 4.5, -4.0], hips), 'larval-segments')
+      const headGroup = add(hGrid, [0, 3.3, 8.8], head)
       const jaw = add(headGroup, [0, -0.5, 1.1], new VoxelGrid().box(-1, -1, 0, 1, 0, 3, white))
       return {
         hips: hGrid,
         head: headGroup,
         jaw,
         frontGrip: [0, -4.0, 3.2],
-        front: [add(hGrid, [2.1, 0, 6.5], stub()), add(hGrid, [-2.1, 0, 6.5], stub())],
+        front: [add(hGrid, [2.85, 0, 6.5], stub()), add(hGrid, [-2.85, 0, 6.5], stub())],
         rear: [add(hGrid, [2.0, 0, -2.4], stub()), add(hGrid, [-2.0, 0, -2.4], stub())],
-        tail: add(hGrid, [0, 0.8, -3.5], new VoxelGrid().box(-1, 0, -4, 1, 1, 0, green).set(0, 1, -5, lime)),
+        tail: add(hGrid, [0, 0.8, -4.1], ellipsoid(new VoxelGrid(), [0, 0.1, -1.35], [1.6, 1.55, 2.4], green).set(0, 2, -2, lime)),
       }
     },
     { grid: stickyNet, anchor: [0, 4.8, 15.6], travel: 0.6 }
@@ -60,58 +69,49 @@ export function createWormmonVoxelRig() {
 }
 
 export function createStingmonVoxelRig() {
-  const size = 0.082
-  const emerald = '#16A34A'
-  const dark = '#1E293B'
-  const shade = '#14532D'
-  const red = '#DC2626'
-  const wing = '#BAE6FD'
-
-  const torso = new VoxelGrid()
-    .box(-2, 0, -2, 2, 8, 2, emerald)
-    .box(-3, 4, -2, 3, 8, 2, dark)
-    .box(-2, 5, 2, 2, 7, 3, dark)
-    .set(0, 6, 4, red)
-
-  const head = new VoxelGrid()
-    .box(-2, 0, -2, 2, 5, 2, emerald)
-    .box(-2, 4, -2, 2, 6, 3, dark)
-    .box(0, 6, 1, 0, 8, 2, emerald)
+  const size = 0.08
+  const emerald = '#429F60'
+  const armor = '#72C971'
+  const dark = '#28313E'
+  const shade = '#336253'
+  const red = '#C44258'
+  const gray = '#A7B2C1'
+  const torso = ellipsoid(new VoxelGrid(), [0, 5.4, -0.1], [4.05, 4.35, 2.7], emerald)
+    .box(-1, 0, -1, 1, 4, 1, dark).box(-2, 2, 1, 2, 3, 2, shade)
+  const head = ellipsoid(new VoxelGrid(), [0, 2, 0], [3.65, 4, 3.45], emerald)
+  ellipsoid(head, [0, 0.9, 1.95], [2.7, 2.75, 2.4], dark)
+  head.box(-1, -1, 2, 1, 0, 3, shade).set(0, 1, 4, '#B3B9B1')
   for (const side of [-1, 1]) {
-    head.box(side * 2, 2, 2, side * 2, 3, 3, red)
-    head.set(side * 2, 3, 3, '#FFFFFF')
-    head.box(side * 2, 5, -2, side * 3, 7, 0, shade)
+    voxelLine(head, [side * 2, 3, 0.4], [side * 4.35, 7.4, -1.45], armor, 1)
+    voxelLine(head, [side * 4.35, 7.4, -1.45], [side * 5.4, 8.3, -2.8], shade)
+    head.box(side, 1, 3, side * 2, 2, 4, red).set(side * 2, 2, 4, '#FF8790')
+    voxelLine(torso, [side, 7.6, 2.5], [side * 3, 6, 2.2], armor, 1)
+    torso.set(side, 5, 2, gray).set(side * 2, 4, 2, dark)
   }
-
-  const arm = (side: number) => {
-    const g = new VoxelGrid().box(0, -6, -1, side, 0, 1, emerald).box(0, -6, 0, side, -4, 2, dark)
-    if (side === 1) {
-      g.box(0, -6, 2, 0, -5, 6, red).set(0, -5, 7, '#FFFFFF')
-    }
-    return g
-  }
-
-  const leg = () => new VoxelGrid().box(-1, -5, -1, 1, 0, 1, dark).box(-1, -8, -1, 1, -5, 2, shade)
-
-  const bugWing = (side: number) => {
-    const g = new VoxelGrid()
-    for (let x = 0; x <= 7; x++) {
-      const y = Math.floor(x * 0.5)
-      g.box(side * x, y - 2, -1, side * x, y, 0, wing)
-    }
-    return g
-  }
+  const arm = (side: number) => ellipsoid(new VoxelGrid(), [side * 0.4, -1.8, 0], [1.95, 3.25, 1.7], emerald)
+    .box(-1, -4, -1, 1, -3, 1, dark)
+    .box(side, -7, 0, side * 2, -4, 2, armor).box(-1, -7, 0, 1, -6, 1, dark)
+  const stinger = voxelLine(new VoxelGrid(), [0, 0, 0], [0, -2, 4], red, 1.24)
+  voxelLine(stinger, [0, -2, 4], [0, -3, 7.4], '#EE708A')
+  const leg = () => ellipsoid(new VoxelGrid(), [0, -2.6, 0], [1.75, 3.5, 1.6], dark)
+    .box(-1, -8, -1, 1, -5, 1, shade).box(-1, -7, 1, 1, -5, 2, emerald)
+    .set(0, -8, 3, armor)
+  const bugWing = (side: number) => sweptWing(side, 10, 7, 5, '#BACDD5', '#A4BEC8', '#E5F5EF', 'membrane')
 
   return createVoxelBipedRig(
     (body, add) => {
       const t = add(body, [0, 8.5, 0], torso)
       const h = add(t, [0, 8.8, 0.3], head)
+      const left = add(t, [3.2, 7.6, 0.2], arm(1))
+      const right = add(t, [-3.2, 7.6, 0.2], arm(-1))
+      named(add(left, [1.7, -4.65, 1.6], stinger), 'spiking-finish')
+      add(right, [-1.7, -4.65, 1.6], stinger)
       const jaw = add(h, [0, 0.3, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, dark))
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [add(t, [3.2, 7.6, 0.2], arm(1)), add(t, [-3.2, 7.6, 0.2], arm(-1))],
+        arms: [left, right],
         legs: [add(body, [2.1, 8.5, 0], leg()), add(body, [-2.1, 8.5, 0], leg())],
         wings: [add(t, [2.2, 7.0, -2.5], bugWing(1)), add(t, [-2.2, 7.0, -2.5], bugWing(-1))],
       }
@@ -122,9 +122,9 @@ export function createStingmonVoxelRig() {
       chest: [0, 13.0, 9.4],
       grip: [0, 4.0, 8.6],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(0, 0, -3, 0, 0, 5, '#4ADE80').set(0, 0, 6, '#FFFFFF'),
+        grid: voxelLine(new VoxelGrid(), [0, 0, -3], [0, 0, 6], '#F17589', 1),
         size,
-        colors: ['#FFFFFF', '#86EFAC', '#16A34A'],
+        colors: ['#FFFFFF', '#F7A1A8', red],
         joint: 'hand',
         origins: [[0, -0.4, 0.48]],
         range: 0.96,
@@ -135,47 +135,43 @@ export function createStingmonVoxelRig() {
 }
 
 export function createHawkmonVoxelRig() {
-  const size = 0.092
-  const crimson = '#DC2626'
-  const white = '#F8FAFC'
-  const gold = '#FACC15'
-  const belt = '#0F172A'
-
-  const torso = new VoxelGrid()
-    .box(-2, 0, -2, 2, 5, 2, crimson)
-    .box(-2, 1, 2, 2, 4, 3, white)
-    .box(-2, 1, 2, 2, 2, 3, belt)
-
-  const head = new VoxelGrid()
-    .box(-3, 0, -2, 3, 4, 2, crimson)
-    .box(-1, 1, 3, 1, 2, 5, gold)
-    .set(0, 1, 6, '#EAB308')
-    // Headband with single tall crimson/gold feather
-    .box(-3, 4, -2, 3, 5, 2, belt)
-    .box(0, 5, -1, 0, 8, 0, crimson)
-    .set(0, 8, -1, gold)
+  const size = 0.09
+  const crimson = '#B7444D'
+  const red = '#D76462'
+  const white = '#F0DFCD'
+  const gold = '#E2B046'
+  const belt = '#644845'
+  const torso = ellipsoid(new VoxelGrid(), [0, 3.0, -0.45], [3.6, 4.15, 3.3], crimson)
+  ellipsoid(torso, [0, 2.85, 1.45], [3.05, 3.6, 1.9], white)
+  const head = ellipsoid(new VoxelGrid(), [0, 2.15, 0], [4.25, 3.65, 3.45], red)
+  ellipsoid(head, [0, 0.45, 1.3], [3.85, 2.55, 2.65], white)
+  const feather = voxelLine(new VoxelGrid(), [0, 0, 0], [0, 3, -1], '#A74950', 1.1)
+  voxelLine(feather, [0, 3, -1], [1, 6, -3], white, 1.25)
+  voxelLine(feather, [1, 6, -3], [2, 7, -4], crimson)
   for (const side of [-1, 1]) {
-    head.box(side * 2, 2, 2, side * 3, 3, 3, '#0F172A')
-    head.set(side * 2, 2, 3, '#38BDF8')
-    head.set(side * 2, 3, 3, white)
+    head.box(side, 3, 3, side * 3, 4, 3, belt)
+      .box(side * 2, 1, 3, side * 3, 2, 4, '#4C3740')
+      .set(side * 2, 2, 4, '#68B3CB').set(side * 2, 2, 5, '#E4F3ED')
   }
-
-  const wingArm = (side: number) =>
-    new VoxelGrid()
-      .box(0, -3, -1, side * 2, 0, 1, crimson)
-      .box(side, -5, -1, side * 2, -3, 1, white)
-
-  const talon = () =>
-    new VoxelGrid()
-      .box(-1, -3, -1, 1, 0, 1, gold)
-      .box(-1, -4, -1, 1, -3, 2, gold)
-      .set(-1, -4, 3, white)
-      .set(1, -4, 3, white)
+  head.box(-2, 0, 3, 2, 1, 4, gold).box(-1, 0, 4, 1, 0, 6, '#F3CD65')
+    .set(0, -1, 5, '#9D7344').set(0, 4, 4, '#D6B477')
+  const wingArm = (side: number) => {
+    const wing = ellipsoid(new VoxelGrid(), [side * 1.1, -1.45, 0], [1.95, 3.1, 1.65], crimson)
+    for (let i = 0; i < 3; i++) {
+      voxelLine(wing, [side * i, -1, 0], [side * (i + 2), -4 - i, -0.8 - i], i === 2 ? white : red, 1)
+    }
+    return wing
+  }
+  const talon = () => ellipsoid(new VoxelGrid(), [0, -1.5, -0.2], [1.45, 2.45, 1.45], red)
+    .box(-1, -4, 0, 1, -3, 1, gold).set(-1, -4, 2, white).set(0, -4, 3, gold).set(1, -4, 2, white)
+  const tail = new VoxelGrid()
+  for (const i of [-1, 0, 1]) voxelLine(tail, [0, 0, 0], [i * 2, 0.9, -6 + Math.abs(i)], i ? crimson : red, 1)
 
   return createVoxelBipedRig(
     (body, add) => {
       const t = add(body, [0, 4.5, 0], torso)
       const h = add(t, [0, 6.0, 0.3], head)
+      named(add(h, [0, 4.0, 1.45], feather), 'forehead-feather')
       const jaw = add(h, [0, 0.4, 1.1], new VoxelGrid().box(-1, 0, 0, 1, 0, 3, gold))
       return {
         torso: t,
@@ -183,7 +179,7 @@ export function createHawkmonVoxelRig() {
         jaw,
         arms: [add(t, [2.8, 4.2, 0.2], wingArm(1)), add(t, [-2.8, 4.2, 0.2], wingArm(-1))],
         legs: [add(body, [1.8, 4.5, 0], talon()), add(body, [-1.8, 4.5, 0], talon())],
-        tail: add(t, [0, 1.0, -2.0], new VoxelGrid().box(-1, 0, -4, 1, 1, 0, white)),
+        tail: add(t, [0, 1.0, -2.0], tail),
       }
     },
     {
@@ -206,55 +202,56 @@ export function createHawkmonVoxelRig() {
 
 export function createAquilamonVoxelRig() {
   const size = 0.078
-  const crimson = '#DC2626'
-  const white = '#F8FAFC'
-  const gold = '#FACC15'
-  const dark = '#0F172A'
-
-  const torso = new VoxelGrid()
-    .box(-3, 0, -2, 3, 8, 2, white)
-    .box(-4, 5, -2, 4, 8, 2, crimson)
-    .box(-2, 2, 2, 2, 7, 3, white)
-
-  const head = new VoxelGrid()
-    .box(-2, 0, -3, 2, 5, 2, crimson)
-    .box(-1, 1, 3, 1, 3, 6, gold)
-    .set(0, 1, 7, '#EAB308')
+  const crimson = '#A9364C'
+  const red = '#CF555D'
+  const white = '#F1DFD1'
+  const gold = '#D7B15E'
+  const dark = '#513747'
+  const torso = ellipsoid(new VoxelGrid(), [0, 3.8, -1.05], [5.15, 5.1, 4.8], crimson)
+  ellipsoid(torso, [0, 4.45, 1.75], [4.4, 4.65, 3.3], white)
+  const head = ellipsoid(new VoxelGrid(), [0, 1.2, 0], [4.55, 4.15, 3.85], white)
+  ellipsoid(head, [0, 2.6, -0.9], [4.5, 3.8, 3.65], red)
+  ellipsoid(head, [0, 0, 3.6], [2.65, 2.05, 3.1], gold)
+  head.box(-1, -1, 5, 1, 0, 7, '#F1CC75').set(0, -2, 7, '#9D654B')
+  const horns = new VoxelGrid()
   for (const side of [-1, 1]) {
-    head.box(side * 2, 3, 2, side * 2, 4, 3, dark).set(side * 2, 4, 3, '#38BDF8')
-    head.box(side * 2, 5, 1, side * 3, 7, 3, gold)
+    voxelLine(horns, [side * 2.5, 3.5, -1.0], [side * 4.6, 6.6, -1.45], '#B78954', 1.6)
+    voxelLine(horns, [side * 4.6, 6.6, -1.45], [side * 4.65, 9, 0.55], gold, 1.45)
+    voxelLine(horns, [side * 4.65, 9, 0.55], [side * 3.4, 10.8, 2], '#F4D48A')
+    head.box(side * 2, 1, 3, side * 3, 2, 4, dark)
+      .set(side * 2, 2, 4, '#83BAD0').set(side * 3, 2, 4, '#D7EEF0')
+    voxelLine(head, [side * 3, 2, 3], [side * 5, 0, -1], crimson, 1)
   }
-
-  const talon = () =>
-    new VoxelGrid()
-      .box(-1, -5, -1, 1, 0, 1, white)
-      .box(-1, -7, -1, 1, -5, 3, gold)
-      .set(-1, -7, 4, '#FFFFFF')
-      .set(1, -7, 4, '#FFFFFF')
-
+  const talon = () => ellipsoid(new VoxelGrid(), [0, -2.5, 0], [2.5, 4.45, 2.4], red)
+    .box(-1, -6, 0, 1, -4, 2, gold).box(-2, -7, -1, 2, -6, 2, '#C29254')
+    .set(-2, -7, 3, white).set(0, -7, 4, white).set(2, -7, 3, white)
   const wing = (side: number) => {
-    const g = new VoxelGrid()
-    for (let x = 0; x <= 12; x++) {
-      const y = Math.floor(x * 0.66)
-      g.box(side * x, y - 4, -Math.floor(x / 4), side * x, y, -Math.floor(x / 4), crimson)
-      g.set(side * x, y - 4, -Math.floor(x / 4), white)
+    const feathers = sweptWing(side, 13, 7, 10, crimson, white, red, 'feather')
+    for (let x = 1; x <= 12; x++) {
+      const y = Math.round(7 * Math.sin(x / 13 * Math.PI * 0.58))
+      feathers.set(side * x, y - 2, -Math.floor(x * 0.37), red)
     }
-    return g
+    return feathers
   }
+  const tail = new VoxelGrid()
+  for (let x = -3; x <= 3; x++) voxelLine(tail, [0, 0, 0], [x, 0.5, -9 + Math.abs(x)], x % 2 ? crimson : red, 1)
 
   return createVoxelBipedRig(
     (body, add) => {
       const t = add(body, [0, 7.5, 0], torso)
-      const h = add(t, [0, 9.6, 0.7], head)
+      const h = add(t, [0, 8.4, 1.2], head)
+      named(add(h, [0, 0, 0], horns), 'horns')
+      const leftWing = add(t, [3.55, 6.8, -1.75], wing(1))
+      const rightWing = add(t, [-3.55, 6.8, -1.75], wing(-1))
       const jaw = add(h, [0, 0.5, 1.2], new VoxelGrid().box(-1, -1, 0, 1, 0, 4, gold))
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [add(t, [3.6, 6.4, 0.2], new VoxelGrid().box(0, -4, -1, 1, 0, 1, crimson)), add(t, [-3.6, 6.4, 0.2], new VoxelGrid().box(-1, -4, -1, 0, 0, 1, crimson))],
+        arms: [leftWing, rightWing],
         legs: [add(body, [2.4, 7.5, 0], talon()), add(body, [-2.4, 7.5, 0], talon())],
-        wings: [add(t, [2.8, 7.8, -3.0], wing(1)), add(t, [-2.8, 7.8, -3.0], wing(-1))],
-        tail: add(t, [0, 1.5, -2.5], new VoxelGrid().box(-2, 0, -7, 2, 1, 0, white).set(0, 1, -8, crimson)),
+        wings: [leftWing, rightWing],
+        tail: add(t, [0, 1.5, -2.5], tail),
       }
     },
     {
@@ -276,40 +273,85 @@ export function createAquilamonVoxelRig() {
 }
 
 export function createSilphymonVoxelRig() {
-  const size = 0.08
-  const red = '#DC2626'
-  const white = '#F8FAFC'
-  const fur = '#F1F5F9'
-  const gold = '#FACC15'
-
-  const torso = new VoxelGrid()
-    .box(-3, 0, -2, 3, 8, 2, red)
-    .box(-2, 2, 2, 2, 7, 3, white)
-    .box(-2, 4, 3, 2, 6, 3, red)
-
-  const head = new VoxelGrid()
-    .box(-2, 0, -2, 2, 5, 2, white)
-    .box(-2, 4, -2, 2, 6, 2, red)
-    .box(-1, 1, 2, 1, 3, 4, fur)
+  const size = 0.077
+  const white = '#EAE8E1'
+  const bright = '#F8F5E9'
+  const silver = '#A8A7BC'
+  const dark = '#4E5361'
+  const red = '#C34C3F'
+  const scarlet = '#E36D4E'
+  const gold = '#E6B94C'
+  const claw = '#9892B8'
+  const torso = ellipsoid(new VoxelGrid(), [0, 6.5, -0.05], [4.1, 4.1, 2.8], white)
+  ellipsoid(torso, [0, 2.6, 0.1], [2.6, 4.0, 2.05], dark)
+  ellipsoid(torso, [0, 3.9, 1.3], [2.5, 3.15, 1.45], silver)
+  torso.box(-2, 0, -1, 2, 1, 2, red).set(0, 1, 3, '#AE8880')
   for (const side of [-1, 1]) {
-    head.box(side * 2, 2, 2, side * 2, 3, 3, '#0F172A').set(side * 2, 3, 3, '#38BDF8')
-    head.box(side * 2, 5, -1, side * 3, 8, 0, white).set(side * 3, 9, 0, gold)
+    ellipsoid(torso, [side * 1.7, 6.9, 1.55], [2.1, 1.8, 1.4], bright)
+    voxelLine(torso, [side * 1.7, 6.1, 2.5], [side * 2.05, 3.1, 2.15], dark)
+    voxelLine(torso, [side * 2.2, 1.0, 0.4], [side * 3.65, -3.15, -0.35], red, 1.1)
   }
-
-  const arm = () => new VoxelGrid().box(-1, -5, -1, 1, 0, 1, red).box(-1, -7, 0, 1, -5, 2, white)
-  const leg = () => new VoxelGrid().box(-1, -5, -1, 1, 0, 1, white).box(-1, -7, -1, 1, -5, 2, red)
+  const head = ellipsoid(new VoxelGrid(), [0, 2.65, -0.15], [3.75, 4.15, 3.55], '#8C747C')
+  ellipsoid(head, [0, 0.25, 1.8], [2.65, 2.1, 2.15], white)
+  head.box(-1, 0, 3, 1, 1, 3, '#DCB797').set(0, 0, 4, dark)
+  const visor = ellipsoid(new VoxelGrid(), [0, 1.4, -0.85], [3.8, 2.7, 2.1], scarlet)
+  ellipsoid(visor, [0, 2.05, 0.1], [3.15, 2.05, 1.55], '#EF9A57')
+  visor.box(-3, 0, 0, 3, 0, 1, dark).box(-2, -1, 0, 2, 0, 1, silver)
+    .set(-1, -1, 2, '#8BD3DD').set(1, -1, 2, '#8BD3DD')
+  for (const side of [-1, 1]) {
+    ellipsoid(head, [side * 3.45, 2.1, -0.35], [1.25, 1.85, 1.65], silver)
+    voxelRing(head, [side * 3.4, 2.2, 1.15], [0.95, 1.2], dark)
+    voxelLine(head, [side * 2.7, 3.4, -0.5], [side * 4.45, 6.8, -2.2], bright, 1.12)
+    voxelLine(head, [side * 4.45, 6.8, -2.2], [side * 5.45, 8.6, -3.3], claw, 1)
+    voxelLine(head, [side * 3.1, 1.8, -0.85], [side * 4.8, 3.1, -3.8], white, 1.3)
+    head.set(side * 4, 2, 1, '#A7C4D2')
+  }
+  const arm = (side: number) => {
+    const grid = ellipsoid(new VoxelGrid(), [0, -1.5, -0.1], [1.7, 3.65, 1.7], white)
+    ellipsoid(grid, [0, -5.0, 0.45], [1.97, 2.7, 1.9], bright)
+    ellipsoid(grid, [side * 0.55, 0.5, 0.2], [1.8, 1.8, 1.8], silver)
+    voxelRing(grid, [side * 0.65, 0.5, 1.8], [1.1, 1.15], dark)
+    grid.box(-1, -6, 1, 1, -5, 2, claw).box(-1, -7, 1, 1, -6, 2, bright)
+    for (const i of [-1, 0, 1]) grid.set(i, -8, 2, white).set(i, -8, 3, bright)
+    return grid.set(-side * 2, -6, 2, bright)
+  }
+  const featherFan = (side: number) => {
+    const fan = new VoxelGrid()
+    for (let i = 0; i < 5; i++) {
+      const x = side * (5.3 + i * 0.95)
+      const y = 6.9 - i * 1.47
+      const z = -2.6 - i * 0.35
+      const mid = [x * 0.8, y * 0.7, z * 0.82] as const
+      voxelLine(fan, [side * 0.1, -i * 0.47, 0], mid, i % 2 ? white : bright, 1.28)
+      voxelLine(fan, mid, [x, y, z], i % 2 ? scarlet : red, 0.98)
+    }
+    return fan
+  }
+  const leg = () => {
+    const grid = ellipsoid(new VoxelGrid(), [0.25, -2.35, 0.25], [2.65, 4.2, 2.7], red)
+    ellipsoid(grid, [0.3, -2.8, 0.9], [2.24, 3.05, 2.32], scarlet)
+    voxelLine(grid, [0, -4.5, 0.6], [0, -7, 0.8], gold, 1.55)
+    grid.box(-2, -7, 0, 2, -6, 2, gold)
+    for (const i of [-2, 0, 2]) grid.set(i, -7, 3, claw).set(i, -7, 4, '#C7C3DE')
+    return grid
+  }
 
   return createVoxelBipedRig(
     (body, add) => {
       const t = add(body, [0, 7.5, 0], torso)
       const h = add(t, [0, 8.8, 0.3], head)
+      named(add(h, [0, 2.65, 3.25], visor), 'sensor-visor')
+      const left = add(t, [4.0, 7.3, 0.15], arm(1))
+      const right = add(t, [-4.0, 7.3, 0.15], arm(-1))
+      named(add(left, [0.85, -4.0, -1.6], featherFan(1)), 'forearm-flight-feathers')
+      add(right, [-0.85, -4.0, -1.6], featherFan(-1))
       const jaw = add(h, [0, 0.3, 0.9], new VoxelGrid().box(-1, 0, 0, 1, 0, 3, white))
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [add(t, [3.6, 7.2, 0.2], arm()), add(t, [-3.6, 7.2, 0.2], arm())],
-        legs: [add(body, [2.1, 7.5, 0], leg()), add(body, [-2.1, 7.5, 0], leg())],
+        arms: [left, right],
+        legs: [add(body, [2.65, 7.5, 0], leg()), add(body, [-2.65, 7.5, 0], leg())],
       }
     },
     {
@@ -331,62 +373,74 @@ export function createSilphymonVoxelRig() {
 }
 
 export function createValkyrimonVoxelRig() {
-  const size = 0.078
-  const gold = '#F59E0B'
-  const goldLight = '#FDE047'
-  const white = '#F8FAFC'
-  const blue = '#1D4ED8'
-
-  const torso = new VoxelGrid()
-    .box(-3, 0, -2, 3, 8, 2, white)
-    .box(-4, 5, -2, 4, 8, 2, gold)
-    .box(-2, 3, 2, 2, 7, 3, goldLight)
-    .box(-2, -2, -3, 2, 8, -3, blue)
-
-  const head = new VoxelGrid()
-    .box(-2, 0, -2, 2, 4, 2, '#FFE4C4')
-    .box(-3, 4, -2, 3, 6, 3, gold)
-    .box(0, 6, -2, 0, 8, 1, blue)
+  const size = 0.075
+  const gold = '#C89B4F'
+  const light = '#F1D98F'
+  const white = '#EDE8E4'
+  const metal = '#ABB9CB'
+  const blue = '#526184'
+  const dark = '#343D56'
+  const red = '#C16A68'
+  const torso = ellipsoid(new VoxelGrid(), [0, 6.1, 0], [4.0, 4.5, 2.8], white)
+    .box(-2, 0, -1, 2, 4, 1, blue).box(-3, 2, -2, 3, 2, 2, dark)
+    .box(-1, 2, 3, 1, 2, 3, gold).set(0, 7, 3, light).set(0, 8, 3, '#DCF4F5')
+  const head = ellipsoid(new VoxelGrid(), [0, 2.35, 0], [3.45, 3.85, 3.0], white)
+    .box(-2, 1, 2, 2, 2, 3, dark)
+    .box(-1, 2, 3, 1, 3, 3, gold).set(0, 2, 4, light).set(0, 1, 4, gold)
   for (const side of [-1, 1]) {
-    head.set(side * 2, 2, 2, '#0F172A').set(side * 2, 3, 2, '#38BDF8')
-    head.box(side * 3, 5, -1, side * 4, 8, 0, white)
+    voxelLine(head, [side * 2, 3, 1], [side * 3.3, 5, -0.4], light, 1)
+    voxelLine(head, [side * 3.3, 5, -0.4], [side * 5, 7, -2.95], white)
+    head.set(side, 2, 4, '#7DAABF').set(side * 2, 1, 3, metal)
+    voxelLine(torso, [side * 3, 8, 1], [side * 2, 5, 2.7], metal, 1)
+    torso.set(side * 2, 6, 3, gold).set(side * 2, 3, 2, light)
   }
-
-  const arm = (side: number) => {
-    const g = new VoxelGrid().box(-1, -5, -1, 1, 1, 1, white).box(-1, -6, 0, 1, -4, 2, gold)
-    if (side === 1) {
-      g.box(0, -6, 2, 0, -5, 9, '#93C5FD').set(0, -6, 10, '#FFFFFF')
+  const arm = (side: number) => ellipsoid(new VoxelGrid(), [side * 0.45, -1.5, 0], [2.1, 3.45, 1.95], white)
+    .box(side, -1, -1, side * 2, 0, 1, gold)
+    .box(-1, -6, -1, 1, -4, 1, metal).box(-1, -5, 1, 1, -4, 2, light)
+    .box(-1, -7, 0, 1, -6, 1, dark)
+  const leg = (side: number) => ellipsoid(new VoxelGrid(), [0, -2.95, 0], [1.75, 3.75, 1.7], blue)
+    .box(-1, -9, -1, 1, -5, 1, white).box(-1, -9, 1, 1, -6, 2, metal)
+    .set(side, -5, 2, light).set(side * 2, -6, 1, white).set(side * 2, -5, 0, red)
+    .box(-1, -10, -1, 1, -9, 2, dark).box(-1, -10, 2, 1, -10, 3, gold)
+  const mantle = (side: number) => {
+    const grid = new VoxelGrid()
+    for (let i = 0; i <= 5; i++) {
+      const x = side * (i + 1)
+      const endY = -13 + i + (i % 2)
+      const endZ = -3 - i * 0.7
+      voxelLine(grid, [side * i * 0.45, -1, -0.1], [x, endY + 2, endZ], i % 2 ? white : metal, 1.14)
+      voxelLine(grid, [x, endY + 2, endZ], [x + side, endY, endZ - 1], red, 1)
     }
-    return g
+    return grid
   }
-
-  const leg = () =>
-    new VoxelGrid()
-      .box(-1, -5, -1, 1, 0, 1, white)
-      .box(-1, -8, -1, 1, -5, 2, gold)
-
-  const wing = (side: number) => {
-    const g = new VoxelGrid()
-    for (let x = 0; x <= 11; x++) {
-      const y = Math.floor(x * 0.65)
-      g.box(side * x, y - 4, -Math.floor(x / 4), side * x, y, -Math.floor(x / 4), white)
-      g.set(side * x, y, -Math.floor(x / 4), goldLight)
-    }
-    return g
+  const freyja = ellipsoid(new VoxelGrid(), [0, 2, 0], [1.5, 2.35, 2.15], gold)
+  ellipsoid(freyja, [0, 4.1, 1.05], [1.3, 1.5, 1.45], light)
+  freyja.set(0, 4, 3, '#F5B34C').set(-1, 4, 1, dark).set(1, 4, 1, dark)
+  for (const side of [-1, 1]) {
+    voxelLine(freyja, [side, 2, -0.4], [side * 4, 4, -0.8], gold, 1)
+    voxelLine(freyja, [side * 2, 2, -0.6], [side * 4, 3, -2], light)
   }
+  const sword = voxelLine(new VoxelGrid(), [0, -3, 0], [0, 2, 0], dark, 1)
+    .box(-2, 2, 0, 2, 2, 0, gold)
+  voxelLine(sword, [0, 2, 0], [0, 13, 0], metal, 1.3)
+  voxelLine(sword, [1, 3, 0], [0, 15, 0], '#F3FCFF')
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 8.5, 0], torso)
+      const t = add(body, [0, 10.5, 0], torso)
       const h = add(t, [0, 8.8, 0.3], head)
+      const left = add(t, [4.0, 7.9, 0.2], arm(1))
+      const right = add(t, [-4.0, 7.9, 0.2], arm(-1))
+      named(add(left, [1.75, -3.05, 2.6], freyja), 'freyja')
+      named(add(right, [-1.55, -6.0, 2.7], sword), 'fenrir-sword')
       const jaw = add(h, [0, 0.3, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, '#FFE4C4'))
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [add(t, [4.2, 7.6, 0.2], arm(1)), add(t, [-4.2, 7.6, 0.2], arm(-1))],
-        legs: [add(body, [2.2, 8.5, 0], leg()), add(body, [-2.2, 8.5, 0], leg())],
-        wings: [add(t, [2.4, 7.4, -2.5], wing(1)), add(t, [-2.4, 7.4, -2.5], wing(-1))],
+        arms: [left, right],
+        legs: [add(body, [2.2, 10.5, 0], leg(1)), add(body, [-2.2, 10.5, 0], leg(-1))],
+        wings: [add(t, [1.35, 8.6, -2.75], mantle(1)), add(t, [-1.35, 8.6, -2.75], mantle(-1))],
       }
     },
     {
@@ -408,44 +462,58 @@ export function createValkyrimonVoxelRig() {
 }
 
 export function createArmadillomonVoxelRig() {
-  const yellow = '#FDE047'
-  const shell = '#A16207'
-  const shellLight = '#CA8A04'
-  const cream = '#FEF9C3'
-
-  const hips = new VoxelGrid()
-    .box(-3, -2, -3, 3, 2, 7, yellow)
-    .box(-2, -3, -2, 2, -2, 6, cream)
-    // Segmented armored armadillo carapace
-    .box(-4, 1, -3, 4, 4, 6, shell)
-    .box(-3, 4, -2, 3, 5, 5, shellLight)
-
-  const head = new VoxelGrid()
-    .box(-3, -1, -2, 3, 3, 2, yellow)
-    .box(-2, 0, 2, 2, 2, 4, yellow)
-    .box(-2, 3, -2, 2, 4, 2, shell)
-  for (const side of [-1, 1]) {
-    head.box(side * 2, 1, 2, side * 3, 2, 3, '#0F172A').set(side * 2, 2, 3, '#38BDF8')
-    head.box(side * 3, 3, -1, side * 4, 6, 0, shellLight)
+  const yellow = '#E8B854'
+  const shell = '#B98644'
+  const shellLight = '#E2A95A'
+  const cream = '#F5DDA2'
+  const hips = ellipsoid(new VoxelGrid(), [0, -0.15, 0.8], [4.55, 3.25, 7.0], yellow)
+  ellipsoid(hips, [0, -1.55, 2.1], [3.95, 2.25, 5.9], cream)
+  const carapace = new VoxelGrid()
+  for (let z = -7; z <= 7; z++) {
+    const taper = Math.sqrt(1 - (z / 8.5) ** 2)
+    const width = 5.4 * taper
+    const height = 4.7 * taper
+    const stripe = (z + 8) % 3
+    for (let x = -Math.floor(width); x <= width; x++) {
+      const top = Math.round(Math.sqrt(1 - (x / width) ** 2) * height)
+      const y = 2 + top - Number(stripe === 0)
+      carapace.set(x, y, z, stripe === 0 ? '#966744' : stripe === 1 ? shell : shellLight)
+      carapace.set(x, y - 1, z, shell)
+      if (top < 2) carapace.set(x, y - 2, z, '#C89953')
+    }
   }
-
-  const paw = () => new VoxelGrid().box(-1, -4, -1, 1, 1, 1, yellow).box(-1, -6, -1, 1, -4, 2, shell)
+  const head = ellipsoid(new VoxelGrid(), [0, 0.2, 0], [4.15, 3.3, 3.9], yellow)
+  ellipsoid(head, [0, -0.65, 2.3], [3.6, 2.15, 3.1], cream)
+  voxelLine(head, [0, 2, 2.4], [0, 4, 0.5], '#A35A4C', 1.15)
+  head.set(0, 0.4, 5.5, '#664C43')
+  for (const side of [-1, 1]) {
+    voxelLine(head, [side * 2.3, 2, -0.7], [side * 4.5, 4.6, -1.6], yellow, 1.2)
+    voxelLine(head, [side * 3.3, 2.7, -0.6], [side * 4.4, 4, -1], '#C78066')
+    head.box(side * 2, 0, 3, side * 3, 2, 4, '#6E4F45')
+      .set(side * 2, 1, 4, '#4E9E73').set(side * 2, 2, 4, '#F3F2C9')
+  }
+  const paw = (front: boolean) => ellipsoid(new VoxelGrid(), [0, -2.1, 0.15], [front ? 2.02 : 1.7, 2.95, 1.8], yellow)
+    .box(-1, -5, 0, 1, -4, 2, shellLight)
+    .set(-1, -5, 3, cream).set(0, -5, front ? 4 : 3, cream).set(1, -5, 3, cream)
+  const tail = voxelLine(new VoxelGrid(), [0, 0, 0], [0, -0.25, -4], shell, 1.25)
+  voxelLine(tail, [0, -0.25, -4], [0.7, 0.2, -6], shellLight)
 
   return createVoxelWolfRig(
     0.088,
     ['#FFFBEB', '#FDE047', '#A16207'],
     (body, add) => {
-      const hGrid = add(body, [0, 6.5, -4.2], hips)
-      const headGroup = add(hGrid, [0, 4.0, 9.2], head)
+      const hGrid = add(body, [0, 5.5, -4.2], hips)
+      named(add(hGrid, [0, 0, 0], carapace), 'banded-carapace')
+      const headGroup = add(hGrid, [0, 2.9, 8.15], head)
       const jaw = add(headGroup, [0, -0.5, 1.2], new VoxelGrid().box(-1, -1, 0, 1, 0, 3, cream))
       return {
         hips: hGrid,
         head: headGroup,
         jaw,
         frontGrip: [0, -4.4, 3.4],
-        front: [add(hGrid, [2.7, 0, 7.2], paw()), add(hGrid, [-2.7, 0, 7.2], paw())],
-        rear: [add(hGrid, [2.5, 0, -2.5], paw()), add(hGrid, [-2.5, 0, -2.5], paw())],
-        tail: add(hGrid, [0, 1.0, -3.5], new VoxelGrid().box(-1, 0, -4, 1, 1, 0, shell)),
+        front: [add(hGrid, [2.7, 0, 6.3], paw(true)), add(hGrid, [-2.7, 0, 6.3], paw(true))],
+        rear: [add(hGrid, [2.55, 0, -3.2], paw(false)), add(hGrid, [-2.55, 0, -3.2], paw(false))],
+        tail: add(hGrid, [0, 1.0, -3.5], tail),
       }
     },
     {
@@ -457,40 +525,48 @@ export function createArmadillomonVoxelRig() {
 }
 
 export function createAnkylomonVoxelRig() {
-  const yellow = '#FACC15'
-  const dark = '#334155'
-  const spike = '#F8FAFC'
-  const cream = '#FEF08A'
-
-  const hips = new VoxelGrid()
-    .box(-4, -2, -4, 4, 3, 8, yellow)
-    .box(-4, 2, -4, 4, 5, 7, dark)
-    .box(-2, 5, -3, 2, 6, 6, spike)
-
-  const head = new VoxelGrid()
-    .box(-3, -1, -2, 3, 4, 3, dark)
-    .box(-2, 0, 3, 2, 2, 5, yellow)
-    .box(0, 4, 2, 0, 6, 4, spike)
-  for (const side of [-1, 1]) {
-    head.box(side * 3, 1, 2, side * 3, 2, 3, '#0F172A').set(side * 3, 2, 3, '#EF4444')
-    head.box(side * 3, 4, -2, side * 4, 5, 0, spike)
+  const yellow = '#D9A746'
+  const gold = '#F0C466'
+  const dark = '#565267'
+  const spike = '#D2CBC8'
+  const cream = '#D2AB89'
+  const hips = ellipsoid(new VoxelGrid(), [0, 0.75, 0.4], [5.65, 4.85, 8.6], yellow)
+  ellipsoid(hips, [0, -1.78, 1.5], [5.15, 2.5, 7.2], '#806780')
+  for (const z of [-5, -2, 1, 4]) {
+    ellipsoid(hips, [0, 3.1, z], [5.5, 2.6, 1.45], z % 2 ? gold : yellow)
+    for (const side of [-1, 1]) {
+      voxelLine(hips, [side * 4.15, 3, z], [side * 6.8, 5, z - 0.75], dark, 1.2)
+      hips.set(side * 7.5, 6, z - 0.75, spike)
+    }
+    voxelLine(hips, [0, 4.4, z], [0, 7.4, z - 1.45], dark, 1.08)
+    hips.set(0, 8, z - 1.6, spike)
   }
-
-  const leg = () => new VoxelGrid().box(-2, -4, -1, 2, 1, 1, yellow).box(-2, -7, -1, 2, -4, 2, dark)
-
-  const clubTail = new VoxelGrid()
-    .box(-1, 0, -5, 1, 1, 0, yellow)
-    .box(-2, -1, -8, 2, 2, -5, dark)
-    .set(0, 2, -9, spike)
-    .set(-2, 0, -9, spike)
-    .set(2, 0, -9, spike)
+  const head = ellipsoid(new VoxelGrid(), [0, 0.25, 0.1], [4.55, 3.7, 4.45], yellow)
+  ellipsoid(head, [0, -0.75, 3.3], [3.65, 2.45, 3.45], cream)
+  head.box(-1, 1, 5, 1, 2, 5, gold).set(0, 2, 6, dark)
+  for (const side of [-1, 1]) {
+    head.box(side * 2, 1, 3, side * 3, 2, 4, '#50394B')
+      .set(side * 3, 2, 4, '#75BA80').set(side * 2, 2, 4, '#E4EBB7')
+    voxelLine(head, [side * 3, 2.8, -1], [side * 6, 5.4, -2.75], dark, 1.2)
+    head.set(side * 6, 6, -3, spike)
+  }
+  const leg = () => ellipsoid(new VoxelGrid(), [0, -2.85, -0.1], [2.55, 4.4, 2.4], yellow)
+    .box(-2, -6, -1, 2, -5, 2, dark).box(-2, -7, -1, 2, -6, 2, gold)
+    .set(-2, -7, 3, spike).set(0, -7, 4, spike).set(2, -7, 3, spike)
+  const clubTail = voxelLine(new VoxelGrid(), [0, -0.25, 0], [0.6, 0.6, -6], yellow, 1.55)
+  voxelLine(clubTail, [0.6, 0.6, -6], [1.2, 3.15, -9], gold, 1.35)
+  ellipsoid(clubTail, [1.2, 3.15, -9.7], [3.65, 3.0, 3.25], dark)
+  for (const side of [-1, 1]) {
+    voxelLine(clubTail, [1.1 + side * 2, 3.2, -9.75], [1.1 + side * 4.9, 4.55, -10], spike, 1.13)
+  }
+  clubTail.set(1, 6, -9, spike).set(1, 6, -11, spike).set(1, 4, -13, spike)
 
   return createVoxelWolfRig(
     0.079,
     ['#FFFBEB', '#FACC15', '#EA580C'],
     (body, add) => {
       const hGrid = add(body, [0, 7.5, -4.6], hips)
-      const headGroup = add(hGrid, [0, 4.8, 10.2], head)
+      const headGroup = add(hGrid, [0, 3.65, 10.8], head)
       const jaw = add(headGroup, [0, -0.6, 1.3], new VoxelGrid().box(-2, -1, 0, 2, 0, 4, cream))
       return {
         hips: hGrid,
@@ -499,7 +575,7 @@ export function createAnkylomonVoxelRig() {
         frontGrip: [0, -5.0, 3.8],
         front: [add(hGrid, [3.1, 0, 7.8], leg()), add(hGrid, [-3.1, 0, 7.8], leg())],
         rear: [add(hGrid, [2.8, 0, -2.8], leg()), add(hGrid, [-2.8, 0, -2.8], leg())],
-        tail: add(hGrid, [0, 1.5, -4.0], clubTail),
+        tail: named(add(hGrid, [0, 1.4, -5.35], clubTail), 'tail-club'),
       }
     },
     {
@@ -511,49 +587,48 @@ export function createAnkylomonVoxelRig() {
 }
 
 export function createShakkoumonVoxelRig() {
-  const size = 0.08
-  const clay = '#F8FAFC'
-  const clayShade = '#CBD5E1'
-  const gold = '#F59E0B'
-  const dark = '#1E293B'
-
-  const torso = new VoxelGrid()
-    .box(-4, 0, -3, 4, 8, 3, clay)
-    .box(-3, 2, 3, 3, 6, 4, gold)
-    .set(0, 4, 5, '#EF4444')
-    .box(-3, 8, -2, 3, 10, 2, clayShade)
-
-  const head = new VoxelGrid()
-    .box(-3, 0, -2, 3, 5, 2, clay)
-    .box(-2, 5, -2, 2, 6, 2, gold)
-    // Iconic Dogu wide goggle eyes & round mouth
-    .box(-2, 2, 3, -1, 3, 3, dark)
-    .box(1, 2, 3, 2, 3, 3, dark)
-    .set(0, 1, 3, dark)
-
-  const arm = (side: number) =>
-    new VoxelGrid()
-      .box(0, -5, -1, side * 2, 1, 1, clay)
-      .box(0, -6, 0, side, -5, 2, gold)
-
-  const leg = () =>
-    new VoxelGrid()
-      .box(-1, -4, -1, 1, 0, 1, clay)
-      .box(-1, -6, -1, 1, -4, 2, gold)
-
-  const wing = (side: number) => {
-    const g = new VoxelGrid()
-    for (let x = 0; x <= 8; x++) {
-      const y = Math.floor(x * 0.55)
-      g.box(side * x, y - 3, -1, side * x, y, 0, gold)
-    }
-    return g
+  const size = 0.079
+  const clay = '#E2DEE0'
+  const clayShade = '#A8A8BA'
+  const gold = '#C9A36D'
+  const light = '#F1D8A3'
+  const dark = '#644E60'
+  const red = '#BA5866'
+  const torso = ellipsoid(new VoxelGrid(), [0, 3.6, 0], [5.55, 4.65, 3.9], clay)
+  ellipsoid(torso, [0, 1.7, 0.1], [5.6, 2.2, 4], clayShade)
+  ellipsoid(torso, [0, 5, 1.25], [5.0, 3.4, 3.35], clay)
+  voxelRing(torso, [0, 4.3, 4.1], [2.65, 2.4], gold)
+  voxelRing(torso, [0, 4.25, 4.4], [1.25, 1.45], light)
+  torso.set(0, 4, 5, '#8AADB6')
+  const head = ellipsoid(new VoxelGrid(), [0, 2.1, 0], [5.05, 4.65, 3.25], clay)
+  ellipsoid(head, [0, 5.1, -0.7], [3.9, 2.25, 2.75], gold)
+  const eyes = new VoxelGrid()
+  for (const side of [-1, 1]) {
+    voxelRing(eyes, [side * 2.35, 0, 0], [2.25, 1.8], gold)
+    eyes.box(side * 0.75, 0, -0.3, side * 3.8, 0, 0, red)
+      .box(side * 1.3, 0, 0, side * 3.2, 0, 0, dark)
+      .set(side * 2.3, 1.7, 0, light)
+    torso.box(side * 3, 1, 3, side * 4, 1, 3, gold).set(side * 3, 1, 4, red)
+    voxelLine(head, [side * 3.1, 4.65, 0.55], [side * 4.5, 7.0, -0.8], gold, 1)
+    head.set(side * 5, 3, 0, clayShade)
   }
+  head.box(-1, 0, 2, 1, 1, 3, clayShade).set(0, 1, 4, gold)
+  const arm = (side: number) => {
+    const region = ellipsoid(new VoxelGrid(), [side * 0.55, -1.3, 0], [2.75, 3.8, 2.9], clay)
+    voxelRing(region, [side * 0.55, -0.8, 2.5], [1.8, 1.95], gold)
+    region.set(side * 0.55, -0.8, 3.25, red)
+    return region.box(-1, -5, 0, 1, -4, 2, clayShade)
+  }
+  const leg = () => ellipsoid(new VoxelGrid(), [0, -2.6, 0], [2.5, 3.45, 2.75], clayShade)
+    .box(-2, -6, -1, 2, -5, 2, clay).box(-2, -5, 2, 2, -4, 2, gold)
+    .set(0, -5, 3, red)
+  const wing = (side: number) => sweptWing(side, 7, 6, 6, clayShade, clay, '#F4EBDD', 'feather')
 
   return createVoxelBipedRig(
     (body, add) => {
       const t = add(body, [0, 6.5, 0], torso)
-      const h = add(t, [0, 10.2, 0.2], head)
+      const h = add(t, [0, 8.8, 0.2], head)
+      named(add(h, [0, 2.35, 3.1], eyes), 'dogu-eyes')
       const jaw = add(h, [0, 0.3, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, clayShade))
       return {
         torso: t,
@@ -570,11 +645,11 @@ export function createShakkoumonVoxelRig() {
       chest: [0, 12.6, 10.0],
       grip: [0, 3.8, 9.2],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-1, -1, -3, 1, 1, 5, '#FDE047').box(0, 0, -2, 0, 0, 7, '#FFFFFF'),
+        grid: new VoxelGrid().box(0, 0, -3, 0, 0, 6, '#F07579').set(0, 0, 7, '#FFF0D3'),
         size,
-        colors: ['#FFFFFF', '#FDE047', '#F59E0B'],
-        joint: 'torso',
-        origins: [[0, 0.5, 0.58]],
+        colors: ['#FFFFFF', '#F58B8F', '#BD495B'],
+        joint: 'head',
+        origins: [[0.18, 0.18, 0.37], [-0.18, 0.18, 0.37]],
         range: 0.96,
         spin: 0,
       }),
