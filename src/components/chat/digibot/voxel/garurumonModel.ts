@@ -1,5 +1,6 @@
 import { VoxelGrid } from './voxelBuilder'
 import { createVoxelWolfRig } from './voxelWolfRig'
+import { ellipsoid, named, voxelLine } from './voxelSculpt'
 
 const fur = '#CCD9EC'
 const furLight = '#F3F3E5'
@@ -17,19 +18,13 @@ const purple = '#A676C6'
 const mouth = '#733D50'
 
 function bodyGrid(armored: boolean) {
-  const grid = new VoxelGrid()
-    .box(-3, -2, -2, 3, 3, 8, fur)
-    .box(-2, -3, -2, 2, -2, 8, furShade)
-    .box(-3, 2, 3, 3, 4, 8, furLight)
-    .box(-4, 0, 5, 4, 3, 8, furLight)
-    .box(-3, 0, 8, 3, 5, 11, furLight)
-    .box(-2, 1, 11, 2, 5, 12, furLight)
-    .box(-1, -3, 9, 1, 2, 10, furLight)
-    .box(-1, -4, 9, 1, -2, 9, furShade)
+  const grid = ellipsoid(new VoxelGrid(), [0, 0.6, 2.7], [3.75, 3.55, 7], armored ? steel : fur)
+  ellipsoid(grid, [0, 2.25, 7.9], [4.4, 4.15, 4.7], armored ? alloy : furLight)
+  ellipsoid(grid, [0, -0.8, 9.2], [2.55, 3.35, 2.85], armored ? steel : furShade)
   for (const side of [-1, 1]) {
-    grid.box(side * 3, 0, 0, side * 3, 2, 1, blue)
-    grid.box(side * 3, 1, 3, side * 3, 3, 4, blue)
-    grid.box(side * 4, 0, 6, side * 4, 2, 7, blue)
+    voxelLine(grid, [side * 3, 2, -2], [side * 3, 0, 0], blue, 1)
+    voxelLine(grid, [side * 3, 3, 2], [side * 4, 0, 4], blue, 1)
+    voxelLine(grid, [side * 3, 4, 5], [side * 4, 1, 7], deepBlue, 1)
     grid.box(side * 3, 4, 8, side * 4, 5, 9, fur)
     grid.set(side * 4, 5, 7, furLight)
     if (!armored) continue
@@ -40,6 +35,10 @@ function bodyGrid(armored: boolean) {
     grid.box(side * 4, 3, 5, side * 5, 5, 8, silver)
     grid.box(side * 4, 3, 10, side * 5, 4, 10, navy)
     grid.set(side * 4, 4, 10, aqua)
+    for (const z of [0, 3, 6]) {
+      grid.box(side * 4, 1, z, side * 5, 2, z + 1, navy)
+      grid.set(side * 5, 2, z + 1, aqua)
+    }
     grid.box(side * 2, 4, 1, side * 3, 5, 5, steel)
   }
   if (armored) {
@@ -62,9 +61,9 @@ function headGrid(armored: boolean) {
     .box(-1, 2, 3, 1, 2, 4, blueLight)
   for (const side of [-1, 1]) {
     grid.clear(side * 3, 3, -3)
-    grid.box(side * 2, 3, -3, side * 3, 5, -2, armored ? steel : blue)
-    grid.box(side * 3, 5, -3, side * 3, 6, -2, armored ? silver : blueLight)
-    grid.set(side * 3, 7, -3, armored ? silver : deepBlue)
+    voxelLine(grid, [side * 2, 3, -2], [side * 4, 5, -4], armored ? steel : blue, 1.35)
+    voxelLine(grid, [side * 4, 5, -4], [side * 5, 6, -5], armored ? silver : blueLight)
+    grid.set(side * 5, 7, -6, armored ? silver : deepBlue)
     grid.set(side * 3, 5, -2, armored ? aqua : purple)
     grid.box(side * 3, 1, 1, side * 3, 2, 3, navy)
     grid.set(side * 3, 1, 3, armored ? aqua : gold)
@@ -118,14 +117,15 @@ function tailGrid(armored: boolean) {
 
 function wingGrid(side: number) {
   const grid = new VoxelGrid()
-  for (let x = 0; x <= 10; x++) {
-    const y = 1 + Math.floor(x * 0.65)
-    const z = -Math.floor(x * 0.55)
-    const width = x > 7 ? 1 : 3
-    grid.box(side * x, y - 1, z - width, side * x, y, z, steel)
-    grid.box(side * x, y, z - 1, side * x, y, z, silver)
-    grid.set(side * x, y, z - width, alloy)
-    if (x > 3) grid.set(side * x, y + 1, z, aqua)
+  for (const [span, offset, rise] of [[12, 0, 7], [9, -3, 4], [6, -5, 2]]) {
+    for (let x = 0; x <= span; x++) {
+      const y = Math.round(rise * x / span)
+      const z = offset - Math.floor(x * 0.58)
+      const width = x > span - 3 ? 1 : 2
+      grid.box(side * x, y - 1, z - width, side * x, y, z, steel)
+      grid.box(side * x, y, z - 1, side * x, y, z, silver)
+      if (x > 2) grid.set(side * x, y, z - width, aqua)
+    }
   }
   return grid
 }
@@ -138,6 +138,16 @@ function createGarurumonRig(armored: boolean) {
     (body, add) => {
       const hips = add(body, [0, 7.5, -4], bodyGrid(armored))
       const head = add(hips, [0, 4.5, 10.5], headGrid(armored))
+      if (!armored) {
+        for (const side of [-1, 1]) {
+          const blade = new VoxelGrid()
+          voxelLine(blade, [0, 0, 1], [side * 3, 2, -2], furShade, 1.5)
+          voxelLine(blade, [0, 1, 1], [side * 3, 3, -2], furLight, 1.15)
+          voxelLine(blade, [side * 3, 3, -2], [side * 5, 4, -5], furLight)
+          voxelLine(blade, [side, 0, 0], [side * 3, 1, -3], blue)
+          named(add(hips, [side * 3, 2.75, 7.6], blade), 'shoulder-fur-blade')
+        }
+      }
       const jaw = add(head, [0, -0.55, 1.4], new VoxelGrid()
         .box(-2, -1, 0, 2, 0, 4, armored ? alloy : fur)
         .box(-1, -1, 5, 1, 0, 5, armored ? silver : furLight)
@@ -156,8 +166,8 @@ function createGarurumonRig(armored: boolean) {
         ],
         tail: add(hips, [0, 1.2, -2.4], tailGrid(armored)),
         wings: armored ? [
-          add(hips, [3.3, 4.2, 4.2], wingGrid(1)),
-          add(hips, [-3.3, 4.2, 4.2], wingGrid(-1)),
+          named(add(hips, [3.3, 4.2, 4.2], wingGrid(1)), 'mechanical-wing'),
+          named(add(hips, [-3.3, 4.2, 4.2], wingGrid(-1)), 'mechanical-wing'),
         ] : undefined,
       }
     }

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { ellipsoid, named, voxelLine } from './voxelSculpt'
 import { VoxelGrid, buildVoxelMesh, createVoxelMaterial } from './voxelBuilder'
 import {
   PROP_PALETTE,
@@ -18,11 +19,11 @@ const PALETTE = {
   orange: '#F59B1A',
   orangeLight: '#FFB638',
   orangeDark: '#D4740C',
-  stripeBlue: '#2563EB',
-  stripeBlueDark: '#1D4ED8',
-  helmetBrown: '#6B4226',
-  helmetLight: '#8B5A33',
-  helmetDark: '#4A2B16',
+  stripeBlue: '#2A5198',
+  stripeBlueDark: '#233E73',
+  helmetBrown: '#76513B',
+  helmetLight: '#A37754',
+  helmetDark: '#50302D',
   hornCream: '#F4EDE0',
   hornShadow: '#D8CEBA',
   eyeGreen: '#2BB85A',
@@ -37,11 +38,8 @@ const PALETTE = {
 
 function buildTorsoMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  g.box(-4, 0, -3, 4, 8, 3, PALETTE.orange)
-  g.box(-3, 0, -4, 3, 8, 4, PALETTE.orange)
-  // Muscular chest/belly highlight
-  g.box(-3, 1, 4, 3, 6, 4, PALETTE.orangeLight)
-  g.box(-2, 2, 4, 2, 5, 4, PALETTE.orangeLight)
+  ellipsoid(g, [0, 4.4, -0.6], [4.9, 5.7, 4.7], PALETTE.orange)
+  ellipsoid(g, [0, 4.7, 2], [3.9, 4.7, 3.25], PALETTE.orangeLight)
   // Iconic Greymon blue tiger stripes visible from front 3/4, sides & back
   g.box(-4, 2, -1, -4, 3, 2, PALETTE.stripeBlue)
   g.box(4, 2, -1, 4, 3, 2, PALETTE.stripeBlue)
@@ -62,29 +60,24 @@ function buildTorsoMesh(material: THREE.Material): THREE.Mesh {
 function buildHeadUpperMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
   // Brown bone carapace helmet covering top & sides of skull
-  g.box(-5, 3, -5, 5, 7, 2, PALETTE.helmetBrown)
-  g.box(-4, 7, -4, 4, 8, 2, PALETTE.helmetLight)
-  g.box(-4, 2, -4, 4, 3, 1, PALETTE.helmetDark)
-  // Bevel back corners of helmet
-  g.clear(-5, 7, -5)
-  g.clear(5, 7, -5)
-  g.clear(-5, 3, -5)
-  g.clear(5, 3, -5)
+  ellipsoid(g, [0, 5.5, -0.6], [5.6, 3.85, 5.15], PALETTE.helmetBrown)
+  ellipsoid(g, [0, 7.45, -1.2], [4.85, 2.1, 4.3], PALETTE.helmetLight)
+  ellipsoid(g, [0, 3.2, -1.7], [4.65, 1.55, 3.7], PALETTE.helmetDark)
   // Snout armor plate
   g.box(-3, 3, 3, 3, 6, 7, PALETTE.helmetBrown)
   g.box(-2, 3, 8, 2, 5, 8, PALETTE.helmetDark)
   g.box(-2, 6, 3, 2, 6, 7, PALETTE.helmetLight)
 
   // Nose horn (curved forward & up)
-  g.box(-1, 6, 6, 1, 7, 7, PALETTE.hornCream)
-  g.box(0, 8, 7, 0, 9, 8, PALETTE.hornCream)
-  g.set(0, 10, 8, PALETTE.hornShadow)
+  ellipsoid(g, [0, 6.9, 6.8], [2, 1.5, 1.8], PALETTE.hornShadow)
+  voxelLine(g, [0, 7, 7], [0, 10, 9], PALETTE.hornCream, 1.35)
+  g.set(0, 11, 9, PALETTE.hornCream)
 
   // Left (+X) and Right (-X) large lateral carapace horns
   for (const side of [-1, 1] as const) {
-    g.box(side * 5, 6, -3, side * 6, 7, -2, PALETTE.hornCream)
-    g.box(side * 6, 7, -2, side * 7, 9, -1, PALETTE.hornCream)
-    g.set(side * 7, 10, 0, PALETTE.hornShadow)
+    voxelLine(g, [side * 4, 6, -3], [side * 7, 8, -4], PALETTE.hornShadow, 1.7)
+    voxelLine(g, [side * 7, 8, -4], [side * 8, 11, -2], PALETTE.hornCream, 1.2)
+    g.set(side * 8, 12, -1, PALETTE.hornCream)
   }
 
   // Green eyes tucked neatly under helmet brow (z=0..2)
@@ -131,7 +124,8 @@ function buildArmMesh(material: THREE.Material, side: 1 | -1): THREE.Mesh {
 
 function buildLegMesh(material: THREE.Material, side: 1 | -1): THREE.Mesh {
   const g = new VoxelGrid()
-  g.box(-1, -4, -1, 1, 0, 2, PALETTE.orange)
+  ellipsoid(g, [0, -1.8, -0.2], [2.55, 3.45, 2.6], PALETTE.orange)
+  voxelLine(g, [side * 2, -1, -1], [side * 2, -2, 2], PALETTE.stripeBlue)
   g.set(side * 1, -2, 0, PALETTE.stripeBlue)
   g.box(-2, -6, -1, 2, -5, 3, PALETTE.orange)
   g.box(-2, -5, 0, 2, -5, 3, PALETTE.orangeLight)
@@ -195,7 +189,7 @@ export function createGreymonVoxelRig(): VoxelRigController {
 
   const headGroup = new THREE.Group()
   headGroup.position.set(0, 9.5 * VOXEL_SIZE, 0.6 * VOXEL_SIZE)
-  headGroup.add(buildHeadUpperMesh(material))
+  headGroup.add(named(buildHeadUpperMesh(material), 'three-horn-skull'))
   torso.add(headGroup)
 
   const lowerJaw = new THREE.Group()
