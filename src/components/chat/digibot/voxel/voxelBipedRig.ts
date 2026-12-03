@@ -29,6 +29,7 @@ interface VoxelBipedOptions {
   mouth: Point
   chest: Point
   grip: Point
+  onActionChange?: (action: VoxelDigimonAction) => void
   special: (
     parent: THREE.Group,
     parts: VoxelBipedParts,
@@ -38,7 +39,7 @@ interface VoxelBipedOptions {
 
 export function createVoxelBipedRig(
   build: (body: THREE.Group, addPart: AddPart) => VoxelBipedParts,
-  { voxelSize, mouth, chest, grip, special }: VoxelBipedOptions
+  { voxelSize, mouth, chest, grip, onActionChange, special }: VoxelBipedOptions
 ): VoxelRigController {
   const root = new THREE.Group()
   const body = new THREE.Group()
@@ -96,6 +97,7 @@ export function createVoxelBipedRig(
     meat.visible = bar.visible = shield.visible = effects.visible = false
     bar.position.copy(barBase)
     bar.rotation.z = 0
+    onActionChange?.(next)
   }
   changeAction('idle')
 
