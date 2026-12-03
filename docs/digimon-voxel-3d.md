@@ -338,48 +338,52 @@ Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) 
 
 ### Onda 4 — Parceiros de Adventure 02 e Tamers Secundários (15)
 
+As referências para as silhuetas e os detalhes desta onda incluem a [enciclopédia oficial do Digimon Web](https://digimon.net/reference_en/) e as [artes de personagens de Adventure 02 da Toei Animation](https://www.toei-anim.co.jp/movie/digimon-adventure/character/).
+
 #### Wormmon, Hawkmon e Armadillomon
 - [x] `#51` **Wormmon** (`Rookie` • `Free`) — slug: `Wormmon` *(lagarta verde com antenas roxas; especial: Sticky Net)*
 - [x] `#52` **Stingmon** (`Champion` • `Free`) — slug: `Stingmon` *(ninja inseto esmeralda com espinho vermelho; especial: Spiking Finish)*
 - [x] `#53` **Hawkmon** (`Rookie` • `Data`) — slug: `Hawkmon` *(falcão carmesim com faixa e pena na testa; especial: Feather Slash)*
 - [x] `#54` **Aquilamon** (`Champion` • `Free`) — slug: `Aquilamon` *(águia gigante carmesim/branca com chifres dourados; especial: Blast Laser)*
-- [x] `#55` **Silphymon** (`Ultimate` • `Data`) — slug: `Silphymon` *(guerreiro-fera alado vermelho e branco; especial: Top Gun)*
-- [x] `#56` **Valkyrimon** (`Mega` • `Data`) — slug: `Valkyrimon` *(valquíria nórdica ouro/branco com espada Fenrir; especial: Aurvandil's Arrow)*
-- [x] `#57` **Armadillomon** (`Rookie` • `Free`) — slug: `Armadimon` *(tatu amarelo com carapaça marrom; especial: Rolling Stone)*
+- [x] `#55` **Silphymon** (`Ultimate` • `Data`) — slug: `Silphymon` *(guerreiro-fera com viseira alaranjada, penas brancas de pontas vermelhas nos antebraços e patas amarelas; especial: Top Gun)*
+- [x] `#56` **Valkyrimon** (`Mega` • `Data`) — slug: `Valkyrimon` *(valquíria nórdica com manto emplumado, espada Fenrir e a ave dourada Freyja; especial: Aurvandil's Arrow)*
+- [x] `#57` **Armadillomon** (`Rookie` • `Free`) — slug: `Armadimon` *(tatu baixo com carapaça em faixas e garras dianteiras alongadas; especial: Rolling Stone)*
 - [x] `#58` **Ankylomon** (`Champion` • `Free`) — slug: `Ankylomon` *(anquilossauro blindado com clava na cauda; especial: choque sísmico)*
-- [x] `#59` **Shakkoumon** (`Ultimate` • `Data`) — slug: `Shakkoumon` *(estátua Dogū branco e dourado com asas; especial: Justice Beam)*
+- [x] `#59` **Shakkoumon** (`Ultimate` • `Data`) — slug: `Shakkoumon` *(estátua Dogū prateada com olhos em aros dourados e asas brancas; especial: Justice Beam)*
 
 #### Impmon e Lopmon
 - [x] `#72` **Impmon** (`Rookie` • `Virus`) — slug: `Impmon` *(diabrete roxo com lenço vermelho e carinha no peito; especial: Bada Boom)*
-- [x] `#73` **Beelzemon** (`Mega` • `Virus`) — slug: `Beelzebumon` *(motociclista sombrio com lenço e Berenjenas duplas; especial: Double Impact)*
-- [x] `#74` **Lopmon** (`Rookie` • `Data`) — slug: `Lopmon` *(coelho marrom e rosa com 3 chifrinhos; especial: Blazing Ice)*
-- [x] `#75` **Wendigomon** (`Champion` • `Virus`) — slug: `Wendimon` *(besta corpulenta marrom/magenta com braços longos; especial: Koko Crusher)*
-- [x] `#76` **Antylamon** (`Ultimate` • `Data`) — slug: `Andiramon` *(coelho Deva com lâminas duplas Treasure Axe; especial: Bunny Blades)*
-- [x] `#77` **Cherubimon** (`Mega` • `Vaccine`) — slug: `Cherubimon_(Virtue)` *(querubim rosa/branco com anéis nas orelhas e asas; especial: Lightning Spear)*
+- [x] `#73` **Beelzemon** (`Mega` • `Virus`) — slug: `Beelzebumon` *(motociclista sombrio com elmo de três olhos, gola de pelo, placas metálicas e uma Berenjena na lateral; especial: Double Impact)*
+- [x] `#74` **Lopmon** (`Rookie` • `Data`) — slug: `Lopmon` *(coelho marrom e rosa com três chifrinhos e orelhas longas caídas até o chão; especial: Blazing Ice)*
+- [x] `#75` **Wendigomon** (`Champion` • `Virus`) — slug: `Wendimon` *(besta de pelagem escura, máscara com chifre e antebraços em forma de clava; especial: Koko Crusher)*
+- [x] `#76` **Antylamon** (`Ultimate` • `Data`) — slug: `Andiramon` *(coelho Deva com mãos de dedos longos que viram duas lâminas durante o especial Bunny Blades)*
+- [x] `#77` **Cherubimon** (`Mega` • `Vaccine`) — slug: `Cherubimon_(Virtue)` *(querubim rosa e branco com mãos grandes, gola de plumas e anéis na base das orelhas emplumadas; especial: Lightning Spear)*
 
 ---
 
 ### Onda 5 — Clássicos da Ilha Arquivo, Trevas & Vilões (32)
 
+As revisões das silhuetas e dos acessórios usam a [enciclopédia oficial do Digimon Web](https://digimon.net/reference_en/) como referência.
+
 #### Clássicos & Selvagens da Ilha Arquivo
 - [x] `#78` **Elecmon** (`Rookie` • `Data`) — slug: `Elecmon` *(leque de cauda com 9 plumas; especial: Super Thunder Strike)*
-- [x] `#79` **Leomon** (`Champion` • `Vaccine`) — slug: `Leomon` *(juba laranja e espada na mão; especial: Fist of the Beast King)*
-- [x] `#80` **SaberLeomon** (`Mega` • `Data`) — slug: `Saber_Leomon` *(presas de sabre brancas e juba; especial: Howling Crusher)*
+- [x] `#79` **Leomon** (`Champion` • `Vaccine`) — slug: `Leomon` *(juba laranja e espada Shishiou-maru na cintura; especial: Fist of the Beast King)*
+- [x] `#80` **SaberLeomon** (`Mega` • `Data`) — slug: `Saber_Leomon` *(juba em mechas longas amarelas e vermelhas, com presas metálicas; especial: Howling Crusher)*
 - [x] `#81` **Betamon** (`Rookie` • `Virus`) — slug: `Betamon` *(barbatana dorsal carmesim; especial: Electric Shock)*
-- [x] `#82` **Seadramon** (`Champion` • `Data`) — slug: `Seadramon` *(serpente marinha com elmo dourado; especial: Ice Arrow)*
-- [x] `#83` **MegaSeadramon** (`Ultimate` • `Data`) — slug: `Mega_Seadramon` *(chifre prateado e armadura carmesim; especial: Lightning Javelin)*
+- [x] `#82` **Seadramon** (`Champion` • `Data`) — slug: `Seadramon` *(serpente marinha azul enrolada, com elmo dourado; especial: Ice Arrow)*
+- [x] `#83` **MegaSeadramon** (`Ultimate` • `Data`) — slug: `Mega_Seadramon` *(serpente carmesim com lâmina frontal em forma de raio; especial: Lightning Javelin)*
 - [x] `#84` **MetalSeadramon** (`Mega` • `Data`) — slug: `Metal_Seadramon` *(Chrome Digizoid dourado e laser nasal; especial: River of Power)*
 - [x] `#98` **Kuwagamon** (`Champion` • `Virus`) — slug: `Kuwagamon` *(pinças gigantes brancas e asas; especial: Scissor Claw)*
 - [x] `#99` **Airdramon** (`Champion` • `Vaccine`) — slug: `Airdramon` *(serpente alada com elmo de osso; especial: Spinning Needle)*
 - [x] `#102` **Sukamon** (`Champion` • `Virus`) — slug: `Sukamon` *(slime amarelo espiralado; especial: Poop Toss)*
-- [x] `#105` **Wizardmon** (`Champion` • `Data`) — slug: `Wizarmon` *(chapéu roxo, cachecol vermelho e cajado solar; especial: Thunder Cloud)*
+- [x] `#105` **Wizardmon** (`Champion` • `Data`) — slug: `Wizarmon` *(chapéu roxo com caveira, capa com forro bordado e cajado solar; especial: Thunder Cloud)*
 - [x] `#106` **Gotsumon** (`Rookie` • `Data`) — slug: `Gottsumon` *(golem de rocha cinza; especial: Rock Fist)*
 - [x] `#107` **Gazimon** (`Rookie` • `Virus`) — slug: `Gazimon` *(orelhas longas cinza e garras; especial: Electric Stun)*
-- [x] `#108` **Candlemon** (`Rookie` • `Data`) — slug: `Candmon` *(vela creme com chama viva no topo; especial: Bonfire)*
+- [x] `#108` **Candlemon** (`Rookie` • `Data`) — slug: `Candmon` *(vela creme com uma chama de olhos azulados e sorriso no topo; especial: Bonfire)*
 - [x] `#109` **Bakemon** (`Champion` • `Virus`) — slug: `Bakemon` *(fantasma de lençol branco; especial: Evil Charm)*
 - [x] `#110` **Phantomon** (`Ultimate` • `Virus`) — slug: `Fantomon` *(ceifador de manto carmesim e foice; especial: Soul Chopper)*
-- [x] `#113` **Unimon** (`Champion` • `Vaccine`) — slug: `Unimon` *(unicórnio alado branco com crina ciano; especial: Aerial Attack)*
-- [x] `#115` **Frigimon** (`Champion` • `Vaccine`) — slug: `Yukidarumon` *(boneco de neve com nariz de cenoura e cachecol; especial: Sub Zero Ice Punch)*
+- [x] `#113` **Unimon** (`Champion` • `Vaccine`) — slug: `Unimon` *(unicórnio branco com asas escuras, crina dourada e máscara vermelha; especial: Aerial Attack)*
+- [x] `#115` **Frigimon** (`Champion` • `Vaccine`) — slug: `Yukidarumon` *(boneco de neve de focinho escuro e dois botões vermelhos; especial: Sub Zero Ice Punch)*
 - [x] `#116` **Whamon** (`Champion` • `Vaccine`) — slug: `Whamon` *(baleia azul-profunda com barriga creme; especial: Blasting Spout)*
 - [x] `#117` **Shellmon** (`Champion` • `Data`) — slug: `Shellmon` *(fera rosa com concha espiral turquesa; especial: Hydro Pressure)*
 - [x] `#119` **Mojyamon** (`Champion` • `Vaccine`) — slug: `Mojyamon` *(yeti branco com osso ornamental; especial: Bone Boomerang)*
@@ -393,8 +397,8 @@ Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) 
 - [x] `#89` **Piedmon** (`Mega` • `Virus`) — slug: `Piemon` *(bobo-da-corte preto/branco com Trump Swords; especial: Trump Sword)*
 - [x] `#90` **Etemon** (`Ultimate` • `Virus`) — slug: `Etemon` *(macaco laranja de óculos escuros; especial: Dark Network)*
 - [x] `#91` **MetalEtemon** (`Mega` • `Virus`) — slug: `Metal_Etemon` *(Chrome Digizoid prateado e óculos escuros; especial: Dark Spirits Deluxe)*
-- [x] `#93` **Puppetmon** (`Mega` • `Virus`) — slug: `Pinochimon` *(marionete de nariz longo e Bullet Hammer; especial: Puppet Pummel)*
-- [x] `#94` **Apocalymon** (`Mega` • `Unknown`) — slug: `Apocalymon` *(poliedro sombrio com torso pálido; especial: Darkness Zone)*
+- [x] `#93` **Puppetmon** (`Mega` • `Virus`) — slug: `Pinochimon` *(marionete metálica com estrutura em X nas costas e martelo com tambor de revólver; especial: Puppet Pummel)*
+- [x] `#94` **Apocalymon** (`Mega` • `Unknown`) — slug: `Apocalymon` *(forma humanoide com elmo curvado, garras vermelhas e capa com forro carmesim; especial: Darkness Zone)*
 - [x] `#95` **Diaboromon** (`Mega` • `Unknown`) — slug: `Diablomon` *(demônio cibernético esguio com núcleo dourado; especial: Web Wrecker)*
 
 ---
@@ -402,7 +406,7 @@ Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) 
 ### Onda 6 — Royal Knights & Modernos (5)
 
 - [x] `#121` **Dorumon** (`Rookie` • `Data`) — slug: `DORUmon` *(dragão peludo roxo com gema carmesim Digital Interface na testa e asas emplumadas; especial: Metal Cannon)*
-- [x] `#122` **Alphamon** (`Mega` • `Vaccine`) — slug: `Alphamon` *(Royal Knight negro e dourado com capa branca/azul-real e lâmina Seiken Gradalpha; especial: Digitalize of Soul)*
-- [x] `#123` **Hackmon** (`Rookie` • `Data`) — slug: `Hackmon` *(dragão branco com capa encapuzada carmesim e crista dourada; especial: Fifth Rush)*
-- [x] `#124` **Jesmon** (`Mega` • `Data`) — slug: `JESmon` *(Royal Knight branco-carmesim com lâminas OS Generics e espíritos Athó, René e Por; especial: Tekken Seibai)*
-- [x] `#125` **Gammamon** (`Rookie` • `Virus`) — slug: `Gammamon` *(dragão tricerátops branco com cachecol vermelho e detalhes azul-ciano; especial: Horn Attack)*
+- [x] `#122` **Alphamon** (`Mega` • `Vaccine`) — slug: `Alphamon` *(meca negro e dourado com ombreiras elevadas, manto bicolor e espada Seiken Gradalpha; especial: Digitalize of Soul)*
+- [x] `#123` **Hackmon** (`Rookie` • `Data`) — slug: `Hackmon` *(dragão quadrúpede com armadura branca, chifre preto e capa carmesim sobre o dorso; especial: Fifth Rush)*
+- [x] `#124` **Jesmon** (`Mega` • `Data`) — slug: `JESmon` *(meca prateado com cachecol vermelho rasgado e lâminas nos antebraços e na cauda; especial: Tekken Seibai)*
+- [x] `#125` **Gammamon** (`Rookie` • `Virus`) — slug: `Gammamon` *(dragão branco com olhos dourados, três chifres escuros, bandana azul e uma faixa vermelha no braço; especial: Horn Attack)*

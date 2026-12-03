@@ -2,7 +2,7 @@
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Box3, Mesh } from 'three'
+import { Box3, Mesh, Vector3 } from 'three'
 import { DigimonVoxelStage } from '../../components/chat/digibot/DigimonVoxelStage'
 import { DigibotRpgScreen } from '../../components/chat/digibot/DigibotRpgScreen'
 import { createAgumonVoxelRig, type VoxelDigimonAction } from '../../components/chat/digibot/voxel/agumonModel'
@@ -237,6 +237,46 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
     })
     rig.dispose()
     disposals.forEach((onDispose) => expect(onDispose).toHaveBeenCalledOnce())
+  })
+
+  it.each([
+    { imageSlug: 'Alphamon', parts: ['pauldron-left', 'pauldron-right', 'sword', 'mantle'] },
+    { imageSlug: 'Hackmon', parts: ['horn', 'cape', 'foreleg-left', 'foreleg-right', 'hindleg-left', 'hindleg-right'] },
+    { imageSlug: 'JESmon', parts: ['scarf', 'blade-left', 'blade-right', 'tail-blade'] },
+    { imageSlug: 'Gammamon', parts: ['bandana', 'eye-left', 'eye-right', 'horn-left', 'horn-right', 'nose-horn'] },
+  ])('builds the signature parts of $imageSlug in the playable rig', ({ imageSlug, parts }) => {
+    const rig = createVoxelRigForSpecies({ imageSlug })!
+    try {
+      rig.root.updateMatrixWorld(true)
+      const boundsFor = (name: string) => {
+        const part = rig.root.getObjectByName(name)
+        expect(part, name).toBeDefined()
+        return new Box3().setFromObject(part!, true)
+      }
+      for (const name of parts) expect(boundsFor(name).isEmpty(), name).toBe(false)
+
+      if (imageSlug === 'Alphamon') {
+        expect(boundsFor('sword').getSize(new Vector3()).y).toBeGreaterThan(1.3)
+        expect(boundsFor('pauldron-left').min.x).toBeGreaterThan(0)
+        expect(boundsFor('pauldron-right').max.x).toBeLessThan(0)
+      }
+      if (imageSlug === 'Hackmon') {
+        expect(boundsFor('foreleg-left').min.z).toBeGreaterThan(boundsFor('hindleg-left').max.z)
+        expect(boundsFor('cape').min.z).toBeLessThan(boundsFor('hindleg-left').min.z)
+      }
+      if (imageSlug === 'JESmon') {
+        expect(boundsFor('scarf').min.z).toBeLessThan(-0.5)
+        expect(boundsFor('blade-left').getSize(new Vector3()).y).toBeGreaterThan(0.6)
+        expect(boundsFor('blade-right').getSize(new Vector3()).y).toBeGreaterThan(0.6)
+      }
+      if (imageSlug === 'Gammamon') {
+        expect(boundsFor('bandana').min.y).toBeLessThan(boundsFor('eye-left').min.y)
+        expect(boundsFor('horn-left').max.y).toBeGreaterThan(boundsFor('eye-left').max.y)
+        expect(boundsFor('nose-horn').max.z).toBeGreaterThan(boundsFor('eye-right').max.z)
+      }
+    } finally {
+      rig.dispose()
+    }
   })
 
   it('triggers eat, train, and combat animations in DigibotRpgScreen and opens interactive 3D modal on click', () => {
