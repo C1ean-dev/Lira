@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { VoxelGrid, buildVoxelMesh } from './voxelBuilder'
+import { ellipsoid, named, voxelLine } from './voxelSculpt'
 import { createVoxelBipedRig } from './voxelBipedRig'
 import { createEnergyMaterial } from './voxelProps'
 
@@ -18,10 +19,9 @@ const wingEdge = '#3D285D'
 const energy = '#FFAA29'
 
 function torsoGrid() {
-  const grid = new VoxelGrid()
-    .box(-4, 0, -3, 4, 9, 3, skin)
-    .box(-3, 0, -4, 3, 8, 4, skinLight)
-    .box(-3, 9, -2, 3, 12, 2, skin)
+  const grid = ellipsoid(new VoxelGrid(), [0, 5.4, -0.5], [4.9, 6.7, 4.5], skin)
+  ellipsoid(grid, [0, 2.6, 1.8], [3.9, 3.7, 3.1], skinLight)
+  grid.box(-3, 9, -2, 3, 12, 2, skin)
     .box(-4, 4, -4, 4, 9, 4, steel)
     .box(-3, 4, 5, 3, 9, 5, metal)
     .box(-2, 9, 5, 2, 9, 5, highlight)
@@ -29,7 +29,9 @@ function torsoGrid() {
   for (const side of [-1, 1]) {
     grid.box(side * 4, 4, 5, side * 4, 8, 5, steel)
     grid.box(side, 5, 5, side * 3, 7, 5, dark)
-    grid.set(side * 2, 6, 5, '#A84932')
+    grid.box(side, 5, 6, side * 3, 5, 6, steel)
+    grid.box(side, 7, 6, side * 3, 8, 6, highlight)
+    grid.set(side * 2, 6, 6, '#A84932')
     grid.box(side * 4, 1, -2, side * 4, 2, 1, stripe)
   }
   return grid
@@ -64,16 +66,16 @@ function headGrid() {
 
 function armGrid(side: number) {
   if (side === 1) {
-    const grid = new VoxelGrid()
-      .box(-1, -2, -1, 2, 1, 2, skin)
-      .box(0, -4, -1, 3, -2, 2, steel)
-      .box(0, -7, 0, 3, -4, 3, metal)
-      .box(0, -5, 3, 3, -4, 3, highlight)
-      .box(0, -7, 4, 3, -6, 4, dark)
-    for (const claw of [0, 2, 3]) {
-      grid.box(claw, -7, 5, claw, -6, 5, steel)
-      grid.set(claw, -7, 6, highlight)
+    const grid = ellipsoid(new VoxelGrid(), [0.65, -1.1, 0.2], [2.8, 2.8, 2.45], skin)
+    ellipsoid(grid, [1.65, -4.75, 1.25], [2.9, 3.15, 2.85], steel)
+    grid.box(-1, -6, 2, 4, -4, 3, metal)
+    grid.box(0, -5, 4, 3, -4, 4, highlight)
+    grid.box(-1, -7, 4, 4, -6, 5, dark)
+    for (const [x, reach] of [[-1, 8], [1, 10], [4, 8]]) {
+      voxelLine(grid, [x, -6, 5], [x, -7, reach - 1], metal, 1.1)
+      grid.set(x, -8, reach, highlight)
     }
+    for (const y of [-3, -5]) grid.set(4, y, 2, '#984234')
     return grid
   }
   return new VoxelGrid()
@@ -103,8 +105,9 @@ function wingGrid(side: number) {
   const grid = new VoxelGrid()
   // A torn membrane runs between the stepped upper spar and the lower ribs.
   for (let x = 0; x <= 12; x++) {
-    const crest = Math.floor(x * 0.76)
-    const bottom = Math.min(crest, Math.floor(x * 0.24) - 2 + (x % 4 === 2 ? 2 : 0))
+    const crest = Math.floor(x * 0.69)
+    const notch = x % 5 === 3 ? 3 : x % 5 === 2 ? 2 : 0
+    const bottom = Math.min(crest, Math.floor(x * 0.19) - 4 + notch)
     const z = -Math.floor(x / 3)
     grid.box(side * x, bottom, z, side * x, crest, z, purple)
     grid.box(side * x, crest, z, side * x, crest + 1, z, violet)
@@ -135,7 +138,7 @@ export function createMetalGreymonVoxelRig() {
       .set(0, 2, -11, steel))
     return {
       torso, head, jaw, tail,
-      arms: [add(torso, [4.4, 8.2, 0.5], armGrid(1)), add(torso, [-4.4, 8.2, 0.5], armGrid(-1))],
+      arms: [named(add(torso, [4.4, 8.2, 0.5], armGrid(1)), 'trident-arm'), add(torso, [-4.4, 8.2, 0.5], armGrid(-1))],
       legs: [add(body, [3.1, 7.5, 0], legGrid(1)), add(body, [-3.1, 7.5, 0], legGrid(-1))],
       wings: [add(torso, [3.4, 9, -3.9], wingGrid(1)), add(torso, [-3.4, 9, -3.9], wingGrid(-1))],
     }
