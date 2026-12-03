@@ -112,6 +112,7 @@ export const TopNavBar: React.FC<Props> = ({
   const messages = useChatStore((s) => s.messages)
   const chatChannels = useChatStore((s) => s.channels)
   const lastReadByPeer = useChatStore((s) => s.lastReadByPeer)
+  const mutedChannelIds = useChatStore((s) => s.mutedChannelIds)
   const getTotalUnreadDMs = useChatStore((s) => s.getTotalUnreadDMs)
   const isGridCallOpen = useMediaStore((s) => s.isGridCallOpen)
   const setGridCallOpen = useMediaStore((s) => s.setGridCallOpen)
@@ -119,11 +120,11 @@ export const TopNavBar: React.FC<Props> = ({
   const totalUnread = useMemo(() => {
     const generalUnread = chatChannels.filter((c) => c.type !== 'dm').reduce((acc, c) => acc + c.unreadCount, 0)
     return generalUnread + getTotalUnreadDMs()
-  }, [messages, chatChannels, lastReadByPeer, getTotalUnreadDMs])
+  }, [messages, chatChannels, lastReadByPeer, mutedChannelIds, getTotalUnreadDMs])
 
   const totalUnreadDMs = useMemo(
     () => getTotalUnreadDMs(),
-    [messages, chatChannels, lastReadByPeer, getTotalUnreadDMs]
+    [messages, chatChannels, lastReadByPeer, mutedChannelIds, getTotalUnreadDMs]
   )
   const connectionStatus = useGameStore((s) => s.connectionStatus)
 

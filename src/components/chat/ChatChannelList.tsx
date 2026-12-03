@@ -113,7 +113,7 @@ export const ChatChannelList: React.FC<Props> = ({
           )}
           <span className="truncate">{ch.name}</span>
           {isMuted && (
-            <span title="Canal silenciado — só notifica por @menção" className="inline-flex items-center shrink-0">
+            <span title="Canal silenciado — sem popups; contador só para @menções" className="inline-flex items-center shrink-0">
               <BellOff className="w-2.5 h-2.5 text-lira-muted/80" />
             </span>
           )}

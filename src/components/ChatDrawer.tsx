@@ -1049,8 +1049,8 @@ const ChatDrawerInner: React.FC = () => {
                 }
                 title={
                   mutedChannelIds[activeChannel.id]
-                    ? 'Canal silenciado — só notifica quando você for marcado (clique para reativar)'
-                    : 'Silenciar canal — notificar apenas por @menção'
+                    ? 'Canal silenciado — sem popups; contador mostra apenas @menções (clique para reativar)'
+                    : 'Silenciar canal — sem popups e contador apenas para @menções'
                 }
                 className={`p-1 rounded border transition-colors shrink-0 ${
                   mutedChannelIds[activeChannel.id]

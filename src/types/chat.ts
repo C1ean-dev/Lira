@@ -6,6 +6,7 @@ export interface Channel {
   type: ChannelType
   description?: string
   unreadCount: number
+  unreadMentionCount?: number
   recipientId?: string
   zoneId?: string
   botId?: string

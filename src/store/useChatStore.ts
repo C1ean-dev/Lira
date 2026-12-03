@@ -60,7 +60,10 @@ export function shouldNotifyChatMessage(params: {
   isChannelMuted: boolean
   localStatus?: string
 }): boolean {
-  if (params.isChannelMuted || params.localStatus === 'busy') {
+  if (params.isChannelMuted) {
+    return false
+  }
+  if (params.localStatus === 'busy') {
     return params.mentioned
   }
   return params.isDm || !params.isCurrent || params.mentioned
@@ -292,7 +295,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   setActiveChannel: (channelId) => {
     set((state) => ({
       activeChannelId: channelId,
-      channels: state.channels.map((c) => (c.id === channelId ? { ...c, unreadCount: 0 } : c)),
+      channels: state.channels.map((c) => (c.id === channelId ? { ...c, unreadCount: 0, unreadMentionCount: 0 } : c)),
     }))
     get().markChannelAsRead(channelId)
   },
@@ -306,11 +309,19 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       const next = { ...state.mutedChannelIds }
       if (currentlyMuted) {
         delete next[channelId]
-      } else {
-        next[channelId] = true
+        saveMutedChannels(next)
+        return { mutedChannelIds: next }
       }
+      next[channelId] = true
       saveMutedChannels(next)
-      return { mutedChannelIds: next }
+      let dmChanged = false
+      const channels = state.channels.map((c) => {
+        if (c.id !== channelId) return c
+        if (c.type === 'dm') dmChanged = true
+        return { ...c, unreadCount: c.unreadMentionCount || 0 }
+      })
+      if (dmChanged) persistDmsAndChannels(channels)
+      return { mutedChannelIds: next, channels }
     }),
 
   setChannelMuted: (channelId, muted) =>
@@ -318,9 +329,17 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       const next = { ...state.mutedChannelIds }
       if (muted) {
         next[channelId] = true
-      } else {
-        delete next[channelId]
+        saveMutedChannels(next)
+        let dmChanged = false
+        const channels = state.channels.map((c) => {
+          if (c.id !== channelId) return c
+          if (c.type === 'dm') dmChanged = true
+          return { ...c, unreadCount: c.unreadMentionCount || 0 }
+        })
+        if (dmChanged) persistDmsAndChannels(channels)
+        return { mutedChannelIds: next, channels }
       }
+      delete next[channelId]
       saveMutedChannels(next)
       return { mutedChannelIds: next }
     }),
@@ -348,13 +367,14 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           type: 'dm',
           description: `Conversa direta com ${targetUser.name}`,
           unreadCount: 0,
+          unreadMentionCount: 0,
           recipientId: targetUser.id,
         }
         channels = [...channels, newDmChannel]
       } else {
         channels = channels.map((c) =>
           c.id === targetChannelId
-            ? { ...c, name: targetUser.name, unreadCount: 0, recipientId: targetUser.id }
+            ? { ...c, name: targetUser.name, unreadCount: 0, unreadMentionCount: 0, recipientId: targetUser.id }
             : c
         )
       }
@@ -411,6 +431,16 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         (state.activeChannelId === targetChannelId ||
           (channelIndex !== -1 && state.activeChannelId === state.channels[channelIndex].id))
 
+      const mentioned = isPersonMentioned(
+        message.content || '',
+        message.mentions,
+        [local.id, local.gameId, getLocalUserId()]
+      )
+      const isChannelMuted = Boolean(state.mutedChannelIds[targetChannelId])
+      const shouldIncrementUnread = !isCurrent && !isFromMe && !alreadyHasMessage
+      const shouldCountUnread = shouldIncrementUnread && (!isChannelMuted || mentioned)
+      const shouldCountMention = shouldIncrementUnread && mentioned
+
       let updatedChannels = state.channels
 
       if (channelIndex === -1) {
@@ -420,14 +450,21 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           name: otherName,
           type: isDm ? 'dm' : 'general',
           description: isDm ? `Conversa direta com ${otherName}` : undefined,
-          unreadCount: (isCurrent || isFromMe || alreadyHasMessage) ? 0 : 1,
+          unreadCount: shouldCountUnread ? 1 : 0,
+          unreadMentionCount: shouldCountMention ? 1 : 0,
           recipientId: otherParticipantId || undefined,
         }
         updatedChannels = [...updatedChannels, newChannel]
       } else {
         updatedChannels = state.channels.map((c, idx) => {
-          if (idx === channelIndex && !isCurrent && !isFromMe && !alreadyHasMessage) {
-            return { ...c, unreadCount: c.unreadCount + 1 }
+          if (idx === channelIndex && shouldCountUnread) {
+            return {
+              ...c,
+              unreadCount: c.unreadCount + 1,
+              unreadMentionCount: shouldCountMention
+                ? (c.unreadMentionCount || 0) + 1
+                : (c.unreadMentionCount || 0),
+            }
           }
           return c
         })
@@ -512,7 +549,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         }
       }
 
-      const mentioned = isPersonMentioned(message.content || '', message.mentions, [local.id, local.gameId, getLocalUserId()])
       const shouldNotify =
         !alreadyHasMessage &&
         Boolean(message.senderId) &&
@@ -522,7 +558,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           isDm,
           isCurrent,
           mentioned,
-          isChannelMuted: Boolean(state.mutedChannelIds[targetChannelId]),
+          isChannelMuted,
           localStatus: local.status,
         })
 
@@ -731,7 +767,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     const state = get()
     const targetChannel = state.channels.find((c) => c.id === channelId)
     set((s) => ({
-      channels: s.channels.map((c) => (c.id === channelId ? { ...c, unreadCount: 0 } : c)),
+      channels: s.channels.map((c) => (c.id === channelId ? { ...c, unreadCount: 0, unreadMentionCount: 0 } : c)),
     }))
     if (targetChannel && targetChannel.type === 'dm') {
       const identifiers = [targetChannel.recipientId, targetChannel.name].filter(Boolean) as string[]
@@ -766,7 +802,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             cRecipientLower === nid
         )
         if (isMatch) {
-          return { ...c, unreadCount: 0 }
+          return { ...c, unreadCount: 0, unreadMentionCount: 0 }
         }
         return c
       })
@@ -792,6 +828,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   getUnreadCountForFriend: (friend) => {
     const state = get()
     const local = useGameStore.getState().localPlayer
+    const localIds = [local.id, local.gameId, getLocalUserId()]
     const friendNameLower = friend.name.trim().toLowerCase()
 
     const lastRead = Math.max(
@@ -800,18 +837,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       state.lastReadByPeer[friendNameLower] || 0
     )
 
-    let unreadFromMessages = 0
-    state.messages.forEach((m) => {
-      if (isSameParticipant(local, m.senderId, m.senderName)) return
-
-      if (isSameParticipant(friend, m.senderId, m.senderName) && m.timestamp > lastRead) {
-        unreadFromMessages++
-      }
-    })
-
     let unreadFromChannels = 0
     const targetChannelId = getLocalDmChannelId(friend.id)
     const actualChannelId = friend.actualUserId ? getLocalDmChannelId(friend.actualUserId) : null
+    let isMutedDm =
+      Boolean(state.mutedChannelIds[targetChannelId]) ||
+      Boolean(actualChannelId && state.mutedChannelIds[actualChannelId])
 
     state.channels.forEach((c) => {
       if (c.type !== 'dm') return
@@ -824,8 +855,25 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         (c.id && c.id.includes(friend.id)) ||
         (friend.actualUserId && c.id && c.id.includes(friend.actualUserId))
 
-      if (matches && c.unreadCount > 0) {
-        unreadFromChannels += c.unreadCount
+      if (matches) {
+        if (state.mutedChannelIds[c.id]) isMutedDm = true
+        if (c.unreadCount > 0) {
+          unreadFromChannels += c.unreadCount
+        }
+      }
+    })
+
+    let unreadFromMessages = 0
+    state.messages.forEach((m) => {
+      const isDmMsg = m.channelId?.startsWith('dm-') || !!m.recipientId
+      if (!isDmMsg) return
+      if (isSameParticipant(local, m.senderId, m.senderName)) return
+
+      if (isSameParticipant(friend, m.senderId, m.senderName) && m.timestamp > lastRead) {
+        const msgMuted = isMutedDm || Boolean(m.channelId && state.mutedChannelIds[m.channelId])
+        if (!msgMuted || isPersonMentioned(m.content || '', m.mentions, localIds)) {
+          unreadFromMessages++
+        }
       }
     })
 
