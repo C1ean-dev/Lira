@@ -126,11 +126,12 @@ export const LobbyModal: React.FC<Props> = ({
   const messages = useChatStore((s) => s.messages)
   const chatChannels = useChatStore((s) => s.channels)
   const lastReadByPeer = useChatStore((s) => s.lastReadByPeer)
+  const mutedChannelIds = useChatStore((s) => s.mutedChannelIds)
   const getTotalUnreadDMs = useChatStore((s) => s.getTotalUnreadDMs)
 
   const totalUnreadDMs = useMemo(() => {
     return getTotalUnreadDMs()
-  }, [messages, chatChannels, lastReadByPeer, friends, friendProfiles, getTotalUnreadDMs])
+  }, [messages, chatChannels, lastReadByPeer, mutedChannelIds, friends, friendProfiles, getTotalUnreadDMs])
 
   const [incomingToast, setIncomingToast] = useState<{
     friend: FriendProfile
@@ -142,8 +143,9 @@ export const LobbyModal: React.FC<Props> = ({
     if (messages.length > prevMessagesCountRef.current) {
       const newest = messages[messages.length - 1]
       const isFromMe = isSameParticipant(localPlayer, newest.senderId, newest.senderName)
+      const isMuted = Boolean(newest.channelId && mutedChannelIds[newest.channelId])
 
-      if (!isFromMe && (newest.channelId?.startsWith('dm-') || newest.recipientId)) {
+      if (!isFromMe && !isMuted && (newest.channelId?.startsWith('dm-') || newest.recipientId)) {
         const matchedFriendId = friends.find((fid) =>
           isSameParticipant(friendProfiles[fid] || { id: fid }, newest.senderId, newest.senderName)
         )
@@ -164,7 +166,7 @@ export const LobbyModal: React.FC<Props> = ({
       }
     }
     prevMessagesCountRef.current = messages.length
-  }, [messages, localPlayer, friends, friendProfiles, chatFriend])
+  }, [messages, localPlayer, friends, friendProfiles, chatFriend, mutedChannelIds])
 
   useEffect(() => {
     if (incomingToast) {
