@@ -54,6 +54,7 @@ describe('modular spaces store (lazy load, per-space save, export/import)', () =
     expect(initialSpace.zonesCount).toBe(7)
     expect(initialSpace.furnitureCount).toBe(245)
     expect(initialSpace.mapLoaded).toBe(false)
+    spacesSave.mockClear()
 
     // Metadata rename updates only index.json without writing the map file.
     useSavedSpacesStore.getState().updateSavedSpace('space-a', { name: 'Escritório Principal' })
@@ -98,6 +99,7 @@ describe('modular spaces store (lazy load, per-space save, export/import)', () =
 
     const { flushPendingSpaceSaves, initializeSavedSpaces, useSavedSpacesStore } = await import('../../store/useSavedSpacesStore')
     await initializeSavedSpaces()
+    spacesSave.mockClear()
 
     const mapA = { ...createEmptyWorkspace(), name: 'v1' }
     const mapB = { ...createEmptyWorkspace(), name: 'v2' }

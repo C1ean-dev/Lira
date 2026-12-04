@@ -7,6 +7,7 @@ import { RoomChannel } from '../types/chat'
 import type { SpaceSummary } from '../types/spaces'
 import { createEmptyWorkspace } from '../editor/templates'
 import nativeSpacesData from '../data/nativeSpaces.json'
+import vilaFriendsSpace from '../data/vilaFriendsSpace.json'
 import { generateUUID } from '../utils/uuid'
 import { hydrateMapData, compressMapDataForStorage } from '../utils/mapSerialization'
 import { reportStorageFailure } from '../utils/storageReport'
@@ -37,6 +38,11 @@ const ACTIVE_SPACE_ID_KEY = 'lira_active_space_id'
 const NATIVE_SYNC_SIGNATURE_KEY = 'lira_native_spaces_sig'
 const MAP_SAVE_DEBOUNCE_MS = 350
 const savedSpaceStorage = createStoredState<unknown[] | null>(STORAGE_KEY, z.array(z.unknown()), null)
+const vilaFriendsPreference = createStoredState<{ removed: boolean; roomCode?: string }>(
+  'lira_vila_friends',
+  z.object({ removed: z.boolean(), roomCode: z.string().optional() }),
+  { removed: false },
+)
 
 let activeAdapter: SpacesStorageAdapter | null = null
 const pendingMapSaves = new Map<string, { timer: ReturnType<typeof setTimeout>; summary: SpaceSummary; mapData: StoredMapData }>()
@@ -473,6 +479,9 @@ export const useSavedSpacesStore = create<SavedSpacesState>((set, get) => {
     },
 
     deleteSavedSpace: (id) => {
+      if (id === vilaFriendsSpace.id) {
+        vilaFriendsPreference.setState({ removed: true })
+      }
       const pending = pendingMapSaves.get(id)
       if (pending) {
         clearTimeout(pending.timer)
@@ -560,7 +569,47 @@ export const useSavedSpacesStore = create<SavedSpacesState>((set, get) => {
   }
 })
 
-export async function initializeSavedSpaces(): Promise<void> {
+let initializingSavedSpaces: Promise<void> | undefined
+
+export function initializeSavedSpaces(): Promise<void> {
+  if (!initializingSavedSpaces) {
+    initializingSavedSpaces = restoreSavedSpaces().then(addBundledVilaFriends).finally(() => {
+      initializingSavedSpaces = undefined
+    })
+  }
+  return initializingSavedSpaces
+}
+
+async function addBundledVilaFriends(): Promise<void> {
+  const state = useSavedSpacesStore.getState()
+  const preference = vilaFriendsPreference.getState()
+  if (
+    typeof window === 'undefined' ||
+    preference.removed ||
+    state.getSpaceById(vilaFriendsSpace.id)
+  ) return
+
+  const [space] = parseSpaceRecords([{ ...vilaFriendsSpace, roomCode: preference.roomCode }], true).spaces
+  if (!space) return
+
+  if (activeAdapter) {
+    try {
+      const saved = await activeAdapter.saveSpace(toSpaceSummary(space), compressMapDataForStorage(space.mapData))
+      if (!saved) throw new Error('Não foi possível salvar o espaço pré-feito.')
+    } catch (error) {
+      reportStorageFailure('write', STORAGE_KEY, error, { source: 'bundled Vila friends' })
+    }
+  } else if (!preference.roomCode) {
+    vilaFriendsPreference.setState({ roomCode: space.roomCode })
+  }
+
+  useSavedSpacesStore.setState((current) => ({
+    savedSpaces: [...current.savedSpaces, space],
+    activeSpaceId: current.activeSpaceId ?? space.id,
+  }))
+}
+
+async function restoreSavedSpaces(): Promise<void> {
   const adapter = getSpacesStorageAdapter()
   if (adapter) {
     activeAdapter = adapter
