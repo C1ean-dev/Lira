@@ -1,5 +1,5 @@
 import { useGameStore } from '../store/useGameStore'
-import { useLiveWatchStore } from '../store/useLiveWatchStore'
+import { isWatchable, useLiveWatchStore } from '../store/useLiveWatchStore'
 import { LiveViewDeps, LiveViewReporter } from './liveViewReporter'
 
 let deps: LiveViewDeps = { send: () => {} }
@@ -16,13 +16,11 @@ export function connectLiveView(next: LiveViewDeps): void {
 
 type GameState = ReturnType<typeof useGameStore.getState>
 
-export function liveSharers(state: Pick<GameState, 'remotePlayers' | 'localPlayer'>): string[] {
-  const zoneId = state.localPlayer.currentZoneId
-  if (zoneId === null || zoneId === undefined) return []
+export function liveSharers(state: Pick<GameState, 'remotePlayers' | 'localPlayer' | 'proximityPeerIds'>): string[] {
   const ids: string[] = []
   for (const id in state.remotePlayers) {
     const player = state.remotePlayers[id]
-    if (player.isScreenSharing === true && player.liveOptIn === true && player.currentZoneId === zoneId) ids.push(id)
+    if (player.liveOptIn === true && isWatchable(player, state)) ids.push(id)
   }
   return ids
 }
@@ -38,7 +36,9 @@ const syncSharers = (state: GameState) => {
 useGameStore.subscribe((state, previous) => {
   if (
     state.remotePlayers === previous.remotePlayers &&
-    state.localPlayer.currentZoneId === previous.localPlayer.currentZoneId
+    state.proximityPeerIds === previous.proximityPeerIds &&
+    state.localPlayer.currentZoneId === previous.localPlayer.currentZoneId &&
+    state.localPlayer.currentHouseId === previous.localPlayer.currentHouseId
   ) {
     return
   }

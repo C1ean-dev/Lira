@@ -19,8 +19,9 @@ const player = (id: string, extra: Record<string, unknown> = {}): any => ({
 
 const room = (...players: any[]) => {
   useGameStore.setState({
-    localPlayer: { ...useGameStore.getState().localPlayer, currentZoneId: 'zone-1' },
+    localPlayer: { ...useGameStore.getState().localPlayer, currentZoneId: 'zone-1', currentHouseId: null },
     remotePlayers: Object.fromEntries(players.map((p) => [p.id, p])),
+    proximityPeerIds: [],
   })
 }
 
@@ -56,6 +57,7 @@ describe('the lives this user is watching', () => {
     useLiveWatchStore.setState({ watching: {} })
     useGameStore.setState({
       remotePlayers: {},
+      proximityPeerIds: [],
       localPlayer: { ...useGameStore.getState().localPlayer, currentZoneId: null },
     })
     ;(globalThis as any).window = undefined
@@ -113,6 +115,21 @@ describe('the lives this user is watching', () => {
     room(live('ana', { currentZoneId: null }))
     useGameStore.setState({ localPlayer: { ...useGameStore.getState().localPlayer, currentZoneId: null } })
     useLiveWatchStore.getState().watch('ana')
+    expect(watched()).toEqual([])
+  })
+
+  it('watches a participant in the proximity call until they leave it', () => {
+    room(live('ana', { currentZoneId: null }), live('bia', { currentZoneId: null }))
+    useGameStore.setState({ localPlayer: { ...useGameStore.getState().localPlayer, currentZoneId: null } })
+    useGameStore.getState().setProximityState(['ana'])
+
+    useLiveWatchStore.getState().watch('ana')
+    useLiveWatchStore.getState().watch('bia')
+    expect(watched()).toEqual(['ana'])
+
+    useGameStore.getState().setProximityState(['bia'])
+    expect(watched()).toEqual([])
+    useGameStore.getState().setProximityState(['ana', 'bia'])
     expect(watched()).toEqual([])
   })
 
@@ -212,18 +229,29 @@ describe('the lives this user is watching', () => {
   })
 
   describe('isWatchable', () => {
+    const call = (currentZoneId?: string | null) => ({ localPlayer: { currentZoneId }, proximityPeerIds: [] })
+
     it('is a live that is running in the call this user is in', () => {
-      expect(isWatchable(live('ana'), 'zone-1')).toBe(true)
-      expect(isWatchable(live('ana', { liveOptIn: undefined }), 'zone-1')).toBe(true)
+      expect(isWatchable(live('ana'), call('zone-1'))).toBe(true)
+      expect(isWatchable(live('ana', { liveOptIn: undefined }), call('zone-1'))).toBe(true)
     })
 
     it('is not a live elsewhere, a live that ended, or nobody', () => {
-      expect(isWatchable(live('ana'), 'zone-2')).toBe(false)
-      expect(isWatchable(live('ana'), null)).toBe(false)
-      expect(isWatchable(live('ana', { currentZoneId: null }), null)).toBe(false)
-      expect(isWatchable(live('ana', { currentZoneId: undefined }), undefined)).toBe(false)
-      expect(isWatchable(player('ana'), 'zone-1')).toBe(false)
-      expect(isWatchable(undefined, 'zone-1')).toBe(false)
+      expect(isWatchable(live('ana'), call('zone-2'))).toBe(false)
+      expect(isWatchable(live('ana'), call(null))).toBe(false)
+      expect(isWatchable(live('ana', { currentZoneId: null }), call(null))).toBe(false)
+      expect(isWatchable(live('ana', { currentZoneId: undefined }), call())).toBe(false)
+      expect(isWatchable(player('ana'), call('zone-1'))).toBe(false)
+      expect(isWatchable(undefined, call('zone-1'))).toBe(false)
+    })
+
+    it('ignores stale proximity membership when either player enters a house or zone', () => {
+      const corridorCall = { ...call(null), proximityPeerIds: ['ana'] }
+      const houseCall = { ...corridorCall, localPlayer: { currentZoneId: null, currentHouseId: 'house-1' } }
+
+      expect(isWatchable(live('ana', { currentZoneId: null }), houseCall)).toBe(false)
+      expect(isWatchable(live('ana', { currentZoneId: null, currentHouseId: 'house-1' }), corridorCall)).toBe(false)
+      expect(isWatchable(live('ana'), corridorCall)).toBe(false)
     })
   })
 })
