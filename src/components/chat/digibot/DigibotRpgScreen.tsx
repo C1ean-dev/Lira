@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
-  Award,
   BookOpen,
   Coins,
   Cpu,
@@ -12,7 +11,6 @@ import {
   HelpCircle,
   Info,
   Moon,
-  Network,
   Pencil,
   PhoneCall,
   Radar,
@@ -66,7 +64,7 @@ import {
   type RpgBarTone,
 } from './DigibotRpgHelpers'
 import { DigibotAnomalyBattleCard } from './DigibotAnomalyBattleCard'
-import { DigimonEvolutionGraphModal } from './DigimonEvolutionGraphModal'
+import type { DigimonGraphTab } from './DigimonEvolutionGraphExplorer'
 import { DigimonVoxelModal } from './DigimonVoxelModal'
 import { DigimonVoxelStage, type VoxelActionTrigger } from './DigimonVoxelStage'
 import { hasInteractiveVoxelModel } from './voxel/voxelRegistry'
@@ -81,6 +79,7 @@ export interface DigibotRpgScreenProps {
   playerName: string
   onExecuteCommand: (command: string) => void
   onImageClick?: (image: { url: string; name: string }) => void
+  onOpenGraphs?: (tab: DigimonGraphTab) => void
 }
 
 const EMOTION_TONE: Record<DigimonEmotion, RpgBarTone> = {
@@ -113,6 +112,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
   playerName,
   onExecuteCommand,
   onImageClick,
+  onOpenGraphs,
 }) => {
   const [activeTab, setActiveTab] = useState<'actions' | 'tree' | 'shop' | 'team'>('actions')
   const [pendingCommands, setPendingCommands] = useState<Record<string, boolean>>({})
@@ -126,20 +126,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
     rareGlow?: boolean
     isSelectedPartner?: boolean
   } | null>(null)
-  const [evolutionGraphOpen, setEvolutionGraphOpen] = useState(false)
-  const [evolutionGraphInitialTab, setEvolutionGraphInitialTab] = useState<'graph' | 'catalog'>('graph')
-  const [evolutionGraphSpeciesId, setEvolutionGraphSpeciesId] = useState<number | undefined>(undefined)
-
-  const openEvolutionGraphModal = (
-    tab: 'graph' | 'catalog' = 'graph',
-    speciesId?: number
-  ) => {
-    setEvolutionGraphInitialTab(tab)
-    setEvolutionGraphSpeciesId(speciesId)
-    setEvolutionGraphOpen(true)
-  }
-
-  const pauseBackgroundVoxel = Boolean(expandedVoxel) || evolutionGraphOpen
+  const pauseBackgroundVoxel = Boolean(expandedVoxel)
   const voxelActionSeqRef = useRef(0)
   const lastDirectCareTriggerRef = useRef(0)
   const prevCareSnapshotRef = useRef<{
@@ -463,24 +450,6 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
             <PhoneCall className="w-3 h-3 shrink-0" />
             <span>{callMinutes}m</span>
           </div>
-          <button
-            type="button"
-            data-testid="digibot-evolution-graph-button"
-            onClick={() => openEvolutionGraphModal('graph', selectedSpecies?.id)}
-            title="Ver todos os Digimons disponíveis e seus grafos de evolução"
-            className="px-2 py-1 rounded-md bg-lira-accent/15 border border-lira-accent/50 text-[11px] font-bold text-lira-accent hover:bg-lira-accent hover:text-lira-ground flex items-center gap-1 transition-colors"
-          >
-            <Network className="w-3.5 h-3.5 shrink-0" />
-            <span>Digimons &amp; Grafos</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('team')}
-            title="Ver progresso e DigiDex"
-            className="p-1.5 rounded-md bg-lira-surface border border-lira-rule text-lira-muted hover:text-lira-amber hover:border-lira-amber transition-colors"
-          >
-            <Award className="w-3.5 h-3.5" />
-          </button>
           <button
             type="button"
             onClick={() => runCommand('/digihelp', 'hud-digihelp')}
@@ -1183,13 +1152,15 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openEvolutionGraphModal('graph', selectedSpecies.id)}
-                      className="px-2.5 py-1 rounded-md border border-lira-accent/50 bg-lira-accent/15 text-[10px] font-bold text-lira-accent hover:bg-lira-accent hover:text-lira-ground transition-colors"
-                    >
-                      Abrir Grafo
-                    </button>
+                    {onOpenGraphs && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenGraphs('graph')}
+                        className="px-2.5 py-1 rounded-md border border-lira-accent/50 bg-lira-accent/15 text-[10px] font-bold text-lira-accent hover:bg-lira-accent hover:text-lira-ground transition-colors"
+                      >
+                        Abrir Grafo
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => runCommand('/tree', 'tree')}
@@ -1454,13 +1425,15 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     DigiDex
                   </span>
                   <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => openEvolutionGraphModal('catalog', selectedSpecies.id)}
-                      className="px-2.5 py-1 rounded-md border border-lira-accent/50 bg-lira-accent/15 text-[10px] font-bold text-lira-accent hover:bg-lira-accent hover:text-lira-ground transition-colors"
-                    >
-                      Explorar Catálogo
-                    </button>
+                    {onOpenGraphs && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenGraphs('catalog')}
+                        className="px-2.5 py-1 rounded-md border border-lira-accent/50 bg-lira-accent/15 text-[10px] font-bold text-lira-accent hover:bg-lira-accent hover:text-lira-ground transition-colors"
+                      >
+                        Explorar Catálogo
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => runCommand('/digidex', 'digidex')}
@@ -1482,14 +1455,6 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
           </Tabs>
         </>
       )}
-
-      <DigimonEvolutionGraphModal
-        open={evolutionGraphOpen}
-        onOpenChange={setEvolutionGraphOpen}
-        initialTab={evolutionGraphInitialTab}
-        initialSpeciesId={evolutionGraphSpeciesId}
-        tamer={tamer}
-      />
 
       {expandedVoxel && (
         <DigimonVoxelModal

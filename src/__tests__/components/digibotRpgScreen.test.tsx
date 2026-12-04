@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PersonalDigibotModal } from '../../components/chat/digibot/PersonalDigibotModal'
 import { useDigibotActivity } from '../../services/bots/digimonRuntime'
@@ -95,6 +96,33 @@ describe('DigibotRpgScreen & personal panel integration', () => {
     vi.unstubAllGlobals()
   })
 
+  it('gives the 3D preview pointer and keyboard focus inside Meus Digimons', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(<PersonalDigibotModal onClose={onClose} />)
+
+    const openPreview = screen.getByTitle(/Ampliar Agumon/)
+    await user.click(openPreview)
+
+    const preview = within(screen.getByRole('dialog', { name: 'Agumon' }))
+    const stage = preview.getByTestId('digimon-voxel-stage')
+    await user.click(preview.getByRole('button', { name: 'Comer' }))
+    expect(stage.getAttribute('data-voxel-action')).toBe('eat')
+    await user.click(preview.getByRole('button', { name: 'Treinar' }))
+    expect(stage.getAttribute('data-voxel-action')).toBe('train')
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByTestId('digimon-voxel-modal')).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(openPreview))
+    expect(screen.getByRole('dialog', { name: 'Meus Digimons' })).toBeTruthy()
+    expect(onClose).not.toHaveBeenCalled()
+
+    await user.click(openPreview)
+    await user.click(screen.getByRole('button', { name: 'Fechar visualização 3D' }))
+    expect(screen.queryByTestId('digimon-voxel-modal')).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('executes starter pick, care with live cooldown countdown, train, anomaly intercept, micro-events, and tabs without room permissions', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-01T20:00:00Z'))
@@ -115,8 +143,8 @@ describe('DigibotRpgScreen & personal panel integration', () => {
     expect(within(rpg).getAllByText('100 Bits').length).toBeGreaterThanOrEqual(1)
 
     // 2. Train ATK starts disabled at 0 charges; leveling up grants +1 charge -> +30 stress, 0 XP
-    const atkButtonInitial = screen.getByRole('button', { name: /ATK/i }) as HTMLButtonElement
-    expect(screen.getByText('Cargas: 0')).toBeTruthy()
+    const atkButtonInitial = within(rpg).getByRole('button', { name: /ATK/i }) as HTMLButtonElement
+    expect(within(rpg).getByText('Cargas: 0')).toBeTruthy()
     expect(atkButtonInitial.disabled).toBe(true)
 
     const preLevelTamer = getDigibotProfileState('u-host-rpg').tamers['u-host-rpg']
@@ -130,9 +158,9 @@ describe('DigibotRpgScreen & personal panel integration', () => {
         rng: () => 0.9,
       })
     })
-    expect(screen.getByText('Cargas: 1')).toBeTruthy()
+    expect(within(rpg).getByText('Cargas: 1')).toBeTruthy()
 
-    const atkButton = screen.getByRole('button', { name: /ATK/i }) as HTMLButtonElement
+    const atkButton = within(rpg).getByRole('button', { name: /ATK/i }) as HTMLButtonElement
     expect(atkButton.disabled).toBe(false)
     fireEvent.click(atkButton)
     await flushMicrotasks()
