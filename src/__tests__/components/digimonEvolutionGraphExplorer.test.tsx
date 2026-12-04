@@ -3,17 +3,13 @@ import React from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { DigibotRpgScreen } from '../../components/chat/digibot/DigibotRpgScreen'
-import { DigimonEvolutionGraphModal } from '../../components/chat/digibot/DigimonEvolutionGraphModal'
+import { DigimonEvolutionGraphExplorer } from '../../components/chat/digibot/DigimonEvolutionGraphExplorer'
+import { PersonalDigibotModal } from '../../components/chat/digibot/PersonalDigibotModal'
 import { hasInteractiveVoxelModel } from '../../components/chat/digibot/voxel/voxelRegistry'
 import { DIGIMON_SPECIES, type DigimonSpecies } from '../../services/bots/digimonCatalog'
-import { getDigibotCooldowns } from '../../services/bots/digimonCooldowns'
 import { clearProcessedDigibotMessages, processDigibotMessage } from '../../services/bots/digimonEngine'
-import {
-  getDigibotProfileState,
-  getSelectedDigimon,
-  resetDigibotProfileState,
-} from '../../services/bots/digimonStore'
+import { resetDigibotProfileState } from '../../services/bots/digimonStore'
+import { useGameStore } from '../../store/useGameStore'
 import { DIGIBOT_CHANNEL_ID } from '../../utils/roomChannels'
 
 beforeAll(() => {
@@ -31,44 +27,33 @@ beforeAll(() => {
   }
 })
 
-describe('DigimonEvolutionGraphModal & DigibotRpgScreen integration', () => {
+describe('DigimonEvolutionGraphExplorer & personal panel integration', () => {
   const USER_ID = 'u-tk'
+  const originalPlayer = useGameStore.getState().localPlayer
 
   beforeEach(() => {
     localStorage.clear()
     resetDigibotProfileState(USER_ID)
     clearProcessedDigibotMessages()
+    useGameStore.setState({ localPlayer: { ...originalPlayer, gameId: USER_ID, name: 'TK' } })
   })
 
   afterEach(() => {
     cleanup()
+    useGameStore.setState({ localPlayer: originalPlayer })
     vi.restoreAllMocks()
   })
 
-  it('opens from DigibotRpgScreen before picking a starter, renders all species & graphs, and supports inspector + catalog search', async () => {
+  it('opens Grafos before picking a starter and supports graph inspection and catalog search', async () => {
     const user = userEvent.setup()
-    const state = getDigibotProfileState(USER_ID)
-    const cooldowns = getDigibotCooldowns(state, undefined, 1000)
+    const onClose = vi.fn()
+    render(<PersonalDigibotModal onClose={onClose} />)
 
-    render(
-      <DigibotRpgScreen
-        state={state}
-        version={1}
-        tamer={undefined}
-        selectedDigimon={undefined}
-        isInCall={false}
-        cooldowns={cooldowns}
-        playerName="Tai"
-        onExecuteCommand={vi.fn()}
-      />
-    )
+    expect(screen.getByText('Escolha seu Parceiro Inicial')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Grafos', exact: true }))
 
-    const openBtn = screen.getByTestId('digibot-evolution-graph-button')
-    expect(openBtn).toBeTruthy()
-    await user.click(openBtn)
-
-    const dialog = screen.getByRole('dialog')
-    expect(document.body.contains(dialog)).toBe(true)
+    const dialog = screen.getByRole('dialog', { name: 'Meus Digimons' })
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
     expect(within(dialog).getByText(`${DIGIMON_SPECIES.length} disponíveis`)).toBeTruthy()
     expect(
       within(dialog).getByText(`${DIGIMON_SPECIES.length}/${DIGIMON_SPECIES.length} Voxel 3D`)
@@ -108,9 +93,8 @@ describe('DigimonEvolutionGraphModal & DigibotRpgScreen integration', () => {
       )
     ).toBeTruthy()
 
-    // Escape closes the Radix Dialog
     await user.keyboard('{Escape}')
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('opens directly from the Teia and Equipe/DigiDex shortcuts when a partner is active', async () => {
@@ -125,43 +109,28 @@ describe('DigimonEvolutionGraphModal & DigibotRpgScreen integration', () => {
       skipDescriptionFetch: true,
     })
 
-    const state = getDigibotProfileState(USER_ID)
-    const tamer = state.tamers[USER_ID]
-    const selected = getSelectedDigimon(tamer)
-    const cooldowns = getDigibotCooldowns(state, tamer, 2000, selected)
-
-    render(
-      <DigibotRpgScreen
-        state={state}
-        version={1}
-        tamer={tamer}
-        selectedDigimon={selected}
-        isInCall={true}
-        cooldowns={cooldowns}
-        playerName="TK"
-        onExecuteCommand={vi.fn()}
-      />
-    )
+    render(<PersonalDigibotModal onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog', { name: 'Meus Digimons' })
 
     // Teia tab -> Abrir Grafo opens focused on Patamon
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Teia/i }))
     fireEvent.click(screen.getByRole('tab', { name: /Teia/i }))
     await user.click(screen.getByRole('button', { name: 'Abrir Grafo' }))
 
-    let dialog = screen.getByRole('dialog')
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
     expect(
       within(within(dialog).getByTestId('digimon-graph-inspector')).getByRole('heading', {
         name: 'Patamon',
       })
     ).toBeTruthy()
-    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'RPG', exact: true }))
 
     // Equipe tab -> Explorar Catálogo opens directly on catalog tab
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Equipe/i }))
     fireEvent.click(screen.getByRole('tab', { name: /Equipe/i }))
     await user.click(screen.getByRole('button', { name: 'Explorar Catálogo' }))
 
-    dialog = screen.getByRole('dialog')
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
     expect(within(dialog).getByTestId('digimon-catalog-grid')).toBeTruthy()
   })
 
@@ -196,30 +165,28 @@ describe('DigimonEvolutionGraphModal & DigibotRpgScreen integration', () => {
     }
     const expandedList = [...DIGIMON_SPECIES, newMonA, newMonB]
 
-    render(
-      <DigimonEvolutionGraphModal
-        open={true}
-        onOpenChange={vi.fn()}
+    const { container } = render(
+      <DigimonEvolutionGraphExplorer
         initialTab="catalog"
         speciesList={expandedList}
         checkHasVoxelModel={hasInteractiveVoxelModel}
       />
     )
 
-    const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByText(`${DIGIMON_SPECIES.length + 2} disponíveis`)).toBeTruthy()
+    const catalog = within(container)
+    expect(catalog.getByText(`${DIGIMON_SPECIES.length + 2} disponíveis`)).toBeTruthy()
     expect(
-      within(dialog).getByText(`${DIGIMON_SPECIES.length}/${DIGIMON_SPECIES.length + 2} Voxel 3D`)
+      catalog.getByText(`${DIGIMON_SPECIES.length}/${DIGIMON_SPECIES.length + 2} Voxel 3D`)
     ).toBeTruthy()
 
-    const searchInput = within(dialog).getByLabelText('Buscar Digimon')
+    const searchInput = catalog.getByLabelText('Buscar Digimon')
     await user.type(searchInput, 'Pulsemon')
 
-    const pulsemonCard = within(dialog).getByTestId('catalog-card-950')
+    const pulsemonCard = catalog.getByTestId('catalog-card-950')
     expect(within(pulsemonCard).getByText('Sprite 2D')).toBeTruthy()
     await user.click(within(pulsemonCard).getByRole('button', { name: /Ver grafo de evolução/i }))
 
-    const canvas = within(dialog).getByTestId('digimon-evolution-graph-canvas')
+    const canvas = catalog.getByTestId('digimon-evolution-graph-canvas')
     expect(within(canvas).getByTestId('graph-node-950')).toBeTruthy()
     expect(within(canvas).getByTestId('graph-node-951')).toBeTruthy()
   })
@@ -227,18 +194,11 @@ describe('DigimonEvolutionGraphModal & DigibotRpgScreen integration', () => {
   it('highlights full transitive evolution path for HippoGryphonmon and supports Ctrl+scroll zoom on graph canvas', async () => {
     const user = userEvent.setup()
 
-    render(
-      <DigimonEvolutionGraphModal
-        open={true}
-        onOpenChange={vi.fn()}
-        initialSpeciesId={134}
-      />
-    )
+    const { container } = render(<DigimonEvolutionGraphExplorer initialSpeciesId={134} />)
+    const graph = within(container)
+    await user.click(graph.getByRole('button', { name: 'Grupo Completo' }))
 
-    const dialog = screen.getByRole('dialog')
-    await user.click(within(dialog).getByRole('button', { name: 'Grupo Completo' }))
-
-    const canvas = within(dialog).getByTestId('digimon-evolution-graph-canvas')
+    const canvas = graph.getByTestId('digimon-evolution-graph-canvas')
 
     // Full path for HippoGryphonmon (#134): Tokomon (#12) -> Patamon (#13) -> Pegasusmon (#126) -> HippoGryphonmon -> Valdurmon (#141) / Valkyrimon (#56)
     expect(within(canvas).getByTestId('graph-node-12').getAttribute('data-highlighted')).toBe('true')
@@ -259,24 +219,90 @@ describe('DigimonEvolutionGraphModal & DigibotRpgScreen integration', () => {
     expect(within(canvas).getByTestId('graph-edge-13->14').getAttribute('data-highlighted')).toBe('false')
 
     // Ctrl + mouse wheel zooms in and out; regular scroll does not change zoom
-    expect(within(dialog).getByText('100%')).toBeTruthy()
+    expect(graph.getByText('100%')).toBeTruthy()
 
     const zoomInEvent = new WheelEvent('wheel', { deltaY: -120, ctrlKey: true, cancelable: true, bubbles: true })
     fireEvent(canvas, zoomInEvent)
     expect(zoomInEvent.defaultPrevented).toBe(true)
-    expect(within(dialog).getByText('110%')).toBeTruthy()
+    expect(graph.getByText('110%')).toBeTruthy()
 
     const zoomOutEvent = new WheelEvent('wheel', { deltaY: 120, ctrlKey: true, cancelable: true, bubbles: true })
     fireEvent(canvas, zoomOutEvent)
     expect(zoomOutEvent.defaultPrevented).toBe(true)
-    expect(within(dialog).getByText('100%')).toBeTruthy()
+    expect(graph.getByText('100%')).toBeTruthy()
 
     const zoomOutBelowEvent = new WheelEvent('wheel', { deltaY: 120, ctrlKey: true, cancelable: true, bubbles: true })
     fireEvent(canvas, zoomOutBelowEvent)
-    expect(within(dialog).getByText('90%')).toBeTruthy()
+    expect(graph.getByText('90%')).toBeTruthy()
 
     const plainScrollEvent = new WheelEvent('wheel', { deltaY: -120, ctrlKey: false, cancelable: true, bubbles: true })
     fireEvent(canvas, plainScrollEvent)
-    expect(within(dialog).getByText('90%')).toBeTruthy()
+    expect(graph.getByText('90%')).toBeTruthy()
+  })
+
+  it('pans the complete graph with a right-button drag while keeping left-click selection', async () => {
+    const user = userEvent.setup()
+    render(<DigimonEvolutionGraphExplorer />)
+    await user.click(screen.getByRole('button', { name: 'Grupo Completo' }))
+
+    const canvas = screen.getByTestId('digimon-evolution-graph-canvas')
+    const greymon = within(canvas).getByTestId('graph-node-3')
+    const inspector = within(screen.getByTestId('digimon-graph-inspector'))
+
+    fireEvent.pointerDown(greymon, { pointerId: 1, button: 2, buttons: 2, clientX: 200, clientY: 180 })
+    fireEvent.pointerMove(canvas, { pointerId: 1, buttons: 2, clientX: 120, clientY: 130 })
+    expect([canvas.scrollLeft, canvas.scrollTop]).toEqual([80, 50])
+    expect(inspector.getByRole('heading', { name: 'Agumon' })).toBeTruthy()
+
+    fireEvent.pointerUp(canvas, { pointerId: 1, button: 2, buttons: 0 })
+    expect(canvas.classList.contains('cursor-grabbing')).toBe(false)
+    expect(fireEvent.contextMenu(document.body, { button: 2 })).toBe(false)
+    fireEvent.pointerMove(canvas, { pointerId: 1, buttons: 0, clientX: 100, clientY: 110 })
+    expect([canvas.scrollLeft, canvas.scrollTop]).toEqual([80, 50])
+
+    fireEvent.pointerDown(document.body, { pointerId: 1, button: 2, buttons: 2 })
+    expect(fireEvent.contextMenu(document.body, { button: 2 })).toBe(true)
+    await user.click(greymon)
+    expect(inspector.getByRole('heading', { name: 'Greymon' })).toBeTruthy()
+  })
+
+  it('switches between RPG, Chat and Grafos in the same personal panel', async () => {
+    const user = userEvent.setup()
+
+    const { unmount } = render(<PersonalDigibotModal onClose={vi.fn()} />)
+
+    const personalDialog = screen.getByRole('dialog', { name: 'Meus Digimons' })
+    const panel = within(personalDialog)
+    expect(personalDialog.className).toContain('z-[125]')
+    expect(panel.queryByRole('button', { name: 'RPG + Grafos' })).toBeNull()
+    expect(panel.queryByRole('button', { name: 'Digimons & Grafos' })).toBeNull()
+    expect(panel.queryByTitle('Ver progresso e DigiDex')).toBeNull()
+
+    expect(panel.getByTestId('digibot-rpg-screen')).toBeTruthy()
+    expect(panel.getByRole('region', { name: 'Chat do DigiBot' })).toBeTruthy()
+    expect(panel.queryByRole('region', { name: 'Grafos de Evolução do DigiBot' })).toBeNull()
+
+    await user.click(panel.getByRole('button', { name: 'Grafos' }))
+    expect(panel.queryByTestId('digibot-rpg-screen')).toBeNull()
+    expect(panel.queryByRole('region', { name: 'Chat do DigiBot' })).toBeNull()
+    expect(panel.getByRole('region', { name: 'Grafos de Evolução do DigiBot' })).toBeTruthy()
+
+    await user.click(panel.getByRole('button', { name: 'RPG' }))
+    expect(panel.getByTestId('digibot-rpg-screen')).toBeTruthy()
+    expect(panel.queryByRole('region', { name: 'Chat do DigiBot' })).toBeNull()
+    expect(panel.queryByRole('region', { name: 'Grafos de Evolução do DigiBot' })).toBeNull()
+
+    await user.click(panel.getByRole('button', { name: 'RPG + Chat' }))
+    expect(panel.getByTestId('digibot-rpg-screen')).toBeTruthy()
+    expect(panel.getByRole('region', { name: 'Chat do DigiBot' })).toBeTruthy()
+
+    await user.click(panel.getByRole('button', { name: 'Chat', exact: true }))
+    expect(panel.queryByTestId('digibot-rpg-screen')).toBeNull()
+    expect(panel.getByRole('region', { name: 'Chat do DigiBot' })).toBeTruthy()
+
+    unmount()
+    render(<PersonalDigibotModal onClose={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Chat', exact: true }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByTestId('digibot-rpg-screen')).toBeNull()
   })
 })

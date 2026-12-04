@@ -460,7 +460,7 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
 
     // Close modal via Escape
     act(() => {
-      fireEvent.keyDown(window, { key: 'Escape' })
+      fireEvent.keyDown(modal, { key: 'Escape' })
     })
     expect(screen.queryByTestId('digimon-voxel-modal')).toBeNull()
   })
@@ -563,7 +563,7 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
     )
     expect(within(screen.getByTestId('digimon-voxel-modal')).getByTestId('digimon-voxel-stage').getAttribute('data-voxel-action')).toBe('idle')
     act(() => {
-      fireEvent.keyDown(window, { key: 'Escape' })
+      fireEvent.keyDown(modal, { key: 'Escape' })
     })
     expect(screen.getByTestId('digimon-voxel-stage').getAttribute('data-voxel-action')).toBe('idle')
 
