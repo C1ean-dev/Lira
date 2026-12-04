@@ -22,6 +22,7 @@ import { handleBedInteractionShortcut } from './services/bedInteraction'
 import { spaceInviteRoom } from './utils/spaceInviteLink'
 import { SafetyNumberModal } from './components/security/SafetyNumberModal'
 import { SecurityAlertBanner } from './components/security/SecurityAlertBanner'
+import { startDigibotCallLoop } from './services/bots/digimonRuntime'
 
 const loadSpaceShell = () => import('./components/SpaceShell').then((m) => ({ default: m.SpaceShell }))
 const loadAvatarCustomizerModal = () =>
@@ -34,11 +35,14 @@ const SpaceShell = lazy(loadSpaceShell)
 const AvatarCustomizerModal = lazy(loadAvatarCustomizerModal)
 const AudioSettingsModal = lazy(loadAudioSettingsModal)
 const UserProfileModal = lazy(loadUserProfileModal)
+const PersonalDigibotModal = lazy(() =>
+  import('./components/chat/digibot/PersonalDigibotModal').then(m => ({ default: m.PersonalDigibotModal })))
 
 export const App: React.FC = () => {
   const [inLobby, setInLobby] = useState(true)
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false)
   const [isDisconnectModalOpen, setIsDisconnectModalOpen] = useState(false)
+  const [isDigibotOpen, setIsDigibotOpen] = useState(false)
 
   const isConnected = useGameStore((s) => s.isConnected)
   const toggleMute = useMediaStore((s) => s.toggleMute)
@@ -76,6 +80,7 @@ export const App: React.FC = () => {
   }, [])
 
   useEffect(() => startAutoUpdateChecks(), [])
+  useEffect(() => startDigibotCallLoop(), [])
 
   useEffect(() => window.electronAPI?.onSpaceInvite?.(link => {
     useRoomJoinStore.getState().requestJoin(link)
@@ -180,6 +185,7 @@ export const App: React.FC = () => {
         <Suspense fallback={null}>
           <SpaceShell
             onOpenAvatarModal={() => setIsAvatarModalOpen(true)}
+            onOpenDigibot={() => setIsDigibotOpen(true)}
             onApplyUpdate={startInteractiveUpdate}
             hasUpdate={!!updateInfo?.hasUpdate}
             isUpdateReady={updateStatus === 'ready'}
@@ -224,11 +230,18 @@ export const App: React.FC = () => {
         <LobbyModal
           onJoined={() => setInLobby(false)}
           onOpenAvatarCustomizer={() => setIsAvatarModalOpen(true)}
+          onOpenDigibot={() => setIsDigibotOpen(true)}
           onApplyUpdate={startInteractiveUpdate}
           hasUpdate={!!updateInfo?.hasUpdate}
           isUpdateReady={updateStatus === 'ready'}
           isUpdating={updateStatus === 'installing'}
         />
+      )}
+
+      {isDigibotOpen && (
+        <Suspense fallback={null}>
+          <PersonalDigibotModal onClose={() => setIsDigibotOpen(false)} />
+        </Suspense>
       )}
 
       {(isUpdateScreenOpen || updateStatus === 'installing') && (

@@ -4,7 +4,9 @@ import {
   filterSlashCommands,
   findSlashCommandQuery,
   getAvailableSlashCommands,
+  getBotSlashCommands,
 } from '../../utils/chatCommands'
+import { DIGIBOT } from '../../services/bots/botRegistry'
 import type { Channel } from '../../types/chat'
 
 const generalChannel: Channel = { id: 'general', name: 'general', type: 'general', unreadCount: 0 }
@@ -25,14 +27,15 @@ describe('chat slash commands', () => {
     expect(findSlashCommandQuery('oi /catch', 9)).toBeNull()
   })
 
-  it('scopes DigiBot commands strictly to the DigiBot channel', () => {
+  it('scopes DigiBot commands to the personal panel', () => {
     const generalCmds = getAvailableSlashCommands(generalChannel).map((c) => c.name)
     expect(generalCmds).toEqual(['spotify', 'tts'])
 
     const dmCmds = getAvailableSlashCommands(dmChannel).map((c) => c.name)
     expect(dmCmds).toEqual(['spotify'])
 
-    const botCmds = getAvailableSlashCommands(digibotChannel).map((c) => c.name)
+    expect(getAvailableSlashCommands(digibotChannel).map(c => c.name)).toEqual(generalCmds)
+    const botCmds = getBotSlashCommands(DIGIBOT).map((c) => c.name)
     expect(botCmds).toContain('battle')
     expect(botCmds).toContain('hint')
     expect(botCmds).toContain('anomaly')
@@ -42,13 +45,13 @@ describe('chat slash commands', () => {
   })
 
   it('filters commands by name, alias, and description, ranking command matches first', () => {
-    const commands = getAvailableSlashCommands(digibotChannel)
+    const commands = getBotSlashCommands(DIGIBOT)
     expect(filterSlashCommands(commands, 'catch').map((c) => c.name)).toEqual(['battle'])
     expect(filterSlashCommands(commands, 'intercept').map((c) => c.name)).toEqual(['battle'])
     expect(filterSlashCommands(commands, 'hat').map((c) => c.name)).toEqual(['hatch'])
     expect(filterSlashCommands(commands, 'dex').map((c) => c.name)).toContain('digidex')
     expect(filterSlashCommands(commands, 'regras').map((c) => c.name)).toEqual(['digihelp'])
-    expect(filterSlashCommands(commands, 'musica').map((c) => c.name)).toEqual(['spotify'])
+    expect(filterSlashCommands(commands, 'musica')).toEqual([])
 
     const digiResults = filterSlashCommands(commands, 'digi').map((c) => c.name)
     expect(digiResults.slice(0, 2)).toEqual(['digimon', 'digidex'])

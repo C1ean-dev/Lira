@@ -1,4 +1,4 @@
-import { getSelectedDigimon, type CaughtDigimon, type DigibotSpaceState, type TamerProfile } from './digimonStore'
+import { getSelectedDigimon, type CaughtDigimon, type DigibotProfileState, type TamerProfile } from './digimonStore'
 
 export const CARE_COOLDOWN_MS = 5 * 60_000
 export const DIGIMON_REST_LOCK_MS = 5 * 60_000
@@ -73,7 +73,7 @@ export function computeUntilCooldownEntry(
 }
 
 export function getDigibotCooldowns(
-  state: DigibotSpaceState,
+  state: DigibotProfileState,
   tamer: TamerProfile | undefined,
   now: number,
   selectedDigimon?: CaughtDigimon

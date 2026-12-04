@@ -3,27 +3,29 @@ import { processNetworkMessage } from '../../p2p/messageHandlers'
 import { useChatStore } from '../../store/useChatStore'
 import { useGameStore } from '../../store/useGameStore'
 import { chatMessageSchema } from '../../validation/schemas'
-import { DIGIBOT_CHANNEL_ID, DIGIBOT_ID } from '../../utils/roomChannels'
 import type { NetworkMessage } from '../../types/p2p'
 
+const BOT_ID = 'testbot'
+const BOT_CHANNEL_ID = 'bot-testbot'
 const HOST = 'lira-ROOM-1-host'
 const GUEST = 'lira-ROOM-1-peer-guest1'
 
 describe('bot chat message validation & authorization', () => {
   beforeEach(() => {
     useChatStore.getState().resetRoomChannels()
+    useChatStore.getState().installBotChannel({ id: BOT_ID, channelId: BOT_CHANNEL_ID, channelName: 'testbot', description: 'Bot de teste' })
     useChatStore.setState({ messages: [] })
   })
 
   it('validates botEmbed and botId in chatMessageSchema', () => {
     const parsed = chatMessageSchema.safeParse({
       id: 'bot-msg-1',
-      senderId: `bot:${DIGIBOT_ID}`,
-      senderName: 'DigiBot',
-      channelId: DIGIBOT_CHANNEL_ID,
+      senderId: `bot:${BOT_ID}`,
+      senderName: 'TestBot',
+      channelId: BOT_CHANNEL_ID,
       content: '',
       timestamp: 100,
-      botId: DIGIBOT_ID,
+      botId: BOT_ID,
       botEmbed: {
         title: 'Agumon',
         imageUrl: 'https://digi-api.com/images/digimon/w/Agumon.png',
@@ -34,12 +36,12 @@ describe('bot chat message validation & authorization', () => {
 
     const badUrl = chatMessageSchema.safeParse({
       id: 'bot-msg-bad',
-      senderId: `bot:${DIGIBOT_ID}`,
-      senderName: 'DigiBot',
-      channelId: DIGIBOT_CHANNEL_ID,
+      senderId: `bot:${BOT_ID}`,
+      senderName: 'TestBot',
+      channelId: BOT_CHANNEL_ID,
       content: '',
       timestamp: 100,
-      botId: DIGIBOT_ID,
+      botId: BOT_ID,
       botEmbed: {
         title: 'Evil',
         imageUrl: 'javascript:alert(1)',
@@ -63,12 +65,12 @@ describe('bot chat message validation & authorization', () => {
       payload: {
         message: {
           id: 'spoof-1',
-          senderId: `bot:${DIGIBOT_ID}`,
-          senderName: 'DigiBot',
-          channelId: DIGIBOT_CHANNEL_ID,
+          senderId: `bot:${BOT_ID}`,
+          senderName: 'TestBot',
+          channelId: BOT_CHANNEL_ID,
           content: 'fake spawn',
           timestamp: 10,
-          botId: DIGIBOT_ID,
+          botId: BOT_ID,
         },
       },
     }
@@ -93,12 +95,12 @@ describe('bot chat message validation & authorization', () => {
       payload: {
         message: {
           id: 'valid-bot-1',
-          senderId: `bot:${DIGIBOT_ID}`,
-          senderName: 'DigiBot',
-          channelId: DIGIBOT_CHANNEL_ID,
+          senderId: `bot:${BOT_ID}`,
+          senderName: 'TestBot',
+          channelId: BOT_CHANNEL_ID,
           content: 'Dica: A_u_o_',
           timestamp: 20,
-          botId: DIGIBOT_ID,
+          botId: BOT_ID,
         },
       },
     }
@@ -110,12 +112,12 @@ describe('bot chat message validation & authorization', () => {
       payload: {
         message: {
           id: 'wrong-chan-bot-1',
-          senderId: `bot:${DIGIBOT_ID}`,
-          senderName: 'DigiBot',
+          senderId: `bot:${BOT_ID}`,
+          senderName: 'TestBot',
           channelId: 'general',
           content: 'fora do canal',
           timestamp: 21,
-          botId: DIGIBOT_ID,
+          botId: BOT_ID,
         },
       },
     }

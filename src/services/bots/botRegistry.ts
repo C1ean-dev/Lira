@@ -26,7 +26,7 @@ export const DIGIBOT: LiraBotDefinition = {
   mentionHandle: 'DigiBot',
   channelId: DIGIBOT_CHANNEL_ID,
   channelName: 'digibot',
-  description: 'Bot nativo de Digimon: capture Digimons selvagens, treine XP, digievolua e dispute a DigiDex com a sala.',
+  description: 'Cuide dos seus parceiros, ganhe XP, digievolua e complete sua DigiDex.',
   accentColor: '#f59f00',
   commands: [
     {
@@ -45,7 +45,7 @@ export const DIGIBOT: LiraBotDefinition = {
       name: 'anomaly',
       aliases: ['invasao', 'spawn', 'invocar'],
       usage: '/anomaly',
-      description: 'Detecta uma nova Anomalia Digital no canal para batalhar com seu time (dá Bits, XP e catalisadores)',
+      description: 'Detecta uma nova Anomalia Digital no seu Digivice para batalhar com seu time (dá Bits, XP e catalisadores)',
     },
     {
       name: 'hatch',
@@ -162,7 +162,7 @@ export const DIGIBOT: LiraBotDefinition = {
       name: 'ranking',
       aliases: ['top'],
       usage: '/ranking',
-      description: 'Mostra o placar dos Digiescolhidos da sala',
+      description: 'Mostra sua DigiDex, sua equipe e seu saldo de Bits',
     },
     {
       name: 'help',
@@ -179,7 +179,7 @@ export const DIGIBOT: LiraBotDefinition = {
   ],
 }
 
-export const ROOM_BOTS: LiraBotDefinition[] = [DIGIBOT]
+export const ROOM_BOTS: LiraBotDefinition[] = []
 
 export function getBotDefinition(botId: string | undefined): LiraBotDefinition | undefined {
   if (!botId) return undefined

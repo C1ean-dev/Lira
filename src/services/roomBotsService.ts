@@ -1,11 +1,8 @@
 import type { Channel } from '../types/chat'
 import { useChatStore, type ChannelEditResult } from '../store/useChatStore'
 import { useGameStore } from '../store/useGameStore'
-import { PeerManager } from '../p2p/PeerManager'
 import { publishRoomChannels } from './roomChannelsService'
 import { getBotDefinition } from './bots/botRegistry'
-import { clearDigibotSpaceSpawn } from './bots/digimonStore'
-import { sendBotWelcomeMessage } from './bots/digimonRuntime'
 
 const NOT_OWNER = 'Só o dono do espaço pode adicionar ou remover bots.'
 
@@ -40,8 +37,6 @@ export function addRoomBot(botId: string): ChannelEditResult {
   })
   if (result.ok && !alreadyInstalled) {
     publishRoomChannels()
-    sendBotWelcomeMessage(result.channelId)
-    PeerManager.getInstance().broadcastDigibotState?.(useGameStore.getState().roomId)
   }
   return result
 }
@@ -50,7 +45,6 @@ export function removeRoomBot(botId: string): boolean {
   if (!canManageRoomBots()) return false
   const removed = useChatStore.getState().removeBotChannel(botId)
   if (removed) {
-    clearDigibotSpaceSpawn(useGameStore.getState().roomId)
     publishRoomChannels()
   }
   return removed

@@ -9,6 +9,7 @@ import { createEmptyWorkspace } from '../../editor/templates'
 import { FURNITURE_CATALOG } from '../../engine/Constants'
 import type { StoredMapData } from '../../types/map'
 import type { SpaceSummary } from '../../types/spaces'
+import { isGeneratedRoomCode } from '../../utils/roomCode'
 
 const vilaId = 'space-93njzft'
 const existingRoom: SpaceSummary = {
@@ -54,7 +55,7 @@ it('installs Vila friends with the complete map in a clean Electron profile', as
 
   const vila = useSavedSpacesStore.getState().getSpaceById(vilaId)
   expect(vila).toMatchObject({ name: 'Vila friends', furnitureCount: 367, zonesCount: 0 })
-  expect(vila?.roomCode).toMatch(/^[0-9a-f-]{36}$/)
+  expect(isGeneratedRoomCode(vila?.roomCode ?? '')).toBe(true)
   expect(spacesSave).toHaveBeenCalledOnce()
   const map = await useSavedSpacesStore.getState().loadSpaceMap(vilaId)
   expect(map).toMatchObject({ width: 68, height: 40, spawnPoint: { x: 34, y: 20 } })
@@ -108,12 +109,12 @@ it('keeps a private room code for each legacy profile across reloads', async () 
   }
 
   const firstCode = await boot()
-  expect(firstCode).toMatch(/^[0-9a-f-]{36}$/)
+  expect(isGeneratedRoomCode(firstCode ?? '')).toBe(true)
   expect(await boot()).toBe(firstCode)
 
   stubProfile()
   const secondCode = await boot()
-  expect(secondCode).toMatch(/^[0-9a-f-]{36}$/)
+  expect(isGeneratedRoomCode(secondCode ?? '')).toBe(true)
   expect(secondCode).not.toBe(firstCode)
 })
 
