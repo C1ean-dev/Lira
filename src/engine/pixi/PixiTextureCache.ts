@@ -305,13 +305,17 @@ export class PixiTextureCache {
     return texture
   }
 
+  public clearBuiltInFloorTextures(): void {
+    for (const tex of this.floorTextures.values()) tex.destroy(true)
+    this.floorTextures.clear()
+  }
+
   public destroy(): void {
     for (const tex of this.urlTextures.values()) tex.destroy(false)
     this.urlTextures.clear()
     for (const tex of this.subTextures.values()) tex.destroy(false)
     this.subTextures.clear()
-    for (const tex of this.floorTextures.values()) tex.destroy(true)
-    this.floorTextures.clear()
+    this.clearBuiltInFloorTextures()
     for (const src of this.trackedSources) {
       src.destroy()
     }

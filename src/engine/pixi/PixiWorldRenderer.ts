@@ -27,7 +27,7 @@ import { PixiWallLayer } from './PixiWallLayer'
  */
 export class PixiWorldRenderer {
   private readonly host: HTMLElement
-  private readonly onError?: (message: string) => void
+  private readonly onError?: (message: string | null) => void
   private app: Application | null = null
   private lighting: PixiLightingSystem | null = null
   private auraSystem: PixiAuraSystem | null = null
@@ -50,13 +50,14 @@ export class PixiWorldRenderer {
 
   private initialized = false
   private failed = false
+  private contextLost = false
   private disposed = false
   private initPromise: Promise<void> | null = null
   private lastTickMs = performance.now()
   private pendingWidth = 800
   private pendingHeight = 600
 
-  constructor(host: HTMLElement, onError?: (message: string) => void) {
+  constructor(host: HTMLElement, onError?: (message: string | null) => void) {
     this.host = host
     this.onError = onError
     this.pendingWidth = Math.max(2, host.clientWidth || 800)
@@ -74,7 +75,7 @@ export class PixiWorldRenderer {
   }
 
   public isReady(): boolean {
-    return this.initialized && !this.failed && !this.disposed
+    return this.initialized && !this.failed && !this.contextLost && !this.disposed
   }
 
   public hasFailed(): boolean {
@@ -110,12 +111,6 @@ export class PixiWorldRenderer {
       app.canvas.style.height = '100%'
       app.canvas.style.display = 'block'
       app.canvas.style.pointerEvents = 'none'
-      app.canvas.addEventListener('webglcontextlost', (e) => {
-        e.preventDefault()
-        this.failed = true
-        this.onError?.('Contexto WebGL perdido no motor gráfico PixiJS v8.')
-      })
-
       this.host.innerHTML = ''
       this.host.appendChild(app.canvas)
 
@@ -136,6 +131,8 @@ export class PixiWorldRenderer {
         this.overlayLayer.worldOverlay,
         this.overlayLayer.hudLayer
       )
+      app.canvas.addEventListener('webglcontextlost', this.handleContextLost)
+      app.canvas.addEventListener('webglcontextrestored', this.handleContextRestored)
       this.initialized = true
     } catch (err) {
       this.failed = true
@@ -145,12 +142,33 @@ export class PixiWorldRenderer {
     }
   }
 
+  private handleContextLost = (event: Event): void => {
+    event.preventDefault()
+    if (this.contextLost) return
+
+    this.contextLost = true
+    const message = 'Contexto WebGL perdido no motor gráfico PixiJS v8.'
+    console.warn('[PixiWorldRenderer]', message)
+    this.onError?.(message)
+  }
+
+  private handleContextRestored = (): void => {
+    if (!this.contextLost) return
+
+    // The restored context can reupload source images, but GPU-only floor textures need a new bake.
+    this.textures.clearBuiltInFloorTextures()
+    this.floorLayer.markDirty()
+    this.contextLost = false
+    this.syncSize(this.pendingWidth, this.pendingHeight)
+    this.onError?.(null)
+  }
+
   public syncSize(width: number, height: number): void {
     const w = Math.max(2, Math.floor(width))
     const h = Math.max(2, Math.floor(height))
     this.pendingWidth = w
     this.pendingHeight = h
-    if (this.app && (this.app.screen.width !== w || this.app.screen.height !== h)) {
+    if (!this.contextLost && this.app && (this.app.screen.width !== w || this.app.screen.height !== h)) {
       this.app.renderer.resize(w, h)
     }
   }
@@ -266,6 +284,9 @@ export class PixiWorldRenderer {
   public dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    const canvas = this.app?.canvas
+    canvas?.removeEventListener('webglcontextlost', this.handleContextLost)
+    canvas?.removeEventListener('webglcontextrestored', this.handleContextRestored)
     this.floorLayer.destroy()
     this.wallLayer.destroy()
     this.furnitureLayer.destroy()
