@@ -1,6 +1,6 @@
 import { MeetingHistoryAccess } from './collaboration/MeetingHistoryAccess'
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { DoorOpen, Globe, LayoutGrid, Users, MessageSquare, RefreshCw, Settings } from 'lucide-react'
+import { DoorOpen, Gamepad2, Globe, LayoutGrid, Users, MessageSquare, RefreshCw, Settings } from 'lucide-react'
 import { useGameStore } from '../store/useGameStore'
 import { useChatStore } from '../store/useChatStore'
 import { useMapStore } from '../store/useMapStore'
@@ -31,30 +31,22 @@ import { useUpdateStore, versionBadgeLabel } from '../store/useUpdateStore'
 import { CURRENT_APP_VERSION } from '../services/updateService'
 import { isAndroid } from '../utils/platform'
 import { isSameParticipant } from '../utils/userId'
+import { generateRoomCode, isGeneratedRoomCode } from '../utils/roomCode'
 
 interface Props {
   onJoined: () => void
   onOpenAvatarCustomizer: () => void
+  onOpenDigibot?: () => void
   onApplyUpdate?: () => void
   hasUpdate?: boolean
   isUpdateReady?: boolean
   isUpdating?: boolean
 }
 
-function generateUUID(): string {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return crypto.randomUUID()
-  }
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
-    const r = (Math.random() * 16) | 0
-    const v = c === 'x' ? r : (r & 0x3) | 0x8
-    return v.toString(16)
-  })
-}
-
 export const LobbyModal: React.FC<Props> = ({
   onJoined,
   onOpenAvatarCustomizer,
+  onOpenDigibot,
   onApplyUpdate,
   hasUpdate: hasUpdateProp,
   isUpdateReady,
@@ -278,7 +270,7 @@ export const LobbyModal: React.FC<Props> = ({
       }
 
       const matchingSpace = savedSpaces.find(
-        (s) => s.roomCode?.toUpperCase() === room.code.trim().toUpperCase()
+        (s) => isGeneratedRoomCode(s.roomCode) && s.roomCode.toUpperCase() === room.code.trim().toUpperCase()
       )
       if (matchingSpace) {
         const loadedMap = (await loadSpaceMap(matchingSpace.id)) ?? matchingSpace.mapData
@@ -333,7 +325,7 @@ export const LobbyModal: React.FC<Props> = ({
       }
 
       const matchingSpace = savedSpaces.find(
-        (s) => s.roomCode?.toUpperCase() === (invite?.room ?? code.trim().toUpperCase())
+        (s) => isGeneratedRoomCode(s.roomCode) && s.roomCode.toUpperCase() === (invite?.room ?? code.trim().toUpperCase())
       )
       if (matchingSpace) {
         const loadedMap = (await loadSpaceMap(matchingSpace.id)) ?? matchingSpace.mapData
@@ -419,13 +411,10 @@ export const LobbyModal: React.FC<Props> = ({
       newMap.id = 'room-' + Math.random().toString(36).substring(2, 8)
       newMap.name = roomTitle
 
-      const persistentRoomCode = generateUUID()
-
       const createdSpace = createSavedSpace(
         roomTitle,
         newMap,
-        description,
-        persistentRoomCode
+        description
       )
 
       setActiveSpaceId(createdSpace.id)
@@ -457,7 +446,7 @@ export const LobbyModal: React.FC<Props> = ({
       await Promise.all([
         mediaReady,
         PeerManager.getInstance().createRoom(
-          persistentRoomCode,
+          createdSpace.roomCode,
           playerPayload,
           {
             roomName: createdSpace.name,
@@ -524,9 +513,10 @@ export const LobbyModal: React.FC<Props> = ({
       useMediaStore.getState().setCameraOff(true)
       const mediaReady = MediaManager.getInstance().startMedia(false, true)
 
-      let persistentCode = targetSpace.roomCode
-      if (!persistentCode) {
-        persistentCode = generateUUID()
+      let persistentCode = useSavedSpacesStore.getState().getSpaceById(targetSpace.id)?.roomCode ?? ''
+      // Previous versions could copy this code along with the map.
+      if (!isGeneratedRoomCode(persistentCode)) {
+        persistentCode = generateRoomCode()
         updateSavedSpace(targetSpace.id, { roomCode: persistentCode })
       }
 
@@ -562,7 +552,7 @@ export const LobbyModal: React.FC<Props> = ({
 
         if (isIdCollision) {
           console.warn(`[Lobby] Host ID for code ${persistentCode} is unavailable or taken. Auto-regenerating fresh roomCode...`, firstErr)
-          const freshCode = generateUUID()
+          const freshCode = generateRoomCode()
           updateSavedSpace(targetSpace.id, { roomCode: freshCode })
 
           await Promise.all([
@@ -599,12 +589,10 @@ export const LobbyModal: React.FC<Props> = ({
     const defaultName = `Espaço #${savedSpaces.length + 1}`
     const newMap = createEmptyWorkspace()
     newMap.name = defaultName
-    const persistentCode = generateUUID()
     const newSpace = createSavedSpace(
       defaultName,
       newMap,
-      'Novo espaço de trabalho virtual',
-      persistentCode
+      'Novo espaço de trabalho virtual'
     )
     setSelectedSpaceId(newSpace.id)
     handleEnterSavedSpace(newSpace.id)
@@ -626,7 +614,14 @@ export const LobbyModal: React.FC<Props> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-lira-ground p-2 sm:p-4 select-none font-mono text-lira-ink">
       <Card variant="dashed" className="w-full max-w-2xl sm:max-w-[740px] overflow-hidden flex flex-col max-h-[96vh] sm:max-h-[92vh]">
         <div className="bg-lira-surface border-b border-dashed border-lira-rule/60 p-3.5 pt-12 sm:p-5 text-center relative shrink-0 z-20">
-          <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-30"><MeetingHistoryAccess /></div>
+          <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-30 flex items-center gap-2">
+            <MeetingHistoryAccess />
+            {onOpenDigibot && (
+              <Button type="button" size="icon" variant="quiet" aria-label="Meus Digimons" title="Meus Digimons" onClick={onOpenDigibot}>
+                <Gamepad2 className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
           <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-30 flex items-center gap-2">
             <UpdateChangelogHover
               updateInfo={updateInfo}
@@ -832,7 +827,7 @@ export const LobbyModal: React.FC<Props> = ({
               loading={loading}
               error={error}
               handleRegenerateCode={(spaceId) => {
-                const freshCode = generateUUID()
+                const freshCode = generateRoomCode()
                 updateSavedSpace(spaceId, { roomCode: freshCode })
                 setError(null)
               }}
@@ -857,13 +852,13 @@ export const LobbyModal: React.FC<Props> = ({
               onImportSpacesFile={async (file) => {
                 try {
                   const bytes = new Uint8Array(await file.arrayBuffer())
-                  const { imported } = await importSpacesFromBytes(bytes)
+                  const { imported, skipped } = await importSpacesFromBytes(bytes)
                   if (imported.length === 0) {
                     setError('Nenhum espaço válido encontrado no arquivo selecionado.')
                     return
                   }
                   setSelectedSpaceId(imported[0].id)
-                  setError(null)
+                  setError(skipped > 0 ? `Não foi possível importar ${skipped} de ${imported.length + skipped} espaços do arquivo.` : null)
                 } catch (err: any) {
                   setError(err?.message || 'Arquivo de espaço inválido.')
                 }

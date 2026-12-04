@@ -122,7 +122,7 @@ describe('the channels of a space, when hosting it', () => {
   it('are the default ones for a space with nothing saved', async () => {
     useChatStore.setState({ channels: [{ ...general, name: 'de-outra-sala' }, zone, dm] })
     await host('code-zzz')
-    expect(names()).toEqual(['general', 'social', 'digibot', 'sala-1', 'Bob'])
+    expect(names()).toEqual(['general', 'social', 'sala-1', 'Bob'])
   })
 
   it('are sent to whoever enters, right after the map', async () => {
@@ -180,7 +180,7 @@ describe('the channels of a space, when visiting it', () => {
   it('start from the default ones, whatever the last space had', async () => {
     useChatStore.setState({ channels: [{ ...general, name: 'de-outra-sala' }, zone, dm] })
     await join()
-    expect(names()).toEqual(['general', 'social', 'digibot', 'sala-1', 'Bob'])
+    expect(names()).toEqual(['general', 'social', 'sala-1', 'Bob'])
   })
 
   it('are not announced by a visitor to the host', async () => {
@@ -200,6 +200,6 @@ describe('leaving a space', () => {
     await host()
     expect(names()).toContain('projetos')
     PeerManager.getInstance().disconnect()
-    expect(names()).toEqual(['general', 'social', 'digibot', 'sala-1', 'Bob'])
+    expect(names()).toEqual(['general', 'social', 'sala-1', 'Bob'])
   })
 })

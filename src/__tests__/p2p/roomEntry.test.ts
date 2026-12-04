@@ -135,13 +135,18 @@ describe('room entry (createRoom)', () => {
     expect(run1Settled).toBeNull()
   })
 
-  it('unavailable-id falls back to joinRoom and logs the error', async () => {
+  it('rejects an occupied host code without entering the existing room', async () => {
     const pm = PeerManager.getInstance()
-    const joinSpy = vi.spyOn(pm, 'joinRoom').mockResolvedValue(undefined)
-    const pending = pm.createRoom('code-aaa', player() as any)
-    FakePeer.instances[0].emit('error', { type: 'unavailable-id', message: 'ID is taken' })
-    await pending
-    expect(joinSpy).toHaveBeenCalledTimes(1)
+    const joinSpy = vi.spyOn(pm, 'joinRoom')
+    const result = pm.createRoom('code-aaa', player() as any).catch(error => error)
+    const occupied = { type: 'unavailable-id', message: 'ID is taken' }
+    FakePeer.instances[0].emit('error', occupied)
+    await vi.advanceTimersByTimeAsync(1000)
+    FakePeer.instances[1].emit('error', occupied)
+
+    expect(await result).toBe(occupied)
+    expect(joinSpy).not.toHaveBeenCalled()
+    expect(FakeConn.instances).toHaveLength(0)
     expect(diagStats().buffered).toBeGreaterThanOrEqual(2)
   })
 })
@@ -476,17 +481,14 @@ describe('saved room re-entry after host registration has not been released', ()
   })
   afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks() })
 
-  it('retries claiming the host on the same signaling server after an unreachable occupied ID', async () => {
+  it('reclaims a briefly occupied host ID on the same signaling server', async () => {
     const pm = PeerManager.getInstance()
     const pending = pm.createRoom('code-aaa', player() as any)
     FakePeer.instances[0].emit('error', { type: 'unavailable-id', message: 'ID is taken' })
-    FakePeer.instances[1].emit('open', 'client-id')
-    FakePeer.instances[1].emit('error', { type: 'peer-unavailable', message: 'Could not connect to peer' })
-    const settled = pending.then(() => 'ok', () => 'failed')
     await vi.advanceTimersByTimeAsync(1000)
-    expect(FakePeer.instances).toHaveLength(3)
-    FakePeer.instances[2].emit('open', 'lira-CODE-AAA-host')
-    expect(await settled).toBe('ok')
+    expect(FakePeer.instances.map(peer => peer.id)).toEqual(['lira-CODE-AAA-host', 'lira-CODE-AAA-host'])
+    FakePeer.instances[1].emit('open', 'lira-CODE-AAA-host')
+    await expect(pending).resolves.toBe('CODE-AAA')
   })
 
   it('rejects an occupied recovery host ID without creating a parallel room on another server', async () => {

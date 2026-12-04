@@ -1,22 +1,23 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useGameStore } from '../store/useGameStore'
 import { getPlayerUserId } from '../utils/userId'
+import { isInDigibotCall } from '../services/bots/digimonRuntime'
 import {
   getDigibotCooldowns,
   type DigibotCooldownSnapshot,
 } from '../services/bots/digimonCooldowns'
 import {
-  getDigibotSpaceState,
+  getDigibotProfileState,
   getDigibotStateVersion,
   getSelectedDigimon,
   subscribeDigibotState,
   type CaughtDigimon,
-  type DigibotSpaceState,
+  type DigibotProfileState,
   type TamerProfile,
 } from '../services/bots/digimonStore'
 
 export interface UseDigibotStateResult {
-  state: DigibotSpaceState
+  state: DigibotProfileState
   version: number
   tamer: TamerProfile | undefined
   selectedDigimon: CaughtDigimon | undefined
@@ -25,7 +26,7 @@ export interface UseDigibotStateResult {
   now: number
 }
 
-export function useDigibotState(roomId: string | null | undefined): UseDigibotStateResult {
+export function useDigibotState(): UseDigibotStateResult {
   const version = useSyncExternalStore(
     subscribeDigibotState,
     getDigibotStateVersion,
@@ -33,18 +34,12 @@ export function useDigibotState(roomId: string | null | undefined): UseDigibotSt
   )
 
   const localPlayer = useGameStore((s) => s.localPlayer)
-  const proximityPeerIds = useGameStore((s) => s.proximityPeerIds)
-  const callStates = useGameStore((s) => s.callStates)
+  const isInCall = useGameStore(isInDigibotCall)
 
-  const state = useMemo(() => getDigibotSpaceState(roomId), [roomId, version])
   const persistentId = getPlayerUserId(localPlayer)
-  const tamer = state.tamers[persistentId] ?? state.tamers[localPlayer.id]
+  const state = useMemo(() => getDigibotProfileState(persistentId), [persistentId, version])
+  const tamer = state.tamers[persistentId]
   const selectedDigimon = tamer ? getSelectedDigimon(tamer) : undefined
-
-  const isInCall =
-    Boolean(localPlayer.currentZoneId) ||
-    proximityPeerIds.length > 0 ||
-    Object.values(callStates).some((callState) => callState === 'connected')
 
   const [now, setNow] = useState<number>(() => Date.now())
 

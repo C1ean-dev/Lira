@@ -243,7 +243,6 @@ describe('applyRoomChannels', () => {
     expect(next.map((c) => [c.id, c.type])).toEqual([
       ['general', 'general'],
       ['social', 'social'],
-      ['bot-digibot', 'bot'],
     ])
   })
 })

@@ -4,15 +4,12 @@ import {
   processDigibotCallTick,
   processDigibotMessage,
 } from '../../services/bots/digimonEngine'
-import { getDigibotSpaceState, resetDigibotSpaceState } from '../../services/bots/digimonStore'
+import { getDigibotProfileState, resetDigibotProfileState } from '../../services/bots/digimonStore'
 import { getDigimonSpeciesById, getEvolutionRoutes } from '../../services/bots/digimonCatalog'
 import { DIGIBOT_CHANNEL_ID } from '../../utils/roomChannels'
 
 describe('Digimon branching evolution web, emotions, overtraining, catalysts & micro-events', () => {
-  const ROOM_ID = 'ROOM-EVO-TEST'
-
   beforeEach(() => {
-    resetDigibotSpaceState(ROOM_ID)
     clearProcessedDigibotMessages()
   })
 
@@ -32,9 +29,10 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
   })
 
   it('branches Patamon evolution based on dominant emotion (Light vs Harmony vs Fury)', async () => {
+    resetDigibotProfileState('u-light')
+    resetDigibotProfileState('u-harm')
     // 1. Tamer Light -> Angemon
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ev-pick-light',
       senderId: 'u-light',
@@ -44,7 +42,7 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       rng: () => 0.5,
       skipDescriptionFetch: true,
     })
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-light')
     const dLight = state.tamers['u-light'].digimons[0]
     dLight.level = 15
     dLight.xp = 395
@@ -52,7 +50,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     dLight.ivs = { hp: 10, atk: 10, def: 10, spa: 30, spd: 10, spe: 10 }
 
     processDigibotCallTick({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       participants: [{ id: 'u-light', name: 'TK' }],
       now: 70_000,
@@ -62,7 +59,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
 
     // 2. Tamer Harmony -> Prairiemon
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ev-pick-harmony',
       senderId: 'u-harm',
@@ -72,14 +68,13 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       rng: () => 0.5,
       skipDescriptionFetch: true,
     })
-    const dHarm = state.tamers['u-harm'].digimons[0]
+    const dHarm = getDigibotProfileState('u-harm').tamers['u-harm'].digimons[0]
     dHarm.level = 15
     dHarm.xp = 395
     dHarm.emotions = { light: 5, fury: 5, harmony: 70, shadow: 0 }
     dHarm.ivs = { hp: 10, atk: 28, def: 10, spa: 10, spd: 10, spe: 10 }
 
     processDigibotCallTick({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       participants: [{ id: 'u-harm', name: 'Hikari' }],
       now: 71_000,
@@ -89,8 +84,8 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
   })
 
   it('triggers care mistake and Dark Digivolution when overtraining at high stress, and supports /dedigivolve', async () => {
+    resetDigibotProfileState('u-dark')
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dark-pick',
       senderId: 'u-dark',
@@ -100,7 +95,7 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       rng: () => 0.5,
       skipDescriptionFetch: true,
     })
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-dark')
     const agumon = state.tamers['u-dark'].digimons[0]
     agumon.speciesId = 3 // Greymon
     agumon.evolutionHistory = [2, 3]
@@ -112,7 +107,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     agumon.trainingCharges = 1
 
     const trainReply = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dark-train',
       senderId: 'u-dark',
@@ -128,7 +122,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     expect(trainReply.some((m) => m.content.includes('Sobrecarga'))).toBe(true)
 
     const callReplies = processDigibotCallTick({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       participants: [{ id: 'u-dark', name: 'Tai' }],
       now: 80_000,
@@ -141,7 +134,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
 
     // De-Digivolve volta para Greymon (com +5 ABI, menos estresse e emoções reiniciadas) para tentar outro caminho
     const dedigi = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dark-dedigi',
       senderId: 'u-dark',
@@ -158,8 +150,8 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
   })
 
   it('supports /shop, /buy, /catalyst (Digi-Egg of Courage & Calm Berry), /care, and /event', async () => {
+    resetDigibotProfileState('u-vee')
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'shop-pick',
       senderId: 'u-vee',
@@ -169,13 +161,12 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       rng: () => 0.5,
       skipDescriptionFetch: true,
     })
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-vee')
     const tamer = state.tamers['u-vee']
     const veemon = tamer.digimons[0]
     tamer.bits = 200
 
     const shopReply = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'shop-list',
       senderId: 'u-vee',
@@ -187,7 +178,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     expect(shopReply[0].botEmbed?.title).toContain('Loja Digital')
 
     const buyReply = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'shop-buy',
       senderId: 'u-vee',
@@ -200,7 +190,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     expect(tamer.bits).toBe(120)
 
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'shop-equip',
       senderId: 'u-vee',
@@ -214,7 +203,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     veemon.level = 15
     veemon.xp = 390
     processDigibotCallTick({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       participants: [{ id: 'u-vee', name: 'Davis' }],
       now: 80_000,
@@ -225,7 +213,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
 
     // Micro-evento + escolha
     const evStart = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ev-start',
       senderId: 'u-vee',
@@ -239,7 +226,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     expect(evStart[0].botEmbed?.actions?.length).toBe(3)
 
     const evChoose = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ev-choose',
       senderId: 'u-vee',
@@ -254,7 +240,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     // /care descansar reduz estresse (-20) e aplica trava de 5 minutos
     veemon.stress = 50
     const careReply = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'care-rest',
       senderId: 'u-vee',
@@ -269,7 +254,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     expect(veemon.restingUntil).toBe(320_000 + 5 * 60_000)
 
     const treeReply = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'tree-view',
       senderId: 'u-vee',
@@ -282,8 +266,8 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
   })
 
   it('adds care mistake when neglected with extreme stress across 3 call ticks', async () => {
+    resetDigibotProfileState('u-neg')
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'neglect-pick',
       senderId: 'u-neg',
@@ -293,26 +277,23 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       rng: () => 0.5,
       skipDescriptionFetch: true,
     })
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-neg')
     const gabumon = state.tamers['u-neg'].digimons[0]
     gabumon.stress = 85
 
     processDigibotCallTick({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       participants: [{ id: 'u-neg', name: 'Matt' }],
       now: 70_000,
       rng: () => 0.9,
     })
     processDigibotCallTick({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       participants: [{ id: 'u-neg', name: 'Matt' }],
       now: 130_000,
       rng: () => 0.9,
     })
     const thirdTick = processDigibotCallTick({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       participants: [{ id: 'u-neg', name: 'Matt' }],
       now: 190_000,
@@ -324,8 +305,8 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
   })
 
   it('binds micro-events to the originating partner UID and rejects stale event instances', async () => {
+    resetDigibotProfileState('u-bind')
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ev-bind-pick',
       senderId: 'u-bind',
@@ -336,11 +317,10 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       skipDescriptionFetch: true,
     })
 
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-bind')
     const tamer = state.tamers['u-bind']
     tamer.bits = 200
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ev-bind-buy',
       senderId: 'u-bind',
@@ -350,7 +330,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       skipDescriptionFetch: true,
     })
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ev-bind-hatch',
       senderId: 'u-bind',
@@ -367,7 +346,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
 
     // Abre micro-evento com Agumon selecionado (rng 0 -> corrupted_data; escolha 1 dá light+12, bond+8, xp+12)
     const evPrompt = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ev-bind-open',
       senderId: 'u-bind',
@@ -382,7 +360,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
 
     // Troca o parceiro selecionado para Tsunomon antes de responder ao evento original
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ev-bind-switch',
       senderId: 'u-bind',
@@ -400,7 +377,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
 
     // Responde ao evento original clicando no botão (contém o instanceId)
     const res = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ev-bind-answer',
       senderId: 'u-bind',
@@ -417,7 +393,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
 
     // Reutilizar o mesmo instanceId depois de respondido é recusado sem alterar ninguém
     const stale = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ev-bind-stale',
       senderId: 'u-bind',
@@ -432,8 +407,8 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
   })
 
   it('strictly blocks MetalGreymon -> WarGreymon when bond is below 25 until bond requirement is met', async () => {
+    resetDigibotProfileState('u-strict')
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'strict-pick',
       senderId: 'u-strict',
@@ -443,7 +418,7 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       rng: () => 0.5,
       skipDescriptionFetch: true,
     })
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-strict')
     const partner = state.tamers['u-strict'].digimons[0]
     partner.speciesId = 4 // MetalGreymon
     partner.evolutionHistory = [2, 3, 4]
@@ -454,7 +429,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     partner.careMistakes = 0
 
     processDigibotCallTick({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       participants: [{ id: 'u-strict', name: 'Tai' }],
       now: 70_000,
@@ -466,7 +440,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     // Quando cumpre Vínculo >= 25 e recebe XP de chamada, evolui normalmente para WarGreymon
     partner.bond = 25
     processDigibotCallTick({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       participants: [{ id: 'u-strict', name: 'Tai' }],
       now: 140_000,
@@ -476,8 +449,8 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
   })
 
   it('prevents releasing the sole partner and prevents claiming starter bonus twice', async () => {
+    resetDigibotProfileState('u-once')
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'once-pick',
       senderId: 'u-once',
@@ -487,13 +460,12 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       rng: () => 0.5,
       skipDescriptionFetch: true,
     })
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-once')
     const tamer = state.tamers['u-once']
     expect(tamer.starterClaimed).toBe(true)
     expect(tamer.bits).toBe(100)
 
     const releaseAlone = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'once-release',
       senderId: 'u-once',
@@ -509,7 +481,6 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     // Mesmo se a equipe ficasse vazia por outro motivo, starterClaimed impede novo bônus inicial
     tamer.digimons = []
     const repick = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'once-repick',
       senderId: 'u-once',
