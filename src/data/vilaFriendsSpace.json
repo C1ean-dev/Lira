@@ -1,0 +1,4526 @@
+{
+  "id": "space-93njzft",
+  "name": "Vila friends",
+  "description": "Novo espaço de trabalho virtual",
+  "color": "#15aabf",
+  "createdAt": 1795742163541,
+  "updatedAt": 1796343036245,
+  "zonesCount": 0,
+  "furnitureCount": 367,
+  "mapData": {
+    "id": "empty_workspace",
+    "name": "Espaço #1",
+    "width": 68,
+    "height": 40,
+    "tileSize": 32,
+    "spawnPoint": {
+      "x": 34,
+      "y": 20
+    },
+    "furniture": [
+      {
+        "id": "furn-wgw5zo",
+        "defId": "lira_house_village_red_v1",
+        "x": 6,
+        "y": 3,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-1c1nny",
+        "defId": "lira_house_village_red_v1",
+        "x": 24,
+        "y": 3,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-jtt4xl",
+        "defId": "lira_house_village_red_v1",
+        "x": 39,
+        "y": 3,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-lsc8b1",
+        "defId": "lira_house_witch_tower_v1",
+        "x": 60,
+        "y": 1,
+        "rotation": 0,
+        "direction": "down",
+        "houseName": "Torre da ANN"
+      },
+      {
+        "id": "furn-t6wcar",
+        "defId": "lira_house_village_blue_v1",
+        "x": 4,
+        "y": 31,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-x7jx9h",
+        "defId": "lira_house_village_blue_v1",
+        "x": 35,
+        "y": 31,
+        "rotation": 0,
+        "direction": "down",
+        "houseName": "Rafa's house"
+      },
+      {
+        "id": "furn-jhkq5f",
+        "defId": "custom_furniture_1793991567127",
+        "x": 0,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-ow62ac",
+        "defId": "custom_furniture_1793991567127",
+        "x": 1,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-6eznzo",
+        "defId": "custom_furniture_1793991567127",
+        "x": 2,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-ck7pcq",
+        "defId": "custom_furniture_1793991567127",
+        "x": 3,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-7n2nii",
+        "defId": "custom_furniture_1793991567127",
+        "x": 6,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-q59nye",
+        "defId": "custom_furniture_1793991567127",
+        "x": 5,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-sfd7s0",
+        "defId": "custom_furniture_1793991567127",
+        "x": 4,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-bkgbao",
+        "defId": "custom_furniture_1793991567127",
+        "x": 7,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-4m3b7m",
+        "defId": "custom_furniture_1793991567127",
+        "x": 8,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-qm5jv3",
+        "defId": "custom_furniture_1793991567127",
+        "x": 10,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-f3bqj2",
+        "defId": "custom_furniture_1793991567127",
+        "x": 9,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-57s6rh",
+        "defId": "custom_furniture_1793991567127",
+        "x": 11,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-vgevsv",
+        "defId": "custom_furniture_1793991567127",
+        "x": 13,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-tno7ek",
+        "defId": "custom_furniture_1793991567127",
+        "x": 12,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-2h023f",
+        "defId": "custom_furniture_1793991567127",
+        "x": 14,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-o11316",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-iwlzfe",
+        "defId": "custom_furniture_1793991567127",
+        "x": 15,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-jqjl9f",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 26,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-xqsied",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 25,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-j3i88j",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 24,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-mbloib",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 23,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-50szkn",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 22,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-jwrq80",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 21,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-hmo92t",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 20,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-7gtdm9",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 19,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-lijq14",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 18,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-30rsba",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 17,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-3886vd",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 16,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-vpqz56",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 15,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-ajb444",
+        "defId": "custom_furniture_1793991567127",
+        "x": 16,
+        "y": 14,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-nm7cg9",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 14,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-bpj80h",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 15,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-q0j20f",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 17,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-0bubm7",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 16,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-rmevf0",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 18,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-0d2szo",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 19,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-8ulpsn",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 20,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-7x3ufj",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 22,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-ar9wte",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 21,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-i38zw4",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 23,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-vw5kij",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 24,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-njn6xl",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 25,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-9u6cy0",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 26,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-lul8nh",
+        "defId": "custom_furniture_1793991567127",
+        "x": 23,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-793m99",
+        "defId": "custom_furniture_1793991567127",
+        "x": 24,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-r5qfr4",
+        "defId": "custom_furniture_1793991567127",
+        "x": 25,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-unu33w",
+        "defId": "custom_furniture_1793991567127",
+        "x": 27,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-d4hrg0",
+        "defId": "custom_furniture_1793991567127",
+        "x": 26,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-s6gv2h",
+        "defId": "custom_furniture_1793991567127",
+        "x": 28,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-cl13z7",
+        "defId": "custom_furniture_1793991567127",
+        "x": 29,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-atsarm",
+        "defId": "custom_furniture_1793991567127",
+        "x": 30,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-cza5op",
+        "defId": "custom_furniture_1793991567127",
+        "x": 32,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-wmvn92",
+        "defId": "custom_furniture_1793991567127",
+        "x": 31,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-n1fca4",
+        "defId": "custom_furniture_1793991567127",
+        "x": 33,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-u8apm0",
+        "defId": "custom_furniture_1793991567127",
+        "x": 34,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-0xk1sy",
+        "defId": "custom_furniture_1793991567127",
+        "x": 35,
+        "y": 26,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-b40r1r",
+        "defId": "custom_furniture_1793991567127",
+        "x": 35,
+        "y": 25,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-nu1okk",
+        "defId": "custom_furniture_1793991567127",
+        "x": 35,
+        "y": 24,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-9vyud5",
+        "defId": "custom_furniture_1793991567127",
+        "x": 35,
+        "y": 23,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-oeavkz",
+        "defId": "custom_furniture_1793991567127",
+        "x": 35,
+        "y": 22,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-zoo5hx",
+        "defId": "custom_furniture_1793991567127",
+        "x": 35,
+        "y": 17,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-07cryh",
+        "defId": "custom_furniture_1793991567127",
+        "x": 35,
+        "y": 16,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-j6jxub",
+        "defId": "custom_furniture_1793991567127",
+        "x": 35,
+        "y": 14,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-c3wrmm",
+        "defId": "custom_furniture_1793991567127",
+        "x": 35,
+        "y": 15,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-ycv55p",
+        "defId": "custom_furniture_1793991567127",
+        "x": 35,
+        "y": 13,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-brxvob",
+        "defId": "custom_furniture_1793991567127",
+        "x": 34,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-muznso",
+        "defId": "custom_furniture_1793991567127",
+        "x": 33,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-8r2nuw",
+        "defId": "custom_furniture_1793991567127",
+        "x": 32,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-0uexd6",
+        "defId": "custom_furniture_1793991567127",
+        "x": 30,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-ridg1b",
+        "defId": "custom_furniture_1793991567127",
+        "x": 31,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-j631ts",
+        "defId": "custom_furniture_1793991567127",
+        "x": 28,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-vo2ah7",
+        "defId": "custom_furniture_1793991567127",
+        "x": 29,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-4vk7qk",
+        "defId": "custom_furniture_1793991567127",
+        "x": 26,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-9193yx",
+        "defId": "custom_furniture_1793991567127",
+        "x": 25,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-t1n9wl",
+        "defId": "custom_furniture_1793991567127",
+        "x": 27,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-ul5qrh",
+        "defId": "custom_furniture_1793991567127",
+        "x": 24,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-xamhze",
+        "defId": "custom_furniture_1793991567127",
+        "x": 23,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-532rca",
+        "defId": "custom_furniture_1793991567127",
+        "x": 22,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-s52paz",
+        "defId": "custom_furniture_1793991567127",
+        "x": 15,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-p3tiqx",
+        "defId": "custom_furniture_1793991567127",
+        "x": 14,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-8ru9bc",
+        "defId": "custom_furniture_1793991567127",
+        "x": 13,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-ny22l2",
+        "defId": "custom_furniture_1793991567127",
+        "x": 11,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-jztu8w",
+        "defId": "custom_furniture_1793991567127",
+        "x": 12,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-jjt4wf",
+        "defId": "custom_furniture_1793991567127",
+        "x": 10,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-ucltxr",
+        "defId": "custom_furniture_1793991567127",
+        "x": 8,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-btgg8n",
+        "defId": "custom_furniture_1793991567127",
+        "x": 9,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-2u05x1",
+        "defId": "custom_furniture_1793991567127",
+        "x": 7,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-vycs68",
+        "defId": "custom_furniture_1793991567127",
+        "x": 5,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-nyfjt0",
+        "defId": "custom_furniture_1793991567127",
+        "x": 6,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-dz7cni",
+        "defId": "custom_furniture_1793991567127",
+        "x": 4,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-xjl8xa",
+        "defId": "custom_furniture_1793991567127",
+        "x": 3,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-mebsg6",
+        "defId": "custom_furniture_1793991567127",
+        "x": 2,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-qypj6g",
+        "defId": "custom_furniture_1793991567127",
+        "x": 1,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-km6n90",
+        "defId": "custom_furniture_1793991567127",
+        "x": 0,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-kbrnn9",
+        "defId": "custom_furniture_1793991567127",
+        "x": 45,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-56unxk",
+        "defId": "custom_furniture_1793991567127",
+        "x": 46,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-75yj73",
+        "defId": "custom_furniture_1793991567127",
+        "x": 47,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-3emuuh",
+        "defId": "custom_furniture_1793991567127",
+        "x": 48,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-32390s",
+        "defId": "custom_furniture_1793991567127",
+        "x": 50,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-hrpfxo",
+        "defId": "custom_furniture_1793991567127",
+        "x": 49,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-ywzlmj",
+        "defId": "custom_furniture_1793991567127",
+        "x": 51,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-qvzbhm",
+        "defId": "custom_furniture_1793991567127",
+        "x": 53,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-49cbg0",
+        "defId": "custom_furniture_1793991567127",
+        "x": 54,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-xrc7po",
+        "defId": "custom_furniture_1793991567127",
+        "x": 52,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-n4dueq",
+        "defId": "custom_furniture_1793991567127",
+        "x": 55,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-w0ca1y",
+        "defId": "custom_furniture_1793991567127",
+        "x": 57,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-cpflkl",
+        "defId": "custom_furniture_1793991567127",
+        "x": 58,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-k0kede",
+        "defId": "custom_furniture_1793991567127",
+        "x": 56,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-r1zdix",
+        "defId": "custom_furniture_1793991567127",
+        "x": 59,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-sw0mf3",
+        "defId": "custom_furniture_1793991567127",
+        "x": 61,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-5jhhtx",
+        "defId": "custom_furniture_1793991567127",
+        "x": 60,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-ztfxdy",
+        "defId": "custom_furniture_1793991567127",
+        "x": 62,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-egq2wm",
+        "defId": "custom_furniture_1793991567127",
+        "x": 64,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-u3tbr7",
+        "defId": "custom_furniture_1793991567127",
+        "x": 65,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-dqoo9m",
+        "defId": "custom_furniture_1793991567127",
+        "x": 67,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-2sszwo",
+        "defId": "custom_furniture_1793991567127",
+        "x": 66,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-l2bxe3",
+        "defId": "custom_furniture_1793991567127",
+        "x": 63,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-mz3sor",
+        "defId": "custom_furniture_1793991567127",
+        "x": 51,
+        "y": 12,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-cgro1b",
+        "defId": "custom_furniture_1793991567127",
+        "x": 51,
+        "y": 11,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-31yplw",
+        "defId": "custom_furniture_1793991567127",
+        "x": 51,
+        "y": 10,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-klp7e5",
+        "defId": "custom_furniture_1793991567127",
+        "x": 51,
+        "y": 9,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-umc8uj",
+        "defId": "custom_furniture_1793991567127",
+        "x": 51,
+        "y": 6,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-3a2qqq",
+        "defId": "custom_furniture_1793991567127",
+        "x": 51,
+        "y": 5,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-15pakv",
+        "defId": "custom_furniture_1793991567127",
+        "x": 51,
+        "y": 4,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-vt61kc",
+        "defId": "custom_furniture_1793991567127",
+        "x": 51,
+        "y": 3,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-qe8h2u",
+        "defId": "custom_furniture_1793991567127",
+        "x": 51,
+        "y": 2,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-iq2gf0",
+        "defId": "custom_furniture_1793991567127",
+        "x": 51,
+        "y": 0,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-u3iilq",
+        "defId": "custom_furniture_1793991567127",
+        "x": 51,
+        "y": 1,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-afqs02",
+        "defId": "custom_1795465526491_eb2g9",
+        "x": 64,
+        "y": 0,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-17zj1l",
+        "defId": "custom_furniture_1793992465501",
+        "x": 35,
+        "y": 3,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-of162r",
+        "defId": "custom_furniture_1793992465501",
+        "x": 35,
+        "y": 4,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-hse0w5",
+        "defId": "custom_furniture_1793992465501",
+        "x": 35,
+        "y": 5,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-8jzs7f",
+        "defId": "custom_furniture_1793992465501",
+        "x": 36,
+        "y": 5,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-pvy7k1",
+        "defId": "custom_furniture_1793992465501",
+        "x": 36,
+        "y": 4,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-js7vsk",
+        "defId": "custom_furniture_1793992465501",
+        "x": 36,
+        "y": 3,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-cufl8g",
+        "defId": "custom_furniture_1793992465501",
+        "x": 22,
+        "y": 9,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-wwxlk4",
+        "defId": "custom_furniture_1793992465501",
+        "x": 21,
+        "y": 9,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-2a1kdk",
+        "defId": "custom_furniture_1793992465501",
+        "x": 21,
+        "y": 8,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-idjz21",
+        "defId": "custom_furniture_1793992465501",
+        "x": 22,
+        "y": 8,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-evbed4",
+        "defId": "custom_furniture_1793992465501",
+        "x": 22,
+        "y": 7,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-ehwivz",
+        "defId": "custom_furniture_1793992465501",
+        "x": 21,
+        "y": 7,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-9mvvun",
+        "defId": "custom_furniture_1793992465501",
+        "x": 21,
+        "y": 6,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-zbh3g7",
+        "defId": "custom_furniture_1793992465501",
+        "x": 22,
+        "y": 6,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-truipm",
+        "defId": "custom_furniture_1793992465501",
+        "x": 2,
+        "y": 2,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-glv9k9",
+        "defId": "custom_furniture_1793992465501",
+        "x": 1,
+        "y": 2,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-okyuqz",
+        "defId": "custom_furniture_1793992465501",
+        "x": 3,
+        "y": 2,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-3nx0fn",
+        "defId": "custom_furniture_1793992465501",
+        "x": 4,
+        "y": 2,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-z8tdgt",
+        "defId": "custom_furniture_1793992465501",
+        "x": 4,
+        "y": 3,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-rkf8re",
+        "defId": "custom_furniture_1793992465501",
+        "x": 3,
+        "y": 3,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-umeiqs",
+        "defId": "custom_furniture_1793992465501",
+        "x": 2,
+        "y": 3,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-g333zn",
+        "defId": "custom_furniture_1793992465501",
+        "x": 1,
+        "y": 3,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-tmpft9",
+        "defId": "custom_furniture_1793992465501",
+        "x": 1,
+        "y": 4,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-nmfi7a",
+        "defId": "custom_furniture_1793992465501",
+        "x": 2,
+        "y": 4,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-rk1o4v",
+        "defId": "custom_furniture_1793992465501",
+        "x": 3,
+        "y": 4,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-yc7uet",
+        "defId": "custom_furniture_1793992465501",
+        "x": 4,
+        "y": 4,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-6zuglk",
+        "defId": "custom_furniture_1793992465501",
+        "x": 4,
+        "y": 5,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-gl69nt",
+        "defId": "custom_furniture_1793992465501",
+        "x": 3,
+        "y": 5,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-raspjm",
+        "defId": "custom_furniture_1793992465501",
+        "x": 2,
+        "y": 5,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-jo9fau",
+        "defId": "custom_furniture_1793992465501",
+        "x": 1,
+        "y": 5,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-cvikrm",
+        "defId": "custom_furniture_1793992465501",
+        "x": 18,
+        "y": 37,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-i6kyyp",
+        "defId": "custom_furniture_1793992465501",
+        "x": 18,
+        "y": 38,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-u1aqig",
+        "defId": "custom_furniture_1793992465501",
+        "x": 19,
+        "y": 38,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-kxpfcd",
+        "defId": "custom_furniture_1793992465501",
+        "x": 19,
+        "y": 37,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-401bu3",
+        "defId": "custom_furniture_1793992465501",
+        "x": 20,
+        "y": 37,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-x5zszy",
+        "defId": "custom_furniture_1793992465501",
+        "x": 20,
+        "y": 38,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-sfw49x",
+        "defId": "custom_furniture_1793992465501",
+        "x": 19,
+        "y": 36,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-s18ezo",
+        "defId": "custom_furniture_1793992465501",
+        "x": 19,
+        "y": 35,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-swd370",
+        "defId": "custom_furniture_1793992465501",
+        "x": 4,
+        "y": 38,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-kdaftd",
+        "defId": "custom_furniture_1793992465501",
+        "x": 4,
+        "y": 37,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-7kz0m3",
+        "defId": "custom_furniture_1793992465501",
+        "x": 3,
+        "y": 37,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-vvtgdb",
+        "defId": "custom_furniture_1793992465501",
+        "x": 2,
+        "y": 37,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-ch4a2n",
+        "defId": "custom_furniture_1793992465501",
+        "x": 2,
+        "y": 38,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-xkf71q",
+        "defId": "custom_furniture_1793992465501",
+        "x": 3,
+        "y": 38,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-nabz7d",
+        "defId": "custom_furniture_1793992465501",
+        "x": 37,
+        "y": 37,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-7f22vl",
+        "defId": "custom_furniture_1793992465501",
+        "x": 37,
+        "y": 38,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-av1701",
+        "defId": "custom_furniture_1793992465501",
+        "x": 38,
+        "y": 38,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-44u4h9",
+        "defId": "custom_furniture_1793992465501",
+        "x": 38,
+        "y": 37,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-q2k0cq",
+        "defId": "custom_furniture_1793992465501",
+        "x": 40,
+        "y": 37,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-43jgni",
+        "defId": "custom_furniture_1793992465501",
+        "x": 40,
+        "y": 38,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-0b13mg",
+        "defId": "custom_furniture_1793992465501",
+        "x": 64,
+        "y": 39,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-bus4q8",
+        "defId": "custom_furniture_1793992465501",
+        "x": 64,
+        "y": 38,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-6hy9m7",
+        "defId": "custom_furniture_1793992465501",
+        "x": 65,
+        "y": 38,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-r5q8t0",
+        "defId": "custom_furniture_1793992465501",
+        "x": 66,
+        "y": 38,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-bq6iza",
+        "defId": "custom_furniture_1793992465501",
+        "x": 67,
+        "y": 39,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-887ca2",
+        "defId": "custom_furniture_1793992465501",
+        "x": 66,
+        "y": 39,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-0o798g",
+        "defId": "custom_furniture_1793992465501",
+        "x": 65,
+        "y": 39,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-0kkra0",
+        "defId": "custom_furniture_1793992465501",
+        "x": 67,
+        "y": 38,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-tkbdvw",
+        "defId": "custom_furniture_1793992465501",
+        "x": 66,
+        "y": 37,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-mr9y68",
+        "defId": "custom_furniture_1793992465501",
+        "x": 67,
+        "y": 36,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-hi40ai",
+        "defId": "custom_furniture_1793992465501",
+        "x": 67,
+        "y": 37,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-jr03pw",
+        "defId": "custom_furniture_1793992465501",
+        "x": 66,
+        "y": 36,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-ajgc71",
+        "defId": "custom_1788651698225_p0r1r",
+        "x": 62.75,
+        "y": 11.5,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-47jwg8",
+        "defId": "custom_1788651698225_p0r1r",
+        "x": 63,
+        "y": 9.25,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-6z2nj1",
+        "defId": "custom_1788651698225_p0r1r",
+        "x": 59.25,
+        "y": 7.75,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-r07ycd",
+        "defId": "custom_1788651698225_p0r1r",
+        "x": 61.25,
+        "y": 11.5,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-rp9nnv",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 13,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-ajwcla",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 14,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-45qh5n",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 15,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-fkm14e",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 16,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-nbzfx0",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 17,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-irmo9x",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 18,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-xodef7",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 20,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-g36vpl",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 19,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-aq4dvm",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 21,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-ln4ayn",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 22,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-rws7q0",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 23,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-k8sij5",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 24,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-be85kd",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 25,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-nfrv4z",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 26,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-gmvh6l",
+        "defId": "custom_furniture_1793991567127",
+        "x": 44,
+        "y": 27,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-l2uvld",
+        "defId": "custom_furniture_1793991567127",
+        "x": 35,
+        "y": 27,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-v0zpsa",
+        "defId": "custom_furniture_1793991567127",
+        "x": 45,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-esqvr3",
+        "defId": "custom_furniture_1793991567127",
+        "x": 47,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-hb2zd7",
+        "defId": "custom_furniture_1793991567127",
+        "x": 46,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-xv7tuh",
+        "defId": "custom_furniture_1793991567127",
+        "x": 48,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-hhsvg8",
+        "defId": "custom_furniture_1793991567127",
+        "x": 50,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-a04ipw",
+        "defId": "custom_furniture_1793991567127",
+        "x": 49,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-phtcec",
+        "defId": "custom_furniture_1793991567127",
+        "x": 51,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-bj76p0",
+        "defId": "custom_furniture_1793991567127",
+        "x": 52,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-42fmpc",
+        "defId": "custom_furniture_1793991567127",
+        "x": 54,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-7km1ia",
+        "defId": "custom_furniture_1793991567127",
+        "x": 55,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-c8wjyr",
+        "defId": "custom_furniture_1793991567127",
+        "x": 53,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-v7qe2i",
+        "defId": "custom_furniture_1793991567127",
+        "x": 57,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-i5dr0c",
+        "defId": "custom_furniture_1793991567127",
+        "x": 56,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-58o047",
+        "defId": "custom_furniture_1793991567127",
+        "x": 59,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-lzm6bt",
+        "defId": "custom_furniture_1793991567127",
+        "x": 58,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-be581y",
+        "defId": "custom_furniture_1793991567127",
+        "x": 60,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-rhpb2g",
+        "defId": "custom_furniture_1793991567127",
+        "x": 61,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-dj3yil",
+        "defId": "custom_furniture_1793991567127",
+        "x": 62,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-grtl89",
+        "defId": "custom_furniture_1793991567127",
+        "x": 63,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-fshcf6",
+        "defId": "custom_furniture_1793991567127",
+        "x": 64,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-99u5jq",
+        "defId": "custom_furniture_1793991567127",
+        "x": 65,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-lom4vn",
+        "defId": "custom_furniture_1793991567127",
+        "x": 66,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-zu85d4",
+        "defId": "custom_furniture_1793991567127",
+        "x": 67,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-7c2v6t",
+        "defId": "custom_furniture_1793991567127",
+        "x": 68,
+        "y": 26,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-ax55db",
+        "defId": "custom_furniture_1793991567127",
+        "x": 68,
+        "y": 13,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-rekx2h",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 34,
+        "y": 8,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-d9msi5",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 23,
+        "y": 8,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-60mfu6",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 15,
+        "y": 8,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-do5abm",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 2,
+        "y": 8,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-dauirx",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 8,
+        "y": 11,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-uhfta6",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 17,
+        "y": 14,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-szbxa2",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 17,
+        "y": 21,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-loa88w",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 15,
+        "y": 27,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-qz7qla",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 5,
+        "y": 27,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-w921he",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 2,
+        "y": 30,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-waotle",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 14,
+        "y": 31,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-v25oet",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 21,
+        "y": 31,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-y9my4z",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 28,
+        "y": 28,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-8cr0nm",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 36,
+        "y": 27,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-3luiqe",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 35,
+        "y": 12,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-mwygkr",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 44,
+        "y": 11,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-mdw345",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 45,
+        "y": 27,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-runrfv",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 55,
+        "y": 31,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-emzhar",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 46,
+        "y": 31,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-uabit5",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 47,
+        "y": 38,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-c3yynw",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 54,
+        "y": 38,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-hxgmh2",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 67,
+        "y": 27,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-mvn0n6",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 56,
+        "y": 27,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-28c30q",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 43,
+        "y": 15,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-aiei7a",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 43,
+        "y": 23,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-pg6ujf",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 32,
+        "y": 37,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-gmzqsa",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 32,
+        "y": 31,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-cwcycp",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 33,
+        "y": -1,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-u8pymb",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 18,
+        "y": -1,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-np007r",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 6,
+        "y": -1,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-hrss88",
+        "defId": "lira_pack_bench_v1",
+        "x": 16,
+        "y": 9,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-9h36zg",
+        "defId": "lira_pack_bench_v1",
+        "x": 31,
+        "y": 9,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-poinep",
+        "defId": "lira_pack_bench_v1",
+        "x": 46,
+        "y": 9,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-0vb76v",
+        "defId": "lira_pack_bench_v1",
+        "x": 30,
+        "y": 27,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-1bh1b1",
+        "defId": "lira_pack_bench_v1",
+        "x": 32,
+        "y": 27,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-ayubgb",
+        "defId": "lira_pack_bench_v1",
+        "x": 26,
+        "y": 27,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-k7hso7",
+        "defId": "lira_pack_bench_v1",
+        "x": 12,
+        "y": 27,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-rs792z",
+        "defId": "lira_pack_bench_v1",
+        "x": 9,
+        "y": 27,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-o0wx12",
+        "defId": "lira_pack_bench_v1",
+        "x": 6,
+        "y": 27,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-9dduzk",
+        "defId": "lira_pack_bench_v1",
+        "x": 2,
+        "y": 27,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-56oufk",
+        "defId": "lira_pack_bench_v1",
+        "x": 41,
+        "y": 36,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-fc83hy",
+        "defId": "lira_pack_bench_v1",
+        "x": 39,
+        "y": 36,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-i2qi38",
+        "defId": "lira_pack_bench_v1",
+        "x": 64,
+        "y": 36,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-z89u5d",
+        "defId": "lira_pack_bench_v1",
+        "x": 50,
+        "y": 27,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-zb4bj8",
+        "defId": "lira_pack_bench_v1",
+        "x": 52,
+        "y": 27,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-mzywmr",
+        "defId": "lira_pack_bench_v1",
+        "x": 54,
+        "y": 27,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-qkyk4p",
+        "defId": "lira_pack_bench_v1",
+        "x": 58,
+        "y": 27,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-4126mr",
+        "defId": "lira_pack_water_bucket_v1",
+        "x": 66,
+        "y": 12,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-jl278d",
+        "defId": "lira_pack_water_bucket_v1",
+        "x": 65,
+        "y": 12,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-399iu3",
+        "defId": "lira_pack_water_bucket_v1",
+        "x": 52,
+        "y": 12,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-toik3a",
+        "defId": "lira_pack_water_bucket_v1",
+        "x": 52,
+        "y": 11,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-sqph40",
+        "defId": "lira_pack_flower_yellow_v1",
+        "x": 34,
+        "y": 7,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-bgf9ue",
+        "defId": "lira_pack_flower_yellow_v1",
+        "x": 36,
+        "y": 7,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-6prect",
+        "defId": "lira_pack_flower_yellow_v1",
+        "x": 20,
+        "y": 3,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-cx6nlu",
+        "defId": "lira_pack_flower_yellow_v1",
+        "x": 2,
+        "y": 7,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-wku2oe",
+        "defId": "lira_pack_flower_blue_v1",
+        "x": 18,
+        "y": 34,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-zyfp7h",
+        "defId": "lira_pack_flower_blue_v1",
+        "x": 5,
+        "y": 39,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-0i429l",
+        "defId": "lira_pack_flower_blue_v1",
+        "x": 0,
+        "y": 35,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-env60x",
+        "defId": "lira_pack_flower_blue_v1",
+        "x": 3,
+        "y": 34,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-o63io9",
+        "defId": "lira_pack_flower_blue_v1",
+        "x": 35,
+        "y": 36,
+        "rotation": 270,
+        "direction": "right"
+      },
+      {
+        "id": "furn-na3kl3",
+        "defId": "lira_house_village_red_v1",
+        "x": 59,
+        "y": 30,
+        "rotation": 0,
+        "direction": "down",
+        "houseName": "Cafofo do Zegary"
+      },
+      {
+        "id": "furn-cvhes5",
+        "defId": "lira_house_village_red_v1",
+        "x": 21,
+        "y": 30,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-ny5y1e",
+        "defId": "lira_pack_fence_v1",
+        "x": 31,
+        "y": 17,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-l4bizq",
+        "defId": "lira_pack_fence_v1",
+        "x": 30,
+        "y": 17,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-fa7k0f",
+        "defId": "lira_pack_fence_v1",
+        "x": 29,
+        "y": 17,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-j8tow8",
+        "defId": "lira_pack_fence_v1",
+        "x": 28,
+        "y": 17,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-rgxob2",
+        "defId": "lira_pack_fence_v1",
+        "x": 28,
+        "y": 21,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-7lry9e",
+        "defId": "lira_pack_fence_v1",
+        "x": 29,
+        "y": 21,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-i1991w",
+        "defId": "lira_pack_fence_v1",
+        "x": 30,
+        "y": 21,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-h82kaa",
+        "defId": "lira_pack_fence_v1",
+        "x": 31,
+        "y": 21,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-zn6t2f",
+        "defId": "lira_pack_fence_v1",
+        "x": 32,
+        "y": 21,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-t3h60k",
+        "defId": "lira_pack_fence_v1",
+        "x": 33,
+        "y": 21,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-6q4mfu",
+        "defId": "lira_pack_fence_v1",
+        "x": 34,
+        "y": 21,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-fnpjcj",
+        "defId": "lira_pack_fence_v1",
+        "x": 32,
+        "y": 17,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-9k7o9k",
+        "defId": "lira_pack_fence_v1",
+        "x": 33,
+        "y": 17,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-46cr2b",
+        "defId": "lira_pack_fence_v1",
+        "x": 34,
+        "y": 17,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-di5owg",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 28,
+        "y": 17,
+        "rotation": 90,
+        "direction": "left"
+      },
+      {
+        "id": "furn-0vc104",
+        "defId": "lira_pack_bench_v1",
+        "x": 29,
+        "y": 18,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-osmcnt",
+        "defId": "lira_pack_bench_v1",
+        "x": 30,
+        "y": 18,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-r26wrk",
+        "defId": "lira_pack_bench_v1",
+        "x": 32,
+        "y": 18,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-mp97e8",
+        "defId": "lira_pack_bench_v1",
+        "x": 33,
+        "y": 18,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-oxfn4k",
+        "defId": "lira_pack_market_stall_v1",
+        "x": 30,
+        "y": 19,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-odhsrw",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 35,
+        "y": 17,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-gs39mb",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 35,
+        "y": 20,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-c1zqc4",
+        "defId": "lira_pack_village_lamp_v1",
+        "x": 28,
+        "y": 20,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-tq78hd",
+        "defId": "custom_1788980580407_qypmc",
+        "x": 39,
+        "y": 16,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-pa9na4",
+        "defId": "custom_1788980580407_qypmc",
+        "x": 39,
+        "y": 22,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-fk4gae",
+        "defId": "custom_1788980651506_9t5h9",
+        "x": 39,
+        "y": 19,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-eu5z8y",
+        "defId": "lira_pack_cauldron_v1",
+        "x": 66,
+        "y": 5,
+        "rotation": 0,
+        "direction": "down",
+        "light": {
+          "enabled": true,
+          "color": "#4ade80",
+          "radius": 50,
+          "intensity": 1,
+          "flicker": true
+        }
+      },
+      {
+        "id": "furn-3pl549",
+        "defId": "lira_pack_spooky_lamp_v1",
+        "x": 52,
+        "y": 5,
+        "rotation": 0,
+        "direction": "down",
+        "light": {
+          "enabled": true,
+          "color": "#c084fc",
+          "radius": 60,
+          "intensity": 0.35,
+          "flicker": true
+        }
+      },
+      {
+        "id": "furn-ce81fw",
+        "defId": "lira_pack_spooky_lamp_v1",
+        "x": 52,
+        "y": 8,
+        "rotation": 0,
+        "direction": "down",
+        "light": {
+          "enabled": true,
+          "color": "#c084fc",
+          "radius": 55,
+          "intensity": 0.7,
+          "flicker": true
+        }
+      },
+      {
+        "id": "furn-qnybdj",
+        "defId": "lira_pack_tombstone_candles_v1",
+        "x": 53,
+        "y": 1,
+        "rotation": 0,
+        "direction": "down",
+        "light": {
+          "enabled": true,
+          "color": "#ffd580",
+          "radius": 50,
+          "intensity": 0.2,
+          "flicker": false
+        }
+      },
+      {
+        "id": "furn-a2j74k",
+        "defId": "lira_pack_tombstone_candles_v1",
+        "x": 56,
+        "y": 1,
+        "rotation": 0,
+        "direction": "down",
+        "light": {
+          "enabled": true,
+          "color": "#ffd580",
+          "radius": 50,
+          "intensity": 0.25,
+          "flicker": false
+        }
+      },
+      {
+        "id": "furn-bz6m1e",
+        "defId": "lira_pack_tombstone_candles_v1",
+        "x": 56,
+        "y": 4,
+        "rotation": 0,
+        "direction": "down",
+        "light": {
+          "enabled": true,
+          "color": "#ffd580",
+          "radius": 50,
+          "intensity": 0.35,
+          "flicker": false
+        }
+      },
+      {
+        "id": "furn-h1no6m",
+        "defId": "lira_pack_tombstone_candles_v1",
+        "x": 53,
+        "y": 4,
+        "rotation": 0,
+        "direction": "down",
+        "light": {
+          "enabled": true,
+          "color": "#ffd580",
+          "radius": 50,
+          "intensity": 0.2,
+          "flicker": false
+        }
+      },
+      {
+        "id": "furn-61x4db",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 53,
+        "y": 2,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-zk0u05",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 53,
+        "y": 3,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-yzdiyt",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 54,
+        "y": 2,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-9rncfi",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 54,
+        "y": 3,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-m6nnu8",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 54,
+        "y": 4,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-bk64cc",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 55,
+        "y": 4,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-sgwns4",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 55,
+        "y": 3,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-j5n9xz",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 55,
+        "y": 2,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-3p2i9h",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 55,
+        "y": 1,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-fshcdg",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 54,
+        "y": 1,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-0286sl",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 56,
+        "y": 2,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-6e6aim",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 56,
+        "y": 3,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-cor6a1",
+        "defId": "lira_pack_tombstone_2_v1",
+        "x": 53,
+        "y": 5,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-u8ltt3",
+        "defId": "lira_pack_tombstone_2_v1",
+        "x": 54,
+        "y": 5,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-mmttkx",
+        "defId": "lira_pack_tombstone_2_v1",
+        "x": 55,
+        "y": 5,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-7nmzqk",
+        "defId": "lira_pack_tombstone_2_v1",
+        "x": 56,
+        "y": 5,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-0gkz8p",
+        "defId": "lira_pack_pumpkin_pile_v1",
+        "x": 65,
+        "y": 9,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-bx4afy",
+        "defId": "lira_pack_spooky_lamp_v1",
+        "x": 56,
+        "y": 12,
+        "rotation": 0,
+        "direction": "down",
+        "light": {
+          "enabled": true,
+          "color": "#c084fc",
+          "radius": 80,
+          "intensity": 0.2,
+          "flicker": false
+        }
+      },
+      {
+        "id": "furn-l55gtx",
+        "defId": "lira_pack_spooky_lamp_v1",
+        "x": 62,
+        "y": 12,
+        "rotation": 0,
+        "direction": "down",
+        "light": {
+          "enabled": true,
+          "color": "#c084fc",
+          "radius": 55,
+          "intensity": 0.4,
+          "flicker": false
+        }
+      },
+      {
+        "id": "furn-2h3mwu",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 55,
+        "y": 11,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-wasw7z",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 57,
+        "y": 9,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-jzppuz",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 59,
+        "y": 11,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-q0zj5p",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 61,
+        "y": 9,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-t514uo",
+        "defId": "lira_pack_tombstone_1_v1",
+        "x": 63,
+        "y": 11,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-cfsazs",
+        "defId": "lira_pack_grave_fence_v1",
+        "x": 58,
+        "y": 2,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-4u54fs",
+        "defId": "lira_pack_grave_fence_v1",
+        "x": 61,
+        "y": 11,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-ob7ues",
+        "defId": "lira_pack_grave_fence_v1",
+        "x": 58,
+        "y": 0,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-xre0wi",
+        "defId": "lira_pack_grave_fence_v1",
+        "x": 53,
+        "y": 0,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-6qvbor",
+        "defId": "lira_pack_grave_fence_v1",
+        "x": 54,
+        "y": 9,
+        "rotation": 0,
+        "direction": "down"
+      },
+      {
+        "id": "furn-ua9qoi",
+        "defId": "window_grid_large",
+        "x": 38,
+        "y": 20,
+        "rotation": 0,
+        "direction": "down"
+      }
+    ],
+    "zones": [],
+    "defaultFloor": "lira_floor_village_cobble_v1",
+    "floorRectangles": [
+      {
+        "x": 0,
+        "y": 0,
+        "width": 7,
+        "height": 10,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 7,
+        "y": 0,
+        "width": 3,
+        "height": 3,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 19,
+        "y": 0,
+        "width": 5,
+        "height": 10,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 24,
+        "y": 0,
+        "width": 5,
+        "height": 4,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 34,
+        "y": 0,
+        "width": 5,
+        "height": 10,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 39,
+        "y": 0,
+        "width": 3,
+        "height": 3,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 49,
+        "y": 0,
+        "width": 2,
+        "height": 2,
+        "floor": "lira_floor_village_cobble_moss_v1"
+      },
+      {
+        "x": 51,
+        "y": 0,
+        "width": 10,
+        "height": 14,
+        "floor": "lira_floor_village_grass_v1"
+      },
+      {
+        "x": 61,
+        "y": 0,
+        "width": 7,
+        "height": 1,
+        "floor": "lira_floor_village_grass_v1"
+      },
+      {
+        "x": 61,
+        "y": 1,
+        "width": 5,
+        "height": 1,
+        "floor": "lira_floor_village_cobble_moss_v1"
+      },
+      {
+        "x": 66,
+        "y": 1,
+        "width": 2,
+        "height": 13,
+        "floor": "lira_floor_village_grass_v1"
+      },
+      {
+        "x": 50,
+        "y": 2,
+        "width": 1,
+        "height": 12,
+        "floor": "lira_floor_village_cobble_moss_v1"
+      },
+      {
+        "x": 62,
+        "y": 2,
+        "width": 1,
+        "height": 4,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 39,
+        "y": 5,
+        "width": 1,
+        "height": 5,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 63,
+        "y": 5,
+        "width": 3,
+        "height": 9,
+        "floor": "lira_floor_village_grass_v1"
+      },
+      {
+        "x": 24,
+        "y": 6,
+        "width": 1,
+        "height": 4,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 61,
+        "y": 6,
+        "width": 2,
+        "height": 8,
+        "floor": "lira_floor_village_grass_v1"
+      },
+      {
+        "x": 0,
+        "y": 10,
+        "width": 48,
+        "height": 2,
+        "floor": "lira_floor_halloween_stone_v1"
+      },
+      {
+        "x": 16,
+        "y": 12,
+        "width": 7,
+        "height": 2,
+        "floor": "lira_floor_halloween_stone_v1"
+      },
+      {
+        "x": 35,
+        "y": 12,
+        "width": 10,
+        "height": 2,
+        "floor": "lira_floor_halloween_stone_v1"
+      },
+      {
+        "x": 0,
+        "y": 14,
+        "width": 16,
+        "height": 13,
+        "floor": "custom_floor_1793986361747"
+      },
+      {
+        "x": 16,
+        "y": 14,
+        "width": 7,
+        "height": 13,
+        "floor": "custom_1795744030246_6gnqh"
+      },
+      {
+        "x": 23,
+        "y": 14,
+        "width": 5,
+        "height": 13,
+        "floor": "custom_floor_1793986361747"
+      },
+      {
+        "x": 28,
+        "y": 14,
+        "width": 7,
+        "height": 4,
+        "floor": "custom_floor_1793986361747"
+      },
+      {
+        "x": 35,
+        "y": 14,
+        "width": 10,
+        "height": 13,
+        "floor": "custom_1795744030246_6gnqh"
+      },
+      {
+        "x": 45,
+        "y": 14,
+        "width": 23,
+        "height": 13,
+        "floor": "custom_floor_1793986361747"
+      },
+      {
+        "x": 28,
+        "y": 18,
+        "width": 7,
+        "height": 4,
+        "floor": "custom_1795744030246_6gnqh"
+      },
+      {
+        "x": 28,
+        "y": 22,
+        "width": 7,
+        "height": 5,
+        "floor": "custom_floor_1793986361747"
+      },
+      {
+        "x": 16,
+        "y": 27,
+        "width": 7,
+        "height": 5,
+        "floor": "lira_floor_halloween_stone_v1"
+      },
+      {
+        "x": 35,
+        "y": 27,
+        "width": 10,
+        "height": 3,
+        "floor": "lira_floor_halloween_stone_v1"
+      },
+      {
+        "x": 0,
+        "y": 29,
+        "width": 16,
+        "height": 3,
+        "floor": "lira_floor_halloween_stone_v1"
+      },
+      {
+        "x": 23,
+        "y": 29,
+        "width": 12,
+        "height": 3,
+        "floor": "lira_floor_halloween_stone_v1"
+      },
+      {
+        "x": 45,
+        "y": 29,
+        "width": 17,
+        "height": 3,
+        "floor": "lira_floor_halloween_stone_v1"
+      },
+      {
+        "x": 62,
+        "y": 29,
+        "width": 6,
+        "height": 2,
+        "floor": "lira_floor_halloween_stone_v1"
+      },
+      {
+        "x": 43,
+        "y": 30,
+        "width": 2,
+        "height": 2,
+        "floor": "lira_floor_halloween_stone_v1"
+      },
+      {
+        "x": 35,
+        "y": 31,
+        "width": 8,
+        "height": 1,
+        "floor": "lira_floor_halloween_stone_v1"
+      },
+      {
+        "x": 63,
+        "y": 31,
+        "width": 5,
+        "height": 1,
+        "floor": "lira_floor_halloween_stone_v1"
+      },
+      {
+        "x": 0,
+        "y": 32,
+        "width": 4,
+        "height": 8,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 18,
+        "y": 32,
+        "width": 4,
+        "height": 8,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 33,
+        "y": 32,
+        "width": 2,
+        "height": 8,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 43,
+        "y": 32,
+        "width": 4,
+        "height": 1,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 55,
+        "y": 32,
+        "width": 4,
+        "height": 8,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 65,
+        "y": 32,
+        "width": 3,
+        "height": 8,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 4,
+        "y": 33,
+        "width": 1,
+        "height": 7,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 17,
+        "y": 33,
+        "width": 1,
+        "height": 7,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 45,
+        "y": 33,
+        "width": 2,
+        "height": 7,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 59,
+        "y": 34,
+        "width": 1,
+        "height": 6,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 35,
+        "y": 35,
+        "width": 1,
+        "height": 5,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 44,
+        "y": 35,
+        "width": 1,
+        "height": 5,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 60,
+        "y": 35,
+        "width": 1,
+        "height": 5,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 64,
+        "y": 35,
+        "width": 1,
+        "height": 5,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 5,
+        "y": 36,
+        "width": 3,
+        "height": 4,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 22,
+        "y": 36,
+        "width": 6,
+        "height": 4,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 36,
+        "y": 36,
+        "width": 8,
+        "height": 4,
+        "floor": "custom_floor_1793985291054"
+      },
+      {
+        "x": 61,
+        "y": 36,
+        "width": 3,
+        "height": 4,
+        "floor": "custom_floor_1793985291054"
+      }
+    ],
+    "floorOverrides": {
+      "61,2": "lira_floor_halloween_grass_v1",
+      "63,2": "custom_floor_1793985291054",
+      "64,2": "custom_floor_1793984851103",
+      "65,2": "lira_floor_village_grass_v1",
+      "8,3": "custom_floor_1793985291054",
+      "61,3": "custom_floor_1793985291054",
+      "65,3": "lira_floor_village_grass_v1",
+      "27,4": "custom_floor_1793985291054",
+      "28,4": "custom_floor_1793985291054",
+      "61,4": "custom_floor_1793985291054",
+      "63,4": "custom_floor_1793985291054",
+      "65,4": "lira_floor_village_cobble_moss_v1",
+      "61,5": "lira_floor_halloween_grass_v1",
+      "7,9": "custom_floor_1793985291054",
+      "25,9": "custom_floor_1793985291054",
+      "26,9": "custom_floor_1793985291054",
+      "35,30": "lira_floor_halloween_stone_v1",
+      "38,30": "lira_floor_halloween_stone_v1",
+      "35,32": "custom_floor_1793985291054",
+      "44,33": "custom_floor_1793985291054"
+    },
+    "houseInteriors": {
+      "furn-wgw5zo": {
+        "name": "Casa da Vila",
+        "width": 14,
+        "height": 11,
+        "tileSize": 32,
+        "spawnPoint": {
+          "x": 6,
+          "y": 8
+        },
+        "furniture": [],
+        "zones": [],
+        "defaultFloor": "wood_parquet",
+        "wallOverrides": {
+          "0,0": "wood_panel",
+          "1,0": "wood_panel",
+          "2,0": "wood_panel",
+          "3,0": "wood_panel",
+          "4,0": "wood_panel",
+          "5,0": "wood_panel",
+          "6,0": "wood_panel",
+          "7,0": "wood_panel",
+          "8,0": "wood_panel",
+          "9,0": "wood_panel",
+          "10,0": "wood_panel",
+          "11,0": "wood_panel",
+          "12,0": "wood_panel",
+          "13,0": "wood_panel",
+          "0,1": "wood_panel",
+          "13,1": "wood_panel",
+          "0,2": "wood_panel",
+          "13,2": "wood_panel",
+          "0,3": "wood_panel",
+          "13,3": "wood_panel",
+          "0,4": "wood_panel",
+          "13,4": "wood_panel",
+          "0,5": "wood_panel",
+          "13,5": "wood_panel",
+          "0,6": "wood_panel",
+          "13,6": "wood_panel",
+          "0,7": "wood_panel",
+          "13,7": "wood_panel",
+          "0,8": "wood_panel",
+          "13,8": "wood_panel",
+          "0,9": "wood_panel",
+          "13,9": "wood_panel",
+          "0,10": "wood_panel",
+          "1,10": "wood_panel",
+          "2,10": "wood_panel",
+          "3,10": "wood_panel",
+          "4,10": "wood_panel",
+          "5,10": "wood_panel",
+          "6,10": null,
+          "7,10": null,
+          "8,10": "wood_panel",
+          "9,10": "wood_panel",
+          "10,10": "wood_panel",
+          "11,10": "wood_panel",
+          "12,10": "wood_panel",
+          "13,10": "wood_panel"
+        },
+        "houseId": "furn-wgw5zo",
+        "defId": "lira_house_village_red_v1",
+        "exitDoor": {
+          "x": 6,
+          "y": 9,
+          "width": 2
+        },
+        "accentColor": "#f97316"
+      },
+      "furn-1c1nny": {
+        "name": "Casa da Vila",
+        "width": 14,
+        "height": 11,
+        "tileSize": 32,
+        "spawnPoint": {
+          "x": 6,
+          "y": 8
+        },
+        "furniture": [],
+        "zones": [],
+        "defaultFloor": "wood_parquet",
+        "wallOverrides": {
+          "0,0": "wood_panel",
+          "1,0": "wood_panel",
+          "2,0": "wood_panel",
+          "3,0": "wood_panel",
+          "4,0": "wood_panel",
+          "5,0": "wood_panel",
+          "6,0": "wood_panel",
+          "7,0": "wood_panel",
+          "8,0": "wood_panel",
+          "9,0": "wood_panel",
+          "10,0": "wood_panel",
+          "11,0": "wood_panel",
+          "12,0": "wood_panel",
+          "13,0": "wood_panel",
+          "0,1": "wood_panel",
+          "13,1": "wood_panel",
+          "0,2": "wood_panel",
+          "13,2": "wood_panel",
+          "0,3": "wood_panel",
+          "13,3": "wood_panel",
+          "0,4": "wood_panel",
+          "13,4": "wood_panel",
+          "0,5": "wood_panel",
+          "13,5": "wood_panel",
+          "0,6": "wood_panel",
+          "13,6": "wood_panel",
+          "0,7": "wood_panel",
+          "13,7": "wood_panel",
+          "0,8": "wood_panel",
+          "13,8": "wood_panel",
+          "0,9": "wood_panel",
+          "13,9": "wood_panel",
+          "0,10": "wood_panel",
+          "1,10": "wood_panel",
+          "2,10": "wood_panel",
+          "3,10": "wood_panel",
+          "4,10": "wood_panel",
+          "5,10": "wood_panel",
+          "6,10": null,
+          "7,10": null,
+          "8,10": "wood_panel",
+          "9,10": "wood_panel",
+          "10,10": "wood_panel",
+          "11,10": "wood_panel",
+          "12,10": "wood_panel",
+          "13,10": "wood_panel"
+        },
+        "houseId": "furn-1c1nny",
+        "defId": "lira_house_village_red_v1",
+        "exitDoor": {
+          "x": 6,
+          "y": 9,
+          "width": 2
+        },
+        "accentColor": "#f97316"
+      },
+      "furn-jtt4xl": {
+        "name": "Casa da Vila",
+        "width": 14,
+        "height": 11,
+        "tileSize": 32,
+        "spawnPoint": {
+          "x": 6,
+          "y": 8
+        },
+        "furniture": [],
+        "zones": [],
+        "defaultFloor": "wood_parquet",
+        "wallOverrides": {
+          "0,0": "wood_panel",
+          "1,0": "wood_panel",
+          "2,0": "wood_panel",
+          "3,0": "wood_panel",
+          "4,0": "wood_panel",
+          "5,0": "wood_panel",
+          "6,0": "wood_panel",
+          "7,0": "wood_panel",
+          "8,0": "wood_panel",
+          "9,0": "wood_panel",
+          "10,0": "wood_panel",
+          "11,0": "wood_panel",
+          "12,0": "wood_panel",
+          "13,0": "wood_panel",
+          "0,1": "wood_panel",
+          "13,1": "wood_panel",
+          "0,2": "wood_panel",
+          "13,2": "wood_panel",
+          "0,3": "wood_panel",
+          "13,3": "wood_panel",
+          "0,4": "wood_panel",
+          "13,4": "wood_panel",
+          "0,5": "wood_panel",
+          "13,5": "wood_panel",
+          "0,6": "wood_panel",
+          "13,6": "wood_panel",
+          "0,7": "wood_panel",
+          "13,7": "wood_panel",
+          "0,8": "wood_panel",
+          "13,8": "wood_panel",
+          "0,9": "wood_panel",
+          "13,9": "wood_panel",
+          "0,10": "wood_panel",
+          "1,10": "wood_panel",
+          "2,10": "wood_panel",
+          "3,10": "wood_panel",
+          "4,10": "wood_panel",
+          "5,10": "wood_panel",
+          "6,10": null,
+          "7,10": null,
+          "8,10": "wood_panel",
+          "9,10": "wood_panel",
+          "10,10": "wood_panel",
+          "11,10": "wood_panel",
+          "12,10": "wood_panel",
+          "13,10": "wood_panel"
+        },
+        "houseId": "furn-jtt4xl",
+        "defId": "lira_house_village_red_v1",
+        "exitDoor": {
+          "x": 6,
+          "y": 9,
+          "width": 2
+        },
+        "accentColor": "#f97316"
+      },
+      "furn-lsc8b1": {
+        "name": "Torre da ANN",
+        "width": 12,
+        "height": 12,
+        "tileSize": 32,
+        "spawnPoint": {
+          "x": 5,
+          "y": 9
+        },
+        "furniture": [
+          {
+            "id": "furn-7jtxvq",
+            "defId": "lira_romantic_bed_v1",
+            "x": 1,
+            "y": 1,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-k8tybu",
+            "defId": "custom_1789054211474_czrzm",
+            "x": 9,
+            "y": 1,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-eaa4a9",
+            "defId": "lira_food_burger_v1",
+            "x": 9.25,
+            "y": 1.25,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-jonq7c",
+            "defId": "lira_food_sushi_v1",
+            "x": 10.25,
+            "y": 1.75,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-h79z5i",
+            "defId": "lira_food_fruit_v1",
+            "x": 9.25,
+            "y": 2,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-5l15qn",
+            "defId": "lira_food_pancakes_v1",
+            "x": 10,
+            "y": 1.25,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-zzbif0",
+            "defId": "lira_food_brigadeiros_v1",
+            "x": 9.75,
+            "y": 1.75,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-fpqts1",
+            "defId": "lira_int_rug_blue_v1",
+            "x": 5,
+            "y": 9,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-a3la8o",
+            "defId": "lira_int_plant_v1",
+            "x": 7,
+            "y": 10,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-d2i50l",
+            "defId": "lira_int_plant_v1",
+            "x": 4,
+            "y": 10,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-c1tzzs",
+            "defId": "lira_int_lamp_v1",
+            "x": 4,
+            "y": 1,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-if71va",
+            "defId": "lira_int_sofa_v1",
+            "x": 8,
+            "y": 5,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-0tscwj",
+            "defId": "lira_int_sofa_v1",
+            "x": 6,
+            "y": 5,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-nrpkbb",
+            "defId": "lira_int_table_v1",
+            "x": 9,
+            "y": 7,
+            "rotation": 180,
+            "direction": "up"
+          },
+          {
+            "id": "furn-vbq21u",
+            "defId": "lira_int_table_v1",
+            "x": 8,
+            "y": 7,
+            "rotation": 180,
+            "direction": "up"
+          },
+          {
+            "id": "furn-cqb5cc",
+            "defId": "lira_int_table_v1",
+            "x": 7,
+            "y": 7,
+            "rotation": 180,
+            "direction": "up"
+          },
+          {
+            "id": "furn-p11r8j",
+            "defId": "lira_int_table_v1",
+            "x": 6,
+            "y": 7,
+            "rotation": 180,
+            "direction": "up"
+          },
+          {
+            "id": "furn-yr4ht0",
+            "defId": "lira_int_chair_back_v1",
+            "x": 9,
+            "y": 3,
+            "rotation": 180,
+            "direction": "up"
+          },
+          {
+            "id": "furn-athjt0",
+            "defId": "lira_int_chair_back_v1",
+            "x": 10,
+            "y": 3,
+            "rotation": 180,
+            "direction": "up"
+          },
+          {
+            "id": "furn-cg1ik7",
+            "defId": "lira_pack_jack_tall_v1",
+            "x": 8,
+            "y": 5,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-fmxmx9",
+            "defId": "lira_pack_jack_tall_v1",
+            "x": 8,
+            "y": 10,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-6diqod",
+            "defId": "lira_pack_jack_tall_v1",
+            "x": 9,
+            "y": 10,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-4ine76",
+            "defId": "lira_pack_jack_tall_v1",
+            "x": 8,
+            "y": 1,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-2bqmls",
+            "defId": "lira_pack_jack_tall_v1",
+            "x": 1,
+            "y": 6,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-fctxc0",
+            "defId": "lira_pack_jack_tall_v1",
+            "x": 1,
+            "y": 8,
+            "rotation": 0,
+            "direction": "down"
+          }
+        ],
+        "zones": [
+          {
+            "id": "zone-ktjem",
+            "name": "Nova Sala Privada",
+            "color": "#4c6ef5",
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10,
+            "description": "Zona de chamada privada demarcada com mouse",
+            "hasWalls": false,
+            "wallType": "drywall_white"
+          }
+        ],
+        "defaultFloor": "custom_floor_1793984851103",
+        "floorRectangles": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 5,
+            "height": 1,
+            "floor": "wood_parquet"
+          },
+          {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 1,
+            "floor": "wood_parquet"
+          },
+          {
+            "x": 11,
+            "y": 7,
+            "width": 1,
+            "height": 5,
+            "floor": "wood_parquet"
+          },
+          {
+            "x": 0,
+            "y": 11,
+            "width": 9,
+            "height": 1,
+            "floor": "wood_parquet"
+          }
+        ],
+        "floorOverrides": {
+          "0,1": "wood_parquet",
+          "11,1": "wood_parquet",
+          "0,10": "wood_parquet"
+        },
+        "wallOverrides": {
+          "5,11": null,
+          "6,11": null
+        },
+        "houseId": "furn-lsc8b1",
+        "defId": "lira_house_witch_tower_v1",
+        "exitDoor": {
+          "x": 5,
+          "y": 10,
+          "width": 2
+        },
+        "accentColor": "#a855f7"
+      },
+      "furn-t6wcar": {
+        "name": "Pousada da Vila",
+        "width": 18,
+        "height": 13,
+        "tileSize": 32,
+        "spawnPoint": {
+          "x": 8,
+          "y": 10
+        },
+        "furniture": [],
+        "zones": [],
+        "defaultFloor": "wood_parquet",
+        "wallOverrides": {
+          "0,0": "brick_red",
+          "1,0": "brick_red",
+          "2,0": "brick_red",
+          "3,0": "brick_red",
+          "4,0": "brick_red",
+          "5,0": "brick_red",
+          "6,0": "brick_red",
+          "7,0": "brick_red",
+          "8,0": "brick_red",
+          "9,0": "brick_red",
+          "10,0": "brick_red",
+          "11,0": "brick_red",
+          "12,0": "brick_red",
+          "13,0": "brick_red",
+          "14,0": "brick_red",
+          "15,0": "brick_red",
+          "16,0": "brick_red",
+          "17,0": "brick_red",
+          "0,1": "brick_red",
+          "17,1": "brick_red",
+          "0,2": "brick_red",
+          "17,2": "brick_red",
+          "0,3": "brick_red",
+          "17,3": "brick_red",
+          "0,4": "brick_red",
+          "17,4": "brick_red",
+          "0,5": "brick_red",
+          "17,5": "brick_red",
+          "0,6": "brick_red",
+          "17,6": "brick_red",
+          "0,7": "brick_red",
+          "17,7": "brick_red",
+          "0,8": "brick_red",
+          "17,8": "brick_red",
+          "0,9": "brick_red",
+          "17,9": "brick_red",
+          "0,10": "brick_red",
+          "17,10": "brick_red",
+          "0,11": "brick_red",
+          "17,11": "brick_red",
+          "0,12": "brick_red",
+          "1,12": "brick_red",
+          "2,12": "brick_red",
+          "3,12": "brick_red",
+          "4,12": "brick_red",
+          "5,12": "brick_red",
+          "6,12": "brick_red",
+          "7,12": "brick_red",
+          "8,12": null,
+          "9,12": null,
+          "10,12": "brick_red",
+          "11,12": "brick_red",
+          "12,12": "brick_red",
+          "13,12": "brick_red",
+          "14,12": "brick_red",
+          "15,12": "brick_red",
+          "16,12": "brick_red",
+          "17,12": "brick_red"
+        },
+        "houseId": "furn-t6wcar",
+        "defId": "lira_house_village_blue_v1",
+        "exitDoor": {
+          "x": 8,
+          "y": 11,
+          "width": 2
+        },
+        "accentColor": "#38bdf8"
+      },
+      "furn-x7jx9h": {
+        "name": "Rafa's house",
+        "width": 18,
+        "height": 15,
+        "tileSize": 32,
+        "spawnPoint": {
+          "x": 8,
+          "y": 12
+        },
+        "furniture": [
+          {
+            "id": "furn-nzq49z",
+            "defId": "custom_1787944370643_thbfx",
+            "x": 8,
+            "y": 1,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-2d929h",
+            "defId": "custom_1788136764645_favyx",
+            "x": 12.25,
+            "y": 2.5,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-gisw3n",
+            "defId": "custom_1788136764645_favyx",
+            "x": 13.75,
+            "y": 3.5,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-k4xllw",
+            "defId": "custom_1788136764645_favyx",
+            "x": 13,
+            "y": 7,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-lakk20",
+            "defId": "custom_1788136764645_favyx",
+            "x": 6.25,
+            "y": 2.75,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-y3e7js",
+            "defId": "custom_1788136764645_favyx",
+            "x": 4.75,
+            "y": 4,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-ghgrmz",
+            "defId": "custom_1788136764645_favyx",
+            "x": 4.5,
+            "y": 5.75,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-wty2hc",
+            "defId": "custom_1788136764645_favyx",
+            "x": 5.75,
+            "y": 7.25,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-7k4wfa",
+            "defId": "custom_1788137793557_5ilbl",
+            "x": 12,
+            "y": 4,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-jcm79r",
+            "defId": "custom_1788137793557_5ilbl",
+            "x": 6,
+            "y": 4,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-4sob9m",
+            "defId": "custom_1789055686146_b8lx1",
+            "x": 4,
+            "y": 1,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-mbveo1",
+            "defId": "furniture_furniture_sliced_1792699778174_pjqo",
+            "x": 1,
+            "y": 1,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-et193e",
+            "defId": "custom_furniture_1793988221230",
+            "x": 1,
+            "y": 8,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-s5kudf",
+            "defId": "furniture_furniture_sliced_1792700166475_jcpg",
+            "x": 1,
+            "y": 11,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-oupjbo",
+            "defId": "custom_1789054211474_czrzm",
+            "x": 7,
+            "y": 13,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-n6hot1",
+            "defId": "custom_1789054211474_czrzm",
+            "x": 9,
+            "y": 13,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-a03b96",
+            "defId": "custom_1789054211474_czrzm",
+            "x": 11,
+            "y": 13,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-lz0pk6",
+            "defId": "lira_drink_coffee_v1",
+            "x": 11.75,
+            "y": 13.5,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-pvvn6r",
+            "defId": "lira_drink_strawberry_milkshake_v1",
+            "x": 10,
+            "y": 13.75,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-7264c2",
+            "defId": "lira_drink_acai_v1",
+            "x": 9.75,
+            "y": 13.25,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-9e8yxo",
+            "defId": "lira_drink_red_wine_v1",
+            "x": 7.75,
+            "y": 13.25,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-rrc07r",
+            "defId": "lira_pack_cauldron_v1",
+            "x": 9,
+            "y": 6,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-9m2zzh",
+            "defId": "custom_1788136764645_favyx",
+            "x": 7.75,
+            "y": 8,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-04ogv2",
+            "defId": "custom_1788136764645_favyx",
+            "x": 11.25,
+            "y": 8,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-3xysxs",
+            "defId": "lira_pack_tombstone_candles_v1",
+            "x": 7,
+            "y": 6,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-jy75oh",
+            "defId": "lira_pack_tombstone_1_v1",
+            "x": 12,
+            "y": 6,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-s1eu2h",
+            "defId": "lira_pack_jack_tall_v1",
+            "x": 11,
+            "y": 7,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-138jn5",
+            "defId": "lira_pack_jack_med_v1",
+            "x": 8,
+            "y": 7,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-0d24s6",
+            "defId": "lira_food_tacos_v1",
+            "x": 9.25,
+            "y": 13.75,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-jvi7p6",
+            "defId": "lira_food_pancakes_v1",
+            "x": 7.25,
+            "y": 13.25,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-34dcfs",
+            "defId": "lira_food_pudding_v1",
+            "x": 10.5,
+            "y": 13.25,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-43zdgp",
+            "defId": "lira_food_pudding_v1",
+            "x": 8.75,
+            "y": 13.5,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-rr4m8j",
+            "defId": "lira_food_brigadeiros_v1",
+            "x": 12.25,
+            "y": 13.25,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-ktoi0v",
+            "defId": "lira_pack_flower_blue_v1",
+            "x": 2,
+            "y": 8,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-gtbouw",
+            "defId": "lira_pack_flower_yellow_v1",
+            "x": 1,
+            "y": 9,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-hrc0ij",
+            "defId": "lira_pack_bench_v1",
+            "x": 1,
+            "y": 5,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-xl4sha",
+            "defId": "custom_1789054447923_kpmgu",
+            "x": 6.75,
+            "y": 11.75,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-3tc7co",
+            "defId": "custom_1789054447923_kpmgu",
+            "x": 9.25,
+            "y": 11.75,
+            "rotation": 0,
+            "direction": "down"
+          },
+          {
+            "id": "furn-26kxm2",
+            "defId": "custom_1789054447923_kpmgu",
+            "x": 11.75,
+            "y": 11.75,
+            "rotation": 0,
+            "direction": "down"
+          }
+        ],
+        "zones": [],
+        "defaultFloor": "custom_1788130196197_ihfp8",
+        "floorRectangles": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 15,
+            "height": 1,
+            "floor": "wood_parquet"
+          },
+          {
+            "x": 0,
+            "y": 6,
+            "width": 1,
+            "height": 9,
+            "floor": "wood_parquet"
+          }
+        ],
+        "floorOverrides": {
+          "0,1": "wood_parquet",
+          "0,2": "wood_parquet",
+          "0,3": "wood_parquet"
+        },
+        "wallOverrides": {
+          "0,0": "brick_red",
+          "1,0": "brick_red",
+          "2,0": "brick_red",
+          "3,0": "brick_red",
+          "4,0": "brick_red",
+          "5,0": "brick_red",
+          "6,0": "brick_red",
+          "7,0": "brick_red",
+          "8,0": "brick_red",
+          "9,0": "brick_red",
+          "10,0": "brick_red",
+          "11,0": "brick_red",
+          "12,0": "brick_red",
+          "13,0": "brick_red",
+          "14,0": "brick_red",
+          "15,0": "brick_red",
+          "16,0": "brick_red",
+          "17,0": "brick_red",
+          "0,1": "brick_red",
+          "17,1": "brick_red",
+          "0,2": "brick_red",
+          "17,2": "brick_red",
+          "0,3": "brick_red",
+          "17,3": "brick_red",
+          "0,4": "brick_red",
+          "17,4": "brick_red",
+          "0,5": "brick_red",
+          "17,5": "brick_red",
+          "0,6": "brick_red",
+          "17,6": "brick_red",
+          "0,7": "brick_red",
+          "17,7": "brick_red",
+          "0,8": "brick_red",
+          "17,8": "brick_red",
+          "0,9": "brick_red",
+          "17,9": "brick_red",
+          "0,10": "brick_red",
+          "17,10": "brick_red",
+          "0,11": "brick_red",
+          "17,11": "brick_red",
+          "0,12": "brick_red",
+          "17,12": "brick_red",
+          "0,13": "brick_red",
+          "17,13": "brick_red",
+          "0,14": "brick_red",
+          "1,14": "brick_red",
+          "2,14": "brick_red",
+          "3,14": "brick_red",
+          "4,14": "brick_red",
+          "5,14": "brick_red",
+          "6,14": "brick_red",
+          "7,14": "brick_red",
+          "8,14": null,
+          "9,14": null,
+          "10,14": "brick_red",
+          "11,14": "brick_red",
+          "12,14": "brick_red",
+          "13,14": "brick_red",
+          "14,14": "brick_red",
+          "15,14": "brick_red",
+          "16,14": "brick_red",
+          "17,14": "brick_red"
+        },
+        "houseId": "furn-x7jx9h",
+        "defId": "lira_house_village_blue_v1",
+        "exitDoor": {
+          "x": 8,
+          "y": 13,
+          "width": 2
+        },
+        "accentColor": "#38bdf8"
+      },
+      "furn-na3kl3": {
+        "name": "Cafofo do Zegary",
+        "width": 48,
+        "height": 36,
+        "tileSize": 32,
+        "spawnPoint": {
+          "x": 23,
+          "y": 33
+        },
+        "furniture": [],
+        "zones": [
+          {
+            "id": "zone-km0we",
+            "name": "Nova Sala Privada",
+            "color": "#4c6ef5",
+            "x": 18,
+            "y": 23,
+            "width": 15,
+            "height": 9,
+            "description": "Zona de chamada privada demarcada com mouse",
+            "hasWalls": false,
+            "wallType": "drywall_white"
+          }
+        ],
+        "defaultFloor": "wood_parquet",
+        "wallOverrides": {
+          "23,35": null,
+          "24,35": null
+        },
+        "houseId": "furn-na3kl3",
+        "defId": "lira_house_village_red_v1",
+        "exitDoor": {
+          "x": 23,
+          "y": 34,
+          "width": 2
+        },
+        "accentColor": "#f97316"
+      },
+      "furn-cvhes5": {
+        "name": "Casa da Vila",
+        "width": 14,
+        "height": 11,
+        "tileSize": 32,
+        "spawnPoint": {
+          "x": 6,
+          "y": 8
+        },
+        "furniture": [],
+        "zones": [],
+        "defaultFloor": "wood_parquet",
+        "wallOverrides": {
+          "0,0": "wood_panel",
+          "1,0": "wood_panel",
+          "2,0": "wood_panel",
+          "3,0": "wood_panel",
+          "4,0": "wood_panel",
+          "5,0": "wood_panel",
+          "6,0": "wood_panel",
+          "7,0": "wood_panel",
+          "8,0": "wood_panel",
+          "9,0": "wood_panel",
+          "10,0": "wood_panel",
+          "11,0": "wood_panel",
+          "12,0": "wood_panel",
+          "13,0": "wood_panel",
+          "0,1": "wood_panel",
+          "13,1": "wood_panel",
+          "0,2": "wood_panel",
+          "13,2": "wood_panel",
+          "0,3": "wood_panel",
+          "13,3": "wood_panel",
+          "0,4": "wood_panel",
+          "13,4": "wood_panel",
+          "0,5": "wood_panel",
+          "13,5": "wood_panel",
+          "0,6": "wood_panel",
+          "13,6": "wood_panel",
+          "0,7": "wood_panel",
+          "13,7": "wood_panel",
+          "0,8": "wood_panel",
+          "13,8": "wood_panel",
+          "0,9": "wood_panel",
+          "13,9": "wood_panel",
+          "0,10": "wood_panel",
+          "1,10": "wood_panel",
+          "2,10": "wood_panel",
+          "3,10": "wood_panel",
+          "4,10": "wood_panel",
+          "5,10": "wood_panel",
+          "6,10": null,
+          "7,10": null,
+          "8,10": "wood_panel",
+          "9,10": "wood_panel",
+          "10,10": "wood_panel",
+          "11,10": "wood_panel",
+          "12,10": "wood_panel",
+          "13,10": "wood_panel"
+        },
+        "houseId": "furn-cvhes5",
+        "defId": "lira_house_village_red_v1",
+        "exitDoor": {
+          "x": 6,
+          "y": 9,
+          "width": 2
+        },
+        "accentColor": "#f97316"
+      }
+    }
+  }
+}

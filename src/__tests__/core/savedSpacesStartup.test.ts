@@ -133,7 +133,11 @@ it.each([null, '{invalid json'])('recovers the native file if the local list is 
   const saveNativeSpaces = vi.fn<(spaces: unknown[]) => Promise<boolean>>().mockResolvedValue(true)
   vi.stubGlobal('window', {
     localStorage: {
-      getItem: (key: string) => key === 'lira_saved_spaces' ? localList : anotherRoom.id,
+      getItem: (key: string) => {
+        if (key === 'lira_saved_spaces') return localList
+        if (key === 'lira_active_space_id') return anotherRoom.id
+        return null
+      },
       setItem,
     },
     electronAPI: { loadNativeSpaces, saveNativeSpaces },
@@ -147,7 +151,7 @@ it.each([null, '{invalid json'])('recovers the native file if the local list is 
   expect(getSpaceById(legacyRoom.id)?.mapData.furniture[0]).toMatchObject({ id: 'blank', defId: 'lira:missing-furniture' })
   expect(getSpaceById(anotherRoom.id)?.name).toBe(anotherRoom.name)
   expect(activeSpaceId).toBe(anotherRoom.id)
-  expect(setItem).not.toHaveBeenCalled()
+  expect(setItem).not.toHaveBeenCalledWith('lira_saved_spaces', expect.anything())
   expect(saveNativeSpaces).not.toHaveBeenCalled()
 
   updateSavedSpace(anotherRoom.id, { name: 'Espaço editado' })
@@ -158,7 +162,7 @@ it('keeps an explicitly empty local list and does not restore older rooms from d
   vi.resetModules()
   const loadNativeSpaces = vi.fn(async () => [legacyRoom])
   vi.stubGlobal('window', {
-    localStorage: { getItem: (key: string) => key === 'lira_saved_spaces' ? '[]' : null },
+    localStorage: { getItem: (key: string) => key === 'lira_saved_spaces' ? '[]' : null, setItem: vi.fn() },
     electronAPI: { loadNativeSpaces },
   })
   const { initializeSavedSpaces, useSavedSpacesStore } = await import('../../store/useSavedSpacesStore')
@@ -171,14 +175,15 @@ it('continues startup when the native file cannot be read', async () => {
   vi.resetModules()
   const loadNativeSpaces = vi.fn(async () => { throw new Error('file unavailable') })
   vi.stubGlobal('window', {
-    localStorage: { getItem: () => null },
+    localStorage: { getItem: () => null, setItem: vi.fn() },
     electronAPI: { loadNativeSpaces },
   })
   const { initializeSavedSpaces, useSavedSpacesStore } = await import('../../store/useSavedSpacesStore')
   const initial = useSavedSpacesStore.getState()
   await expect(initializeSavedSpaces()).resolves.toBeUndefined()
   expect(loadNativeSpaces).toHaveBeenCalledOnce()
-  expect(useSavedSpacesStore.getState()).toBe(initial)
+  expect(useSavedSpacesStore.getState().savedSpaces.map((space) => space.id))
+    .toEqual([...initial.savedSpaces.map((space) => space.id), 'space-93njzft'])
 })
 
 it('loads spaces from an externally replaced nativeSpaces.json even when localStorage already has rooms', async () => {
