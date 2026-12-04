@@ -104,7 +104,7 @@ function normalizeSummary(raw: any, mapFile?: string, mapDigest?: string): Space
     : `space-${randomUUID().replace(/-/g, '').slice(0, 10)}`
   const roomCode = typeof raw.roomCode === 'string' && raw.roomCode.trim()
     ? raw.roomCode.trim()
-    : randomUUID()
+    : ''
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Meu Espaço'
   const now = Date.now()
   const createdAt = typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) ? raw.createdAt : now
@@ -210,9 +210,12 @@ async function importRecordsInternal(
     const summary = normalizeSummary(raw)
     if (!summary) continue
 
-    if (!preferIncoming && mergedMap.has(summary.id)) {
+    const existingSpace = mergedMap.get(summary.id)
+    if (!preferIncoming && existingSpace) {
       continue
     }
+    // A native map file can come from another profile. Only the local index owns the room code.
+    if (options.legacyDigest) summary.roomCode = existingSpace?.roomCode ?? ''
 
     const mapData = (raw.mapData && typeof raw.mapData === 'object' ? raw.mapData : {}) as StoredMapData
     const { mapFile, mapDigest } = await writeMapPayload(dataDir, summary.id, mapData)
@@ -411,7 +414,7 @@ export async function importLegacySpaces(
 }
 
 export function compressSpaceMapForExport(summary: SpaceSummary, mapData: StoredMapData): Buffer {
-  const { mapFile: _mf, mapDigest: _md, ...cleanSummary } = summary
+  const { mapFile: _mf, mapDigest: _md, roomCode: _code, ...cleanSummary } = summary
   const bundle = {
     format: 'lira-space',
     version: 1,

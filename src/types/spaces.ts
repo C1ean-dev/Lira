@@ -33,7 +33,7 @@ export interface ExportedSpaceBundle {
   format: 'lira-space'
   version: 1
   exportedAt: number
-  space: Omit<SpaceSummary, 'mapFile' | 'mapDigest'> & {
+  space: Omit<SpaceSummary, 'mapFile' | 'mapDigest' | 'roomCode'> & {
     mapData: StoredMapData | MapData
   }
 }

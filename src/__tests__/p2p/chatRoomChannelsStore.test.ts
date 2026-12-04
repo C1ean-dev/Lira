@@ -196,7 +196,6 @@ describe('resetRoomChannels', () => {
     expect(chat().channels.map((c) => [c.id, c.name])).toEqual([
       ['general', 'general'],
       ['social', 'social'],
-      ['bot-digibot', 'digibot'],
       ['current-zone', 'sala-1'],
       [DM_BOB, 'Bob'],
     ])

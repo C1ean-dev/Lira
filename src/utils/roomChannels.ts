@@ -10,13 +10,6 @@ const MAX_CHANNEL_DESCRIPTION_LENGTH = 120
 const CHANNEL_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/
 const BOT_ID_PATTERN = /^[a-z0-9-]{1,32}$/
 
-export const DIGIBOT_DEFAULT_CHANNEL: RoomChannel = {
-  id: DIGIBOT_CHANNEL_ID,
-  name: 'digibot',
-  description: 'Canal exclusivo do DigiBot — capture, treine e digievolua Digimons',
-  botId: DIGIBOT_ID,
-}
-
 export const DEFAULT_ROOM_CHANNELS: RoomChannel[] = [
   {
     id: GENERAL_CHANNEL_ID,
@@ -28,7 +21,6 @@ export const DEFAULT_ROOM_CHANNELS: RoomChannel[] = [
     name: 'social',
     description: 'Bate-papo descontraído, memes e café',
   },
-  DIGIBOT_DEFAULT_CHANNEL,
 ]
 
 export function normalizeChannelName(raw: string): string {
@@ -78,12 +70,12 @@ export function sanitizeRoomChannels(raw: unknown): RoomChannel[] | null {
     if (channels.length >= MAX_ROOM_CHANNELS) break
     if (!item || typeof item !== 'object') continue
     const id = typeof item.id === 'string' ? item.id : ''
-    if (!CHANNEL_ID_PATTERN.test(id) || id === ZONE_CHANNEL_ID || id.startsWith('dm-')) continue
+    if (!CHANNEL_ID_PATTERN.test(id) || id === ZONE_CHANNEL_ID || id === DIGIBOT_CHANNEL_ID || id.startsWith('dm-')) continue
     const name = normalizeChannelName(typeof item.name === 'string' ? item.name : '')
     if (!name || ids.has(id) || names.has(name)) continue
     const rawBotId = typeof (item as { botId?: unknown }).botId === 'string' ? (item as { botId: string }).botId : undefined
     const botId = rawBotId && BOT_ID_PATTERN.test(rawBotId) ? rawBotId : undefined
-    if (rawBotId && !botId) continue
+    if ((rawBotId && !botId) || botId === DIGIBOT_ID) continue
     if (botId && botIds.has(botId)) continue
     ids.add(id)
     names.add(name)

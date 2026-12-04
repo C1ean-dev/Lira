@@ -10,19 +10,12 @@ import {
   resolveDigimonEmbedArtworkUrl,
 } from '../../services/bots/digimonCatalog'
 import { clearProcessedDigibotMessages, parseDigibotInvocation, processDigibotCallTick, processDigibotMessage } from '../../services/bots/digimonEngine'
-import { getDigibotSpaceState, resetDigibotSpaceState } from '../../services/bots/digimonStore'
-import { collectInCallParticipants, handleRoomChatMessageForBots } from '../../services/bots/digimonRuntime'
-import { useChatStore } from '../../store/useChatStore'
-import { useGameStore } from '../../store/useGameStore'
-import { PeerManager } from '../../p2p/PeerManager'
+import { getDigibotProfileState, resetDigibotProfileState } from '../../services/bots/digimonStore'
 import { DIGIBOT_CHANNEL_ID, DIGIBOT_ID } from '../../utils/roomChannels'
 
 describe('digimon catalog & DigiBot engine', () => {
-  const ROOM_ID = 'ROOM-DIGI-TEST'
-
   beforeEach(() => {
     vi.restoreAllMocks()
-    resetDigibotSpaceState(ROOM_ID)
     clearProcessedDigibotMessages()
   })
 
@@ -230,8 +223,9 @@ describe('digimon catalog & DigiBot engine', () => {
   })
 
   it('supports anomalies (Bits/XP/drops without catching), DigiTama /hatch (max 5), and full Digivice commands', async () => {
+    resetDigibotProfileState('u-1')
+    resetDigibotProfileState('u-2')
     const startReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-start',
       senderId: 'u-1',
@@ -246,7 +240,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(startReplies[0].botEmbed?.actions?.every((a) => a.command.startsWith('/preview '))).toBe(true)
 
     const previewReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-preview',
       senderId: 'u-1',
@@ -265,10 +258,9 @@ describe('digimon catalog & DigiBot engine', () => {
       autoSubmit: true,
     })
     // Preview must NOT add the Digimon to the tamer's team yet
-    expect(getDigibotSpaceState(ROOM_ID).tamers['u-1'].digimons).toHaveLength(0)
+    expect(getDigibotProfileState('u-1').tamers['u-1'].digimons).toHaveLength(0)
 
     const pickReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-pick',
       senderId: 'u-1',
@@ -283,7 +275,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(pickReplies[0].botEmbed?.title).toContain('Agumon')
 
     const anomalyReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-anomaly',
       senderId: 'u-1',
@@ -295,14 +286,13 @@ describe('digimon catalog & DigiBot engine', () => {
     })
     expect(anomalyReplies[0].botEmbed?.title).toContain('Anomalia Digital')
     expect(anomalyReplies[0].mentions).toBeUndefined()
-    const stateAfterSpawn = getDigibotSpaceState(ROOM_ID)
+    const stateAfterSpawn = getDigibotProfileState('u-1')
     expect(stateAfterSpawn.activeSpawn).not.toBeNull()
     const wildSpecies = getDigimonSpeciesById(stateAfterSpawn.activeSpawn!.speciesId)!
     expect(stateAfterSpawn.activeSpawn!.level).toBeGreaterThanOrEqual(2)
     expect(stateAfterSpawn.activeSpawn!.level).toBeLessThanOrEqual(10)
 
     const hintReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-hint',
       senderId: 'u-1',
@@ -317,7 +307,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(hintReplies[0].mentions).toEqual([{ kind: 'person', id: 'u-1', name: 'Tai', start: 0, end: 4 }])
 
     const startBattleReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-battle-start',
       senderId: 'u-1',
@@ -328,10 +317,9 @@ describe('digimon catalog & DigiBot engine', () => {
     })
     expect(startBattleReplies[0].content).toBe('@Tai')
     expect(startBattleReplies[0].botEmbed?.title).toContain('Batalha de Anomalia')
-    expect(getDigibotSpaceState(ROOM_ID).tamers['u-1'].activeBattle).toBeDefined()
+    expect(getDigibotProfileState('u-1').tamers['u-1'].activeBattle).toBeDefined()
 
     const turn1Replies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-battle-turn1',
       senderId: 'u-1',
@@ -342,15 +330,14 @@ describe('digimon catalog & DigiBot engine', () => {
       skipDescriptionFetch: true,
     })
     expect(turn1Replies[0].botEmbed?.title).toContain('Turno 2')
-    expect(getDigibotSpaceState(ROOM_ID).activeSpawn).not.toBeNull()
+    expect(getDigibotProfileState('u-1').activeSpawn).not.toBeNull()
 
-    const bitsBeforeVictory = getDigibotSpaceState(ROOM_ID).tamers['u-1'].bits
-    const activeBattle = getDigibotSpaceState(ROOM_ID).tamers['u-1'].activeBattle!
+    const bitsBeforeVictory = getDigibotProfileState('u-1').tamers['u-1'].bits
+    const activeBattle = getDigibotProfileState('u-1').tamers['u-1'].activeBattle!
     activeBattle.enemy.hp = 1
     activeBattle.party[0].spe = 999
 
     const victoryReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-battle-win',
       senderId: 'u-1',
@@ -363,14 +350,13 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(victoryReplies[0].content).toBe('@Tai')
     expect(victoryReplies[0].mentions).toEqual([{ kind: 'person', id: 'u-1', name: 'Tai', start: 0, end: 4 }])
     expect(victoryReplies[0].botEmbed?.title).toContain('Anomalia Derrotada')
-    expect(getDigibotSpaceState(ROOM_ID).activeSpawn).toBeNull()
-    expect(getDigibotSpaceState(ROOM_ID).tamers['u-1'].activeBattle).toBeUndefined()
+    expect(getDigibotProfileState('u-1').activeSpawn).toBeNull()
+    expect(getDigibotProfileState('u-1').tamers['u-1'].activeBattle).toBeUndefined()
     // Derrotar anomalia NÃO adiciona o Digimon selvagem à equipe, mas dá Bits e drop/XP
-    expect(getDigibotSpaceState(ROOM_ID).tamers['u-1'].digimons).toHaveLength(1)
-    expect(getDigibotSpaceState(ROOM_ID).tamers['u-1'].bits).toBeGreaterThan(bitsBeforeVictory)
+    expect(getDigibotProfileState('u-1').tamers['u-1'].digimons).toHaveLength(1)
+    expect(getDigibotProfileState('u-1').tamers['u-1'].bits).toBeGreaterThan(bitsBeforeVictory)
 
     const secondBattle = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-battle-2',
       senderId: 'u-2',
@@ -384,10 +370,9 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(secondBattle[0].mentions).toEqual([{ kind: 'person', id: 'u-2', name: 'Matt', start: 0, end: 5 }])
 
     // Compra e choca um DigiTama para ter um 2º parceiro (nascido In-Training Lv.1 ou Rookie Lv.5)
-    const tai = getDigibotSpaceState(ROOM_ID).tamers['u-1']
+    const tai = getDigibotProfileState('u-1').tamers['u-1']
     tai.bits += 500
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-buy-egg',
       senderId: 'u-1',
@@ -397,7 +382,6 @@ describe('digimon catalog & DigiBot engine', () => {
       skipDescriptionFetch: true,
     })
     const hatchReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-hatch-egg',
       senderId: 'u-1',
@@ -415,7 +399,6 @@ describe('digimon catalog & DigiBot engine', () => {
     tai.inventory['digitama_rookie'] = 4
     for (let slot = 2; slot < 5; slot++) {
       await processDigibotMessage({
-        roomId: ROOM_ID,
         channelId: DIGIBOT_CHANNEL_ID,
         messageId: `dm-hatch-fill-${slot}`,
         senderId: 'u-1',
@@ -430,7 +413,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(tai.inventory['digitama_rookie']).toBe(1)
 
     const cappedHatch = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-hatch-cap',
       senderId: 'u-1',
@@ -444,7 +426,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(tai.inventory['digitama_rookie']).toBe(1) // Não consome o ovo quando está lotado
 
     const listReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-list',
       senderId: 'u-1',
@@ -459,7 +440,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(listReplies[0].botEmbed?.description).toContain('Agumon')
 
     const selectReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-select',
       senderId: 'u-1',
@@ -471,7 +451,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(selectReplies[0].content).toContain('selecionou')
 
     const infoReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-info',
       senderId: 'u-1',
@@ -483,7 +462,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(infoReplies[0].botEmbed?.title).toContain('Agumon')
 
     const dexReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-dex',
       senderId: 'u-1',
@@ -495,7 +473,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(dexReplies[0].botEmbed?.title).toContain('Agumon')
 
     const nickReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-nick',
       senderId: 'u-1',
@@ -507,7 +484,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(nickReplies[0].content).toContain('Chama')
 
     const rankReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-rank',
       senderId: 'u-1',
@@ -516,10 +492,10 @@ describe('digimon catalog & DigiBot engine', () => {
       now: 22_000,
       skipDescriptionFetch: true,
     })
-    expect(rankReplies[0].botEmbed?.description).toContain('Tai')
+    expect(rankReplies[0].botEmbed?.title).toBe('Meu progresso no DigiBot')
+    expect(rankReplies[0].botEmbed?.fields).toContainEqual({ name: 'Parceiros', value: '5', inline: true })
 
     const releaseReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-release',
       senderId: 'u-1',
@@ -531,7 +507,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(releaseReplies[0].content).toContain('liberou')
 
     const helpReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-help',
       senderId: 'u-1',
@@ -545,7 +520,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(helpReplies[0].botEmbed?.title).toContain('Comandos')
 
     const digiHelpReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-digihelp',
       senderId: 'u-1',
@@ -563,7 +537,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(rulesText).toContain('Anomalias')
 
     const regrasAliasReplies = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dm-regras-alias',
       senderId: 'u-1',
@@ -576,8 +549,8 @@ describe('digimon catalog & DigiBot engine', () => {
   })
 
   it('does NOT grant chat XP from normal messages, and levels up / evolves via solo call-time ticks', async () => {
+    resetDigibotProfileState('u-xp')
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dxp-pick',
       senderId: 'u-xp',
@@ -588,7 +561,7 @@ describe('digimon catalog & DigiBot engine', () => {
       skipDescriptionFetch: true,
     })
 
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-xp')
     state.tamers['u-xp'].digimons[0].emotions = { light: 10, fury: 55, harmony: 10, shadow: 10 }
     state.tamers['u-xp'].digimons[0].level = 15
     state.tamers['u-xp'].digimons[0].xp = 390
@@ -597,7 +570,6 @@ describe('digimon catalog & DigiBot engine', () => {
     const bitsBeforeChat = state.tamers['u-xp'].bits
 
     const r1 = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dxp-msg-1',
       senderId: 'u-xp',
@@ -614,7 +586,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(state.tamers['u-xp'].bits).toBe(bitsBeforeChat)
 
     const r2 = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'dxp-msg-2',
       senderId: 'u-xp',
@@ -630,7 +601,6 @@ describe('digimon catalog & DigiBot engine', () => {
 
     // Tempo em chamada (mesmo sozinho!) dá +1 Bit e +10 XP, evoluindo o Agumon para Greymon e concedendo +1 carga de treino
     const callReplies = processDigibotCallTick({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       participants: [{ id: 'u-xp', name: 'Izzy' }],
       now: 120_000,
@@ -648,161 +618,10 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(evoReply?.mentions).toEqual([{ kind: 'person', id: 'u-xp', name: 'Izzy', start: 0, end: 5 }])
   })
 
-  it('detects solo player in call zone and proximity peers via collectInCallParticipants', () => {
-    useGameStore.setState({
-      localPlayer: {
-        ...useGameStore.getState().localPlayer,
-        id: 'local-solo',
-        gameId: 'u-local-solo-persist',
-        name: 'Tai',
-        currentZoneId: null,
-        currentHouseId: null,
-      },
-      remotePlayers: {},
-      proximityPeerIds: [],
-      callStates: {},
-    })
-    expect(collectInCallParticipants()).toEqual([])
-
-    // Sozinho em uma zona de chamada (usa ID persistente do jogador)
-    useGameStore.setState({
-      localPlayer: {
-        ...useGameStore.getState().localPlayer,
-        id: 'local-solo',
-        gameId: 'u-local-solo-persist',
-        name: 'Tai',
-        currentZoneId: 'zone-office-1',
-      },
-    })
-    expect(collectInCallParticipants()).toEqual([{ id: 'u-local-solo-persist', name: 'Tai' }])
-  })
-
-  it('keeps the same tamer profile when a guest rejoins with a new peerId under the same gameId', async () => {
-    useGameStore.setState({
-      roomId: ROOM_ID,
-      isHost: true,
-      isOwner: true,
-      localPlayer: {
-        ...useGameStore.getState().localPlayer,
-        id: 'host-peer',
-        gameId: 'u-host-id',
-        name: 'Host',
-        currentZoneId: null,
-        currentHouseId: null,
-      },
-      remotePlayers: {
-        'lira-ROOM-DIGI-TEST-peer-11111': {
-          id: 'lira-ROOM-DIGI-TEST-peer-11111',
-          gameId: 'u-guest-persist',
-          name: 'Convidado',
-          x: 0,
-          y: 0,
-          direction: 'down',
-          isMoving: false,
-          currentZoneId: 'zone-1',
-          avatar: {} as any,
-          status: 'available',
-          lastUpdated: 1000,
-        },
-      },
-      proximityPeerIds: [],
-      callStates: {},
-    })
-    useChatStore.getState().resetRoomChannels()
-    useChatStore.setState({ messages: [] })
-    const sendSpy = vi.spyOn(PeerManager.getInstance(), 'sendChatMessage').mockImplementation(() => {})
-    const bcastSpy = vi.spyOn(PeerManager.getInstance(), 'broadcastDigibotState').mockImplementation(() => {})
-
-    await handleRoomChatMessageForBots({
-      id: 'guest-pick-1',
-      senderId: 'lira-ROOM-DIGI-TEST-peer-11111',
-      senderName: 'Convidado',
-      channelId: DIGIBOT_CHANNEL_ID,
-      content: '/pick agumon',
-      timestamp: 1000,
-    })
-
-    // Convidado sai e volta com outro peerId de conexão, mantendo o mesmo gameId
-    useGameStore.setState({
-      remotePlayers: {
-        'lira-ROOM-DIGI-TEST-peer-99999': {
-          id: 'lira-ROOM-DIGI-TEST-peer-99999',
-          gameId: 'u-guest-persist',
-          name: 'Convidado',
-          x: 0,
-          y: 0,
-          direction: 'down',
-          isMoving: false,
-          currentZoneId: 'zone-1',
-          avatar: {} as any,
-          status: 'available',
-          lastUpdated: 2000,
-        },
-      },
-    })
-
-    expect(collectInCallParticipants()).toEqual([{ id: 'u-guest-persist', name: 'Convidado' }])
-
-    await handleRoomChatMessageForBots({
-      id: 'guest-info-2',
-      senderId: 'lira-ROOM-DIGI-TEST-peer-99999',
-      senderName: 'Convidado',
-      channelId: DIGIBOT_CHANNEL_ID,
-      content: '/info',
-      timestamp: 3000,
-    })
-
-    const lastMsg = useChatStore.getState().messages.at(-1)
-    expect(lastMsg?.botEmbed?.title).toContain('Agumon')
-    expect(Object.keys(getDigibotSpaceState(ROOM_ID).tamers)).toEqual(['u-guest-persist'])
-    sendSpy.mockRestore()
-    bcastSpy.mockRestore()
-  })
-
-  it('ignores bot execution when local user is owner but no longer the active host', async () => {
-    useGameStore.setState({ roomId: ROOM_ID, isHost: false, isOwner: true })
-    useChatStore.getState().resetRoomChannels()
-    useChatStore.setState({ messages: [] })
-    const sendSpy = vi.spyOn(PeerManager.getInstance(), 'sendChatMessage').mockImplementation(() => {})
-
-    await handleRoomChatMessageForBots({
-      id: 'non-host-owner-msg',
-      senderId: 'u-1',
-      senderName: 'Tai',
-      channelId: DIGIBOT_CHANNEL_ID,
-      content: '/anomaly',
-      timestamp: 60_000,
-    })
-
-    expect(useChatStore.getState().messages).toHaveLength(0)
-    expect(sendSpy).not.toHaveBeenCalled()
-    sendSpy.mockRestore()
-  })
-
-  it('ignores messages outside the dedicated bot channel', async () => {
-    useGameStore.setState({ roomId: ROOM_ID, isHost: true, isOwner: true })
-    useChatStore.getState().resetRoomChannels()
-    const sendSpy = vi.spyOn(PeerManager.getInstance(), 'sendChatMessage').mockImplementation(() => {})
-    const beforeCount = useChatStore.getState().messages.length
-
-    await handleRoomChatMessageForBots({
-      id: 'outside-msg',
-      senderId: 'u-1',
-      senderName: 'Tai',
-      channelId: 'general',
-      content: '/spawn',
-      timestamp: 50_000,
-    })
-
-    expect(useChatStore.getState().messages).toHaveLength(beforeCount)
-    expect(sendSpy).not.toHaveBeenCalled()
-    sendSpy.mockRestore()
-  })
-
   it('handles team battle guards (no team), flee, switch, and defeat (anomaly escapes without rewards)', async () => {
+    resetDigibotProfileState('u-noteam')
     // 1. Spawn anomaly before anyone picks a starter
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'bf-spawn-1',
       senderId: 'u-noteam',
@@ -814,7 +633,6 @@ describe('digimon catalog & DigiBot engine', () => {
     })
 
     const noTeamReply = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'bf-noteam-battle',
       senderId: 'u-noteam',
@@ -824,11 +642,10 @@ describe('digimon catalog & DigiBot engine', () => {
       skipDescriptionFetch: true,
     })
     expect(noTeamReply[0].content).toContain('pelo menos um parceiro')
-    expect(getDigibotSpaceState(ROOM_ID).activeSpawn).not.toBeNull()
+    expect(getDigibotProfileState('u-noteam').activeSpawn).not.toBeNull()
 
     // 2. Pick two partners for TK (starter + hatched)
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'bf-pick',
       senderId: 'u-noteam',
@@ -838,11 +655,10 @@ describe('digimon catalog & DigiBot engine', () => {
       rng: () => 0.5,
       skipDescriptionFetch: true,
     })
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-noteam')
     const tk = state.tamers['u-noteam']
     tk.inventory['digitama_rookie'] = 1
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'bf-hatch',
       senderId: 'u-noteam',
@@ -856,7 +672,6 @@ describe('digimon catalog & DigiBot engine', () => {
 
     // 3. Start battle & switch to #2, then flee (spawn remains active)
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'bf-start-1',
       senderId: 'u-noteam',
@@ -866,7 +681,6 @@ describe('digimon catalog & DigiBot engine', () => {
       skipDescriptionFetch: true,
     })
     const switchReply = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'bf-switch-2',
       senderId: 'u-noteam',
@@ -880,7 +694,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(tk.activeBattle?.activeMemberIndex).toBe(1)
 
     const fleeReply = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'bf-flee',
       senderId: 'u-noteam',
@@ -895,7 +708,6 @@ describe('digimon catalog & DigiBot engine', () => {
 
     // 4. Immediately re-entering after flee is blocked for 5 minutes
     const blockedReenter = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'bf-reenter-blocked',
       senderId: 'u-noteam',
@@ -910,7 +722,6 @@ describe('digimon catalog & DigiBot engine', () => {
     // 5. After 5 minutes, re-enter and lose -> anomaly escapes, grants zero bits, +50 stress and 5m defeat recovery lock
     const bitsBeforeDefeat = tk.bits
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'bf-reenter',
       senderId: 'u-noteam',
@@ -925,7 +736,6 @@ describe('digimon catalog & DigiBot engine', () => {
     tk.activeBattle!.enemy.spe = 999
 
     const defeatReply = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'bf-defeat',
       senderId: 'u-noteam',
@@ -947,8 +757,8 @@ describe('digimon catalog & DigiBot engine', () => {
   })
 
   it('enforces level-based trainingCharges, 0 XP, +30 stress, IV+ABI*2 stat cap, and high-stress block', async () => {
+    resetDigibotProfileState('u-train')
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'tr-pick',
       senderId: 'u-train',
@@ -959,7 +769,7 @@ describe('digimon catalog & DigiBot engine', () => {
       skipDescriptionFetch: true,
     })
 
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-train')
     const tamer = state.tamers['u-train']
     const mon = tamer.digimons[0]
     mon.ivs.atk = 5
@@ -968,7 +778,6 @@ describe('digimon catalog & DigiBot engine', () => {
 
     // Blocked at 0 charges without spending stress
     const noCharge = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'tr-nocharge',
       senderId: 'u-train',
@@ -983,7 +792,6 @@ describe('digimon catalog & DigiBot engine', () => {
     // Level up via call tick grants +1 charge
     mon.xp = mon.maxXp - 5
     processDigibotCallTick({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       participants: [{ id: 'u-train', name: 'Mimi' }],
       now: 70_000,
@@ -995,7 +803,6 @@ describe('digimon catalog & DigiBot engine', () => {
     const xpBeforeTrain = mon.xp
     // First train: +3 ATK, 0 XP, +30 stress, charges 1 -> 0
     const train1 = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'tr-1',
       senderId: 'u-train',
@@ -1013,7 +820,6 @@ describe('digimon catalog & DigiBot engine', () => {
     // Give 2 more charges: next /train atk clamps +2 to hit cap 5/5, then blocks at cap
     mon.trainingCharges = 2
     const train2 = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'tr-2',
       senderId: 'u-train',
@@ -1028,7 +834,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(mon.trainingCharges).toBe(1)
 
     const atCapReply = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'tr-cap',
       senderId: 'u-train',
@@ -1044,7 +849,6 @@ describe('digimon catalog & DigiBot engine', () => {
     // Block at stress >= 100 without consuming charge
     mon.stress = 100
     const maxStressReply = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'tr-maxstress',
       senderId: 'u-train',
@@ -1059,8 +863,8 @@ describe('digimon catalog & DigiBot engine', () => {
   })
 
   it('requires buying elemental food from /shop to /care alimentar, applies element emotion/stat clamped to cap, and enforces 5m cooldown', async () => {
+    resetDigibotProfileState('u-food')
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'food-pick',
       senderId: 'u-food',
@@ -1071,7 +875,7 @@ describe('digimon catalog & DigiBot engine', () => {
       skipDescriptionFetch: true,
     })
 
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-food')
     const tamer = state.tamers['u-food']
     const mon = tamer.digimons[0]
     mon.stress = 40
@@ -1081,7 +885,6 @@ describe('digimon catalog & DigiBot engine', () => {
 
     // Fails without food without starting care cooldown
     const emptyFeed = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'food-empty',
       senderId: 'u-food',
@@ -1095,7 +898,6 @@ describe('digimon catalog & DigiBot engine', () => {
 
     // Buy food_light (30 Bits) and food_fury (30 Bits)
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'food-buy-1',
       senderId: 'u-food',
@@ -1105,7 +907,6 @@ describe('digimon catalog & DigiBot engine', () => {
       skipDescriptionFetch: true,
     })
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'food-buy-2',
       senderId: 'u-food',
@@ -1119,7 +920,6 @@ describe('digimon catalog & DigiBot engine', () => {
     const lightBefore = mon.emotions.light
     const bondBefore = mon.bond
     const feedLight = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'food-use-1',
       senderId: 'u-food',
@@ -1137,7 +937,6 @@ describe('digimon catalog & DigiBot engine', () => {
 
     // Second feed blocked by 5m cooldown
     const feedBlocked = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'food-cd',
       senderId: 'u-food',
@@ -1151,7 +950,6 @@ describe('digimon catalog & DigiBot engine', () => {
 
     // After 5m, feeding when SPA would exceed cap still heals stress & emotion without breaking stat cap
     const feedAfterCd = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'food-use-2',
       senderId: 'u-food',
@@ -1166,8 +964,8 @@ describe('digimon catalog & DigiBot engine', () => {
   })
 
   it('locks all partner interactions during /care descansar (-20 stress), blocks battle at stress >= 80, and applies +50 stress on battle victory', async () => {
+    resetDigibotProfileState('u-lock')
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-pick',
       senderId: 'u-lock',
@@ -1178,7 +976,7 @@ describe('digimon catalog & DigiBot engine', () => {
       skipDescriptionFetch: true,
     })
 
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-lock')
     const tamer = state.tamers['u-lock']
     const patamon = tamer.digimons[0]
     patamon.trainingCharges = 1
@@ -1186,7 +984,6 @@ describe('digimon catalog & DigiBot engine', () => {
     tamer.inventory['digitama_rookie'] = 1
 
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-hatch',
       senderId: 'u-lock',
@@ -1200,7 +997,6 @@ describe('digimon catalog & DigiBot engine', () => {
 
     // /care descansar removes -20 stress and locks patamon for 5m
     const restReply = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-rest',
       senderId: 'u-lock',
@@ -1215,7 +1011,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(patamon.restingUntil).toBe(10_000 + 5 * 60_000)
 
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-anomaly',
       senderId: 'u-lock',
@@ -1227,7 +1022,6 @@ describe('digimon catalog & DigiBot engine', () => {
     })
 
     const lockedTrain = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-train',
       senderId: 'u-lock',
@@ -1239,7 +1033,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(lockedTrain[0].content).toContain('descansando')
 
     const lockedBattle = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-battle',
       senderId: 'u-lock',
@@ -1252,7 +1045,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(tamer.activeBattle).toBeUndefined()
 
     const lockedEvent = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-event',
       senderId: 'u-lock',
@@ -1264,7 +1056,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(lockedEvent[0].content).toContain('descansando')
 
     const lockedNick = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-nick',
       senderId: 'u-lock',
@@ -1277,7 +1068,6 @@ describe('digimon catalog & DigiBot engine', () => {
 
     // /select still works to switch to secondPartner
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-select2',
       senderId: 'u-lock',
@@ -1291,7 +1081,6 @@ describe('digimon catalog & DigiBot engine', () => {
     // Second partner with stress >= 80 is blocked from starting battle
     secondPartner.stress = 80
     const highStressBattle = await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-highstress-battle',
       senderId: 'u-lock',
@@ -1306,7 +1095,6 @@ describe('digimon catalog & DigiBot engine', () => {
     // Lower stress below 80 and after 5m rest expires, battle with patamon lead and win -> +50 stress ONLY on patamon (unused bench stays 20)
     secondPartner.stress = 20
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-select1',
       senderId: 'u-lock',
@@ -1316,7 +1104,6 @@ describe('digimon catalog & DigiBot engine', () => {
       skipDescriptionFetch: true,
     })
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-battle-start',
       senderId: 'u-lock',
@@ -1328,7 +1115,6 @@ describe('digimon catalog & DigiBot engine', () => {
     tamer.activeBattle!.enemy.hp = 1
     tamer.activeBattle!.party[0].spe = 999
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-battle-win',
       senderId: 'u-lock',

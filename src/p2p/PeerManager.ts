@@ -12,7 +12,6 @@ import { useMapStore } from '../store/useMapStore'
 import { useMediaStore } from '../store/useMediaStore'
 import { useCustomAssetsStore } from '../store/useCustomAssetsStore'
 import { useChatStore } from '../store/useChatStore'
-import { exportDigibotSpaceState, importDigibotSpaceState } from '../services/bots/digimonStore'
 import { buildAtlas, atlasDigest } from '../assets/atlasService'
 import { CustomAsset } from '../types/customAsset'
 import { PublicRoomsService } from '../services/publicRoomsService'
@@ -1261,7 +1260,7 @@ export class PeerManager {
     }
     for (const { code, tier } of routes) {
       try {
-        await this.joinRoom(code, player, SIGNALING_TIERS.indexOf(tier), 0, undefined, true, hostKeyFp)
+        await this.joinRoom(code, player, SIGNALING_TIERS.indexOf(tier), undefined, true, hostKeyFp)
         return
       } catch (error) {
         if (this.isIntentionalDisconnect) throw error
@@ -1298,7 +1297,7 @@ export class PeerManager {
   public async prepareDirectJoin(text: string, player: Player): Promise<{ answer: string; connected: Promise<void> }> {
     const invite = decodeDirectInvite(text)
     if (invite.kind !== 'offer') throw new Error('Cole o convite enviado pelo anfitrião.')
-    const connected = this.joinRoom(invite.room, player, SIGNALING_TIERS.indexOf('direct'), 0, invite.guest, false, invite.hostKeyFp)
+    const connected = this.joinRoom(invite.room, player, SIGNALING_TIERS.indexOf('direct'), invite.guest, false, invite.hostKeyFp)
     const owner = this.peer
     void connected.catch(() => {})
     try {
@@ -1424,7 +1423,7 @@ export class PeerManager {
         resolved = true
         clearTimeout(hostTimeout)
         markSignalingTierFailed(currentTier)
-        if (tierIndex < SIGNALING_TIERS.length - 1) {
+        if (retryCount === 0 && tierIndex < SIGNALING_TIERS.length - 1) {
           this.createRoom(this.roomCode!, localPlayer, options, tierIndex + 1, 0).then(resolve, reject)
         } else reject(error)
         return
@@ -1508,26 +1507,22 @@ export class PeerManager {
 
         if (err?.type === 'unavailable-id' || err?.message?.includes('is taken')) {
           resolved = true
-          // An occupied ID is not a signaling outage. Keep this room on its original tier.
-          if (retryCount > 0) {
-            this.peer = null
-            myPeer.removeAllListeners?.()
-            myPeer.destroy()
-            reject(err)
-            return
-          }
-          console.log(`[P2P] Host ID already registered. Joining as client to active room on tier '${currentTier}'...`)
-          try {
-            if (this.peer) {
-              try {
-                this.peer.destroy()
-              } catch (e) { }
-              this.peer = null
+          myPeer.removeAllListeners?.()
+          try { myPeer.destroy() } catch { }
+          // A previous registration can outlive its socket. Retry hosting on the same tier only.
+          if (retryCount === 0 && (currentTier === 'render' || currentTier === 'public')) {
+            await new Promise<void>(done => setTimeout(done, 1000))
+            if (this.peer !== myPeer || this.isIntentionalDisconnect) {
+              reject(new Error('Conexão cancelada durante a abertura da sala.'))
+              return
             }
-            await this.joinRoom(this.roomCode!, localPlayer, tierIndex, retryCount + 1)
-            resolve(this.roomCode!)
-          } catch (joinErr) {
-            reject(joinErr)
+            this.peer = null
+            this.createRoom(roomCode, localPlayer, options, tierIndex, retryCount + 1).then(resolve, reject)
+          } else {
+            this.peer = null
+            useGameStore.getState().setConnected(false)
+            useGameStore.getState().setConnectionStatus('disconnected')
+            reject(err)
           }
         } else if (
           err?.type === 'network' ||
@@ -1565,7 +1560,6 @@ export class PeerManager {
     roomCode: string,
     localPlayer: Player,
     tierIndex: number = 0,
-    retryCount: number = 0,
     directPeerId?: string,
     onlyTier = false,
     expectedHostKeyFp?: string,
@@ -1679,7 +1673,7 @@ export class PeerManager {
         if (tierIndex < SIGNALING_TIERS.length - 1) {
           const nextTier = SIGNALING_TIERS[tierIndex + 1]
           console.log(`[P2P Join] Signaling tier '${currentTier}' unreachable. Trying fallback tier '${nextTier}'...`)
-          this.joinRoom(this.roomCode!, localPlayer, tierIndex + 1, 0)
+          this.joinRoom(this.roomCode!, localPlayer, tierIndex + 1)
             .then(resolve)
             .catch(reject)
         } else {
@@ -1687,73 +1681,6 @@ export class PeerManager {
           useGameStore.getState().setConnected(false)
           useGameStore.getState().setConnectionStatus('disconnected')
           reject(new Error('Não foi possível conectar aos servidores de sinalização P2P. Verifique sua conexão ou tente novamente em instantes.'))
-        }
-      }
-
-      const triggerAutoHost = async () => {
-        if (currentTier === 'local' || currentTier === 'direct') {
-          failHostConnection('host-unavailable')
-          return
-        }
-        if (isResolved) return
-        if (this.peer !== myPeer) return
-        isResolved = true
-        if (fallbackTimer) clearTimeout(fallbackTimer)
-        if (joinTimeout) clearTimeout(joinTimeout)
-        console.log(`[P2P Join] Host ${hostPeerId} is offline or unavailable. Auto-hosting space ${this.roomCode}...`)
-        diagLog('room', 'join-autohost', { roomCode: this.roomCode })
-
-        try {
-          if (retryCount === 1) {
-            // A previous host registration can outlive its socket briefly.
-            await new Promise<void>(done => setTimeout(done, 1000))
-            if (this.peer !== myPeer || this.isIntentionalDisconnect) {
-              reject(new Error('Conexão cancelada durante a retomada da sala.'))
-              return
-            }
-          }
-          this.peer = null
-          myPeer.removeAllListeners?.()
-          try { myPeer.destroy() } catch { }
-          if (retryCount < 2) {
-            await this.createRoom(
-              this.roomCode!,
-              localPlayer,
-              {
-                roomName: `Espaço ${this.roomCode}`,
-                isPublic: false,
-              },
-              tierIndex,
-              retryCount + 1
-            )
-            resolve()
-          } else {
-            useGameStore.getState().setConnected(false)
-            useGameStore.getState().setConnectionStatus('disconnected')
-            reject(new Error(`O anfitrião da sala ${this.roomCode} não respondeu. Verifique se o código está correto ou se o anfitrião continua online.`))
-          }
-        } catch (err: any) {
-          if (err?.type === 'unavailable-id' || err?.message?.includes('Host ID already registered') || err?.message?.includes('is taken')) {
-            try {
-              console.log('[P2P AutoHost] Host ainda está ativo na rede. Tentando reconectar como cliente...')
-              await this.joinRoom(this.roomCode!, localPlayer, tierIndex, retryCount + 1)
-              resolve()
-              return
-            } catch (rejoinErr: any) {
-              console.error('[P2P AutoHost] Erro ao reconectar como cliente:', rejoinErr)
-              useGameStore.getState().setConnected(false)
-              useGameStore.getState().setConnectionStatus('disconnected')
-              const msg = rejoinErr?.message?.includes('is taken')
-                ? `O anfitrião da sala ${this.roomCode} está online, mas não foi possível estabelecer conexão P2P direta. Verifique suas regras de Firewall.`
-                : (rejoinErr?.message || 'Falha ao conectar com o anfitrião da sala.')
-              reject(new Error(msg))
-              return
-            }
-          }
-          console.error('[P2P AutoHost] Error promoting to host:', err)
-          useGameStore.getState().setConnected(false)
-          useGameStore.getState().setConnectionStatus('disconnected')
-          reject(err)
         }
       }
 
@@ -1773,7 +1700,7 @@ export class PeerManager {
         clearTimeout(joinTimeout)
         if (!onlyTier) markSignalingTierFailed(currentTier)
         if (!onlyTier && tierIndex < SIGNALING_TIERS.length - 1) {
-          this.joinRoom(this.roomCode!, localPlayer, tierIndex + 1, 0).then(resolve, reject)
+          this.joinRoom(this.roomCode!, localPlayer, tierIndex + 1).then(resolve, reject)
         } else reject(error)
         return
       }
@@ -1913,24 +1840,8 @@ export class PeerManager {
           message: String(err?.message || err || '').slice(0, 160),
         })
 
-        if (
-          err?.type === 'peer-unavailable' ||
-          err?.message?.includes('Could not connect to peer') ||
-          err?.type === 'unavailable-id'
-        ) {
-          // Only reclaim a host after createRoom found an occupied ID.
-          // Ordinary visitors must search the remaining servers instead.
-          if (retryCount > 0) triggerAutoHost()
-          else tryNextTier()
-        } else if (err?.type === 'webrtc') {
+        if (err?.type === 'webrtc') {
           failHostConnection('webrtc-error')
-        } else if (
-          err?.type === 'network' ||
-          err?.type === 'server-error' ||
-          err?.type === 'socket-error' ||
-          err?.type === 'socket-closed'
-        ) {
-          tryNextTier()
         } else {
           tryNextTier()
         }
@@ -2567,7 +2478,6 @@ export class PeerManager {
       this.armHostTransferTimeout(transfer, HOST_TRANSFER_PREPARE_TIMEOUT_MS)
       diagLog('room', 'host-transfer-request', { roomCode: transfer.roomCode, targetPeerId, id })
       if (this.isHost) {
-        void this.sendDigibotStateToPeer(targetPeerId)
         this.broadcast({
           type: 'HOST_TRANSFER', senderId: this.peer!.id, timestamp: Date.now(),
           payload: { kind: 'prepare', id, targetPeerId, targetGameId: transfer.targetGameId,
@@ -4498,7 +4408,6 @@ export class PeerManager {
       if (newSession) this.flushPendingRoomDms(payload.from)
       if (newSession && this.isHost) {
         void this.sendRoomChatHistoryToPeer(payload.from)
-        void this.sendDigibotStateToPeer(payload.from)
       }
       if (newSession && this.mediaE2EE) {
         void this.mediaE2EE.configurePeerKeys(payload.from, owner.id, res.session.rootKey, 0)
@@ -5079,22 +4988,12 @@ export class PeerManager {
         receipt?: any
         messages?: any[]
         roomId?: string
-        state?: any
       }>(senderPeerId, envelope)
 
       const kind = envelope.kind || decoded.kind || (decoded.receipt ? 'dm-receipt' : 'dm')
       const remote = useGameStore.getState().remotePlayers[senderPeerId]
-      if (kind === 'bot-state' && decoded.state) {
-        if (this.isHost) return
-        const isHostSender =
-          senderPeerId.endsWith('-host') ||
-          senderPeerId === useGameStore.getState().connectionHostId
-        if (!isHostSender) return
-        const activeRoomId = this.roomCode || useGameStore.getState().roomId
-        if (!activeRoomId || (decoded.roomId && decoded.roomId !== activeRoomId)) return
-        importDigibotSpaceState(activeRoomId, decoded.state)
-        return
-      }
+      // Older peers can still send bot snapshots. Consume the message in the ratchet without applying it.
+      if (kind === 'bot-state') return
       if (kind === 'room-history' && Array.isArray(decoded.messages)) {
         if (this.isHost) return
         const isHostSender =
@@ -5475,41 +5374,6 @@ export class PeerManager {
       } catch {
         return
       }
-    }
-  }
-
-  private async sendDigibotStateToPeer(peerId: string): Promise<void> {
-    const owner = this.peer
-    const roomId = this.roomCode || useGameStore.getState().roomId
-    if (!this.isHost || !owner || !roomId || !this.pairwiseRatchets?.hasSession(peerId)) return
-
-    const snapshot = exportDigibotSpaceState(roomId)
-    try {
-      const envelope = await this.pairwiseRatchets.encryptJson(peerId, owner.id, peerId, {
-        kind: 'bot-state',
-        roomId,
-        state: snapshot,
-      })
-      if (this.peer !== owner || !this.pairwiseRatchets?.hasSession(peerId)) return
-      const netMsg: NetworkMessage = {
-        type: 'E2EE_DIRECT_ENVELOPE',
-        senderId: owner.id,
-        payload: { ...envelope, kind: 'bot-state' },
-        timestamp: Date.now(),
-      }
-      this.sendUnicastViaTopology(peerId, netMsg)
-    } catch {
-      // Best-effort sync
-    }
-  }
-
-  public broadcastDigibotState(roomId?: string | null): void {
-    const owner = this.peer
-    if (!this.isHost || !owner) return
-    const targetRoomId = roomId || this.roomCode || useGameStore.getState().roomId
-    if (!targetRoomId) return
-    for (const peerId of this.connections.keys()) {
-      void this.sendDigibotStateToPeer(peerId)
     }
   }
 

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createEmptyWorkspace } from '../../editor/templates'
 import type { StoredMapData } from '../../types/map'
 import type { SpaceSummary } from '../../types/spaces'
+import { generateRoomCode, isGeneratedRoomCode } from '../../utils/roomCode'
 
 afterEach(() => {
   vi.clearAllTimers()
@@ -105,10 +106,13 @@ describe('modular spaces store (lazy load, per-space save, export/import)', () =
     const mapB = { ...createEmptyWorkspace(), name: 'v2' }
     useSavedSpacesStore.getState().saveCurrentMapToSpace('space-edit', mapA)
     useSavedSpacesStore.getState().saveCurrentMapToSpace('space-edit', mapB)
+    const roomCode = generateRoomCode()
+    useSavedSpacesStore.getState().updateSavedSpace('space-edit', { roomCode })
     expect(spacesSave).not.toHaveBeenCalled()
 
     await flushPendingSpaceSaves()
     expect(spacesSave).toHaveBeenCalledOnce()
+    expect(spacesSave.mock.calls[0][0].roomCode).toBe(roomCode)
     expect(spacesSave.mock.calls[0][1].name).toBe('v2')
     // Modular adapter must not serialize full maps into localStorage['lira_saved_spaces'].
     expect(setItem).not.toHaveBeenCalledWith('lira_saved_spaces', expect.anything())
@@ -146,27 +150,31 @@ describe('modular spaces store (lazy load, per-space save, export/import)', () =
     const { initializeSavedSpaces, useSavedSpacesStore } = await import('../../store/useSavedSpacesStore')
     await initializeSavedSpaces()
 
+    const initialSpaceCount = useSavedSpacesStore.getState().savedSpaces.length
     const exported = await useSavedSpacesStore.getState().exportSavedSpace('space-exp')
     expect(exported).not.toBeNull()
     expect(exported!.filename).toMatch(/^sala-exportavel\.lira-space\.json(\.gz)?$/)
+    const { parseImportedSpacesPayload } = await import('../../services/spacesStorage')
+    const [exportedSpace] = await parseImportedSpacesPayload(exported!.bytes)
+    expect(exportedSpace).not.toHaveProperty('roomCode')
 
-    // Import exported bundle back.
     const reimport = await useSavedSpacesStore.getState().importSpacesFromBytes(exported!.bytes)
     expect(reimport.imported).toHaveLength(1)
-    expect(reimport.imported[0].id).toBe('space-exp')
+    expect(reimport.imported[0].id).not.toBe('space-exp')
+    expect(reimport.imported[0].mapData.id).toBe(storedMap.id)
     expect(reimport.imported[0].mapData.zones[0].name).toBe('Reunião')
+    expect(isGeneratedRoomCode(reimport.imported[0].roomCode)).toBe(true)
 
-    // Import a legacy nativeSpaces.json array containing a colliding ID with a DIFFERENT roomCode.
     const legacyArray = [
       {
         id: 'space-exp',
-        roomCode: 'DIFFERENT-ROOM',
-        name: 'Outro Mapa Mesmo ID',
+        roomCode: summary.roomCode,
+        name: 'Outro Mapa Mesmo ID e Código',
         mapData: createEmptyWorkspace(),
       },
       {
         id: 'space-legacy-2',
-        roomCode: 'LEGACY-2',
+        roomCode: reimport.imported[0].roomCode,
         name: 'Legado #2',
         mapData: createEmptyWorkspace(),
       },
@@ -175,9 +183,11 @@ describe('modular spaces store (lazy load, per-space save, export/import)', () =
       new TextEncoder().encode(JSON.stringify(legacyArray)),
     )
     expect(legacyImport.imported).toHaveLength(2)
-    // Original space-exp must be preserved; the colliding room gets a fresh ID.
-    expect(useSavedSpacesStore.getState().getSpaceById('space-exp')?.name).toBe('Sala Exportável')
-    expect(useSavedSpacesStore.getState().savedSpaces.some((s) => s.name === 'Outro Mapa Mesmo ID')).toBe(true)
-    expect(useSavedSpacesStore.getState().getSpaceById('space-legacy-2')?.name).toBe('Legado #2')
+    const spaces = useSavedSpacesStore.getState().savedSpaces
+    expect(useSavedSpacesStore.getState().getSpaceById('space-exp')).toMatchObject({ name: summary.name, roomCode: summary.roomCode })
+    expect(legacyImport.imported.map(space => space.name)).toEqual(legacyArray.map(space => space.name))
+    expect(spaces).toHaveLength(initialSpaceCount + 3)
+    expect(new Set(spaces.map(space => space.id)).size).toBe(spaces.length)
+    expect(new Set(spaces.map(space => space.roomCode)).size).toBe(spaces.length)
   })
 })

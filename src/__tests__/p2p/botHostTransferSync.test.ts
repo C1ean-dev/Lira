@@ -1,162 +1,149 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { randomBytes } from '../../crypto/primitives'
 import { PeerManager } from '../../p2p/PeerManager'
-import { handleRoomChatMessageForBots } from '../../services/bots/digimonRuntime'
 import {
-  clearProcessedDigibotMessages,
-  processDigibotMessage,
-} from '../../services/bots/digimonEngine'
-import {
-  getDigibotSpaceState,
-  resetDigibotSpaceState,
-} from '../../services/bots/digimonStore'
-import { useChatStore } from '../../store/useChatStore'
+  runDigibotCallTickNow,
+  runPersonalDigibotCommand,
+  useDigibotActivity,
+} from '../../services/bots/digimonRuntime'
+import { getDigibotProfileState, getOrCreateTamer } from '../../services/bots/digimonStore'
 import { useGameStore } from '../../store/useGameStore'
-import { DIGIBOT_CHANNEL_ID } from '../../utils/roomChannels'
+import { useChatStore } from '../../store/useChatStore'
 
-const ROOM_ID = 'HBOT'
-const HOST_PEER = 'lira-HBOT-host'
-const NEXT_HOST_PEER = 'lira-HBOT-peer-next'
-const OTHER_PEER = 'lira-HBOT-peer-other'
+const initialGame = useGameStore.getState()
+const HOST = 'lira-HBOT-host'
+const GUEST = 'lira-HBOT-peer-guest'
+const USER = 'u-persistent-digibot'
 
-describe('DigiBot state sync across E2EE and host transfer', () => {
-  beforeEach(() => {
-    resetDigibotSpaceState(ROOM_ID)
-    clearProcessedDigibotMessages()
+afterEach(() => {
+  useGameStore.setState(initialGame)
+  useDigibotActivity.setState({}, true)
+  vi.unstubAllGlobals()
+})
+
+describe('personal DigiBot progress', () => {
+  it('keeps the same party, balance and cooldowns across room entry and host transfer', async () => {
+    const player = { ...initialGame.localPlayer, id: GUEST, gameId: USER, name: 'Kari', currentZoneId: 'zone-a' }
+    useGameStore.setState({ roomId: 'ROOM-A', isConnected: true, isHost: false, localPlayer: player })
+    await runPersonalDigibotCommand('/pick patamon', 1_000)
+    await runDigibotCallTickNow(60_000)
+    const before = getDigibotProfileState(USER).tamers[USER]
+    const partnerId = before.selectedDigimonUid
+
+    useGameStore.setState({ roomId: 'ROOM-B', isHost: true, localPlayer: { ...player, id: 'lira-ROOM-B-host' } })
+    await runDigibotCallTickNow(80_000)
+    expect(before.bits).toBe(101)
+    expect(before.callMinutesTotal).toBe(1)
+    await runDigibotCallTickNow(120_000)
+    await runPersonalDigibotCommand('/info', 120_100)
+
+    expect(getDigibotProfileState(USER).tamers[USER]).toMatchObject({
+      selectedDigimonUid: partnerId, bits: 102, callMinutesTotal: 2, digidexIds: [13],
+    })
+    expect(before.digimons[0].xp).toBe(20)
+    expect(useDigibotActivity.getState()[USER].at(-1)?.botEmbed?.title).toContain('Patamon')
+
+    useGameStore.setState({ roomId: null, isConnected: false })
+    await runDigibotCallTickNow(180_000)
+    expect(before.bits).toBe(102)
+    await runPersonalDigibotCommand('/info', 180_100)
+    expect(useDigibotActivity.getState()[USER].at(-1)?.botEmbed?.title).toContain('Patamon')
+
+    useGameStore.setState({ localPlayer: { ...player, gameId: 'u-different-player' } })
+    expect(getDigibotProfileState('u-different-player').tamers).toEqual({})
+    expect(useDigibotActivity.getState()['u-different-player']).toBeUndefined()
+  })
+
+  it('consumes the legacy encrypted room snapshot without updating the personal save', async () => {
+    const host = new (PeerManager as any)()
+    const guest = new (PeerManager as any)()
+    guest.peer = { id: GUEST, destroyed: false }
+    guest.roomCode = 'HBOT'
+    guest.isHost = false
+    const sendKey = randomBytes(32)
+    const receiveKey = randomBytes(32)
+    host.pairwiseRatchets.initSession(GUEST, sendKey, receiveKey)
+    guest.pairwiseRatchets.initSession(HOST, receiveKey, sendKey)
+    useGameStore.setState({ roomId: 'HBOT', connectionHostId: HOST, localPlayer: { ...initialGame.localPlayer, id: GUEST } })
+
+    const userId = 'u-legacy-packet'
+    const profile = getDigibotProfileState(userId)
+    getOrCreateTamer(profile, userId, 'Kari').bits = 50
+    const packet = await host.pairwiseRatchets.encryptJson(GUEST, HOST, GUEST, {
+      kind: 'bot-state', roomId: 'HBOT', state: { tamers: { [userId]: { id: userId, bits: 999 } } },
+    })
+    await guest.handleIncomingDirectEnvelope(HOST, { ...packet, kind: 'bot-state' })
+    expect(getDigibotProfileState(userId).tamers[userId].bits).toBe(50)
+
     useChatStore.getState().resetRoomChannels()
-    useChatStore.setState({ messages: [], activeChannelId: DIGIBOT_CHANNEL_ID })
+    const history = await host.pairwiseRatchets.encryptJson(GUEST, HOST, GUEST, {
+      kind: 'room-history',
+      messages: [{ id: 'after-legacy-snapshot', senderId: HOST, senderName: 'Host', channelId: 'general', timestamp: 1, content: 'Olá' }],
+    })
+    await guest.handleIncomingDirectEnvelope(HOST, { ...history, kind: 'room-history' })
+    expect(useChatStore.getState().messages.some(message => message.id === 'after-legacy-snapshot')).toBe(true)
   })
 
-  afterEach(() => {
-    vi.restoreAllMocks()
-    resetDigibotSpaceState(ROOM_ID)
+  it('recovers the most recent personal progress from saved rooms and reads it after restart', async () => {
+    const userId = 'u-saved-room-progress'
+    const legacyKey = 'lira_digibot_state_v1'
+    const profileKey = 'lira_digibot_profile_v1:' + userId
+    const oldTamer = { id: userId, name: 'Kari', bits: 45, lastCareAt: 600, inventory: { food_light: 1 } }
+    const latestTamer = {
+      ...oldTamer,
+      bits: 81,
+      lastCareAt: 800,
+      inventory: { food_light: 2 },
+      selectedDigimonUid: 'partner-1',
+      digimons: [{ uid: 'partner-1', speciesId: 13, level: 8, xp: 60, caughtAt: 150 }],
+      digidexIds: [13],
+    }
+    const original = JSON.stringify({
+      OLD: { updatedAt: 2_000, tamers: { [userId]: oldTamer } },
+      LATEST: { updatedAt: 1_000, tamers: { [userId]: latestTamer, other: { id: 'other', bits: 999 } } },
+    })
+    const disk = new Map([[legacyKey, original]])
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => disk.get(key) ?? null,
+      setItem: (key: string, value: string) => disk.set(key, value),
+    })
+
+    const { tamers } = getDigibotProfileState(userId)
+    expect(Object.keys(tamers)).toEqual([userId])
+    expect(tamers[userId]).toMatchObject(latestTamer)
+    expect(disk.get(legacyKey)).toBe(original)
+    expect(disk.has(profileKey)).toBe(true)
+
+    disk.delete(legacyKey)
+    vi.resetModules()
+    const { getDigibotProfileState: loadProfile } = await import('../../services/bots/digimonStore')
+    expect(loadProfile(userId).tamers[userId]).toMatchObject(latestTamer)
   })
 
-  it('syncs Digimons, Bits, inventory and DigiDex over E2EE during host transfer and keeps one executor', async () => {
-    const oldHostPm = new (PeerManager as any)()
-    const newHostPm = new (PeerManager as any)()
-    oldHostPm.peer = { id: HOST_PEER, destroyed: false }
-    oldHostPm.roomCode = ROOM_ID
-    oldHostPm.isHost = true
-    newHostPm.peer = { id: NEXT_HOST_PEER, destroyed: false }
-    newHostPm.roomCode = ROOM_ID
-    newHostPm.isHost = false
-
-    const keyOut = randomBytes(32)
-    const keyIn = randomBytes(32)
-    oldHostPm.pairwiseRatchets.initSession(NEXT_HOST_PEER, keyOut, keyIn)
-    newHostPm.pairwiseRatchets.initSession(HOST_PEER, keyIn, keyOut)
-
-    const rogueKeyOut = randomBytes(32)
-    const rogueKeyIn = randomBytes(32)
-    newHostPm.pairwiseRatchets.initSession(OTHER_PEER, rogueKeyIn, rogueKeyOut)
-
-    const packetsToNextHost: any[] = []
-    oldHostPm.connections.set(NEXT_HOST_PEER, {
-      open: true,
-      peer: NEXT_HOST_PEER,
-      send: (pkt: any) => packetsToNextHost.push(pkt),
+  it('uses a newer saved tick from another window before awarding more voice XP', async () => {
+    const userId = 'u-shared-window'
+    const profileKey = 'lira_digibot_profile_v1:' + userId
+    const disk = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => disk.get(key) ?? null,
+      setItem: (key: string, value: string) => disk.set(key, value),
     })
-
-    // 1. No dispositivo do host antigo, o jogador cria progresso no DigiBot
-    await processDigibotMessage({
-      roomId: ROOM_ID,
-      channelId: DIGIBOT_CHANNEL_ID,
-      messageId: 'ht-pick',
-      senderId: 'u-player-persist',
-      senderName: 'Kari',
-      content: '/pick patamon',
-      now: 1000,
-      rng: () => 0.5,
-      skipDescriptionFetch: true,
-    })
-    const hostState = getDigibotSpaceState(ROOM_ID)
-    hostState.tamers['u-player-persist'].bits = 240
-    hostState.tamers['u-player-persist'].inventory['digi_egg_hope'] = 1
-
     useGameStore.setState({
-      roomId: ROOM_ID,
-      isHost: true,
-      isOwner: true,
-      connectionHostId: HOST_PEER,
+      roomId: 'ROOM-B', isConnected: true,
+      localPlayer: { ...initialGame.localPlayer, gameId: userId, name: 'Tai', currentZoneId: 'zone-b' },
     })
+    await runPersonalDigibotCommand('/pick agumon', 1_000)
+    const saved = JSON.parse(disk.get(profileKey)!)
+    const tamer = saved.tamers[userId]
+    tamer.bits += 1
+    tamer.callMinutesTotal = 1
+    tamer.lastCallTickAt = 60_000
+    tamer.digimons[0].xp = 10
+    saved.updatedAt += 1
+    disk.set(profileKey, JSON.stringify(saved))
 
-    // Host envia estado criptografado ao futuro host
-    await oldHostPm.sendDigibotStateToPeer(NEXT_HOST_PEER)
-    expect(packetsToNextHost).toHaveLength(1)
-    expect(packetsToNextHost[0].type).toBe('E2EE_DIRECT_ENVELOPE')
-    expect(packetsToNextHost[0].payload.kind).toBe('bot-state')
-
-    // Simula dispositivo limpo do novo host antes de receber o pacote
-    resetDigibotSpaceState(ROOM_ID)
-    expect(Object.keys(getDigibotSpaceState(ROOM_ID).tamers)).toHaveLength(0)
-
-    // Pacote forjado de peer não-host deve ser ignorado
-    const roguePm = new (PeerManager as any)()
-    roguePm.peer = { id: OTHER_PEER, destroyed: false }
-    roguePm.pairwiseRatchets.initSession(NEXT_HOST_PEER, rogueKeyOut, rogueKeyIn)
-    const rogueEnvelope = await roguePm.pairwiseRatchets.encryptJson(NEXT_HOST_PEER, OTHER_PEER, NEXT_HOST_PEER, {
-      kind: 'bot-state',
-      roomId: ROOM_ID,
-      state: { tamers: { spoof: { id: 'spoof', name: 'Evil', bits: 9999 } }, updatedAt: 999999999 },
-    })
-    useGameStore.setState({ roomId: ROOM_ID, isHost: false, isOwner: false, connectionHostId: HOST_PEER })
-    await newHostPm.handleIncomingDirectEnvelope(OTHER_PEER, { ...rogueEnvelope, kind: 'bot-state' })
-    expect(getDigibotSpaceState(ROOM_ID).tamers['spoof']).toBeUndefined()
-
-    // Pacote autêntico do host restaura parceiro, Bits, inventário e DigiDex no dispositivo do novo host
-    await newHostPm.handleIncomingDirectEnvelope(HOST_PEER, packetsToNextHost[0].payload)
-    const synced = getDigibotSpaceState(ROOM_ID)
-    expect(synced.tamers['u-player-persist']?.bits).toBe(240)
-    expect(synced.tamers['u-player-persist']?.inventory['digi_egg_hope']).toBe(1)
-    expect(synced.tamers['u-player-persist']?.digimons).toHaveLength(1)
-    expect(synced.tamers['u-player-persist']?.digidexIds).toContain(13)
-
-    // 2. Transferência concluída: dono antigo fica na sala sem isHost (não executa), novo host assume
-    const sendChatSpy = vi.spyOn(PeerManager.getInstance(), 'sendChatMessage').mockImplementation(() => {})
-    const bcastSpy = vi.spyOn(PeerManager.getInstance(), 'broadcastDigibotState').mockImplementation(() => {})
-
-    useGameStore.setState({ roomId: ROOM_ID, isHost: false, isOwner: true })
-    await handleRoomChatMessageForBots({
-      id: 'after-transfer-old-owner',
-      senderId: 'u-player-persist',
-      senderName: 'Kari',
-      channelId: DIGIBOT_CHANNEL_ID,
-      content: '/info',
-      timestamp: 5000,
-    })
-    expect(sendChatSpy).not.toHaveBeenCalled()
-
-    useGameStore.setState({
-      roomId: ROOM_ID,
-      isHost: true,
-      isOwner: false,
-      localPlayer: { ...useGameStore.getState().localPlayer, id: HOST_PEER, gameId: 'u-newhost', name: 'NewHost' },
-      remotePlayers: {
-        'lira-HBOT-peer-kari': {
-          id: 'lira-HBOT-peer-kari',
-          gameId: 'u-player-persist',
-          name: 'Kari',
-          x: 0,
-          y: 0,
-          direction: 'down',
-          isMoving: false,
-          avatar: {} as any,
-          status: 'available',
-          lastUpdated: 5000,
-        },
-      },
-    })
-    await handleRoomChatMessageForBots({
-      id: 'after-transfer-new-host',
-      senderId: 'lira-HBOT-peer-kari',
-      senderName: 'Kari',
-      channelId: DIGIBOT_CHANNEL_ID,
-      content: '/info',
-      timestamp: 6000,
-    })
-    expect(sendChatSpy).toHaveBeenCalledTimes(1)
-    expect(sendChatSpy.mock.calls[0][0].botEmbed?.title).toContain('Patamon')
-    expect(bcastSpy).toHaveBeenCalledWith(ROOM_ID)
+    await runDigibotCallTickNow(80_000)
+    expect(getDigibotProfileState(userId).tamers[userId]).toMatchObject({ bits: 101, callMinutesTotal: 1 })
+    expect(getDigibotProfileState(userId).tamers[userId].digimons[0].xp).toBe(10)
   })
 })
