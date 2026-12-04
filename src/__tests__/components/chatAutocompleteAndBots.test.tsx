@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatDrawer } from '../../components/ChatDrawer'
 import { BotEmbedCard } from '../../components/chat/BotEmbedCard'
@@ -89,30 +89,56 @@ describe('Chat autocomplete (@ and /), BotEmbedCard, and BotsIntegrationsTab', (
     expect(input.value).toBe('oi @Bia ')
   })
 
-  it('filters and selects personal / commands with arrows, Tab, Escape, and click', () => {
-    render(<PersonalDigibotModal onClose={() => {}} />)
-    const input = screen.getByRole('textbox', { name: 'Comando do DigiBot' }) as HTMLInputElement
+  it('filters and selects / commands in ChatDrawer with arrows, Tab, Escape, and click', () => {
+    render(<ChatDrawer />)
+    const input = screen.getByPlaceholderText('Mensagem em #general...') as HTMLInputElement
 
     fireEvent.change(input, { target: { value: '/', selectionStart: 1 } })
     expect(screen.getByRole('listbox', { name: 'Comandos disponíveis' })).toBeTruthy()
-    expect(screen.getByRole('option', { name: /\/battle/i })).toBeTruthy()
-    expect(screen.getByRole('option', { name: /\/hint/i })).toBeTruthy()
+    expect(screen.getByRole('option', { name: /\/spotify/i })).toBeTruthy()
+    expect(screen.getByRole('option', { name: /\/tts/i })).toBeTruthy()
 
-    fireEvent.change(input, { target: { value: '/hi', selectionStart: 3 } })
-    expect(screen.getByRole('option', { name: /\/hint/i })).toBeTruthy()
-    expect(screen.queryByRole('option', { name: /\/battle/i })).toBeNull()
+    fireEvent.change(input, { target: { value: '/sp', selectionStart: 3 } })
+    expect(screen.getByRole('option', { name: /\/spotify/i })).toBeTruthy()
+    expect(screen.queryByRole('option', { name: /\/tts/i })).toBeNull()
 
     fireEvent.keyDown(input, { key: 'Tab' })
-    expect(input.value).toBe('/hint ')
+    expect(input.value).toBe('/spotify ')
 
-    fireEvent.change(input, { target: { value: '/an', selectionStart: 3 } })
+    fireEvent.change(input, { target: { value: '/t', selectionStart: 2 } })
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(screen.queryByRole('listbox', { name: 'Comandos disponíveis' })).toBeNull()
 
-    fireEvent.change(input, { target: { value: '/ha', selectionStart: 3 } })
-    fireEvent.click(screen.getByRole('option', { name: /\/hatch/i }))
-    expect(input.value).toBe('/hatch ')
+    fireEvent.change(input, { target: { value: '/tt', selectionStart: 3 } })
+    fireEvent.click(screen.getByRole('option', { name: /\/tts/i }))
+    expect(input.value).toBe('/tts ')
+  })
+
+  it('suggests and executes personal DigiBot commands in the chat', async () => {
+    render(<PersonalDigibotModal onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Chat', exact: true }))
+    const chat = screen.getByRole('region', { name: 'Chat do DigiBot' })
+    const input = within(chat).getByRole('textbox', { name: 'Comando do DigiBot' }) as HTMLInputElement
+
+    fireEvent.change(input, { target: { value: '/' } })
+    expect(within(chat).getByRole('option', { name: /\/battle/i })).toBeTruthy()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(within(chat).queryByRole('listbox')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Meus Digimons' })).toBeTruthy()
+
+    fireEvent.change(input, { target: { value: '/hi' } })
+    expect(within(chat).queryByRole('option', { name: /\/battle/i })).toBeNull()
+    fireEvent.keyDown(input, { key: 'Tab' })
+    expect(input.value).toBe('/hint ')
+
+    fireEvent.change(input, { target: { value: '/he' } })
+    fireEvent.click(within(chat).getByRole('option', { name: /\/help/i }))
+    expect(input.value).toBe('/help ')
+    fireEvent.click(within(chat).getByRole('button', { name: 'Enviar' }))
+    expect(input.value).toBe('')
+    expect(await within(within(chat).getByRole('log')).findByText('DigiBot no Lira — Comandos')).toBeTruthy()
   })
 
   it('renders BotEmbedCard actions and image error handling', () => {

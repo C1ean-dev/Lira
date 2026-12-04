@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   GitBranch,
   Layers,
-  Network,
   RotateCcw,
   Search,
   Sparkles,
@@ -36,23 +35,16 @@ import {
 import type { TamerProfile } from '../../../services/bots/digimonStore'
 import { CustomDropdown, type DropdownOption } from '../../common/CustomDropdown'
 import { Badge } from '../../ui/Badge'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '../../ui/Dialog'
 import { Input } from '../../ui/Input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/Tabs'
 import { DigimonSprite } from './DigibotRpgHelpers'
 import { DigimonVoxelStage } from './DigimonVoxelStage'
 import { hasInteractiveVoxelModel } from './voxel/voxelRegistry'
 
-export interface DigimonEvolutionGraphModalProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  initialTab?: 'graph' | 'catalog'
+export type DigimonGraphTab = 'graph' | 'catalog'
+
+interface DigimonEvolutionGraphExplorerProps {
+  initialTab?: DigimonGraphTab
   initialSpeciesId?: number
   tamer?: TamerProfile
   speciesList?: readonly DigimonSpecies[]
@@ -79,6 +71,8 @@ const MIN_ZOOM = 0.35
 const MAX_ZOOM = 1.6
 const BUTTON_ZOOM_STEP = 0.15
 const WHEEL_ZOOM_STEP = 0.1
+const RIGHT_MOUSE_BUTTON = 2
+const RIGHT_MOUSE_BUTTON_MASK = 2
 
 function clampZoom(value: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(value.toFixed(2))))
@@ -129,21 +123,13 @@ function resolveDefaultSpeciesId(
   return index.entries[0]?.species.id
 }
 
-export const DigimonEvolutionGraphModal: React.FC<DigimonEvolutionGraphModalProps> = (props) => {
-  if (!props.open) return null
-  return <DigimonEvolutionGraphModalBody {...props} />
-}
-
-const DigimonEvolutionGraphModalBody: React.FC<DigimonEvolutionGraphModalProps> = ({
-  open,
-  onOpenChange,
+export const DigimonEvolutionGraphExplorer: React.FC<DigimonEvolutionGraphExplorerProps> = ({
   initialTab = 'graph',
   initialSpeciesId,
   tamer,
   speciesList = DIGIMON_SPECIES,
   checkHasVoxelModel = hasInteractiveVoxelModel,
 }) => {
-  const titleId = useId()
   const markerPrefix = useId().replace(/:/g, '_')
 
   const graphIndex = useMemo(
@@ -169,14 +155,17 @@ const DigimonEvolutionGraphModalBody: React.FC<DigimonEvolutionGraphModalProps> 
     [graphIndex, initialSpeciesId, tamer]
   )
 
-  const [activeTab, setActiveTab] = useState<'graph' | 'catalog'>(initialTab)
+  const [activeTab, setActiveTab] = useState<DigimonGraphTab>(initialTab)
   const [graphMode, setGraphMode] = useState<'lineage' | 'component'>('lineage')
   const [lineageFocusId, setLineageFocusId] = useState<number | undefined>(defaultSpeciesId)
   const [selectedSpeciesId, setSelectedSpeciesId] = useState<number | undefined>(defaultSpeciesId)
   const [hoveredSpeciesId, setHoveredSpeciesId] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1)
   const [show3dPreview, setShow3dPreview] = useState(false)
+  const [isPanning, setIsPanning] = useState(false)
   const graphCanvasRef = useRef<HTMLDivElement | null>(null)
+  const panPointerRef = useRef<{ id: number; x: number; y: number } | null>(null)
+  const suppressPanContextMenuRef = useRef(false)
   const pendingZoomAnchorRef = useRef<{
     worldX: number
     worldY: number
@@ -339,6 +328,63 @@ const DigimonEvolutionGraphModalBody: React.FC<DigimonEvolutionGraphModalProps> 
     [graphLayout, activeHighlightId]
   )
 
+  const startGraphPan = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== RIGHT_MOUSE_BUTTON || !graphLayout || panPointerRef.current) return
+
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    panPointerRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
+    suppressPanContextMenuRef.current = true
+    setIsPanning(true)
+  }
+
+  const endGraphPan = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (panPointerRef.current?.id !== event.pointerId) return
+
+    panPointerRef.current = null
+    setIsPanning(false)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+  }
+
+  const moveGraphPan = (event: React.PointerEvent<HTMLDivElement>) => {
+    const pointer = panPointerRef.current
+    if (!pointer || pointer.id !== event.pointerId) return
+    if (!(event.buttons & RIGHT_MOUSE_BUTTON_MASK)) {
+      endGraphPan(event)
+      return
+    }
+
+    const canvas = event.currentTarget
+    canvas.scrollLeft += pointer.x - event.clientX
+    canvas.scrollTop += pointer.y - event.clientY
+    pointer.x = event.clientX
+    pointer.y = event.clientY
+  }
+
+  useEffect(() => {
+    if (activeTab !== 'graph') return
+
+    const resetContextMenu = () => {
+      suppressPanContextMenuRef.current = false
+    }
+    const handleContextMenu = (event: MouseEvent) => {
+      if (!suppressPanContextMenuRef.current || event.button !== RIGHT_MOUSE_BUTTON) return
+      event.preventDefault()
+      resetContextMenu()
+    }
+
+    // The browser can dispatch contextmenu outside the canvas after pointerup.
+    window.addEventListener('contextmenu', handleContextMenu, true)
+    window.addEventListener('pointerdown', resetContextMenu, true)
+    return () => {
+      window.removeEventListener('contextmenu', handleContextMenu, true)
+      window.removeEventListener('pointerdown', resetContextMenu, true)
+      resetContextMenu()
+    }
+  }, [activeTab])
+
   useEffect(() => {
     const el = graphCanvasRef.current
     if (!el || activeTab !== 'graph' || !graphLayout) return
@@ -381,47 +427,48 @@ const DigimonEvolutionGraphModalBody: React.FC<DigimonEvolutionGraphModalProps> 
     el.scrollTop = Math.max(0, anchor.worldY * zoom - anchor.cursorY)
   }, [zoom])
 
+  const summaryBadges = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Badge variant="amber" className="text-[10px]">
+        {graphIndex.speciesCount} disponíveis
+      </Badge>
+      <Badge variant="online" className="text-[10px]">
+        {graphIndex.voxel3dCount}/{graphIndex.speciesCount} Voxel 3D
+      </Badge>
+    </div>
+  )
+
+  const summaryContent = (
+    <>
+      <span>
+        Verificado no sistema: {graphIndex.speciesCount} espécies •{' '}
+        {graphIndex.connectedComponentsCount} teias/linhas ({graphIndex.totalRoutesCount} rotas) •{' '}
+        {graphIndex.isolatedCount} sem evolução
+        {tamer
+          ? ` • ${digidexSpeciesIds.size}/${graphIndex.speciesCount} na sua DigiDex`
+          : ''}
+      </span>
+      {graphIndex.unresolvedRoutes.length > 0 && (
+        <span className="inline-flex items-center gap-1 text-lira-amber font-semibold">
+          <AlertTriangle className="w-3 h-3" />
+          {graphIndex.unresolvedRoutes.length} rota(s) aguardando espécie destino
+        </span>
+      )}
+    </>
+  )
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        aria-labelledby={titleId}
-        overlayClassName="z-[110]"
-        className="z-[110] max-w-6xl w-[95vw] h-[88vh] max-h-[840px] flex flex-col p-4 gap-3 font-mono overflow-hidden"
-      >
-        <DialogHeader className="pr-10 shrink-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <DialogTitle id={titleId} className="flex items-center gap-2 text-base sm:text-lg">
-              <Network className="w-5 h-5 text-lira-amber shrink-0" />
-              <span>Digimons Disponíveis &amp; Grafos de Evolução</span>
-            </DialogTitle>
-            <Badge variant="amber" className="text-[10px]">
-              {graphIndex.speciesCount} disponíveis
-            </Badge>
-            <Badge variant="online" className="text-[10px]">
-              {graphIndex.voxel3dCount}/{graphIndex.speciesCount} Voxel 3D
-            </Badge>
-          </div>
-          <DialogDescription className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
-            <span>
-              Verificado no sistema: {graphIndex.speciesCount} espécies •{' '}
-              {graphIndex.connectedComponentsCount} teias/linhas ({graphIndex.totalRoutesCount} rotas) •{' '}
-              {graphIndex.isolatedCount} sem evolução
-              {tamer
-                ? ` • ${digidexSpeciesIds.size}/${graphIndex.speciesCount} na sua DigiDex`
-                : ''}
-            </span>
-            {graphIndex.unresolvedRoutes.length > 0 && (
-              <span className="inline-flex items-center gap-1 text-lira-amber font-semibold">
-                <AlertTriangle className="w-3 h-3" />
-                {graphIndex.unresolvedRoutes.length} rota(s) aguardando espécie destino
-              </span>
-            )}
-          </DialogDescription>
-        </DialogHeader>
+    <div className="flex flex-1 min-h-0 flex-col gap-3">
+      <div className="shrink-0 pb-2 border-b border-dashed border-lira-quiet space-y-1">
+        {summaryBadges}
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-mono text-lira-muted leading-relaxed">
+          {summaryContent}
+        </p>
+      </div>
 
         <Tabs
           value={activeTab}
-          onValueChange={(v) => setActiveTab(v as 'graph' | 'catalog')}
+          onValueChange={(v) => setActiveTab(v as DigimonGraphTab)}
           className="flex-1 min-h-0 flex flex-col"
         >
           <TabsList className="w-full sm:w-auto self-start shrink-0">
@@ -554,6 +601,11 @@ const DigimonEvolutionGraphModalBody: React.FC<DigimonEvolutionGraphModalProps> 
                   <span className="text-lira-muted/80 hidden sm:inline">
                     • Ctrl + Scroll: zoom
                   </span>
+                  {graphLayout && (
+                    <span className="text-lira-muted/80 hidden sm:inline">
+                      • Segure o botão direito e arraste
+                    </span>
+                  )}
                 </div>
                 {graphLayout && (
                   <span className="text-lira-ink font-semibold">
@@ -569,7 +621,14 @@ const DigimonEvolutionGraphModalBody: React.FC<DigimonEvolutionGraphModalProps> 
               <div
                 ref={graphCanvasRef}
                 data-testid="digimon-evolution-graph-canvas"
-                className="flex-1 min-h-[240px] overflow-auto rounded-xl border border-dashed border-lira-rule bg-lira-ground/80"
+                onPointerDown={startGraphPan}
+                onPointerMove={moveGraphPan}
+                onPointerUp={endGraphPan}
+                onPointerCancel={endGraphPan}
+                onLostPointerCapture={endGraphPan}
+                className={`flex-1 min-h-[240px] overflow-auto rounded-xl border border-dashed border-lira-rule bg-lira-ground/80 ${
+                  isPanning ? 'cursor-grabbing select-none' : ''
+                }`}
               >
                 {graphLayout ? (
                   <div
@@ -743,7 +802,7 @@ const DigimonEvolutionGraphModalBody: React.FC<DigimonEvolutionGraphModalProps> 
             {selectedEntry && (
               <div
                 data-testid="digimon-graph-inspector"
-                className="w-full lg:w-80 shrink-0 max-h-[42%] lg:max-h-none overflow-y-auto rounded-xl border border-lira-rule bg-lira-surface/50 p-3 space-y-3"
+                className="w-full lg:w-80 max-h-[42%] lg:max-h-none shrink-0 overflow-y-auto rounded-xl border border-lira-rule bg-lira-surface/50 p-3 space-y-3"
               >
                 <div className="flex items-start gap-2.5">
                   {show3dPreview && selectedEntry.hasVoxel3d ? (
@@ -936,7 +995,9 @@ const DigimonEvolutionGraphModalBody: React.FC<DigimonEvolutionGraphModalProps> 
             value="catalog"
             className="flex-1 min-h-0 flex flex-col gap-2.5 data-[state=inactive]:hidden"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 shrink-0">
+            <div
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 shrink-0"
+            >
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-lira-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <Input
@@ -995,7 +1056,9 @@ const DigimonEvolutionGraphModalBody: React.FC<DigimonEvolutionGraphModalProps> 
                   Nenhum Digimon encontrado para os filtros atuais.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                <div
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"
+                >
                   {filteredCatalogEntries.map((entry) => {
                     const sp = entry.species
                     const isOwned = ownedSpeciesIds.has(sp.id)
@@ -1110,7 +1173,6 @@ const DigimonEvolutionGraphModalBody: React.FC<DigimonEvolutionGraphModalProps> 
             </div>
           </TabsContent>
         </Tabs>
-      </DialogContent>
-    </Dialog>
+    </div>
   )
 }

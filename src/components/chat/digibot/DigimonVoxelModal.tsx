@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import React, { useRef, useState } from 'react'
 import { Rotate3d, X } from 'lucide-react'
 import type { DigimonSpecies } from '../../../services/bots/digimonCatalog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '../../ui/Dialog'
 import { DigimonVoxelStage, type VoxelActionTrigger } from './DigimonVoxelStage'
 import type { VoxelDigimonAction } from './voxel/agumonModel'
 
@@ -33,56 +33,53 @@ export const DigimonVoxelModal: React.FC<DigimonVoxelModalProps> = ({
 }) => {
   const [previewAction, setPreviewAction] = useState<VoxelActionTrigger | null>(null)
   const seqRef = useRef(0)
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  const returnFocusRef = useRef<HTMLElement | null>(null)
 
   const triggerPreview = (type: Exclude<VoxelDigimonAction, 'idle'>) => {
     seqRef.current += 1
     setPreviewAction({ type, id: seqRef.current })
   }
 
-  const content = (
-    <div
-      data-testid="digimon-voxel-modal"
-      className="fixed inset-0 z-[120] bg-lira-ground/90 flex flex-col items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        className="relative max-w-lg w-full flex flex-col items-center gap-3"
-        onClick={(e) => e.stopPropagation()}
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent
+        data-testid="digimon-voxel-modal"
+        className="z-[128] flex w-[calc(100%-2rem)] max-w-lg flex-col items-center gap-3 border-0 bg-transparent p-0"
+        overlayClassName="z-[127] bg-lira-ground/90"
+        hideCloseButton
+        onOpenAutoFocus={() => {
+          const activeElement = document.activeElement
+          returnFocusRef.current = activeElement instanceof HTMLElement ? activeElement : null
+        }}
+        onCloseAutoFocus={(event) => {
+          const previousFocus = returnFocusRef.current
+          if (!previousFocus?.isConnected) return
+          event.preventDefault()
+          previousFocus.focus({ preventScroll: true })
+        }}
       >
         <div className="w-full flex items-center justify-between gap-2 text-lira-ink px-1">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="font-display font-bold text-sm text-lira-ink truncate">
+              <DialogTitle className="text-sm text-lira-ink truncate">
                 {species.name}
-              </span>
+              </DialogTitle>
               <span className="text-[10px] font-mono text-lira-muted">
                 {species.stage} • {species.attribute}
               </span>
             </div>
-            <div className="flex items-center gap-1 text-[10px] text-lira-accent mt-0.5">
+            <DialogDescription className="flex items-center gap-1 text-[10px] text-lira-accent mt-0.5">
               <Rotate3d className="w-3 h-3 shrink-0" />
               <span>Arraste para girar o modelo 3D</span>
-            </div>
+            </DialogDescription>
           </div>
-          <button
+          <DialogClose
             type="button"
             aria-label="Fechar visualização 3D"
-            onClick={onClose}
             className="p-1.5 rounded-lg bg-lira-surface hover:border-lira-accent border border-lira-rule text-lira-ink transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
-          </button>
+          </DialogClose>
         </div>
 
         <div className="w-[min(82vw,420px)] h-[min(82vw,420px)]">
@@ -109,10 +106,7 @@ export const DigimonVoxelModal: React.FC<DigimonVoxelModalProps> = ({
             </button>
           ))}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
-
-  if (typeof document === 'undefined') return content
-  return createPortal(content, document.body)
 }
