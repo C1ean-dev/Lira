@@ -331,9 +331,9 @@ As silhuetas e os acessórios foram revisados com base nas ilustrações da [enc
 - [x] `#67` **MegaGargomon** (`Mega` • `Vaccine`) — slug: `Saint_Galgomon` *(mecha pesado oliva com viseira canina, manoplas armadas, saídas no peito e mísseis com faces nos ombros; especial: Burst Shot)*
 
 #### Linha Renamon
-- [x] `#68` **Renamon** (`Rookie` • `Data`) — slug: `Renamon` *(raposa dourada esguia com gola branca, cauda volumosa e manoplas violetas marcadas com yin-yang; especial: Diamond Storm)*
-- [x] `#69` **Kyubimon** (`Champion` • `Data`) — slug: `Kyubimon` *(raposa quadrúpede com nove caudas em leque, chamas azuis nas patas e cordão vermelho e branco; especial: Fox Tail Inferno)*
-- [x] `#70` **Taomon** (`Ultimate` • `Data`) — slug: `Taomon` *(mago Onmyoji com túnica clara de mangas largas, máscara de raposa, emblema yin-yang e pincel cerimonial; especial: Talisman of Light)*
+- [x] `#68` **Renamon** (`Rookie` • `Data`) — slug: `Renamon` *(raposa esguia de pelagem amarela, gola e patas brancas, marcas violetas nas coxas, manoplas violetas e cauda larga com ponta branca; especial: Diamond Storm)*
+- [x] `#69` **Kyubimon** (`Champion` • `Data`) — slug: `Kyubimon` *(raposa dourada quadrúpede com olhos rosados, símbolo yin-yang na testa, laço trançado vermelho e branco e nove caudas volumosas em leque, com chamas azuis nas patas e nas pontas; especial: Fox Tail Inferno)*
+- [x] `#70` **Taomon** (`Ultimate` • `Data`) — slug: `Taomon` *(mago Onmyoji com chapéu alto escuro, rosto dourado de raposa, ombreiras pontudas, mangas longas, yin-yang no peito, bordado dourado e pincel cerimonial; especial: Talisman of Light)*
 - [x] `#71` **Sakuyamon** (`Mega` • `Data`) — slug: `Sakuyamon` *(sacerdotisa de armadura dourada, elmo de raposa, quatro tubos no cinto e cajado Kongou Shakujou; especial: Amethyst Mandala)*
 
 ---
