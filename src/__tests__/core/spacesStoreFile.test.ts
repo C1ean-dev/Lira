@@ -1,9 +1,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   deleteSpace,
+  compressSpaceMapForExport,
   getSpacesDirectory,
   importLegacySpaces,
   readSpaceMap,
@@ -82,6 +84,9 @@ describe('electron/spacesStoreFile', () => {
 
     const loadedMap = await readSpaceMap(dataDir, 'space-alpha')
     expect(loadedMap).toEqual(mapData)
+    const exported = JSON.parse(gunzipSync(compressSpaceMapForExport(saved, mapData)).toString('utf8'))
+    expect(exported.space).not.toHaveProperty('roomCode')
+    expect(exported.space.mapData).toEqual(mapData)
   })
 
   it('updates metadata in index.json without rewriting the compressed map file', async () => {
@@ -141,6 +146,7 @@ describe('electron/spacesStoreFile', () => {
     // 1. First read migrates legacy nativeSpaces.json into spaces/ and preserves unreadable records.
     const first = await readSpacesIndex(dataDir)
     expect(first.spaces.map((s) => s.id)).toEqual(['space-exgc3j0'])
+    expect(first.spaces[0].roomCode).toBe('')
     expect(first.unreadableRecords).toHaveLength(1)
     expect(fs.existsSync(legacyPath)).toBe(true)
 

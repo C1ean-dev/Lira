@@ -11,26 +11,24 @@ import {
 } from '../../services/bots/digimonCooldowns'
 import {
   createCaughtDigimon,
-  getDigibotSpaceState,
+  getDigibotProfileState,
   getDigibotStateVersion,
   getOrCreateTamer,
-  importDigibotSpaceState,
   registerDigimonCatch,
-  resetDigibotSpaceState,
-  saveDigibotSpaceState,
+  resetDigibotProfileState,
+  saveDigibotProfileState,
   subscribeDigibotState,
-  clearDigibotSpaceSpawn,
 } from '../../services/bots/digimonStore'
 
 describe('digimonCooldowns & reactive store notifications', () => {
-  const ROOM_ID = 'ROOM-COOLDOWN-TEST'
+  const USER_ID = 'u-1'
 
   beforeEach(() => {
-    resetDigibotSpaceState(ROOM_ID)
+    resetDigibotProfileState(USER_ID)
   })
 
   it('computes care, event, and anomaly cooldowns accurately', () => {
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState(USER_ID)
     const tamer = getOrCreateTamer(state, 'u-1', 'Tai')
     const now = 1_000_000
 
@@ -92,7 +90,7 @@ describe('digimonCooldowns & reactive store notifications', () => {
   })
 
   it('maps commands and aliases to their cooldown entries and ignores non-cooldown commands', () => {
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState(USER_ID)
     const tamer = getOrCreateTamer(state, 'u-1', 'Tai')
     const now = 2_000_000
     tamer.lastCareAt = now - 5_000
@@ -147,32 +145,22 @@ describe('digimonCooldowns & reactive store notifications', () => {
     expect(formatCooldownLabel(300_000)).toBe('5:00')
   })
 
-  it('notifies subscribers on save, import, clearSpawn, and reset', () => {
+  it('notifies subscribers when personal progress is saved or reset', () => {
     const listener = vi.fn()
     const unsubscribe = subscribeDigibotState(listener)
     const v0 = getDigibotStateVersion()
 
-    const state = getDigibotSpaceState(ROOM_ID)
-    getOrCreateTamer(state, 'u-sub', 'Matt').bits = 50
-    saveDigibotSpaceState(ROOM_ID, state)
+    const state = getDigibotProfileState(USER_ID)
+    getOrCreateTamer(state, USER_ID, 'Matt').bits = 50
+    saveDigibotProfileState(USER_ID, state)
     expect(listener).toHaveBeenCalledTimes(1)
     expect(getDigibotStateVersion()).toBe(v0 + 1)
 
-    clearDigibotSpaceSpawn(ROOM_ID)
+    resetDigibotProfileState(USER_ID)
     expect(listener).toHaveBeenCalledTimes(2)
 
-    const imported = importDigibotSpaceState(ROOM_ID, {
-      ...state,
-      updatedAt: state.updatedAt + 100,
-    })
-    expect(imported).toBe(true)
-    expect(listener).toHaveBeenCalledTimes(3)
-
-    resetDigibotSpaceState(ROOM_ID)
-    expect(listener).toHaveBeenCalledTimes(4)
-
     unsubscribe()
-    saveDigibotSpaceState(ROOM_ID, getDigibotSpaceState(ROOM_ID))
-    expect(listener).toHaveBeenCalledTimes(4)
+    saveDigibotProfileState(USER_ID, getDigibotProfileState(USER_ID))
+    expect(listener).toHaveBeenCalledTimes(2)
   })
 })

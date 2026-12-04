@@ -56,7 +56,7 @@ import {
   consumeInventoryItem,
   createCaughtDigimon,
   dedigivolveSelectedDigimon,
-  getDigibotSpaceState,
+  getDigibotProfileState,
   getDigimonRecoveryRemainingMs,
   getOrCreateTamer,
   getSelectedDigimon,
@@ -66,9 +66,9 @@ import {
   isDigimonLocked,
   registerDigimonCatch,
   rollDigimonIvs,
-  saveDigibotSpaceState,
+  saveDigibotProfileState,
   type CaughtDigimon,
-  type DigibotSpaceState,
+  type DigibotProfileState,
   type DigimonXpGainResult,
   type TamerProfile,
   type WildDigimonSpawn,
@@ -494,7 +494,7 @@ function buildBattleEmbed(battle: ActiveAnomalyBattle, tamerName: string, turnLo
   }
 }
 
-function clearBattlesForSpawn(state: DigibotSpaceState, spawnId: string): void {
+function clearBattlesForSpawn(state: DigibotProfileState, spawnId: string): void {
   for (const profile of Object.values(state.tamers)) {
     if (profile.activeBattle?.spawnId === spawnId) {
       profile.activeBattle = undefined
@@ -615,11 +615,9 @@ function feedDigimonWithItem(
 }
 
 export interface ProcessDigibotInput {
-  roomId?: string | null
   channelId: string
   messageId: string
   senderId: string
-  tamerId?: string
   senderName: string
   content: string
   mentions?: ChatMention[]
@@ -629,12 +627,12 @@ export interface ProcessDigibotInput {
 }
 
 export async function processDigibotMessage(input: ProcessDigibotInput): Promise<ChatMessage[]> {
-  if (!rememberProcessedMessage(input.messageId)) return []
+  if (!rememberProcessedMessage(`${input.senderId}:${input.messageId}`)) return []
 
   const now = input.now ?? Date.now()
   const rng = input.rng ?? Math.random
-  const resolvedTamerId = input.tamerId || input.senderId
-  const state: DigibotSpaceState = getDigibotSpaceState(input.roomId)
+  const resolvedTamerId = input.senderId
+  const state: DigibotProfileState = getDigibotProfileState(resolvedTamerId)
   const tamer = getOrCreateTamer(state, resolvedTamerId, input.senderName)
   const replyTarget: BotMentionTarget = { id: resolvedTamerId, name: input.senderName }
   const replies: ChatMessage[] = []
@@ -668,7 +666,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           replyTarget
         )
       )
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       return replies
     }
 
@@ -715,7 +713,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               {
                 name: 'Anomalias Digitais',
                 value:
-                  'Anomalias surgem no canal (`/anomaly` ou atividade no chat) com nível escalado pelo seu time. Batalhe com `/battle` (bloqueado se Estresse ≥ 80 ou descansando) para ganhar **+25 a +75 Bits**, **+15 a +35 XP bônus** e drops, gerando **+50 Estresse** ao final. Derrota coloca o time em **recuperação (5 min)** e fugir bloqueia novas batalhas por **5 min**.',
+                  'Anomalias surgem no seu Digivice com `/anomaly` ou por atividade no DigiBot com nível escalado pelo seu time. Batalhe com `/battle` (bloqueado se Estresse ≥ 80 ou descansando) para ganhar **+25 a +75 Bits**, **+15 a +35 XP bônus** e drops, gerando **+50 Estresse** ao final. Derrota coloca o time em **recuperação (5 min)** e fugir bloqueia novas batalhas por **5 min**.',
                 inline: false,
               },
             ],
@@ -730,7 +728,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           replyTarget
         )
       )
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       return replies
     }
 
@@ -766,7 +764,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           replyTarget
         )
       )
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       return replies
     }
 
@@ -782,7 +780,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
@@ -849,7 +847,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           replyTarget
         )
       )
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       return replies
     }
 
@@ -864,7 +862,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const species = findDigimonSpeciesByName(args)
@@ -878,7 +876,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const { ivs, ivPercent } = rollDigimonIvs(rng)
@@ -886,7 +884,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       registerDigimonCatch(tamer, starter)
       tamer.starterClaimed = true
       tamer.bits += 100
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
 
       replies.push(
         makeBotReply(
@@ -912,13 +910,13 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(
             input.channelId,
-            `Já há uma Anomalia Digital ativa no canal! Use \`/battle\` para enfrentá-la com seu time ou \`/hint\` para dica tática.`,
+            `Já há uma Anomalia Digital ativa! Use \`/battle\` para enfrentá-la com seu time ou \`/hint\` para dica tática.`,
             buildAnomalyEmbed(state.activeSpawn, existingSpecies),
             now + 1,
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       if (now - state.lastManualSpawnAt < MANUAL_SPAWN_COOLDOWN_MS) {
@@ -932,7 +930,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const referenceLevel = getReferenceTeamLevel(state, tamer)
@@ -941,7 +939,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       state.lastSpawnAt = now
       state.lastManualSpawnAt = now
       state.messageCounter = 0
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       const description = input.skipDescriptionFetch ? null : await fetchDigimonDescription(species.apiId)
       replies.push(makeBotReply(input.channelId, '', buildAnomalyEmbed(spawn, species, description), now + 1))
       return replies
@@ -952,13 +950,13 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(
             input.channelId,
-            `Não há nenhuma Anomalia Digital ativa agora. Converse no canal ou use \`/anomaly\`.`,
+            `Não há nenhuma Anomalia Digital ativa agora. Continue usando o DigiBot ou execute \`/anomaly\`.`,
             undefined,
             now + 1,
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const species = getDigimonSpeciesById(state.activeSpawn.speciesId)!
@@ -993,13 +991,13 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(
             input.channelId,
-            `Não há nenhuma Anomalia Digital no canal agora. Use \`/anomaly\` para rastrear uma!`,
+            `Não há nenhuma Anomalia Digital ativa agora. Use \`/anomaly\` para rastrear uma!`,
             undefined,
             now + 1,
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
@@ -1019,14 +1017,14 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
       const parsed = parseBattleTurnInput(command, args)
       if (parsed.error) {
         replies.push(makeBotReply(input.channelId, parsed.error, undefined, now + 1, replyTarget))
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
@@ -1041,7 +1039,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               replyTarget
             )
           )
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           return replies
         }
 
@@ -1057,7 +1055,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               replyTarget
             )
           )
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           return replies
         }
 
@@ -1065,12 +1063,12 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         if (selectedForBattle) {
           const selectedBattleSpecies = getDigimonSpeciesById(selectedForBattle.speciesId)!
           if (isDigimonLocked(selectedForBattle, now)) {
-            saveDigibotSpaceState(input.roomId, state)
+            saveDigibotProfileState(resolvedTamerId, state)
             replies.push(buildLockedDigimonReply(input.channelId, selectedForBattle, selectedBattleSpecies, now, replyTarget))
             return replies
           }
           if (selectedForBattle.stress >= 80) {
-            saveDigibotSpaceState(input.roomId, state)
+            saveDigibotProfileState(resolvedTamerId, state)
             replies.push(
               makeBotReply(
                 input.channelId,
@@ -1086,7 +1084,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
 
         const createdBattle = createAnomalyBattle(spawn, targetSpecies, tamer, now)
         if (createdBattle.party.length === 0) {
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           replies.push(
             makeBotReply(
               input.channelId,
@@ -1101,7 +1099,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
 
         tamer.activeBattle = createdBattle
         if (!parsed.action) {
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           replies.push(
             makeBotReply(
               input.channelId,
@@ -1116,7 +1114,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       }
 
       if (!parsed.action) {
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(
           makeBotReply(
             input.channelId,
@@ -1131,7 +1129,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
 
       const result = executeBattleTurn(tamer.activeBattle, parsed.action, rng)
       if (result.error) {
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(makeBotReply(input.channelId, result.error, undefined, now + 1, replyTarget))
         return replies
       }
@@ -1139,7 +1137,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       if (result.outcome === 'fled') {
         tamer.activeBattle = undefined
         tamer.battleCooldownUntil = now + BATTLE_FLEE_COOLDOWN_MS
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(
           makeBotReply(
             input.channelId,
@@ -1164,7 +1162,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         }
         state.activeSpawn = null
         clearBattlesForSpawn(state, spawn.spawnId)
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(
           makeBotReply(
             input.channelId,
@@ -1225,7 +1223,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         if (droppedItem) {
           addInventoryItem(tamer, droppedItem.id, 1)
         }
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
 
         const lines: string[] = [
           ...result.turnLog,
@@ -1275,7 +1273,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       }
 
       tamer.activeBattle = result.battle
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       replies.push(
         makeBotReply(
           input.channelId,
@@ -1299,7 +1297,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
@@ -1323,7 +1321,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
@@ -1337,7 +1335,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
@@ -1359,7 +1357,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         now,
       })
       const { isNewDex } = registerDigimonCatch(tamer, hatched)
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
 
       const slotIdx = tamer.digimons.length
       replies.push(
@@ -1397,7 +1395,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const pageArg = Number.parseInt(args, 10)
@@ -1418,7 +1416,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(input.channelId, `Nenhum Digimon encontrado para "${args}".`, undefined, now + 1, replyTarget)
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
@@ -1445,7 +1443,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           replyTarget
         )
       )
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       return replies
     }
 
@@ -1461,13 +1459,13 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const chosen = tamer.digimons[num - 1]
       const species = getDigimonSpeciesById(chosen.speciesId)!
       tamer.selectedDigimonUid = chosen.uid
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       replies.push(
         makeBotReply(
           input.channelId,
@@ -1492,7 +1490,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const { digimon, index } = resolved
@@ -1559,7 +1557,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           replyTarget
         )
       )
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       return replies
     }
 
@@ -1587,7 +1585,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
@@ -1615,7 +1613,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           replyTarget
         )
       )
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       return replies
     }
 
@@ -1625,12 +1623,12 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(input.channelId, `Selecione um Digimon primeiro com \`/select <nº>\`.`, undefined, now + 1, replyTarget)
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       if (isDigimonLocked(resolved.digimon, now)) {
         const lockedSpecies = getDigimonSpeciesById(resolved.digimon.speciesId)!
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(buildLockedDigimonReply(input.channelId, resolved.digimon, lockedSpecies, now, replyTarget))
         return replies
       }
@@ -1638,17 +1636,17 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(input.channelId, `Informe um apelido ou \`reset\`. Ex.: \`/nickname Relâmpago\`.`, undefined, now + 1, replyTarget)
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const species = getDigimonSpeciesById(resolved.digimon.speciesId)!
       if (args.toLowerCase() === 'reset') {
         resolved.digimon.nickname = undefined
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(makeBotReply(input.channelId, `Apelido de **${species.name}** removido.`, undefined, now + 1, replyTarget))
       } else {
         resolved.digimon.nickname = args.slice(0, 24)
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(
           makeBotReply(
             input.channelId,
@@ -1673,7 +1671,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const num = Number.parseInt(args, 10)
@@ -1687,7 +1685,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const [removed] = tamer.digimons.splice(num - 1, 1)
@@ -1696,7 +1694,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         tamer.selectedDigimonUid = tamer.digimons[0]?.uid
       }
       tamer.bits += 15
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       replies.push(
         makeBotReply(
           input.channelId,
@@ -1710,26 +1708,24 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
     }
 
     if (command === 'ranking') {
-      const list = Object.values(state.tamers)
-        .sort((a, b) => b.digidexIds.length - a.digidexIds.length || b.digimons.length - a.digimons.length)
-        .slice(0, 10)
-      const lines = list.length
-        ? list.map((t, idx) => `**${idx + 1}.** ${t.name} — ${t.digidexIds.length} dex • ${t.digimons.length} Digimon • ${t.bits} Bits`)
-        : ['Nenhum Digiescolhido capturou Digimons ainda.']
       replies.push(
         makeBotReply(
           input.channelId,
           '',
           {
-            title: 'Ranking da Sala — DigiBot',
-            description: lines.join('\n'),
+            title: 'Meu progresso no DigiBot',
+            fields: [
+              { name: 'DigiDex', value: String(tamer.digidexIds.length), inline: true },
+              { name: 'Parceiros', value: String(tamer.digimons.length), inline: true },
+              { name: 'Bits', value: String(tamer.bits), inline: true },
+            ],
             color: BOT_ACCENT_COLOR,
           },
           now + 1,
           replyTarget
         )
       )
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       return replies
     }
 
@@ -1746,7 +1742,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
@@ -1795,7 +1791,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           replyTarget
         )
       )
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       return replies
     }
 
@@ -1805,7 +1801,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(input.channelId, `Você precisa de um Digimon selecionado primeiro (\`/start\` ou \`/select <nº>\`).`, undefined, now + 1, replyTarget)
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const species = getDigimonSpeciesById(selected.speciesId)!
@@ -1841,12 +1837,12 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
       if (isDigimonLocked(selected, now)) {
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(buildLockedDigimonReply(input.channelId, selected, species, now, replyTarget))
         return replies
       }
@@ -1856,7 +1852,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(input.channelId, `Aguarde **${waitLabel}** antes de cuidar do seu Digimon novamente.`, undefined, now + 1, replyTarget)
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
@@ -1865,7 +1861,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         if (subArg) {
           const foodItem = findFoodItem(subArg)
           if (!foodItem) {
-            saveDigibotSpaceState(input.roomId, state)
+            saveDigibotProfileState(resolvedTamerId, state)
             replies.push(
               makeBotReply(
                 input.channelId,
@@ -1878,7 +1874,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             return replies
           }
           if (!consumeInventoryItem(tamer, foodItem.id)) {
-            saveDigibotSpaceState(input.roomId, state)
+            saveDigibotProfileState(resolvedTamerId, state)
             replies.push(
               makeBotReply(
                 input.channelId,
@@ -1894,7 +1890,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         } else {
           const ownedFoods = DIGIBOT_FOOD_ITEMS.filter((item) => (tamer.inventory[item.id] ?? 0) > 0)
           if (ownedFoods.length === 0) {
-            saveDigibotSpaceState(input.roomId, state)
+            saveDigibotProfileState(resolvedTamerId, state)
             replies.push(
               makeBotReply(
                 input.channelId,
@@ -1910,7 +1906,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             consumeInventoryItem(tamer, ownedFoods[0].id)
             messageText = feedDigimonWithItem(tamer, selected, species, ownedFoods[0], now)
           } else {
-            saveDigibotSpaceState(input.roomId, state)
+            saveDigibotProfileState(resolvedTamerId, state)
             replies.push(
               makeBotReply(
                 input.channelId,
@@ -1939,7 +1935,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         }
       } else if (action === 'descansar' || action === 'rest') {
         if (tamer.activeBattle?.party.some((member) => member.uid === selected.uid)) {
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           replies.push(
             makeBotReply(
               input.channelId,
@@ -1969,7 +1965,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         messageText = `Ação inválida. Use \`/care alimentar [comida]\`, \`/care descansar\` ou \`/care carinho\`.`
       }
 
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       replies.push(makeBotReply(input.channelId, messageText, undefined, now + 1, replyTarget))
       return replies
     }
@@ -1980,7 +1976,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(input.channelId, `Você precisa de um Digimon selecionado primeiro (\`/start\` ou \`/select <nº>\`).`, undefined, now + 1, replyTarget)
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const species = getDigimonSpeciesById(selected.speciesId)!
@@ -2014,18 +2010,18 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
       if (isDigimonLocked(selected, now)) {
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(buildLockedDigimonReply(input.channelId, selected, species, now, replyTarget))
         return replies
       }
 
       if (selected.trainingCharges <= 0) {
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(
           makeBotReply(
             input.channelId,
@@ -2039,7 +2035,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       }
 
       if (selected.stress >= 100) {
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(
           makeBotReply(
             input.channelId,
@@ -2055,7 +2051,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       const statCap = getStatTrainingCap(selected, statArg)
       const currentTrained = selected.trainedStats[statArg] ?? 0
       if (currentTrained >= statCap) {
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(
           makeBotReply(
             input.channelId,
@@ -2080,7 +2076,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         adjustBond(selected, -6)
       }
 
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
 
       const warningLine = overloaded
         ? `\n**Sobrecarga!** Você forçou demais seu Digimon — **Erro de Cuidado +1** (total: ${selected.careMistakes}, Sombra +14, Estresse ${selected.stress}/100).`
@@ -2112,17 +2108,17 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
 
       if (requestedInstanceId || (Number.isFinite(choiceNum) && choiceNum >= 1 && choiceNum <= 3)) {
         if (!tamer.pendingEvent) {
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           replies.push(makeBotReply(input.channelId, `Este micro-evento já foi respondido ou expirou. Use \`/event\` para gerar um novo.`, undefined, now + 1, replyTarget))
           return replies
         }
         if (requestedInstanceId && tamer.pendingEvent.instanceId !== requestedInstanceId) {
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           replies.push(makeBotReply(input.channelId, `Este micro-evento já foi substituído por outro ou expirou.`, undefined, now + 1, replyTarget))
           return replies
         }
         if (!Number.isFinite(choiceNum) || choiceNum < 1 || choiceNum > 3) {
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           replies.push(makeBotReply(input.channelId, `Escolha inválida. Informe \`1\`, \`2\` ou \`3\`.`, undefined, now + 1, replyTarget))
           return replies
         }
@@ -2132,19 +2128,19 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         const targetDigimon = tamer.digimons.find((d) => d.uid === pending.digimonUid)
         if (targetDigimon && isDigimonLocked(targetDigimon, now)) {
           const lockedSpecies = getDigimonSpeciesById(targetDigimon.speciesId)!
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           replies.push(buildLockedDigimonReply(input.channelId, targetDigimon, lockedSpecies, now, replyTarget))
           return replies
         }
         tamer.pendingEvent = undefined
 
         if (!ev) {
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           replies.push(makeBotReply(input.channelId, `Evento expirado. Use \`/event\` para gerar um novo.`, undefined, now + 1, replyTarget))
           return replies
         }
         if (!targetDigimon) {
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           replies.push(makeBotReply(input.channelId, `O parceiro vinculado a este micro-evento não está mais no seu Digivice.`, undefined, now + 1, replyTarget))
           return replies
         }
@@ -2158,7 +2154,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         if (choice.bits) tamer.bits += choice.bits
 
         const xpResult = choice.xp ? grantDigimonXp(tamer, targetDigimon, choice.xp, now, { bypassCooldown: true }) : null
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
 
         const bonuses: string[] = []
         if (choice.xp) bonuses.push(`+${choice.xp} XP`)
@@ -2203,7 +2199,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               replyTarget
             )
           )
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           return replies
         }
         tamer.pendingEvent = undefined
@@ -2214,12 +2210,12 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(input.channelId, `Você precisa de um Digimon selecionado para participar de micro-eventos.`, undefined, now + 1, replyTarget)
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const species = getDigimonSpeciesById(selected.speciesId)!
       if (isDigimonLocked(selected, now)) {
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(buildLockedDigimonReply(input.channelId, selected, species, now, replyTarget))
         return replies
       }
@@ -2229,7 +2225,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(input.channelId, `Aguarde ${waitSec}s antes de iniciar outro micro-evento.`, undefined, now + 1, replyTarget)
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
@@ -2237,7 +2233,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       const instanceId = `ev-${Math.random().toString(36).slice(2, 8)}`
       tamer.pendingEvent = { instanceId, eventId: ev.id, digimonUid: selected.uid, createdAt: now }
       tamer.lastEventAt = now
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       replies.push(buildMicroEventReply(input.channelId, ev, instanceId, formatDigimonDisplayName(species, selected), now + 1, replyTarget))
       return replies
     }
@@ -2268,7 +2264,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           replyTarget
         )
       )
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       return replies
     }
 
@@ -2278,7 +2274,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(input.channelId, `Item não encontrado. Veja os IDs disponíveis em \`/shop\`.`, undefined, now + 1, replyTarget)
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       if (tamer.bits < item.price) {
@@ -2291,13 +2287,13 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
       tamer.bits -= item.price
       addInventoryItem(tamer, item.id, 1)
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       replies.push(
         makeBotReply(
           input.channelId,
@@ -2341,14 +2337,14 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(input.channelId, `Selecione um Digimon primeiro com \`/select <nº>\`.`, undefined, now + 1, replyTarget)
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const species = getDigimonSpeciesById(selected.speciesId)!
       const norm = normalizeDigimonName(args)
 
       if (norm && isDigimonLocked(selected, now)) {
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(buildLockedDigimonReply(input.channelId, selected, species, now, replyTarget))
         return replies
       }
@@ -2377,20 +2373,20 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
       if (norm === 'remover' || norm === 'unequip') {
         if (!selected.equippedCatalyst) {
           replies.push(makeBotReply(input.channelId, `Nenhum catalisador equipado em **${species.name}**.`, undefined, now + 1, replyTarget))
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           return replies
         }
         const prev = selected.equippedCatalyst
         selected.equippedCatalyst = undefined
         addInventoryItem(tamer, prev, 1)
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(makeBotReply(input.channelId, `Catalisador removido e devolvido à sua mochila.`, undefined, now + 1, replyTarget))
         return replies
       }
@@ -2406,7 +2402,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       if (item?.kind === 'food') {
@@ -2414,7 +2410,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           replies.push(
             makeBotReply(input.channelId, `Você não possui **${item.name}** na mochila. Compre em \`/shop\`.`, undefined, now + 1, replyTarget)
           )
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           return replies
         }
         if (tamer.lastCareAt > 0 && now - tamer.lastCareAt < CARE_COOLDOWN_MS) {
@@ -2422,12 +2418,12 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           replies.push(
             makeBotReply(input.channelId, `Aguarde **${waitLabel}** antes de cuidar do seu Digimon novamente.`, undefined, now + 1, replyTarget)
           )
-          saveDigibotSpaceState(input.roomId, state)
+          saveDigibotProfileState(resolvedTamerId, state)
           return replies
         }
         consumeInventoryItem(tamer, item.id)
         const feedMsg = feedDigimonWithItem(tamer, selected, species, item, now)
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(makeBotReply(input.channelId, feedMsg, undefined, now + 1, replyTarget))
         return replies
       }
@@ -2435,7 +2431,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(
           makeBotReply(input.channelId, `Você não possui esse item na mochila. Compre em \`/shop\`.`, undefined, now + 1, replyTarget)
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
 
@@ -2444,7 +2440,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         selected.highStressTicks = 0
         adjustBond(selected, 10)
         selected.careMistakes = Math.max(0, selected.careMistakes - 1)
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(
           makeBotReply(
             input.channelId,
@@ -2464,7 +2460,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       if (item.emotionBoost) {
         applyEmotionDelta(selected, item.emotionBoost)
       }
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
       replies.push(
         makeBotReply(
           input.channelId,
@@ -2481,7 +2477,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       const preSelected = getSelectedDigimon(tamer)
       if (preSelected && isDigimonLocked(preSelected, now)) {
         const preSpecies = getDigimonSpeciesById(preSelected.speciesId)!
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         replies.push(buildLockedDigimonReply(input.channelId, preSelected, preSpecies, now, replyTarget))
         return replies
       }
@@ -2496,12 +2492,12 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             replyTarget
           )
         )
-        saveDigibotSpaceState(input.roomId, state)
+        saveDigibotProfileState(resolvedTamerId, state)
         return replies
       }
       const fromSpecies = getDigimonSpeciesById(result.fromSpeciesId)!
       const toSpecies = getDigimonSpeciesById(result.toSpeciesId)!
-      saveDigibotSpaceState(input.roomId, state)
+      saveDigibotProfileState(resolvedTamerId, state)
 
       replies.push(
         makeBotReply(
@@ -2525,7 +2521,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
     }
   }
 
-  // Mensagens normais no canal do bot contam apenas para Anomalias Digitais (XP e Bits vêm por tempo em chamada)
+  // Atividade no DigiBot conta apenas para Anomalias Digitais (XP e Bits vêm por tempo em chamada)
   state.messageCounter += 1
   if (!state.activeSpawn && state.messageCounter >= state.nextSpawnAtCount && now - state.lastSpawnAt >= AUTO_SPAWN_COOLDOWN_MS) {
     const referenceLevel = getReferenceTeamLevel(state, tamer)
@@ -2534,13 +2530,13 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
     state.messageCounter = 0
     state.nextSpawnAtCount = 5 + Math.floor(rng() * 4)
     state.lastSpawnAt = now
-    saveDigibotSpaceState(input.roomId, state)
+    saveDigibotProfileState(resolvedTamerId, state)
     const description = input.skipDescriptionFetch ? null : await fetchDigimonDescription(species.apiId)
     replies.push(makeBotReply(input.channelId, '', buildAnomalyEmbed(spawn, species, description), now + 2))
     return replies
   }
 
-  saveDigibotSpaceState(input.roomId, state)
+  saveDigibotProfileState(resolvedTamerId, state)
   return replies
 }
 
@@ -2550,7 +2546,6 @@ export interface InCallParticipant {
 }
 
 export interface ProcessDigibotCallTickInput {
-  roomId?: string | null
   channelId: string
   participants: InCallParticipant[]
   now?: number
@@ -2561,23 +2556,24 @@ export function processDigibotCallTick(input: ProcessDigibotCallTickInput): Chat
   if (!input.participants.length) return []
   const now = input.now ?? Date.now()
   const rng = input.rng ?? Math.random
-  const state = getDigibotSpaceState(input.roomId)
   const replies: ChatMessage[] = []
-  let mutated = false
 
   for (const participant of input.participants) {
     if (!participant.id || participant.id.startsWith('bot:')) continue
+    const state = getDigibotProfileState(participant.id)
     const tamer = getOrCreateTamer(state, participant.id, participant.name)
     if (now - tamer.lastCallTickAt < CALL_TICK_MIN_GAP_MS) continue
 
-    mutated = true
     tamer.lastCallTickAt = now
     tamer.callMinutesTotal += 1
     tamer.bits += CALL_BITS_PER_TICK
 
     const replyTarget: BotMentionTarget = { id: tamer.id, name: tamer.name }
     const selected = getSelectedDigimon(tamer)
-    if (!selected) continue
+    if (!selected) {
+      saveDigibotProfileState(participant.id, state)
+      continue
+    }
 
     const selectedSpecies = getDigimonSpeciesById(selected.speciesId)
     if (isDigimonLocked(selected, now)) {
@@ -2633,10 +2629,7 @@ export function processDigibotCallTick(input: ProcessDigibotCallTickInput): Chat
       const currentName = currentSpecies ? formatDigimonDisplayName(currentSpecies, selected) : 'Parceiro'
       replies.push(buildMicroEventReply(input.channelId, ev, instanceId, currentName, now + 3, replyTarget))
     }
-  }
-
-  if (mutated) {
-    saveDigibotSpaceState(input.roomId, state)
+    saveDigibotProfileState(participant.id, state)
   }
   return replies
 }

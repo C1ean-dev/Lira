@@ -17,6 +17,10 @@ export const BotsIntegrationsTab: React.FC<Props> = ({ onOpenBotChannel }) => {
 
   const canManage = canManageRoomBots()
 
+  if (ROOM_BOTS.length === 0) {
+    return <p className="text-sm text-lira-muted">O DigiBot fica em Meus Digimons, no menu lateral.</p>
+  }
+
   const handleInstall = (botId: string) => {
     setFeedbackError(null)
     const result = addRoomBot(botId)

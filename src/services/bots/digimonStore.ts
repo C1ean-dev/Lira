@@ -88,7 +88,7 @@ export interface TamerProfile {
   activeBattle?: ActiveAnomalyBattle
 }
 
-export interface DigibotSpaceState {
+export interface DigibotProfileState {
   activeSpawn: WildDigimonSpawn | null
   messageCounter: number
   nextSpawnAtCount: number
@@ -98,11 +98,11 @@ export interface DigibotSpaceState {
   tamers: Record<string, TamerProfile>
 }
 
-const STORAGE_KEY = 'lira_digibot_state_v1'
-const DEFAULT_ROOM_KEY = '__default__'
+const LEGACY_STORAGE_KEY = 'lira_digibot_state_v1'
+const PROFILE_STORAGE_PREFIX = 'lira_digibot_profile_v1:'
 export const MAX_TAMER_DIGIMONS = 5
 
-const memorySpaces = new Map<string, DigibotSpaceState>()
+const memoryProfiles = new Map<string, DigibotProfileState>()
 
 let stateVersion = 0
 const stateListeners = new Set<() => void>()
@@ -125,7 +125,7 @@ export function getDigibotStateVersion(): number {
   return stateVersion
 }
 
-function createDefaultSpaceState(rng: () => number = Math.random): DigibotSpaceState {
+function createDefaultSpaceState(rng: () => number = Math.random): DigibotProfileState {
   return {
     activeSpawn: null,
     messageCounter: 0,
@@ -137,22 +137,18 @@ function createDefaultSpaceState(rng: () => number = Math.random): DigibotSpaceS
   }
 }
 
-function readAllStoredSpaces(): Record<string, DigibotSpaceState> {
-  if (typeof localStorage === 'undefined') return {}
+function readStoredState(key: string): unknown {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, DigibotSpaceState>) : {}
+    const raw = globalThis.localStorage?.getItem(key)
+    return raw ? JSON.parse(raw) : undefined
   } catch {
-    return {}
+    return undefined
   }
 }
 
-function writeAllStoredSpaces(all: Record<string, DigibotSpaceState>): void {
-  if (typeof localStorage === 'undefined') return
+function writeProfile(userId: string, state: DigibotProfileState): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(all))
+    globalThis.localStorage?.setItem(PROFILE_STORAGE_PREFIX + userId, JSON.stringify(state))
   } catch {
     // Ignore storage quota errors
   }
@@ -340,7 +336,9 @@ function normalizeActiveBattle(raw: unknown): ActiveAnomalyBattle | undefined {
 }
 
 function normalizeTamerProfile(id: string, raw: Partial<TamerProfile>): TamerProfile {
-  const digimons = Array.isArray(raw.digimons) ? raw.digimons.map((d) => normalizeCaughtDigimon(d)) : []
+  const digimons = Array.isArray(raw.digimons)
+    ? raw.digimons.filter(digimon => digimon && typeof digimon === 'object').map(normalizeCaughtDigimon)
+    : []
   const selectedUid = typeof raw.selectedDigimonUid === 'string' ? raw.selectedDigimonUid : undefined
   const pendingRaw = raw.pendingEvent
   const pendingEvent: PendingMicroEvent | undefined =
@@ -382,18 +380,14 @@ function normalizeTamerProfile(id: string, raw: Partial<TamerProfile>): TamerPro
   }
 }
 
-function normalizeSpaceStateObject(existing: Partial<DigibotSpaceState> | null | undefined): DigibotSpaceState {
-  if (!existing || typeof existing !== 'object') {
-    return createDefaultSpaceState()
-  }
-  const rawTamers = existing.tamers && typeof existing.tamers === 'object' ? existing.tamers : {}
-  const normalizedTamers: Record<string, TamerProfile> = {}
-  for (const [tId, rawProfile] of Object.entries(rawTamers)) {
-    if (rawProfile && typeof rawProfile === 'object') {
-      normalizedTamers[tId] = normalizeTamerProfile(tId, rawProfile)
-    }
-  }
+function readTamer(state: Partial<DigibotProfileState>, userId: string): TamerProfile | undefined {
+  if (!state.tamers || !Object.prototype.hasOwnProperty.call(state.tamers, userId)) return undefined
+  const tamer = state.tamers[userId]
+  return tamer && typeof tamer === 'object' ? { ...normalizeTamerProfile(userId, tamer), id: userId } : undefined
+}
 
+function normalizeProfileState(existing: Partial<DigibotProfileState>, userId: string): DigibotProfileState {
+  const tamer = readTamer(existing, userId)
   return {
     activeSpawn: existing.activeSpawn ?? null,
     messageCounter: typeof existing.messageCounter === 'number' ? existing.messageCounter : 0,
@@ -401,69 +395,86 @@ function normalizeSpaceStateObject(existing: Partial<DigibotSpaceState> | null |
     lastSpawnAt: typeof existing.lastSpawnAt === 'number' ? existing.lastSpawnAt : 0,
     lastManualSpawnAt: typeof existing.lastManualSpawnAt === 'number' ? existing.lastManualSpawnAt : 0,
     updatedAt: typeof existing.updatedAt === 'number' ? existing.updatedAt : 0,
-    tamers: normalizedTamers,
+    tamers: tamer ? { [userId]: tamer } : {},
   }
 }
 
-export function getDigibotSpaceState(roomId?: string | null): DigibotSpaceState {
-  const key = roomId || DEFAULT_ROOM_KEY
-  const cached = memorySpaces.get(key)
+function migrateLegacyProfile(userId: string): DigibotProfileState | undefined {
+  const legacy = readStoredState(LEGACY_STORAGE_KEY)
+  if (!legacy || typeof legacy !== 'object') return undefined
+
+  let best: { tamer: TamerProfile; spawn: WildDigimonSpawn | null; activity: number; updatedAt: number } | undefined
+  for (const room of Object.values(legacy) as Partial<DigibotProfileState>[]) {
+    if (!room || typeof room !== 'object') continue
+    const tamer = readTamer(room, userId)
+    if (!tamer) continue
+
+    const hasProgress = tamer.starterClaimed || tamer.digimons.length || tamer.digidexIds.length ||
+      tamer.bits || Object.keys(tamer.inventory).length || tamer.callMinutesTotal
+    if (!hasProgress) continue
+
+    const activity = Math.max(tamer.lastXpAt, tamer.lastCallTickAt, tamer.lastEventAt, tamer.lastCareAt,
+      ...tamer.digimons.map(digimon => digimon.caughtAt))
+    const updatedAt = room.updatedAt || 0
+    if (best && (activity < best.activity || (activity === best.activity && updatedAt <= best.updatedAt))) continue
+
+    const spawn = room.activeSpawn?.spawnId === tamer.activeBattle?.spawnId ? room.activeSpawn ?? null : null
+    if (!spawn) delete tamer.activeBattle
+    best = { tamer, spawn, activity, updatedAt }
+  }
+
+  if (!best) return undefined
+  return { ...createDefaultSpaceState(), activeSpawn: best.spawn, updatedAt: best.updatedAt, tamers: { [userId]: best.tamer } }
+}
+
+export function getDigibotProfileState(userId: string): DigibotProfileState {
+  const cached = memoryProfiles.get(userId)
   if (cached) return cached
 
-  const all = readAllStoredSpaces()
-  const state = normalizeSpaceStateObject(all[key])
-
-  memorySpaces.set(key, state)
+  const stored = readStoredState(PROFILE_STORAGE_PREFIX + userId)
+  const migrated = stored === undefined ? migrateLegacyProfile(userId) : undefined
+  const state = stored && typeof stored === 'object'
+    ? normalizeProfileState(stored as Partial<DigibotProfileState>, userId)
+    : migrated ?? createDefaultSpaceState()
+  memoryProfiles.set(userId, state)
+  if (migrated) writeProfile(userId, migrated)
   return state
 }
 
-export function saveDigibotSpaceState(roomId: string | null | undefined, state: DigibotSpaceState): void {
-  const key = roomId || DEFAULT_ROOM_KEY
-  state.updatedAt = Math.max((state.updatedAt || 0) + 1, Date.now())
-  memorySpaces.set(key, state)
-  const all = readAllStoredSpaces()
-  all[key] = state
-  writeAllStoredSpaces(all)
+function refreshDigibotProfile(userId: string): void {
+  const current = memoryProfiles.get(userId)
+  if (!current) return
+  const stored = readStoredState(PROFILE_STORAGE_PREFIX + userId) as Partial<DigibotProfileState> | undefined
+  if (typeof stored?.updatedAt !== 'number' || stored.updatedAt <= current.updatedAt) return
+  memoryProfiles.set(userId, normalizeProfileState(stored, userId))
   notifyDigibotStateListeners()
 }
 
-export function exportDigibotSpaceState(roomId?: string | null): DigibotSpaceState {
-  const state = getDigibotSpaceState(roomId)
-  return JSON.parse(JSON.stringify(state)) as DigibotSpaceState
+if (typeof window !== 'undefined') {
+  window.addEventListener?.('storage', event => {
+    if (event.key?.startsWith(PROFILE_STORAGE_PREFIX)) refreshDigibotProfile(event.key.slice(PROFILE_STORAGE_PREFIX.length))
+  })
 }
 
-export function importDigibotSpaceState(roomId: string | null | undefined, incoming: unknown): boolean {
-  if (!incoming || typeof incoming !== 'object') return false
-  const key = roomId || DEFAULT_ROOM_KEY
-  const current = getDigibotSpaceState(roomId)
-  const normalized = normalizeSpaceStateObject(incoming as Partial<DigibotSpaceState>)
-  const currentHasTamers = Object.keys(current.tamers).length > 0
-  const incomingHasTamers = Object.keys(normalized.tamers).length > 0
-
-  if (normalized.updatedAt < current.updatedAt && (currentHasTamers || !incomingHasTamers)) {
-    return false
+export async function updateDigibotProfile<T>(userId: string, update: () => T | Promise<T>): Promise<T> {
+  const run = () => {
+    refreshDigibotProfile(userId)
+    return update()
   }
+  const locks = globalThis.navigator?.locks
+  return locks ? locks.request(PROFILE_STORAGE_PREFIX + userId, run) : run()
+}
 
-  memorySpaces.set(key, normalized)
-  const all = readAllStoredSpaces()
-  all[key] = normalized
-  writeAllStoredSpaces(all)
+export function saveDigibotProfileState(userId: string, state: DigibotProfileState): void {
+  state.updatedAt = Math.max((state.updatedAt || 0) + 1, Date.now())
+  memoryProfiles.set(userId, state)
+  writeProfile(userId, state)
   notifyDigibotStateListeners()
-  return true
 }
 
-export function clearDigibotSpaceSpawn(roomId?: string | null): void {
-  const state = getDigibotSpaceState(roomId)
-  state.activeSpawn = null
-  saveDigibotSpaceState(roomId, state)
-}
-
-export function resetDigibotSpaceState(roomId?: string | null): void {
-  const key = roomId || DEFAULT_ROOM_KEY
-  memorySpaces.delete(key)
-  const all = readAllStoredSpaces()
-  delete all[key]
-  writeAllStoredSpaces(all)
+export function resetDigibotProfileState(userId: string): void {
+  memoryProfiles.delete(userId)
+  try { globalThis.localStorage?.removeItem(PROFILE_STORAGE_PREFIX + userId) } catch {}
   notifyDigibotStateListeners()
 }
 
@@ -516,7 +527,7 @@ export function createCaughtDigimon(params: {
   }
 }
 
-export function getOrCreateTamer(state: DigibotSpaceState, tamerId: string, tamerName: string): TamerProfile {
+export function getOrCreateTamer(state: DigibotProfileState, tamerId: string, tamerName: string): TamerProfile {
   const existing = state.tamers[tamerId]
   if (existing) {
     if (tamerName && existing.name !== tamerName) existing.name = tamerName
