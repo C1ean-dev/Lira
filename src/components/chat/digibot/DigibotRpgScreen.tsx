@@ -56,7 +56,7 @@ import {
   MAX_TAMER_DIGIMONS,
   getStatTrainingCap,
   type CaughtDigimon,
-  type DigibotSpaceState,
+  type DigibotProfileState,
   type TamerProfile,
 } from '../../../services/bots/digimonStore'
 import {
@@ -72,8 +72,7 @@ import { DigimonVoxelStage, type VoxelActionTrigger } from './DigimonVoxelStage'
 import { hasInteractiveVoxelModel } from './voxel/voxelRegistry'
 
 export interface DigibotRpgScreenProps {
-  roomId: string | null | undefined
-  state: DigibotSpaceState
+  state: DigibotProfileState
   version: number
   tamer: TamerProfile | undefined
   selectedDigimon: CaughtDigimon | undefined
@@ -406,12 +405,6 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
     ? `${selectedSpecies.name} está com Estresse alto (${selectedDigimon.stress}/100). Reduza abaixo de 80 antes de batalhar.`
     : null
 
-  const roomRanking = useMemo(() => {
-    return Object.values(state.tamers)
-      .sort((a, b) => b.digidexIds.length - a.digidexIds.length || b.digimons.length - a.digimons.length)
-      .slice(0, 8)
-  }, [state.tamers, version])
-
   const handleSaveNickname = (e: React.FormEvent) => {
     e.preventDefault()
     const val = nickInput.trim()
@@ -482,8 +475,8 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => runCommand('/ranking', 'hud-ranking')}
-            title="Publicar Ranking da Sala"
+            onClick={() => setActiveTab('team')}
+            title="Ver progresso e DigiDex"
             className="p-1.5 rounded-md bg-lira-surface border border-lira-rule text-lira-muted hover:text-lira-amber hover:border-lira-amber transition-colors"
           >
             <Award className="w-3.5 h-3.5" />
@@ -1374,7 +1367,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
               </div>
             </TabsContent>
 
-            {/* Tab 4: Team, DigiDex & Room Ranking */}
+            {/* Tab 4: Team & DigiDex */}
             <TabsContent value="team" className="space-y-2.5">
               <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
                 <div className="text-[11px] font-display font-bold text-lira-accent uppercase tracking-wider">
@@ -1485,41 +1478,6 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                 />
               </div>
 
-              {/* Room Ranking */}
-              <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-display font-bold text-lira-amber uppercase tracking-wider">
-                    Ranking da Sala
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => runCommand('/ranking', 'ranking-tab')}
-                    className="px-2.5 py-1 rounded-md border border-lira-rule bg-lira-surface text-[10px] font-bold text-lira-ink hover:border-lira-amber"
-                  >
-                    Enviar /ranking
-                  </button>
-                </div>
-                {roomRanking.length === 0 ? (
-                  <div className="text-[11px] text-lira-muted">Nenhum Digiescolhido na sala ainda.</div>
-                ) : (
-                  <div className="space-y-1">
-                    {roomRanking.map((entry, idx) => (
-                      <div
-                        key={entry.id}
-                        className="flex items-center justify-between text-[11px] px-2 py-1 rounded bg-lira-ground/60 border border-lira-quiet/60"
-                      >
-                        <span className="truncate font-semibold text-lira-ink">
-                          <span className="text-lira-amber mr-1.5">#{idx + 1}</span>
-                          {entry.name}
-                        </span>
-                        <span className="text-[10px] text-lira-muted shrink-0">
-                          {entry.digidexIds.length} dex • {entry.digimons.length} dg • {entry.bits} Bits
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
             </TabsContent>
           </Tabs>
         </>

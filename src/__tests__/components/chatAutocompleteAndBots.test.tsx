@@ -4,10 +4,11 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatDrawer } from '../../components/ChatDrawer'
 import { BotEmbedCard } from '../../components/chat/BotEmbedCard'
+import { PersonalDigibotModal } from '../../components/chat/digibot/PersonalDigibotModal'
 import { BotsIntegrationsTab } from '../../components/settings/BotsIntegrationsTab'
 import { useChatStore } from '../../store/useChatStore'
 import { useGameStore } from '../../store/useGameStore'
-import { DIGIBOT_CHANNEL_ID, DIGIBOT_ID } from '../../utils/roomChannels'
+import { DIGIBOT_ID } from '../../utils/roomChannels'
 
 const { mockSendChatMessage, mockSendRoomChannels } = vi.hoisted(() => ({
   mockSendChatMessage: vi.fn(),
@@ -59,7 +60,7 @@ describe('Chat autocomplete (@ and /), BotEmbedCard, and BotsIntegrationsTab', (
     useChatStore.getState().resetRoomChannels()
     useChatStore.setState({
       isChatOpen: true,
-      activeChannelId: DIGIBOT_CHANNEL_ID,
+      activeChannelId: 'general',
       messages: [],
     })
   })
@@ -71,32 +72,26 @@ describe('Chat autocomplete (@ and /), BotEmbedCard, and BotsIntegrationsTab', (
 
   it('filters and selects @ mentions with keyboard arrows, Tab, and click', () => {
     render(<ChatDrawer />)
-    const input = screen.getByPlaceholderText('Mensagem em #digibot...') as HTMLInputElement
+    const input = screen.getByPlaceholderText('Mensagem em #general...') as HTMLInputElement
 
     fireEvent.change(input, { target: { value: '@', selectionStart: 1 } })
     const listbox = screen.getByRole('listbox', { name: 'Pessoas e bots para mencionar' })
     expect(listbox).toBeTruthy()
-    expect(screen.getByText('@DigiBot')).toBeTruthy()
+    expect(screen.queryByText('@DigiBot')).toBeNull()
     expect(screen.getByText('@Bia')).toBeTruthy()
 
-    fireEvent.change(input, { target: { value: '@Di', selectionStart: 3 } })
-    expect(screen.getByText('@DigiBot')).toBeTruthy()
-    expect(screen.queryByText('@Bia')).toBeNull()
-
-    fireEvent.change(input, { target: { value: '@', selectionStart: 1 } })
-    fireEvent.keyDown(input, { key: 'ArrowDown' }) // moves from DigiBot to Ana
-    fireEvent.keyDown(input, { key: 'ArrowDown' }) // moves from Ana to Bia
+    fireEvent.change(input, { target: { value: '@Bi', selectionStart: 3 } })
     fireEvent.keyDown(input, { key: 'Tab' })
     expect(input.value).toBe('@Bia ')
 
-    fireEvent.change(input, { target: { value: 'oi @Dig', selectionStart: 7 } })
-    fireEvent.click(screen.getByRole('option', { name: /@DigiBot/i }))
-    expect(input.value).toBe('oi @DigiBot ')
+    fireEvent.change(input, { target: { value: 'oi @Bi', selectionStart: 6 } })
+    fireEvent.click(screen.getByRole('option', { name: /@Bia/i }))
+    expect(input.value).toBe('oi @Bia ')
   })
 
-  it('filters and selects / commands with arrows, Tab, Escape, and click', () => {
-    render(<ChatDrawer />)
-    const input = screen.getByPlaceholderText('Mensagem em #digibot...') as HTMLInputElement
+  it('filters and selects personal / commands with arrows, Tab, Escape, and click', () => {
+    render(<PersonalDigibotModal onClose={() => {}} />)
+    const input = screen.getByRole('textbox', { name: 'Comando do DigiBot' }) as HTMLInputElement
 
     fireEvent.change(input, { target: { value: '/', selectionStart: 1 } })
     expect(screen.getByRole('listbox', { name: 'Comandos disponíveis' })).toBeTruthy()
@@ -147,23 +142,17 @@ describe('Chat autocomplete (@ and /), BotEmbedCard, and BotsIntegrationsTab', (
     expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ command: '/hint', autoSubmit: true }))
   })
 
-  it('allows owner to remove and re-add DigiBot in BotsIntegrationsTab and blocks guests', () => {
+  it('points room owners and guests to the personal DigiBot panel', () => {
     render(<BotsIntegrationsTab />)
-
-    expect(screen.getByText('Ativo em #digibot')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /Remover bot/i }))
-    expect(useChatStore.getState().channels.some((c) => c.botId === DIGIBOT_ID)).toBe(false)
-    expect(mockSendRoomChannels).toHaveBeenCalled()
-
-    fireEvent.click(screen.getByRole('button', { name: /Adicionar bot/i }))
-    expect(useChatStore.getState().channels.some((c) => c.botId === DIGIBOT_ID)).toBe(true)
+    expect(screen.getByText(/Meus Digimons/)).toBeTruthy()
+    expect(useChatStore.getState().channels.some(channel => channel.botId === DIGIBOT_ID)).toBe(false)
+    expect(screen.queryByRole('button', { name: /adicionar bot/i })).toBeNull()
+    expect(mockSendRoomChannels).not.toHaveBeenCalled()
 
     cleanup()
     useGameStore.setState({ isOwner: false })
     render(<BotsIntegrationsTab />)
-    const removeBtn = screen.getByRole('button', { name: /Remover bot/i }) as HTMLButtonElement
-    expect(removeBtn.disabled).toBe(true)
-    expect(screen.getByText(/Apenas o dono do espaço/)).toBeTruthy()
+    expect(screen.getByText(/Meus Digimons/)).toBeTruthy()
   })
 
   it('toggles channel mute from ChatDrawer header and displays busy mention-only badge', () => {
@@ -174,27 +163,29 @@ describe('Chat autocomplete (@ and /), BotEmbedCard, and BotsIntegrationsTab', (
 
     expect(screen.getByText('Ocupado • só @menções')).toBeTruthy()
 
-    const muteBtn = screen.getByRole('button', { name: /Silenciar digibot/i })
+    const muteBtn = screen.getByRole('button', { name: /Silenciar general/i })
     expect(muteBtn.getAttribute('aria-pressed')).toBe('false')
     fireEvent.click(muteBtn)
 
-    expect(useChatStore.getState().isChannelMuted(DIGIBOT_CHANNEL_ID)).toBe(true)
-    expect(screen.getByRole('button', { name: /Ativar notificações de digibot/i }).getAttribute('aria-pressed')).toBe('true')
+    expect(useChatStore.getState().isChannelMuted('general')).toBe(true)
+    expect(screen.getByRole('button', { name: /Ativar notificações de general/i }).getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('highlights @mention inside DigiBot replies alongside inline formatting and embeds', () => {
-    useChatStore.setState({
+  it('highlights @mention inside room bot replies alongside inline formatting and embeds', () => {
+    const bot = { id: 'testbot', channelId: 'bot-testbot', channelName: 'testbot', description: 'Bot de teste' }
+    useChatStore.getState().installBotChannel(bot)
+    useChatStore.setState({ activeChannelId: bot.channelId,
       messages: [
         {
           id: 'bot-mention-ui-1',
-          senderId: `bot:${DIGIBOT_ID}`,
-          senderName: 'DigiBot',
-          channelId: DIGIBOT_CHANNEL_ID,
+          senderId: `bot:${bot.id}`,
+          senderName: 'TestBot',
+          channelId: bot.channelId,
           content: '@Ana Dica do Digimon selvagem: `A _ _ _ _ n`',
           mentions: [{ kind: 'person', id: 'host-1', name: 'Ana', start: 0, end: 4 }],
           timestamp: Date.now(),
           status: 'delivered',
-          botId: DIGIBOT_ID,
+          botId: bot.id,
           botEmbed: {
             title: 'Prévia do Parceiro — Agumon',
             description: 'Use `/pick agumon`',

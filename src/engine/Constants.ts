@@ -32,7 +32,18 @@ export const DEFAULT_AVATAR: AvatarConfig = {
   steps: { style: 'none', color: '#a855f7' },
 }
 
-export const FURNITURE_CATALOG: FurnitureDefinition[] = []
+export const FURNITURE_CATALOG: FurnitureDefinition[] = [
+  {
+    id: 'window_grid_large',
+    name: 'Janela Panorâmica Quadriculada (3x1)',
+    category: 'walls_windows',
+    width: 3,
+    height: 1,
+    isObstacle: false,
+    spriteKey: 'window_grid_large',
+    iconColor: '#38bdf8',
+  },
+]
 
 export const ZONE_COLOR_PALETTE = [
   '#4c6ef5',

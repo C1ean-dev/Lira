@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { buildVoxelMesh, VoxelGrid } from './voxelBuilder'
 import { createVoxelBipedRig } from './voxelBipedRig'
 import { buildEnergyOrbMesh, createEnergyMaterial } from './voxelProps'
+import { ellipsoid, named, sweptWing, voxelLine } from './voxelSculpt'
 
 const cobalt = '#2C66C7'
 const blue = '#5599DE'
@@ -33,11 +34,11 @@ const exVeemon: DragonDesign = {
   style: 'dragon', colors: ['#F0FFFF', '#64D5FB', '#386BD7'],
 }
 const paildramon: DragonDesign = {
-  size: 0.079, skin: '#314A86', belly: '#5267A9', plate: red, rim: scarlet, shadow: dark, accent: aqua,
+  size: 0.079, skin: '#335C91', belly: '#536B9B', plate: '#295C55', rim: '#63A592', shadow: dark, accent: '#FF735F',
   style: 'cannons', colors: ['#F7FBFF', '#AA9AFB', '#5D59D3'],
 }
 const flamedramon: DragonDesign = {
-  size: 0.086, skin: cobalt, belly: '#3E83D5', plate: red, rim: scarlet, shadow: '#662E39', accent: gold,
+  size: 0.086, skin: '#2C539D', belly: '#427AC4', plate: '#233D6F', rim: scarlet, shadow: '#222942', accent: gold,
   style: 'fire', colors: ['#FFF3AF', '#F59A3C', '#D74628'],
 }
 const magnamon: DragonDesign = {
@@ -46,16 +47,13 @@ const magnamon: DragonDesign = {
 }
 
 function torsoGrid(d: DragonDesign) {
-  const grid = new VoxelGrid()
-    .box(-3, 0, -2, 3, 7, 2, d.skin)
-    .box(-2, 2, 3, 2, 7, 3, d.belly)
-    .box(-4, 5, -2, 4, 8, 2, d.skin)
-    .box(-2, 8, -1, 2, 10, 1, d.skin)
+  const grid = ellipsoid(new VoxelGrid(), [0, 5, -0.5], [4.45, 5.8, 3.5], d.skin)
+  ellipsoid(grid, [0, 5.1, 1.8], [3.4, 4.55, 2.35], d.belly)
+  grid.box(-2, 8, -1, 2, 10, 1, d.skin)
   if (d.style === 'dragon') {
-    for (let x = -2; x <= 2; x++) {
-      grid.set(x, 5 + x, 4, cobalt)
-      grid.set(x, 5 - x, 4, cobalt)
-    }
+    voxelLine(grid, [-3, 7, 4], [3, 3, 4], cobalt, 1)
+    voxelLine(grid, [3, 7, 4], [-3, 3, 4], cobalt, 1)
+    grid.set(0, 5, 5, '#224F9C')
     return grid
   }
   grid.box(-3, 4, 3, 3, 8, 3, d.plate)
@@ -68,8 +66,14 @@ function torsoGrid(d: DragonDesign) {
     grid.box(side * 3, 4, 3, side * 4, 8, 3, d.shadow)
     grid.set(side * 2, 6, 4, d.rim)
     if (d.style === 'gold') {
-      grid.box(side * 3, 5, 4, side * 4, 7, 4, d.plate)
-      grid.set(side * 3, 8, 4, d.rim)
+      voxelLine(grid, [side * 4, 7, 4], [side, 4, 5], d.rim, 1.1)
+      voxelLine(grid, [side * 3, 4, 4], [side * 2, 1, 5], bronze)
+    } else if (d.style === 'cannons') {
+      voxelLine(grid, [side * 3, 8, 4], [side, 7, 5], scarlet, 1.05)
+      voxelLine(grid, [side * 3, 6, 4], [side, 4, 5], d.rim)
+    } else {
+      voxelLine(grid, [side * 3, 5, 4], [side, 7, 5], scarlet)
+      grid.set(side * 2, 6, 5, gold)
     }
   }
   return grid
@@ -105,10 +109,10 @@ function headGrid(d: DragonDesign) {
   }
   if (d.style === 'fire') {
     for (const side of [-1, 1]) {
-      grid.box(side * 4, 7, -5, side * 4, 9, -4, scarlet)
-      grid.set(side * 4, 9, -5, gold)
-      grid.set(side * 5, 8, -5, red)
-      grid.set(side * 5, 8, -4, gold)
+      voxelLine(grid, [side * 3, 5, 3], [side * 4, 7, 0], red, 1.1)
+      voxelLine(grid, [side * 4, 7, 0], [side * 5, 9, -3], scarlet)
+      grid.set(side * 5, 10, -4, gold)
+      voxelLine(grid, [side, 6, 5], [side * 3, 8, 3], gold)
     }
   }
   return grid
@@ -129,18 +133,15 @@ function armGrid(d: DragonDesign, side: number) {
     grid.set(side * 3, 1, 1, d.accent)
   }
   if (d.style === 'fire') {
-    grid.box(side, -5, -2, side * 2, -4, 1, red)
-    grid.set(side * 2, -3, -2, gold)
-    grid.set(side * 2, -6, 2, gold)
-    grid.set(side, -5, 3, gold)
-    grid.set(0, -6, 3, gold)
-    grid.set(side, -7, 3, gold)
-    grid.box(side, -8, 3, side, -7, 4, pale)
+    ellipsoid(grid, [side * 0.6, -5.75, 1.25], [2.8, 2.65, 2.65], d.plate)
+    voxelLine(grid, [side * 2, -4, 2], [side, -7, 4], scarlet, 1.2)
+    voxelLine(grid, [0, -5, 3], [side, -7, 4], gold)
+    voxelLine(grid, [side * 2, -6, 3], [side * 3, -8, 4], pale)
+    for (const x of [-1, 1]) grid.set(x, -8, 4, pale)
   }
   if (d.style === 'gold') {
-    grid.box(side * 2, 1, -1, side * 3, 3, 1, d.plate)
-    grid.set(side * 3, 3, 1, d.rim)
     grid.box(-1, -6, 3, 1, -4, 3, gold)
+    voxelLine(grid, [side, -5, 3], [side * 2, -7, 5], d.rim, 1.1)
     grid.set(0, -5, 4, aqua)
   }
   return grid
@@ -163,16 +164,14 @@ function legGrid(d: DragonDesign, side: number) {
 }
 
 function wingGrid(d: DragonDesign, side: number) {
-  const grid = new VoxelGrid()
-  const translucentLook = d.style === 'cannons'
-  for (let x = 0; x <= 10; x++) {
-    const y = Math.floor(x * 0.73)
-    const depth = -Math.floor(x / 3)
-    const bottom = y - Math.min(x + 1, 6) + (x > 3 ? x % 3 : 0)
-    grid.box(side * x, bottom, depth, side * x, y, depth, translucentLook ? '#6A84A7' : pale)
-    grid.set(side * x, y, depth, translucentLook ? silver : '#F5F7F2')
-    grid.set(side * x, bottom, depth, translucentLook ? '#475A7A' : silver)
-    if (x && x % 3 === 0) grid.box(side * x, bottom + 1, depth + 1, side * x, y - 1, depth + 1, silver)
+  if (d.style === 'dragon') {
+    const grid = sweptWing(side, 13, 9, 7, '#F7F8ED', pale, '#FFFFFF', 'feather')
+    voxelLine(grid, [0, -2, 0], [side * 8, 0, -4], silver)
+    return grid
+  }
+  const grid = sweptWing(side, 12, 6, 8, '#283250', '#777B9D', '#9DAAC4', 'membrane')
+  for (const [x, y, z] of [[4, -3, -1], [8, -1, -3], [11, 3, -4]]) {
+    voxelLine(grid, [0, 0, 0], [side * x, y, z], '#455777')
   }
   return grid
 }
@@ -187,15 +186,17 @@ function tailGrid(d: DragonDesign) {
 
 function cannonGrid(side: number) {
   return new VoxelGrid()
-    .box(side * 3, 2, -2, side * 5, 4, 1, dark)
-    .box(side * 5, 1, -1, side * 6, 4, 4, '#637491')
-    .box(side * 5, 4, 1, side * 6, 4, 4, silver)
-    .box(side * 5, 2, 5, side * 6, 3, 5, dark)
-    .set(side * 6, 3, 5, aqua)
+    .box(side * 3, 1, -3, side * 6, 4, 0, '#30423D')
+    .box(side * 5, 0, -1, side * 7, 4, 4, '#526375')
+    .box(side * 5, 1, 4, side * 7, 3, 7, silver)
+    .box(side * 5, 1, 8, side * 7, 3, 8, silver)
+    .box(side * 6, 2, 8, side * 6, 2, 8, dark)
+    .set(side * 7, 4, 4, '#D76451')
+    .set(side * 7, 3, 6, aqua)
 }
 
 function createDragonRig(d: DragonDesign) {
-  const emission = d.style === 'cannons' ? [[5.55, 2.7, 5.6], [-5.55, 2.7, 5.6]]
+  const emission = d.style === 'cannons' ? [[6, 2, 8.7], [-6, 2, 8.7]]
     : d.style === 'fire' ? [[0, 6.4, 5.8]] : [[0, 5.6, 4.7]]
   const emitters = emission.map(([x, y, z]) => new THREE.Vector3(x, y, z).multiplyScalar(d.size))
   return createVoxelBipedRig((body, add) => {
@@ -206,18 +207,28 @@ function createDragonRig(d: DragonDesign) {
       .box(-1, -1, 5, 1, 0, 6, d.rim)
       .box(-1, 0, 2, 1, 0, 4, '#864555'))
     if (d.style === 'cannons') {
-      add(torso, [0, 0, 0], cannonGrid(1))
-      add(torso, [0, 0, 0], cannonGrid(-1))
+      for (const side of [-1, 1]) named(add(torso, [0, 0, 0], cannonGrid(side)), 'desperado-blaster')
     }
+    const arm = (side: number) => {
+      const joint = add(torso, [side * 4.3, 7.7, 0.1], armGrid(d, side))
+      if (d.style === 'fire') named(joint, 'flame-gauntlet')
+      if (d.style === 'gold') {
+        const armor = new VoxelGrid().box(-1, -1, -2, side * 3, 1, 2, d.plate)
+        voxelLine(armor, [0, 1, 1], [side * 4, 3, 1], d.rim, 1.35)
+        voxelLine(armor, [side * 2, 0, 2], [side * 4, 2, 1], d.shadow)
+        armor.set(side * 5, 3, 1, d.rim)
+        named(add(joint, [0, 0, 0], armor), 'miracle-pauldron')
+      }
+      return joint
+    }
+    const wing = (side: number) => named(add(torso, [side * 2.9, 8.6, -3.4], wingGrid(d, side)),
+      d.style === 'dragon' ? 'white-dragon-wing' : 'insect-wing')
     return {
       torso, head, jaw,
-      arms: [add(torso, [4.3, 7.7, 0.1], armGrid(d, 1)), add(torso, [-4.3, 7.7, 0.1], armGrid(d, -1))],
+      arms: [arm(1), arm(-1)],
       legs: [add(body, [3.2, 8.5, 0], legGrid(d, 1)), add(body, [-3.2, 8.5, 0], legGrid(d, -1))],
       tail: add(torso, [0, 1.9, -3.3], tailGrid(d)),
-      wings: d.style === 'dragon' || d.style === 'cannons' ? [
-        add(torso, [2.9, 8.6, -3.4], wingGrid(d, 1)),
-        add(torso, [-2.9, 8.6, -3.4], wingGrid(d, -1)),
-      ] : undefined,
+      wings: d.style === 'dragon' || d.style === 'cannons' ? [wing(1), wing(-1)] : undefined,
     }
   }, {
     voxelSize: d.size,
@@ -306,19 +317,14 @@ export function createDemiVeemonVoxelRig() {
   const size = 0.103
   const colors = ['#F9FCFF', '#68CEF8', '#3768C2'] as const
   return createVoxelBipedRig((body, add) => {
-    const torso = add(body, [0, 2.5, 0], new VoxelGrid()
-      .box(-2, 0, -2, 2, 4, 2, cobalt)
-      .box(-1, 0, 2, 1, 3, 3, pale)
-      .box(-1, 3, -1, 1, 5, 1, blue))
-    const headGrid = new VoxelGrid()
-      .box(-3, 0, -3, 3, 5, 3, blue)
-      .box(-2, 5, -2, 2, 6, 2, blue)
-      .box(-2, 0, 3, 2, 3, 4, pale)
-      .box(-1, 1, 4, 1, 2, 5, blue)
-      .set(0, 2, 5, cobalt)
-      .box(0, 6, -1, 0, 7, 1, cobalt)
-      .box(0, 7, 0, 0, 8, 1, blue)
-      .set(0, 9, 1, silver)
+    const bodyGrid = ellipsoid(new VoxelGrid(), [0, 2.2, 0], [2.7, 3, 2.25], cobalt)
+    ellipsoid(bodyGrid, [0, 1.95, 1.7], [1.9, 2.2, 1.3], pale)
+    const torso = add(body, [0, 2.5, 0], bodyGrid)
+    const headGrid = ellipsoid(new VoxelGrid(), [0, 3.25, -0.2], [4, 3.65, 3.9], blue)
+    ellipsoid(headGrid, [0, 1.9, 2.9], [3.3, 2.05, 2.25], pale)
+    headGrid.set(0, 2, 5, cobalt)
+    voxelLine(headGrid, [0, 5, 0], [0, 8, 1], blue, 1.15)
+    headGrid.set(0, 9, 1, '#77BAED')
     for (const side of [-1, 1]) {
       headGrid.clear(side * 3, 5, -3)
       headGrid.box(side * 2, 2, 4, side * 3, 4, 4, dark)
@@ -327,6 +333,12 @@ export function createDemiVeemonVoxelRig() {
       headGrid.set(side * 3, 4, -3, cobalt)
     }
     const head = add(torso, [0, 4.1, 0.25], headGrid)
+    for (const side of [-1, 1]) {
+      const ear = new VoxelGrid()
+      voxelLine(ear, [0, 0, 0], [side * 2, 1, -2], blue, 1.1)
+      voxelLine(ear, [side * 2, 1, -2], [side * 3, 2, -4], '#77BAED')
+      named(add(head, [side * 2.75, 4, -1], ear), 'swept-ear')
+    }
     const jaw = add(head, [0, 0.25, 1.15], new VoxelGrid()
       .box(-2, -1, 0, 2, 0, 2, pale)
       .box(-1, -1, 2, 1, 0, 3, pale)

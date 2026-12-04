@@ -1,5 +1,5 @@
 import type { Channel } from '../types/chat'
-import { getBotByChannel } from '../services/bots/botRegistry'
+import { getBotByChannel, type LiraBotDefinition } from '../services/bots/botRegistry'
 
 export interface SlashCommandCandidate {
   name: string
@@ -45,9 +45,11 @@ export function findSlashCommandQuery(text: string, caret: number): SlashCommand
 export function getAvailableSlashCommands(channel: Channel | undefined): SlashCommandCandidate[] {
   const chatCommands = GENERAL_CHAT_COMMANDS.filter((cmd) => (cmd.name === 'tts' ? channel?.type !== 'dm' : true))
   const bot = getBotByChannel(channel)
-  if (!bot) return chatCommands
+  return bot ? [...getBotSlashCommands(bot), ...chatCommands] : chatCommands
+}
 
-  const botCommands: SlashCommandCandidate[] = bot.commands.map((cmd) => ({
+export function getBotSlashCommands(bot: LiraBotDefinition): SlashCommandCandidate[] {
+  return bot.commands.map((cmd) => ({
     name: cmd.name,
     aliases: cmd.aliases,
     usage: cmd.usage,
@@ -56,7 +58,6 @@ export function getAvailableSlashCommands(channel: Channel | undefined): SlashCo
     botName: bot.name,
     requiresArg: cmd.requiresArg,
   }))
-  return [...botCommands, ...chatCommands]
 }
 
 function commandMatchScore(cmd: SlashCommandCandidate, normalized: string): number {

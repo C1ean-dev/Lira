@@ -10,9 +10,9 @@ import { DIGIMON_SPECIES, type DigimonSpecies } from '../../services/bots/digimo
 import { getDigibotCooldowns } from '../../services/bots/digimonCooldowns'
 import { clearProcessedDigibotMessages, processDigibotMessage } from '../../services/bots/digimonEngine'
 import {
-  getDigibotSpaceState,
+  getDigibotProfileState,
   getSelectedDigimon,
-  resetDigibotSpaceState,
+  resetDigibotProfileState,
 } from '../../services/bots/digimonStore'
 import { DIGIBOT_CHANNEL_ID } from '../../utils/roomChannels'
 
@@ -32,11 +32,11 @@ beforeAll(() => {
 })
 
 describe('DigimonEvolutionGraphModal & DigibotRpgScreen integration', () => {
-  const ROOM_ID = 'ROOM-EVO-GRAPH-MODAL-TEST'
+  const USER_ID = 'u-tk'
 
   beforeEach(() => {
     localStorage.clear()
-    resetDigibotSpaceState(ROOM_ID)
+    resetDigibotProfileState(USER_ID)
     clearProcessedDigibotMessages()
   })
 
@@ -47,12 +47,11 @@ describe('DigimonEvolutionGraphModal & DigibotRpgScreen integration', () => {
 
   it('opens from DigibotRpgScreen before picking a starter, renders all species & graphs, and supports inspector + catalog search', async () => {
     const user = userEvent.setup()
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState(USER_ID)
     const cooldowns = getDigibotCooldowns(state, undefined, 1000)
 
     render(
       <DigibotRpgScreen
-        roomId={ROOM_ID}
         state={state}
         version={1}
         tamer={undefined}
@@ -117,24 +116,22 @@ describe('DigimonEvolutionGraphModal & DigibotRpgScreen integration', () => {
   it('opens directly from the Teia and Equipe/DigiDex shortcuts when a partner is active', async () => {
     const user = userEvent.setup()
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'graph-pick-patamon',
-      senderId: 'u-tk',
+      senderId: USER_ID,
       senderName: 'TK',
       content: '/pick patamon',
       now: 1000,
       skipDescriptionFetch: true,
     })
 
-    const state = getDigibotSpaceState(ROOM_ID)
-    const tamer = state.tamers['u-tk']
+    const state = getDigibotProfileState(USER_ID)
+    const tamer = state.tamers[USER_ID]
     const selected = getSelectedDigimon(tamer)
     const cooldowns = getDigibotCooldowns(state, tamer, 2000, selected)
 
     render(
       <DigibotRpgScreen
-        roomId={ROOM_ID}
         state={state}
         version={1}
         tamer={tamer}

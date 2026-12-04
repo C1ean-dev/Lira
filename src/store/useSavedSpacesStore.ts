@@ -7,7 +7,9 @@ import { RoomChannel } from '../types/chat'
 import type { SpaceSummary } from '../types/spaces'
 import { createEmptyWorkspace } from '../editor/templates'
 import nativeSpacesData from '../data/nativeSpaces.json'
+import vilaFriendsSpace from '../data/vilaFriendsSpace.json'
 import { generateUUID } from '../utils/uuid'
+import { generateRoomCode, isGeneratedRoomCode } from '../utils/roomCode'
 import { hydrateMapData, compressMapDataForStorage } from '../utils/mapSerialization'
 import { reportStorageFailure } from '../utils/storageReport'
 import {
@@ -37,6 +39,11 @@ const ACTIVE_SPACE_ID_KEY = 'lira_active_space_id'
 const NATIVE_SYNC_SIGNATURE_KEY = 'lira_native_spaces_sig'
 const MAP_SAVE_DEBOUNCE_MS = 350
 const savedSpaceStorage = createStoredState<unknown[] | null>(STORAGE_KEY, z.array(z.unknown()), null)
+const vilaFriendsPreference = createStoredState<{ removed: boolean; roomCode?: string }>(
+  'lira_vila_friends',
+  z.object({ removed: z.boolean(), roomCode: z.string().optional() }),
+  { removed: false },
+)
 
 let activeAdapter: SpacesStorageAdapter | null = null
 const pendingMapSaves = new Map<string, { timer: ReturnType<typeof setTimeout>; summary: SpaceSummary; mapData: StoredMapData }>()
@@ -69,7 +76,7 @@ const writeNativeSyncSignature = (signature: string): void => {
 
 const toSpaceSummary = (space: SavedSpace): SpaceSummary => ({
   id: space.id,
-  roomCode: space.roomCode || generateUUID(),
+  roomCode: space.roomCode,
   name: space.name || 'Meu Espaço',
   description: space.description || '',
   color: space.color || '#4c6ef5',
@@ -86,7 +93,7 @@ const toSpaceSummary = (space: SavedSpace): SpaceSummary => ({
 
 const summaryToLazySpace = (summary: SpaceSummary): SavedSpace => ({
   id: summary.id,
-  roomCode: summary.roomCode || generateUUID(),
+  roomCode: summary.roomCode || '',
   name: summary.name || 'Meu Espaço',
   description: summary.description || '',
   createdAt: summary.createdAt || Date.now(),
@@ -145,7 +152,7 @@ const isMinimalDefaultSpace = (space: SavedSpace): boolean => {
   return space.name === 'Espaço #1' && furnitureCount <= 2 && zoneCount <= 1
 }
 
-const parseSpaceRecords = (records: unknown[], reportErrors: boolean) => {
+const parseSpaceRecords = (records: unknown[], reportErrors: boolean, useStoredRoomCode = false) => {
   const spaces: SavedSpace[] = []
   const unreadableSpaces: unknown[] = []
 
@@ -157,7 +164,7 @@ const parseSpaceRecords = (records: unknown[], reportErrors: boolean) => {
       const hydrated = hydrateMapData(space.mapData)
       spaces.push({
         id: space.id || 'space-' + Math.random().toString(36).substring(2, 9),
-        roomCode: space.roomCode || generateUUID(),
+        roomCode: useStoredRoomCode ? space.roomCode || '' : '',
         name: space.name || 'Meu Espaço',
         description: space.description || '',
         createdAt: space.createdAt || Date.now(),
@@ -180,9 +187,9 @@ const parseSpaceRecords = (records: unknown[], reportErrors: boolean) => {
   return { spaces, unreadableSpaces }
 }
 
-const loadSavedSpaces = (storedSpaces: unknown[]) => {
+const loadSavedSpaces = (storedSpaces: unknown[], useStoredRoomCode = true) => {
   const nativeParsed = parseSpaceRecords(Array.isArray(nativeSpacesData) ? nativeSpacesData : [], false)
-  const storedParsed = parseSpaceRecords(storedSpaces, true)
+  const storedParsed = parseSpaceRecords(storedSpaces, true, useStoredRoomCode)
 
   const map = new Map<string, SavedSpace>()
   nativeParsed.spaces.forEach((s) => map.set(s.id, s))
@@ -191,6 +198,7 @@ const loadSavedSpaces = (storedSpaces: unknown[]) => {
     // If a project nativeSpaces.json replaces the minimal default starter space under the same ID,
     // prefer the populated native space instead of overwriting it with the empty placeholder.
     if (bundled && isMinimalDefaultSpace(localSpace) && !isMinimalDefaultSpace(bundled)) {
+      map.set(localSpace.id, { ...bundled, roomCode: localSpace.roomCode })
       return
     }
     map.set(localSpace.id, localSpace)
@@ -244,7 +252,7 @@ interface SavedSpacesState {
   activeSpaceId: string | null
   setActiveSpaceId: (id: string | null) => void
   loadSpaceMap: (spaceId: string) => Promise<MapData | null>
-  createSavedSpace: (name: string, mapData: MapData, description?: string, roomCode?: string) => SavedSpace
+  createSavedSpace: (name: string, mapData: MapData, description?: string) => SavedSpace
   updateSavedSpace: (id: string, partial: Partial<SavedSpace>) => void
   saveCurrentMapToSpace: (spaceId: string, mapData: MapData) => void
   duplicateSavedSpace: (id: string) => SavedSpace | null
@@ -257,9 +265,10 @@ interface SavedSpacesState {
 export const useSavedSpacesStore = create<SavedSpacesState>((set, get) => {
   const persistLegacySpaces = (spaces: SavedSpace[]) => {
     // Keep unreadable records available for recovery when another room is saved.
-    const serialized = [...unreadableSpaces, ...serializeSpacesForStorage(spaces)]
-    savedSpaceStorage.setState(serialized, true)
-    void syncSpacesToNativeFile(serialized)
+    const serialized = serializeSpacesForStorage(spaces)
+    savedSpaceStorage.setState([...unreadableSpaces, ...serialized], true)
+    const nativeMaps = serialized.map(({ roomCode: _code, ...space }) => space)
+    void syncSpacesToNativeFile([...unreadableSpaces, ...nativeMaps])
   }
 
   const scheduleModularMapSave = (space: SavedSpace, immediate = false) => {
@@ -278,13 +287,17 @@ export const useSavedSpacesStore = create<SavedSpacesState>((set, get) => {
       })
       return
     }
-    const timer = setTimeout(() => {
-      pendingMapSaves.delete(space.id)
-      void adapter.saveSpace(summary, compressed).catch((err) => {
-        console.warn('[useSavedSpacesStore] Debounced save error:', err)
-      })
-    }, MAP_SAVE_DEBOUNCE_MS)
-    pendingMapSaves.set(space.id, { timer, summary, mapData: compressed })
+    const entry = {
+      summary,
+      mapData: compressed,
+      timer: setTimeout(() => {
+        pendingMapSaves.delete(space.id)
+        void adapter.saveSpace(entry.summary, entry.mapData).catch((err) => {
+          console.warn('[useSavedSpacesStore] Debounced save error:', err)
+        })
+      }, MAP_SAVE_DEBOUNCE_MS),
+    }
+    pendingMapSaves.set(space.id, entry)
   }
 
   return {
@@ -335,15 +348,14 @@ export const useSavedSpacesStore = create<SavedSpacesState>((set, get) => {
       }
     },
 
-    createSavedSpace: (name, mapData, description, roomCode) => {
+    createSavedSpace: (name, mapData, description) => {
       const randomColors = ['#4c6ef5', '#20c997', '#fa5252', '#fab005', '#be4bdb', '#15aabf', '#e8590c']
       const color = randomColors[Math.floor(Math.random() * randomColors.length)]
-      const finalRoomCode = roomCode || generateUUID()
       const clonedMap: MapData = JSON.parse(JSON.stringify(mapData))
 
       const newSpace: SavedSpace = {
         id: 'space-' + Math.random().toString(36).substring(2, 9),
-        roomCode: finalRoomCode,
+        roomCode: generateRoomCode(),
         name: name.trim() || `Novo Espaço ${get().savedSpaces.length + 1}`,
         description: description || 'Espaço virtual completo salvo',
         createdAt: Date.now(),
@@ -394,6 +406,8 @@ export const useSavedSpacesStore = create<SavedSpacesState>((set, get) => {
           scheduleModularMapSave(updatedSpace, true)
         } else {
           const { mapData: _m, mapLoaded: _ml, ...metaPartial } = partial
+          const pending = pendingMapSaves.get(id)
+          if (pending) pending.summary = toSpaceSummary(updatedSpace)
           void activeAdapter.updateMetadata(id, { ...metaPartial, updatedAt: updatedSpace.updatedAt }).catch((err) => {
             console.warn('[useSavedSpacesStore] Metadata update error:', err)
           })
@@ -438,7 +452,7 @@ export const useSavedSpacesStore = create<SavedSpacesState>((set, get) => {
       const duplicated: SavedSpace = {
         ...JSON.parse(JSON.stringify(original)),
         id: newId,
-        roomCode: generateUUID(),
+        roomCode: generateRoomCode(),
         name: `${original.name} (Cópia)`,
         createdAt: now,
         updatedAt: now,
@@ -473,6 +487,9 @@ export const useSavedSpacesStore = create<SavedSpacesState>((set, get) => {
     },
 
     deleteSavedSpace: (id) => {
+      if (id === vilaFriendsSpace.id) {
+        vilaFriendsPreference.setState({ removed: true })
+      }
       const pending = pendingMapSaves.get(id)
       if (pending) {
         clearTimeout(pending.timer)
@@ -525,42 +542,79 @@ export const useSavedSpacesStore = create<SavedSpacesState>((set, get) => {
         return { imported: [], skipped: parsed.unreadableSpaces.length }
       }
 
-      const existing = get().savedSpaces
-      const byId = new Map(existing.map((s) => [s.id, s]))
-      const imported: SavedSpace[] = []
-
-      for (const candidate of parsed.spaces) {
-        const collision = byId.get(candidate.id)
-        let finalSpace = candidate
-        if (collision && collision.roomCode !== candidate.roomCode) {
-          finalSpace = {
-            ...candidate,
-            id: 'space-' + Math.random().toString(36).substring(2, 9),
-          }
-        }
-        byId.set(finalSpace.id, finalSpace)
-        imported.push(finalSpace)
-      }
-
-      const merged = Array.from(byId.values())
-      if (activeAdapter) {
-        await Promise.all(
-          imported.map((space) =>
-            activeAdapter!.saveSpace(toSpaceSummary(space), compressMapDataForStorage(space.mapData)),
+      const copies = parsed.spaces.map((candidate) => ({
+        ...candidate,
+        id: `space-${generateUUID()}`,
+        roomCode: generateRoomCode(),
+      }))
+      const adapter = activeAdapter
+      let imported: SavedSpace[] = copies
+      if (adapter) {
+        const saved = await Promise.allSettled(
+          copies.map((space) =>
+            adapter.saveSpace(toSpaceSummary(space), compressMapDataForStorage(space.mapData)),
           ),
         )
-      } else {
-        persistLegacySpaces(merged)
+        imported = copies.filter((_, index) => {
+          const result = saved[index]
+          return result.status === 'fulfilled' && result.value !== null
+        })
+        if (imported.length === 0) throw new Error('Não foi possível salvar os espaços importados.')
       }
 
+      const merged = [...get().savedSpaces, ...imported]
+      if (!adapter) persistLegacySpaces(merged)
       const nextActive = get().activeSpaceId ?? imported[0]?.id ?? null
       set({ savedSpaces: merged, activeSpaceId: nextActive })
-      return { imported, skipped: parsed.unreadableSpaces.length }
+      return { imported, skipped: parsed.unreadableSpaces.length + copies.length - imported.length }
     },
   }
 })
 
-export async function initializeSavedSpaces(): Promise<void> {
+let initializingSavedSpaces: Promise<void> | undefined
+
+export function initializeSavedSpaces(): Promise<void> {
+  if (!initializingSavedSpaces) {
+    initializingSavedSpaces = restoreSavedSpaces().then(addBundledVilaFriends).finally(() => {
+      initializingSavedSpaces = undefined
+    })
+  }
+  return initializingSavedSpaces
+}
+
+async function addBundledVilaFriends(): Promise<void> {
+  const state = useSavedSpacesStore.getState()
+  const preference = vilaFriendsPreference.getState()
+  if (
+    typeof window === 'undefined' ||
+    preference.removed ||
+    state.getSpaceById(vilaFriendsSpace.id)
+  ) return
+
+  const [space] = parseSpaceRecords([vilaFriendsSpace], true).spaces
+  if (!space) return
+  space.roomCode = preference.roomCode && isGeneratedRoomCode(preference.roomCode)
+    ? preference.roomCode
+    : generateRoomCode()
+
+  if (activeAdapter) {
+    try {
+      const saved = await activeAdapter.saveSpace(toSpaceSummary(space), compressMapDataForStorage(space.mapData))
+      if (!saved) throw new Error('Não foi possível salvar o espaço pré-feito.')
+    } catch (error) {
+      reportStorageFailure('write', STORAGE_KEY, error, { source: 'bundled Vila friends' })
+    }
+  } else if (preference.roomCode !== space.roomCode) {
+    vilaFriendsPreference.setState({ roomCode: space.roomCode })
+  }
+
+  useSavedSpacesStore.setState((current) => ({
+    savedSpaces: [...current.savedSpaces, space],
+    activeSpaceId: current.activeSpaceId ?? space.id,
+  }))
+}
+
+async function restoreSavedSpaces(): Promise<void> {
   const adapter = getSpacesStorageAdapter()
   if (adapter) {
     activeAdapter = adapter
@@ -637,7 +691,7 @@ export async function initializeSavedSpaces(): Promise<void> {
 
     if (localStored === null) {
       if (savedSpaceStorage.getState() !== null) return
-      const recovered = loadSavedSpaces(records)
+      const recovered = loadSavedSpaces(records, false)
       unreadableSpaces = recovered.unreadableSpaces
       useSavedSpacesStore.setState({
         savedSpaces: recovered.spaces,
@@ -662,7 +716,8 @@ export async function initializeSavedSpaces(): Promise<void> {
     const mergedMap = new Map<string, SavedSpace>()
     currentSpaces.forEach((s) => mergedMap.set(s.id, s))
     diskParsed.spaces.forEach((diskSpace) => {
-      mergedMap.set(diskSpace.id, diskSpace)
+      const roomCode = mergedMap.get(diskSpace.id)?.roomCode || ''
+      mergedMap.set(diskSpace.id, { ...diskSpace, roomCode })
     })
 
     const merged = Array.from(mergedMap.values())

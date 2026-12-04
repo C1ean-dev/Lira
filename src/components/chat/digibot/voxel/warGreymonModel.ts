@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { VoxelGrid } from './voxelBuilder'
 import { createVoxelBipedRig } from './voxelBipedRig'
 import { buildEnergyOrbMesh, createEnergyMaterial, type EnergyColors } from './voxelProps'
+import { named, voxelLine } from './voxelSculpt'
 
 const size = 0.084
 const goldArmor = {
@@ -30,6 +31,10 @@ function torsoGrid(palette: ArmorPalette) {
     .box(-2, 6, -4, 2, 8, -4, dark)
   for (const side of [-1, 1]) {
     grid.box(side * 4, 4, 2, side * 4, 8, 3, bronze)
+    if (palette === goldArmor) {
+      voxelLine(grid, [side * 4, 8, 4], [side, 5, 4], goldLight, 1.1)
+      voxelLine(grid, [side * 4, 7, 4], [side, 4, 4], red)
+    }
     grid.box(side * 3, 7, 3, side * 4, 7, 3, red)
     grid.set(side * 2, 6, 3, red)
     grid.set(side, 5, 3, red)
@@ -61,6 +66,10 @@ function helmetGrid(palette: ArmorPalette) {
     grid.box(side * 3, 5, -2, side * 4, 6, -1, silver)
     grid.box(side * 4, 6, -2, side * 5, 8, -2, silverLight)
     grid.set(side * 5, 9, -3, silverLight)
+    if (palette === goldArmor) {
+      voxelLine(grid, [side * 3, 6, 0], [side * 5, 8, -2], goldLight, 1.15)
+      grid.set(side * 6, 9, -3, silverLight)
+    }
   }
   return grid
 }
@@ -76,6 +85,12 @@ function armGrid(side: number, palette: ArmorPalette) {
     .box(side, -7, 0, side * 3, -4, 2, silver)
     .box(side * 3, -5, 0, side * 3, -4, 1, silverLight)
     .box(side * 2, -6, 3, side * 3, -5, 3, red)
+  if (palette === goldArmor) {
+    grid.box(-side, -7, 1, 3 * side, -4, 3, bronze)
+    voxelLine(grid, [side * 3, -1, -1], [side * 5, 2, -1], goldLight, 1.15)
+    grid.set(side * 6, 3, -1, goldLight)
+    return grid
+  }
   for (const [x, z, length] of [[0, 2, 9], [2, 0, 10], [3, -1, 9]]) {
     grid.box(side * x, -length + 1, z, side * x, -7, z, silver)
     grid.set(side * x, -length, z, silverLight)
@@ -101,7 +116,7 @@ function shieldWingGrid(side: number, palette: ArmorPalette) {
   const { armor: gold, armorLight: goldLight, armorShadow: bronze, trim: red } = palette
   const grid = new VoxelGrid()
   for (let x = 0; x <= 8; x++) {
-    const top = 3 + Math.floor(x * 0.55)
+    const top = 3 + Math.floor(x * (palette === goldArmor ? 0.78 : 0.55))
     const bottom = -7 + Math.floor(x * 0.8)
     const z = -Math.floor(x / 3)
     grid.box(side * x, bottom, z - 1, side * x, top, z, bronze)
@@ -123,9 +138,21 @@ function createWarGreymonRig(palette: ArmorPalette, energy: EnergyColors, emissi
       .box(-2, -1, 0, 2, 0, 2, palette.skinShadow)
       .box(-1, -1, 2, 1, 0, 3, palette.metal)
       .box(-1, 0, 3, 1, 0, 3, palette.dark))
+    const clawArm = (side: number) => {
+      const arm = add(torso, [side * 4.75, 8, 0], armGrid(side, palette))
+      if (palette === goldArmor) {
+        const blades = new VoxelGrid().box(-side, -7, 2, side * 3, -4, 3, palette.steel)
+        for (const [x, z, tip] of [[-1, 3, -11], [1, 3, -14], [3, 2, -12]]) {
+          voxelLine(blades, [side * x, -5, z], [side * x, tip + 2, z + 2], palette.metal, 1.1)
+          voxelLine(blades, [side * x, tip + 2, z + 2], [side * x, tip, z + 3], palette.edge)
+        }
+        named(add(arm, [0, 0, 0], blades), 'dramon-killer')
+      }
+      return arm
+    }
     return {
       torso, head, jaw,
-      arms: [add(torso, [4.75, 8, 0], armGrid(1, palette)), add(torso, [-4.75, 8, 0], armGrid(-1, palette))],
+      arms: [clawArm(1), clawArm(-1)],
       legs: [add(body, [3, 8.5, 0], legGrid(1, palette)), add(body, [-3, 8.5, 0], legGrid(-1, palette))],
       wings: [
         add(torso, [2.2, 7, -4.1], shieldWingGrid(1, palette)),

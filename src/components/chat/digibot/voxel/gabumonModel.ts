@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { ellipsoid, named, voxelLine } from './voxelSculpt'
 import { VoxelGrid, buildVoxelMesh, createVoxelMaterial } from './voxelBuilder'
 import {
   PROP_PALETTE,
@@ -20,9 +21,9 @@ const PALETTE = {
   yellowDark: '#D9AE26',
   bellyBlue: '#4C9AFF',
   bellyBlueDark: '#2B6CB0',
-  peltWhite: '#F1F5F9',
-  peltShadow: '#CBD5E1',
-  peltStripe: '#2563EB',
+  peltWhite: '#E6EEEB',
+  peltShadow: '#9AAFCE',
+  peltStripe: '#315997',
   hornGold: '#F59E0B',
   eyeOrange: '#D9480F',
   pupil: '#181A1F',
@@ -35,19 +36,24 @@ const PALETTE = {
 
 function buildTorsoMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  // Yellow lizard body + signature cyan-blue diamond belly
-  g.box(-3, 0, -2, 3, 6, 2, PALETTE.yellow)
-  g.box(-2, 0, -3, 2, 6, 3, PALETTE.yellow)
-  g.box(-2, 1, 3, 2, 5, 3, PALETTE.bellyBlue)
-  g.box(-1, 2, 3, 1, 4, 3, PALETTE.bellyBlueDark)
-  // Garurumon fur pelt draped across back & shoulders
-  g.box(-3, 2, -3, 3, 7, -2, PALETTE.peltWhite)
-  g.box(-4, 5, -2, 4, 7, 1, PALETTE.peltWhite)
-  g.box(-2, 3, -3, 2, 4, -3, PALETTE.peltStripe)
-  g.box(-2, 6, -3, 2, 6, -3, PALETTE.peltStripe)
-  // Neck
+  ellipsoid(g, [0, 3.5, -0.1], [3.6, 4.1, 3.2], PALETTE.yellow)
+  ellipsoid(g, [0, 2.8, 2.4], [2.7, 3, 1.3], PALETTE.bellyBlue)
+  g.set(0, 2, 4, PALETTE.bellyBlueDark).set(0, 3, 4, PALETTE.yellowLight)
   g.box(-2, 7, -1, 2, 8, 1, PALETTE.yellow)
   return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
+}
+
+function buildPeltMesh(material: THREE.Material): THREE.Mesh {
+  const g = new VoxelGrid()
+  ellipsoid(g, [0, 4, -2], [4.3, 4.2, 2.5], PALETTE.peltWhite)
+  for (const side of [-1, 1]) {
+    voxelLine(g, [side * 2, 7, -1], [side * 4, 6, 1], PALETTE.peltWhite, 1.45)
+    voxelLine(g, [side * 4, 6, 1], [side * 4, 1, 0], PALETTE.peltShadow, 1.15)
+    voxelLine(g, [side * 2, 6, -4], [side * 4, 5, -2], PALETTE.peltStripe)
+    voxelLine(g, [side * 2, 3, -4], [side * 4, 2, -2], PALETTE.peltStripe)
+    g.set(side * 4, 0, 0, PALETTE.peltWhite)
+  }
+  return named(buildVoxelMesh(g.toCells(), material, VOXEL_SIZE), 'striped-pelt')
 }
 
 function buildHeadUpperMesh(material: THREE.Material): THREE.Mesh {
@@ -62,15 +68,16 @@ function buildHeadUpperMesh(material: THREE.Material): THREE.Mesh {
   g.box(-3, 7, -3, 3, 8, 2, PALETTE.peltWhite)
   g.clear(-4, 7, -4)
   g.clear(4, 7, -4)
-  // Blue stripes on hood + golden forehead horn
-  g.box(-2, 7, -2, 2, 8, -1, PALETTE.peltStripe)
-  g.set(0, 7, 3, PALETTE.hornGold)
-  g.box(0, 8, 2, 0, 9, 3, PALETTE.hornGold)
+  voxelLine(g, [-3, 7, -1], [0, 8, 0], PALETTE.peltStripe)
+  voxelLine(g, [3, 7, -1], [0, 8, 0], PALETTE.peltStripe)
+  voxelLine(g, [0, 7, 3], [0, 10, 4], PALETTE.hornGold, 1.25)
+  g.set(0, 11, 5, PALETTE.yellowLight)
 
   // Wolf ears on top-sides
   for (const side of [-1, 1] as const) {
-    g.box(side * 3, 8, -2, side * 4, 10, -1, PALETTE.peltWhite)
-    g.set(side * 4, 10, -1, PALETTE.peltStripe)
+    voxelLine(g, [side * 3, 7, -1], [side * 5, 10, -3], PALETTE.peltWhite, 1.35)
+    g.set(side * 5, 10, -2, PALETTE.peltStripe)
+    g.set(side * 6, 11, -4, PALETTE.peltShadow)
   }
 
   // Yellow snout + wolf-hood nose bridge
@@ -161,7 +168,7 @@ export function createGabumonVoxelRig(): VoxelRigController {
 
   const torso = new THREE.Group()
   torso.position.set(0, legY, 0)
-  torso.add(buildTorsoMesh(material))
+  torso.add(buildTorsoMesh(material), buildPeltMesh(material))
   bodyRoot.add(torso)
 
   const tail = new THREE.Group()
