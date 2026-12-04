@@ -22,10 +22,10 @@ import { SpotifyDjAudio } from './spotify/SpotifyDjAudio'
 import { useSpotifyDjPlaybackSync } from '../hooks/useSpotifyDjPlaybackSync'
 import { useAvatarInactivity } from '../hooks/useAvatarInactivity'
 import { BedInteractionPrompt } from './BedInteractionPrompt'
-import { startDigibotCallLoop } from '../services/bots/digimonRuntime'
 
 interface Props {
   onOpenAvatarModal: () => void
+  onOpenDigibot: () => void
   onApplyUpdate: () => void
   hasUpdate: boolean
   isUpdateReady: boolean
@@ -35,6 +35,7 @@ interface Props {
 
 export const SpaceShell: React.FC<Props> = ({
   onOpenAvatarModal,
+  onOpenDigibot,
   onApplyUpdate,
   hasUpdate,
   isUpdateReady,
@@ -51,13 +52,12 @@ export const SpaceShell: React.FC<Props> = ({
     return () => useWhiteboardStore.getState().reset()
   }, [roomId])
 
-  useEffect(() => startDigibotCallLoop(), [roomId])
-
   return (
   <SpaceTranscriptionProvider>
     <div className="flex flex-row h-full w-full min-h-0 min-w-0 overflow-hidden">
       <TopNavBar
         onOpenAvatarModal={onOpenAvatarModal}
+        onOpenDigibot={onOpenDigibot}
         onApplyUpdate={onApplyUpdate}
         hasUpdate={hasUpdate}
         isUpdateReady={isUpdateReady}

@@ -7,6 +7,7 @@ import {
   LoaderCircle,
   Edit3,
   MessageSquare,
+  Gamepad2,
   Users,
   Settings,
   Lock,
@@ -45,6 +46,7 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/Popover'
 
 interface Props {
   onOpenAvatarModal: () => void
+  onOpenDigibot?: () => void
   onApplyUpdate?: () => void
   hasUpdate?: boolean
   isUpdateReady?: boolean
@@ -57,6 +59,7 @@ const RAIL_ICON_BTN =
 
 export const TopNavBar: React.FC<Props> = ({
   onOpenAvatarModal: _onOpenAvatarModal,
+  onOpenDigibot,
   onApplyUpdate,
   hasUpdate,
   isUpdateReady,
@@ -479,6 +482,22 @@ export const TopNavBar: React.FC<Props> = ({
               </TooltipTrigger>
               <TooltipContent side="right">Chat e Canais (C)</TooltipContent>
             </Tooltip>
+
+            {onOpenDigibot && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={onOpenDigibot}
+                    aria-label="Meus Digimons"
+                    className={`${RAIL_ICON_BTN} bg-lira-surface text-lira-ink border-lira-quiet hover:border-lira-accent hover:text-lira-accent`}
+                  >
+                    <Gamepad2 className="w-4 h-4" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right">Meus Digimons</TooltipContent>
+              </Tooltip>
+            )}
 
             <Tooltip>
               <TooltipTrigger asChild>

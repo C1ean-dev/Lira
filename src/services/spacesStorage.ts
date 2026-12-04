@@ -241,7 +241,7 @@ export function createIndexedDbSpacesAdapter(): SpacesStorageAdapter | null {
           const mapData = (raw.mapData || {}) as StoredMapData
           const summary: SpaceSummary = {
             id,
-            roomCode: typeof raw.roomCode === 'string' && raw.roomCode.trim() ? raw.roomCode : id,
+            roomCode: typeof raw.roomCode === 'string' ? raw.roomCode : '',
             name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Meu Espaço',
             description: typeof raw.description === 'string' ? raw.description : '',
             color: typeof raw.color === 'string' && raw.color.trim() ? raw.color : '#4c6ef5',
@@ -288,7 +288,7 @@ export async function serializeSpaceForExport(
   summary: SpaceSummary,
   mapData: StoredMapData,
 ): Promise<{ filename: string; bytes: Uint8Array; mimeType: string }> {
-  const { mapFile: _mf, mapDigest: _md, ...cleanSummary } = summary
+  const { mapFile: _mf, mapDigest: _md, roomCode: _code, ...cleanSummary } = summary
   const bundle: ExportedSpaceBundle = {
     format: 'lira-space',
     version: 1,

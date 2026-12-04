@@ -306,33 +306,35 @@ Cobre os outros parceiros disponíveis via `/pick` (`ALLOWED_PICK_STARTER_IDS`) 
 - [x] `#36` **Vikemon** (`Mega` • `Data`) — slug: `Vikemon` *(viking com barba em mechas cristalinas, elmo de chifres e duas maças espinhadas nas costas; especial: Arctic Blizzard)*
 
 #### Linha Salamon / Gatomon (incluindo rota sombria)
-- [x] `#37` **Nyaromon** (`In-Training` • `Free`) — slug: `Nyaromon` *(gatinho amarelo com orelhas pontudas e cauda; especial: bolhas)*
-- [x] `#38` **Salamon** (`Rookie` • `Vaccine`) — slug: `Plotmon` *(cãozinho creme com Holy Ring no pescoço; especial: Puppy Howling)*
-- [x] `#39` **Gatomon** (`Champion` • `Free`) — slug: `Tailmon` *(gata branca com luvas tigre amarelas e anel na cauda; especial: Lightning Paw)*
-- [x] `#40` **Angewomon** (`Ultimate` • `Free`) — slug: `Angewomon` *(anjo de 8 asas brancas e fitas rosas; especial: Celestial Arrow)*
-- [x] `#41` **Ophanimon** (`Mega` • `Vaccine`) — slug: `Ofanimon` *(valquíria esmeralda/ouro com lança e 10 asas; especial: Eden's Javelin)*
-- [x] `#42` **Magnadramon** (`Mega` • `Free`) — slug: `Holydramon` *(dragão sagrado rosa com juba creme e asas douradas; especial: Apocalypse)*
-- [x] `#142` **LadyDevimon** (`Ultimate` • `Virus`) — slug: `Lady_Devimon` *(anjo caído gótico com garra carmesim; especial: Darkness Wave)*
-- [x] `#148` **Lilithmon** (`Mega` • `Virus`) — slug: `Lilithmon` *(lorde demônio violeta com Nazar Nail dourado e 4 asas; especial: Phantom Pain)*
+As silhuetas e os acessórios foram revisados com base nas ilustrações da [enciclopédia oficial Digimon Web](https://digimon.net/reference_en/).
+
+- [x] `#37` **Nyaromon** (`In-Training` • `Free`) — slug: `Nyaromon` *(corpo felino arredondado, grandes olhos rosados, orelhas pontudas e cauda curva com ponta violeta; especial: bolhas)*
+- [x] `#38` **Salamon** (`Rookie` • `Vaccine`) — slug: `Plotmon` *(filhote creme de focinho curto, orelhas caídas, quatro patas e Holy Ring no pescoço; especial: Puppy Howl)*
+- [x] `#39` **Gatomon** (`Champion` • `Free`) — slug: `Tailmon` *(gata branca com olhos azuis, luvas tigradas com garras e Holy Ring na cauda listrada; especial: Lightning Paw)*
+- [x] `#40` **Angewomon** (`Ultimate` • `Free`) — slug: `Angewomon` *(viseira prateada, cabelo loiro, fitas rosas e quatro pares de asas de penas com motivos de olhos; especial: Celestial Arrow)*
+- [x] `#41` **Ophanimon** (`Mega` • `Vaccine`) — slug: `Ofanimon` *(armadura esmeralda e dourada, lança, escudo e cinco pares de asas; especial: Eden's Javelin)*
+- [x] `#42` **Magnadramon** (`Mega` • `Free`) — slug: `Holydramon` *(dragão rosa quadrúpede com juba creme, chifres curvos, asas em cinco pares e cauda comprida; especial: Apocalypse)*
+- [x] `#142` **LadyDevimon** (`Ultimate` • `Virus`) — slug: `Lady_Devimon` *(máscara escura, cabelo prateado, asas caídas, demônio negro ligado ao pescoço e garra carmesim na mão esquerda; especial: Darkness Wave)*
+- [x] `#148` **Lilithmon** (`Mega` • `Virus`) — slug: `Lilithmon` *(cabelo preso com ornamentos dourados, vestes violetas, asas superiores pequenas, asas inferiores grandes apontando para baixo e a garra Nazar Nail no braço direito; especial: Phantom Pain)*
 
 #### Linha Guilmon
-- [x] `#60` **Guilmon** (`Rookie` • `Virus`) — slug: `Guilmon` *(dinossauro carmesim com Digital Hazard; especial: Pyro Sphere)*
-- [x] `#61` **Growlmon** (`Champion` • `Virus`) — slug: `Growmon` *(dragão carmesim com juba branca e lâminas; especial: Pyro Blaster)*
-- [x] `#62` **WarGrowlmon** (`Ultimate` • `Virus`) — slug: `Megalo_Growmon` *(ciborgue prateado com Pendulum Blades; especial: Atomic Blaster)*
-- [x] `#63` **Gallantmon** (`Mega` • `Virus`) — slug: `Dukemon` *(Royal Knight branco/ouro com lança Gram e escudo Aegis; especial: Royal Saber)*
-- [x] `#147` **Megidramon** (`Mega` • `Virus`) — slug: `Megidramon` *(dragão demoníaco negro-carmesim alado; especial: Megiddo Flame)*
+- [x] `#60` **Guilmon** (`Rookie` • `Virus`) — slug: `Guilmon` *(focinho arredondado, olhos âmbar, orelhas em forma de asa, cauda listrada e Digital Hazard no peito; especial: Pyro Sphere)*
+- [x] `#61` **Growlmon** (`Champion` • `Virus`) — slug: `Growmon` *(dragão carmesim de focinho alongado, juba branca, cauda grossa e lâminas de plasma nos antebraços; especial: Pyro Blaster)*
+- [x] `#62` **WarGrowlmon** (`Ultimate` • `Virus`) — slug: `Megalo_Growmon` *(ciborgue com mordaça metálica, propulsores, Assault Balancer, duas Pendulum Blades e dois canhões no peito; especial: Atomic Blaster)*
+- [x] `#63` **Gallantmon** (`Mega` • `Virus`) — slug: `Dukemon` *(Royal Knight com armadura clara, capa rubra, lança Gram na mão direita e escudo Aegis na esquerda; especial: Royal Saber)*
+- [x] `#147` **Megidramon** (`Mega` • `Virus`) — slug: `Megidramon` *(dragão serpentino com costelas blindadas, Digital Hazard, lâminas nos braços e asas rasgadas; especial: Megiddo Flame)*
 
 #### Linha Terriermon
-- [x] `#64` **Terriermon** (`Rookie` • `Data`) — slug: `Terriermon` *(coelho creme com pontas verdes; especial: Bunny Blast)*
-- [x] `#65` **Gargomon** (`Champion` • `Vaccine`) — slug: `Galgomon` *(comando com jeans azul e metralhadoras duplas; especial: Gargo Laser)*
-- [x] `#66` **Rapidmon** (`Ultimate` • `Vaccine`) — slug: `Rapidmon_Perfect` *(armadura cibernética esmeralda com canhões; especial: Rapid Fire)*
-- [x] `#67` **MegaGargomon** (`Mega` • `Vaccine`) — slug: `Saint_Galgomon` *(mecha pesado oliva com mísseis nos ombros; especial: Burst Shot)*
+- [x] `#64` **Terriermon** (`Rookie` • `Data`) — slug: `Terriermon` *(corpo compacto de pelagem creme, chifre frontal branco e orelhas caídas até perto dos pés, com pontas verdes; especial: Bunny Blast)*
+- [x] `#65` **Gargomon** (`Champion` • `Vaccine`) — slug: `Galgomon` *(bandoleira de munição, calça jeans e canhões rotativos nos dois braços; especial: Gargo Laser)*
+- [x] `#66` **Rapidmon** (`Ultimate` • `Vaccine`) — slug: `Rapidmon_Perfect` *(armadura verde aerodinâmica, orelhas de radar, lançadores nos braços e revólver dorsal; especial: Rapid Fire)*
+- [x] `#67` **MegaGargomon** (`Mega` • `Vaccine`) — slug: `Saint_Galgomon` *(mecha pesado oliva com viseira canina, manoplas armadas, saídas no peito e mísseis com faces nos ombros; especial: Burst Shot)*
 
 #### Linha Renamon
-- [x] `#68` **Renamon** (`Rookie` • `Data`) — slug: `Renamon` *(raposa dourada com manoplas violeta; especial: Diamond Storm)*
-- [x] `#69` **Kyubimon** (`Champion` • `Data`) — slug: `Kyubimon` *(raposa dourada de 9 caudas flamejantes; especial: Fox Tail Inferno)*
-- [x] `#70` **Taomon** (`Ultimate` • `Data`) — slug: `Taomon` *(mago Onmyoji em vestes brancas e máscara dourada; especial: Talisman of Light)*
-- [x] `#71` **Sakuyamon** (`Mega` • `Data`) — slug: `Sakuyamon` *(sacerdotisa dourada com cajado Kongou Shakujou; especial: Amethyst Mandala)*
+- [x] `#68` **Renamon** (`Rookie` • `Data`) — slug: `Renamon` *(raposa dourada esguia com gola branca, cauda volumosa e manoplas violetas marcadas com yin-yang; especial: Diamond Storm)*
+- [x] `#69` **Kyubimon** (`Champion` • `Data`) — slug: `Kyubimon` *(raposa quadrúpede com nove caudas em leque, chamas azuis nas patas e cordão vermelho e branco; especial: Fox Tail Inferno)*
+- [x] `#70` **Taomon** (`Ultimate` • `Data`) — slug: `Taomon` *(mago Onmyoji com túnica clara de mangas largas, máscara de raposa, emblema yin-yang e pincel cerimonial; especial: Talisman of Light)*
+- [x] `#71` **Sakuyamon** (`Mega` • `Data`) — slug: `Sakuyamon` *(sacerdotisa de armadura dourada, elmo de raposa, quatro tubos no cinto e cajado Kongou Shakujou; especial: Amethyst Mandala)*
 
 ---
 

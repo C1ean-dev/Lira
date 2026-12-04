@@ -8,6 +8,7 @@ import { useGameStore } from '../../store/useGameStore'
 import { useSavedSpacesStore } from '../../store/useSavedSpacesStore'
 import { useUpdateStore } from '../../store/useUpdateStore'
 import { createEmptyWorkspace } from '../../editor/templates'
+import { isGeneratedRoomCode } from '../../utils/roomCode'
 
 const captured = vi.hoisted(() => ({
   initialTab: 'saved_rooms' as 'connect' | 'saved_rooms',
@@ -140,5 +141,25 @@ describe('room entry during background update download', () => {
     expect(onJoined).not.toHaveBeenCalled()
     expect(setUpdateDownloadPaused).toHaveBeenNthCalledWith(1, true)
     expect(setUpdateDownloadPaused).toHaveBeenNthCalledWith(2, false)
+  })
+
+  it('hosts two copies of a legacy map with separate room codes and reuses each new code', async () => {
+    const first = useSavedSpacesStore.getState().savedSpaces[0]
+    const second = { ...first, id: 'space-2' }
+    useSavedSpacesStore.setState({ savedSpaces: [first, second] })
+    const startRoom = vi.spyOn(PeerManager.getInstance(), 'createRoom').mockImplementation(async code => code)
+    const joinRoom = vi.spyOn(PeerManager.getInstance(), 'joinRoom')
+    renderToStaticMarkup(<LobbyModal onJoined={() => {}} onOpenAvatarCustomizer={() => {}} />)
+
+    await captured.savedProps.handleEnterSavedSpace(first.id)
+    await captured.savedProps.handleEnterSavedSpace(second.id)
+    await captured.savedProps.handleEnterSavedSpace(first.id)
+
+    const [firstCode, secondCode, reopenedCode] = startRoom.mock.calls.map(([code]) => code)
+    expect(firstCode).not.toBe(secondCode)
+    expect(reopenedCode).toBe(firstCode)
+    expect(isGeneratedRoomCode(firstCode)).toBe(true)
+    expect(isGeneratedRoomCode(secondCode)).toBe(true)
+    expect(joinRoom).not.toHaveBeenCalled()
   })
 })

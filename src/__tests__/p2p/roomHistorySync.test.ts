@@ -1,19 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { randomBytes } from '../../crypto/primitives'
 import { PeerManager } from '../../p2p/PeerManager'
-import * as digimonRuntime from '../../services/bots/digimonRuntime'
 import { useChatStore } from '../../store/useChatStore'
 import { useGameStore } from '../../store/useGameStore'
 import { useSecurityStore } from '../../store/useSecurityStore'
-import { DIGIBOT_CHANNEL_ID, DIGIBOT_ID } from '../../utils/roomChannels'
 import type { ChatMessage } from '../../types/chat'
 
+const BOT_ID = 'testbot'
+const BOT_CHANNEL_ID = 'bot-testbot'
 const HOST = 'lira-HIST-host'
 const GUEST = 'lira-HIST-peer-guest1'
 
 describe('room chat history sync on join', () => {
   beforeEach(() => {
     useChatStore.getState().resetRoomChannels()
+    useChatStore.getState().installBotChannel({ id: BOT_ID, channelId: BOT_CHANNEL_ID, channelName: 'testbot', description: 'Bot de teste' })
     useChatStore.setState({ messages: [], activeChannelId: 'general', isChatOpen: false })
   })
 
@@ -22,14 +23,13 @@ describe('room chat history sync on join', () => {
     useSecurityStore.getState().reset()
   })
 
-  it('merges room history chronologically before newer messages, deduplicates, ignores DM/zone, and never re-triggers bots', () => {
-    const botSpy = vi.spyOn(digimonRuntime, 'handleRoomChatMessageForBots').mockResolvedValue(undefined)
+  it('merges room history chronologically before newer messages, deduplicates, ignores DM/zone', () => {
 
     const liveMsg: ChatMessage = {
       id: 'live-1',
       senderId: GUEST,
       senderName: 'Convidado',
-      channelId: DIGIBOT_CHANNEL_ID,
+      channelId: BOT_CHANNEL_ID,
       content: '/start',
       timestamp: 500,
     }
@@ -39,12 +39,12 @@ describe('room chat history sync on join', () => {
 
     const olderBotMsg: ChatMessage = {
       id: 'hist-bot-1',
-      senderId: `bot:${DIGIBOT_ID}`,
-      senderName: 'DigiBot',
-      channelId: DIGIBOT_CHANNEL_ID,
+      senderId: `bot:${BOT_ID}`,
+      senderName: 'TestBot',
+      channelId: BOT_CHANNEL_ID,
       content: '',
       timestamp: 200,
-      botId: DIGIBOT_ID,
+      botId: BOT_ID,
       botEmbed: { title: 'Player #8 fez parceria com Agumon!' },
     }
     const olderUserMsg: ChatMessage = {
@@ -78,8 +78,7 @@ describe('room chat history sync on join', () => {
 
     const messages = useChatStore.getState().messages
     expect(messages.map((m) => m.id)).toEqual(['hist-user-1', 'hist-bot-1', 'live-1'])
-    expect(useChatStore.getState().channels.find((c) => c.id === DIGIBOT_CHANNEL_ID)?.unreadCount).toBe(0)
-    expect(botSpy).not.toHaveBeenCalled()
+    expect(useChatStore.getState().channels.find((c) => c.id === BOT_CHANNEL_ID)?.unreadCount).toBe(0)
   })
 
   it('encrypts and delivers room + bot history from host to joining guest over E2EE, excluding DMs and zones, and blocks guest spoofing', async () => {
@@ -132,18 +131,18 @@ describe('room chat history sync on join', () => {
           id: 'm-digi-user',
           senderId: HOST,
           senderName: 'Host',
-          channelId: DIGIBOT_CHANNEL_ID,
+          channelId: BOT_CHANNEL_ID,
           content: '/pick agumon',
           timestamp: 200,
         },
         {
           id: 'm-digi-bot',
-          senderId: `bot:${DIGIBOT_ID}`,
-          senderName: 'DigiBot',
-          channelId: DIGIBOT_CHANNEL_ID,
+          senderId: `bot:${BOT_ID}`,
+          senderName: 'TestBot',
+          channelId: BOT_CHANNEL_ID,
           content: '',
           timestamp: 201,
-          botId: DIGIBOT_ID,
+          botId: BOT_ID,
           botEmbed: {
             title: 'Host fez parceria com Agumon!',
             description: 'Seu parceiro Lv. 5!',

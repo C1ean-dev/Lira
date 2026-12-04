@@ -8,7 +8,7 @@ import {
 import {
   isDigimonLocked,
   type CaughtDigimon,
-  type DigibotSpaceState,
+  type DigibotProfileState,
   type TamerProfile,
   type WildDigimonSpawn,
 } from './digimonStore'
@@ -132,7 +132,7 @@ export function formatAttributeMatchupLabel(
   return { label: 'Neutro', tone: 'neutral' }
 }
 
-export function getReferenceTeamLevel(state: DigibotSpaceState, tamer?: TamerProfile): number {
+export function getReferenceTeamLevel(state: DigibotProfileState, tamer?: TamerProfile): number {
   if (tamer && tamer.digimons.length > 0) {
     const sorted = tamer.digimons.map((d) => d.level).sort((a, b) => b - a)
     if (sorted.length === 1) return clamp(Math.round(sorted[0]), 1, 100)

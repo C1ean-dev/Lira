@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { ellipsoid, named, voxelLine } from './voxelSculpt'
 import { VoxelGrid, buildVoxelMesh, createVoxelMaterial } from './voxelBuilder'
 import {
   PROP_PALETTE,
@@ -15,9 +16,9 @@ import { ACTION_DURATION, type VoxelDigimonAction, type VoxelRigController } fro
 const VOXEL_SIZE = 0.12
 
 const PALETTE = {
-  blue: '#2563EB',
-  blueLight: '#3B82F6',
-  blueDark: '#1D4ED8',
+  blue: '#3176BC',
+  blueLight: '#4594D5',
+  blueDark: '#22518A',
   hornBlue: '#60A5FA',
   cream: '#F8FAFC',
   creamShadow: '#E2E8F0',
@@ -35,12 +36,9 @@ const PALETTE = {
 
 function buildTorsoMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  g.box(-3, 0, -2, 3, 6, 2, PALETTE.blue)
-  g.box(-2, 0, -3, 2, 6, 3, PALETTE.blue)
-  g.box(-2, 1, -3, 2, 5, -3, PALETTE.blueDark)
-  // Cream chest & belly patch
-  g.box(-2, 1, 3, 2, 5, 3, PALETTE.cream)
-  g.box(-1, 2, 3, 1, 4, 3, PALETTE.cream)
+  ellipsoid(g, [0, 3.6, -0.25], [3.5, 4.35, 3.05], PALETTE.blue)
+  ellipsoid(g, [0, 3.4, 2.5], [2.65, 3.2, 1.45], PALETTE.cream)
+  g.set(0, 1, 4, PALETTE.creamShadow)
   g.box(-2, 7, -1, 2, 8, 1, PALETTE.blue)
   g.box(-1, 7, -2, 1, 8, 2, PALETTE.blue)
   return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
@@ -48,31 +46,19 @@ function buildTorsoMesh(material: THREE.Material): THREE.Mesh {
 
 function buildHeadUpperMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  g.box(-4, 2, -4, 4, 6, 2, PALETTE.blue)
-  g.box(-3, 2, -3, 3, 7, 2, PALETTE.blue)
-  g.box(-3, 1, -2, 3, 1, -1, PALETTE.blueDark)
-  g.clear(-4, 6, -4)
-  g.clear(4, 6, -4)
-  g.clear(-4, 2, -4)
-  g.clear(4, 2, -4)
-
-  // Signature Veemon golden V-crest on forehead
-  g.set(0, 6, 3, PALETTE.goldVShadow)
-  g.set(-1, 7, 3, PALETTE.goldV)
-  g.set(1, 7, 3, PALETTE.goldV)
-  g.set(-2, 8, 3, PALETTE.goldV)
-  g.set(2, 8, 3, PALETTE.goldV)
+  ellipsoid(g, [0, 4.35, -0.6], [4.55, 4.5, 4.1], PALETTE.blue)
+  ellipsoid(g, [0, 6, 1.1], [4, 2.9, 2.6], PALETTE.blueLight)
 
   // Swept-back long blue ears
   for (const side of [-1, 1] as const) {
-    g.box(side * 3, 6, -5, side * 4, 7, -3, PALETTE.blueLight)
-    g.set(side * 4, 7, -6, PALETTE.blue)
-    g.set(side * 4, 8, -7, PALETTE.blueLight)
+    voxelLine(g, [side * 3, 6, -2], [side * 4, 7, -5], PALETTE.blue, 1.6)
+    voxelLine(g, [side * 4, 7, -5], [side * 5, 9, -8], PALETTE.blueLight, 1.1)
+    g.set(side * 5, 10, -9, PALETTE.blueLight)
   }
 
   // Snout + light-blue nasal horn
-  g.box(-3, 2, 3, 3, 5, 6, PALETTE.blue)
-  g.box(-2, 2, 7, 2, 4, 7, PALETTE.blueLight)
+  ellipsoid(g, [0, 3.55, 4.25], [3.85, 2.1, 3.1], PALETTE.blue)
+  ellipsoid(g, [0, 3.1, 5.2], [2.85, 1.4, 2.3], PALETTE.cream)
   g.set(0, 5, 6, PALETTE.hornBlue)
   g.set(0, 6, 7, PALETTE.hornBlue)
   g.box(-2, 2, 2, 2, 2, 5, PALETTE.mouthDark)
@@ -177,6 +163,12 @@ export function createVeemonVoxelRig(): VoxelRigController {
   const headGroup = new THREE.Group()
   headGroup.position.set(0, 7.5 * VOXEL_SIZE, 0.5 * VOXEL_SIZE)
   headGroup.add(buildHeadUpperMesh(material))
+  const crest = new VoxelGrid().set(0, 6, 4, PALETTE.goldVShadow)
+  for (const side of [-1, 1]) {
+    voxelLine(crest, [0, 6, 4], [side * 2, 8, 3], PALETTE.goldV)
+    crest.set(side, 7, 4, PALETTE.goldV).set(side * 2, 7, 3, PALETTE.goldVShadow)
+  }
+  headGroup.add(named(buildVoxelMesh(crest.toCells(), material, VOXEL_SIZE), 'forehead-v'))
   torso.add(headGroup)
 
   const lowerJaw = new THREE.Group()
