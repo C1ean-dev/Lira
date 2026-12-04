@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { ellipsoid, named, voxelLine } from './voxelSculpt'
 import { VoxelGrid, buildVoxelMesh, createVoxelMaterial } from './voxelBuilder'
 import {
   PROP_PALETTE,
@@ -22,9 +23,9 @@ export type { VoxelDigimonAction, VoxelRigController, VoxelRigDebugState }
 const VOXEL_SIZE = 0.12
 
 const PALETTE = {
-  orange: '#F59B1A',
-  orangeLight: '#FFB638',
-  orangeDark: '#D4740C',
+  orange: '#F6B531',
+  orangeLight: '#FFCD58',
+  orangeDark: '#CB751B',
   eyeGreen: '#2BB85A',
   eyeGreenDark: '#1B783A',
   pupil: '#181A1F',
@@ -38,11 +39,9 @@ const PALETTE = {
 
 function buildTorsoMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  g.box(-3, 0, -2, 3, 6, 2, PALETTE.orange)
-  g.box(-2, 0, -3, 2, 6, 3, PALETTE.orange)
-  g.box(-2, 1, -3, 2, 5, -3, PALETTE.orangeDark)
-  g.box(-2, 1, 3, 2, 5, 3, PALETTE.orangeLight)
-  g.box(-1, 2, 3, 1, 4, 3, PALETTE.orangeLight)
+  ellipsoid(g, [0, 3.3, -0.6], [3.9, 4.15, 3.7], PALETTE.orange)
+  ellipsoid(g, [0, 2.8, 1.3], [3.4, 3.5, 2.7], PALETTE.orangeLight)
+  ellipsoid(g, [0, 1, -2.2], [2.8, 2.3, 2.5], PALETTE.orangeDark)
   g.box(-2, 7, -1, 2, 8, 1, PALETTE.orange)
   g.box(-1, 7, -2, 1, 8, 2, PALETTE.orange)
   return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
@@ -50,25 +49,20 @@ function buildTorsoMesh(material: THREE.Material): THREE.Mesh {
 
 function buildHeadUpperMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  g.box(-4, 2, -4, 4, 6, 2, PALETTE.orange)
-  g.box(-3, 2, -3, 3, 7, 2, PALETTE.orange)
-  g.box(-3, 1, -2, 3, 1, -1, PALETTE.orangeDark)
-  g.clear(-4, 6, -4)
-  g.clear(4, 6, -4)
-  g.clear(-4, 2, -4)
-  g.clear(4, 2, -4)
-  g.box(-3, 6, 0, -2, 7, 2, PALETTE.orangeLight)
-  g.box(2, 6, 0, 3, 7, 2, PALETTE.orangeLight)
-  g.box(-3, 2, 3, 3, 5, 6, PALETTE.orange)
-  g.box(-2, 2, 7, 2, 4, 7, PALETTE.orange)
-  g.box(-2, 5, 3, 2, 5, 6, PALETTE.orangeLight)
+  ellipsoid(g, [0, 4.3, -0.9], [4.4, 3.8, 3.7], PALETTE.orange)
+  ellipsoid(g, [0, 3.3, 4.5], [3.7, 2.4, 3.4], PALETTE.orange)
+  ellipsoid(g, [0, 4.3, 4.4], [3.25, 1.8, 2.9], PALETTE.orangeLight)
   g.box(-2, 2, 2, 2, 2, 5, PALETTE.mouthDark)
   g.set(-1, 4, 7, PALETTE.nostril)
   g.set(1, 4, 7, PALETTE.nostril)
 
   for (const side of [-1, 1] as const) {
     const ex = side * 4
-    g.box(ex, 3, 0, ex, 5, 2, PALETTE.pupil)
+    voxelLine(g, [ex, 6, -1], [side * 3, 6, 3], PALETTE.orangeDark, 1)
+    ellipsoid(g, [side * 3.45, 4.55, 1.6], [1.05, 1.65, 2.2], PALETTE.pupil)
+    g.set(ex, 4, 3, PALETTE.eyeGreenDark)
+    g.set(side * 3, 4, 3, PALETTE.eyeGreen)
+    g.set(side * 3, 5, 3, PALETTE.white)
     g.set(ex, 4, 0, PALETTE.eyeGreenDark)
     g.set(ex, 3, 1, PALETTE.eyeGreen)
     g.set(ex, 3, 2, PALETTE.eyeGreen)
@@ -115,11 +109,10 @@ function buildLegMesh(material: THREE.Material): THREE.Mesh {
 
 function buildTailMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  g.box(-2, -1, -1, 2, 2, 0, PALETTE.orange)
-  g.box(-2, 0, -3, 2, 2, -2, PALETTE.orange)
-  g.box(-1, 0, -5, 1, 2, -4, PALETTE.orangeLight)
-  g.box(-1, 1, -6, 1, 2, -6, PALETTE.orange)
-  g.set(0, 2, -7, PALETTE.orangeLight)
+  ellipsoid(g, [0, 0.2, -1], [2.4, 1.9, 2.6], PALETTE.orangeDark)
+  voxelLine(g, [0, 0, -2], [0, 0, -5], PALETTE.orange, 1.5)
+  voxelLine(g, [0, 0, -5], [0, 1, -7], PALETTE.orangeLight, 1.1)
+  g.set(0, 2, -8, PALETTE.orangeLight)
   return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
 }
 
@@ -165,7 +158,7 @@ export function createAgumonVoxelRig(): VoxelRigController {
 
   const headGroup = new THREE.Group()
   headGroup.position.set(0, 7.5 * VOXEL_SIZE, 0.5 * VOXEL_SIZE)
-  headGroup.add(buildHeadUpperMesh(material))
+  headGroup.add(named(buildHeadUpperMesh(material), 'rounded-dinosaur-muzzle'))
   torso.add(headGroup)
 
   const lowerJaw = new THREE.Group()

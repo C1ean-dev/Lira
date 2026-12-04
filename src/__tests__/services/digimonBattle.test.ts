@@ -13,8 +13,8 @@ import {
   createCaughtDigimon,
   getOrCreateTamer,
   registerDigimonCatch,
-  resetDigibotSpaceState,
-  getDigibotSpaceState,
+  resetDigibotProfileState,
+  getDigibotProfileState,
   type WildDigimonSpawn,
 } from '../../services/bots/digimonStore'
 
@@ -61,8 +61,8 @@ describe('digimonBattle engine', () => {
 
   it('scales reference level from top 2 party members and computes rarity-aware anomaly levels', () => {
     const roomId = 'ROOM-BATTLE-SCALE'
-    resetDigibotSpaceState(roomId)
-    const state = getDigibotSpaceState(roomId)
+    resetDigibotProfileState(roomId)
+    const state = getDigibotProfileState(roomId)
     expect(getReferenceTeamLevel(state)).toBe(5)
 
     const tamer = getOrCreateTamer(state, 'u-scale', 'Tai')
@@ -105,8 +105,8 @@ describe('digimonBattle engine', () => {
 
   it('creates battle with selected partner leading and handles attack, special cooldown, defend, switch, and flee', () => {
     const roomId = 'ROOM-BATTLE-TURNS'
-    resetDigibotSpaceState(roomId)
-    const state = getDigibotSpaceState(roomId)
+    resetDigibotProfileState(roomId)
+    const state = getDigibotProfileState(roomId)
     const tamer = getOrCreateTamer(state, 'u-turns', 'Matt')
 
     const agumon = createCaughtDigimon({
@@ -181,8 +181,8 @@ describe('digimonBattle engine', () => {
 
   it('telegraphs enemy charging attack, auto-switches on faint, and resolves defeat and victory', () => {
     const roomId = 'ROOM-BATTLE-OUTCOMES'
-    resetDigibotSpaceState(roomId)
-    const state = getDigibotSpaceState(roomId)
+    resetDigibotProfileState(roomId)
+    const state = getDigibotProfileState(roomId)
     const tamer = getOrCreateTamer(state, 'u-out', 'Sora')
 
     const p1 = createCaughtDigimon({
@@ -242,8 +242,8 @@ describe('digimonBattle engine', () => {
 
   it('excludes locked or high-stress partners from battle party and tracks participation accurately', () => {
     const roomId = 'ROOM-BATTLE-ELIGIBILITY'
-    resetDigibotSpaceState(roomId)
-    const state = getDigibotSpaceState(roomId)
+    resetDigibotProfileState(roomId)
+    const state = getDigibotProfileState(roomId)
     const tamer = getOrCreateTamer(state, 'u-elig', 'Ken')
 
     const healthyLead = createCaughtDigimon({

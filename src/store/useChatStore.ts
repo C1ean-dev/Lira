@@ -19,9 +19,6 @@ import { isUserId, isSameParticipant } from '../utils/userId'
 import { registerReportContext } from '../utils/reportContext'
 import {
   DEFAULT_ROOM_CHANNELS,
-  DIGIBOT_CHANNEL_ID,
-  DIGIBOT_DEFAULT_CHANNEL,
-  DIGIBOT_ID,
   GENERAL_CHANNEL_ID,
   MAX_ROOM_CHANNELS,
   applyRoomChannels,
@@ -34,7 +31,6 @@ import {
 } from '../utils/roomChannels'
 import { buildRoomInviteMessage } from '../utils/roomInvite'
 import { isPersonMentioned } from '../utils/chatMentions'
-import { handleRoomChatMessageForBots } from '../services/bots/digimonRuntime'
 
 export const getDmChannelId = (userId1: string, userId2: string): string => {
   const sorted = [userId1, userId2].sort()
@@ -129,14 +125,6 @@ const DEFAULT_CHANNELS: Channel[] = [
     name: 'social',
     type: 'social',
     description: 'Bate-papo descontraído, memes e café',
-    unreadCount: 0,
-  },
-  {
-    id: DIGIBOT_CHANNEL_ID,
-    name: DIGIBOT_DEFAULT_CHANNEL.name,
-    type: 'bot',
-    description: DIGIBOT_DEFAULT_CHANNEL.description,
-    botId: DIGIBOT_ID,
     unreadCount: 0,
   },
   {
@@ -392,7 +380,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   },
 
   addMessage: (message) => {
-    let botTriggerMessage: ChatMessage | null = null
     set((state) => {
       const local = useGameStore.getState().localPlayer
       const alreadyHasMessage = state.messages.some((m) => m.id === message.id)
@@ -608,30 +595,11 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         })
       }
 
-      const targetChannel = channelIndex !== -1 ? updatedChannels[channelIndex] : undefined
-      if (
-        !alreadyHasMessage &&
-        !isDm &&
-        targetChannel?.type === 'bot' &&
-        !normalizedMessage.botId &&
-        normalizedMessage.senderId !== 'system' &&
-        normalizedMessage.senderId !== 'sistema' &&
-        !normalizedMessage.senderId.startsWith('bot:')
-      ) {
-        botTriggerMessage = normalizedMessage
-      }
-
       return {
         messages: nextMessages,
         channels: updatedChannels,
       }
     })
-    if (botTriggerMessage) {
-      const msgForBot = botTriggerMessage
-      queueMicrotask(() => {
-        void handleRoomChatMessageForBots(msgForBot)
-      })
-    }
   },
 
   mergeRoomHistory: (history) =>
