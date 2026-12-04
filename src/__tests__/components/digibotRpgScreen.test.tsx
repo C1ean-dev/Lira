@@ -3,26 +3,26 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ChatDrawer } from '../../components/ChatDrawer'
+import { PersonalDigibotModal } from '../../components/chat/digibot/PersonalDigibotModal'
+import { useDigibotActivity } from '../../services/bots/digimonRuntime'
 import { BotEmbedCard } from '../../components/chat/BotEmbedCard'
 import { DigibotRpgScreen } from '../../components/chat/digibot/DigibotRpgScreen'
 import { getDigibotCooldowns } from '../../services/bots/digimonCooldowns'
 import { clearProcessedDigibotMessages, processDigibotCallTick, processDigibotMessage } from '../../services/bots/digimonEngine'
 import {
-  getDigibotSpaceState,
+  getDigibotProfileState,
   getOrCreateTamer,
   getSelectedDigimon,
-  resetDigibotSpaceState,
-  saveDigibotSpaceState,
+  resetDigibotProfileState,
+  saveDigibotProfileState,
 } from '../../services/bots/digimonStore'
 import { useChatStore } from '../../store/useChatStore'
 import { useGameStore } from '../../store/useGameStore'
 import { DIGIBOT_CHANNEL_ID } from '../../utils/roomChannels'
 
-const { mockSendChatMessage, mockSendRoomChannels, mockBroadcastDigibotState } = vi.hoisted(() => ({
+const { mockSendChatMessage, mockSendRoomChannels } = vi.hoisted(() => ({
   mockSendChatMessage: vi.fn(),
   mockSendRoomChannels: vi.fn(),
-  mockBroadcastDigibotState: vi.fn(),
 }))
 
 vi.mock('../../p2p/PeerManager', () => ({
@@ -30,7 +30,6 @@ vi.mock('../../p2p/PeerManager', () => ({
     getInstance: () => ({
       sendChatMessage: mockSendChatMessage,
       sendRoomChannels: mockSendRoomChannels,
-      broadcastDigibotState: mockBroadcastDigibotState,
       sendMessageStatus: vi.fn(),
       disconnect: vi.fn(),
     }),
@@ -48,8 +47,6 @@ vi.mock('../../services/friendsPresenceService', () => ({
   },
 }))
 
-const ROOM_ID = 'ROOM-RPG-UI-TEST'
-
 async function flushMicrotasks() {
   await act(async () => {
     await Promise.resolve()
@@ -57,16 +54,20 @@ async function flushMicrotasks() {
   })
 }
 
-describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
+describe('DigibotRpgScreen & personal panel integration', () => {
   beforeEach(() => {
     localStorage.clear()
-    resetDigibotSpaceState(ROOM_ID)
+    useDigibotActivity.setState({}, true)
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false })))
+    resetDigibotProfileState('u-host-rpg')
     clearProcessedDigibotMessages()
 
     useGameStore.setState({
-      roomId: ROOM_ID,
-      isOwner: true,
-      isHost: true,
+
+      roomId: 'ROOM-RPG-UI-TEST',
+      isConnected: true,
+      isOwner: false,
+      isHost: false,
       localPlayer: {
         ...useGameStore.getState().localPlayer,
         id: 'host-1',
@@ -82,7 +83,7 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     useChatStore.getState().resetRoomChannels()
     useChatStore.setState({
       isChatOpen: true,
-      activeChannelId: DIGIBOT_CHANNEL_ID,
+      activeChannelId: 'general',
       messages: [],
     })
   })
@@ -91,13 +92,14 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     vi.useRealTimers()
     cleanup()
     vi.clearAllMocks()
+    vi.unstubAllGlobals()
   })
 
-  it('executes starter pick, care with live cooldown countdown, train, anomaly intercept, micro-events, tabs, and view modes', async () => {
+  it('executes starter pick, care with live cooldown countdown, train, anomaly intercept, micro-events, and tabs without room permissions', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-01T20:00:00Z'))
 
-    render(<ChatDrawer />)
+    render(<PersonalDigibotModal onClose={() => {}} />)
 
     // 1. Onboarding starter selection
     expect(screen.getByTestId('digibot-rpg-screen')).toBeTruthy()
@@ -117,12 +119,11 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     expect(screen.getByText('Cargas: 0')).toBeTruthy()
     expect(atkButtonInitial.disabled).toBe(true)
 
-    const preLevelTamer = getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg']
+    const preLevelTamer = getDigibotProfileState('u-host-rpg').tamers['u-host-rpg']
     preLevelTamer.digimons[0].ivs.atk = 10
     preLevelTamer.digimons[0].xp = preLevelTamer.digimons[0].maxXp - 5
     act(() => {
       processDigibotCallTick({
-        roomId: ROOM_ID,
         channelId: DIGIBOT_CHANNEL_ID,
         participants: [{ id: 'u-host-rpg', name: 'Tai' }],
         now: Date.now() + 60_000,
@@ -136,7 +137,7 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     fireEvent.click(atkButton)
     await flushMicrotasks()
 
-    const tamerAfterTrain = getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg']
+    const tamerAfterTrain = getDigibotProfileState('u-host-rpg').tamers['u-host-rpg']
     expect(tamerAfterTrain.digimons[0].trainedStats.atk).toBe(3)
     expect(tamerAfterTrain.digimons[0].stress).toBe(30)
     expect(tamerAfterTrain.digimons[0].trainingCharges).toBe(0)
@@ -146,7 +147,7 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     fireEvent.click(restBtn)
     await flushMicrotasks()
 
-    expect(getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg'].digimons[0].stress).toBe(10)
+    expect(getDigibotProfileState('u-host-rpg').tamers['u-host-rpg'].digimons[0].stress).toBe(10)
 
     const feedBtn = screen.getByRole('button', { name: /Alimentar/i }) as HTMLButtonElement
     const petBtn = screen.getByRole('button', { name: /Carinho/i }) as HTMLButtonElement
@@ -175,7 +176,7 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     await flushMicrotasks()
 
     expect(screen.getByTestId('digibot-anomaly-banner')).toBeTruthy()
-    const activeSpawn = getDigibotSpaceState(ROOM_ID).activeSpawn!
+    const activeSpawn = getDigibotProfileState('u-host-rpg').activeSpawn!
     expect(activeSpawn).toBeTruthy()
 
     // Start battle from RPG anomaly banner
@@ -193,7 +194,7 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     expect(within(screen.getByTestId('digibot-battle-arena')).getByText(/Turno 2/i)).toBeTruthy()
 
     // Finish anomaly battle with Attack
-    const tamerBeforeWin = getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg']
+    const tamerBeforeWin = getDigibotProfileState('u-host-rpg').tamers['u-host-rpg']
     const bitsBeforeWin = tamerBeforeWin.bits
     tamerBeforeWin.activeBattle!.enemy.hp = 1
     tamerBeforeWin.activeBattle!.party[0].spe = 999
@@ -201,7 +202,7 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     await flushMicrotasks()
 
     expect(screen.queryByTestId('digibot-anomaly-banner')).toBeNull()
-    expect(getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg'].bits).toBeGreaterThan(bitsBeforeWin)
+    expect(getDigibotProfileState('u-host-rpg').tamers['u-host-rpg'].bits).toBeGreaterThan(bitsBeforeWin)
     const anomalyBtnAfter = screen.getByRole('button', { name: /Detectar Anomalia/i }) as HTMLButtonElement
     expect(anomalyBtnAfter.disabled).toBe(true)
     expect(screen.getByText('8s')).toBeTruthy()
@@ -221,7 +222,7 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     expect(screen.queryByTestId('digibot-event-banner')).toBeNull()
     const eventBtnAfter = screen.getByRole('button', { name: /Micro-Evento/i }) as HTMLButtonElement
     expect(eventBtnAfter.disabled).toBe(true)
-    expect(screen.getByText('5:00')).toBeTruthy()
+    expect(within(rpg).getAllByText('5:00').length).toBeGreaterThan(0)
 
     // 6. Tabs: Teia, Loja & Mochila, Equipe
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Teia/i }))
@@ -232,7 +233,7 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Loja/i }))
     const shop = within(screen.getByText('Loja Digital').parentElement!.parentElement!)
     const bag = within(screen.getByText('Mochila', { exact: true }).parentElement!)
-    const inventoryBefore = { ...getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg'].inventory }
+    const inventoryBefore = { ...getDigibotProfileState('u-host-rpg').tamers['u-host-rpg'].inventory }
 
     // Buy Fruta Solar (30 Bits) & Fruta Digital Serena (45 Bits) -> appear in Mochila
     const solarCard = shop.getByText('Fruta Solar').closest('div')!.parentElement!.parentElement!
@@ -244,26 +245,18 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
     const calmBerryCard = shop.getByText('Fruta Digital Serena').closest('div')!.parentElement!.parentElement!
     fireEvent.click(within(calmBerryCard).getByRole('button', { name: 'Comprar' }))
     await flushMicrotasks()
-    const inventoryAfter = getDigibotSpaceState(ROOM_ID).tamers['u-host-rpg'].inventory
+    const inventoryAfter = getDigibotProfileState('u-host-rpg').tamers['u-host-rpg'].inventory
     expect(inventoryAfter.food_light).toBe((inventoryBefore.food_light ?? 0) + 1)
     expect(inventoryAfter.calm_berry).toBe((inventoryBefore.calm_berry ?? 0) + 1)
     const calmBerryInventoryRow = bag.getByText('Fruta Digital Serena').parentElement!.parentElement!
     expect(within(calmBerryInventoryRow).getByRole('button', { name: 'Usar' })).toBeTruthy()
 
-    // 7. View mode switching (Tela RPG / Chat / RPG + Chat)
-    fireEvent.click(screen.getByRole('button', { name: 'Chat' }))
-    expect(screen.queryByTestId('digibot-rpg-screen')).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Tela RPG' }))
-    expect(screen.getByTestId('digibot-rpg-screen')).toBeTruthy()
-
-    fireEvent.click(screen.getByRole('button', { name: 'RPG + Chat' }))
-    expect(screen.getByTestId('digibot-rpg-screen')).toBeTruthy()
+    expect(mockSendChatMessage).not.toHaveBeenCalled()
+    expect(useChatStore.getState().channels.some(channel => channel.id === DIGIBOT_CHANNEL_ID)).toBe(false)
   })
 
   it('shows overload warning when stress >= 70 and lets BotEmbedCard disable actions on cooldown', async () => {
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'pre-pick',
       senderId: 'u-host-rpg',
@@ -273,13 +266,13 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
       skipDescriptionFetch: true,
     })
 
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-host-rpg')
     const tamer = getOrCreateTamer(state, 'u-host-rpg', 'Tai')
     tamer.digimons[0].stress = 75
     tamer.lastCareAt = 50_000
-    saveDigibotSpaceState(ROOM_ID, state)
+    saveDigibotProfileState('u-host-rpg', state)
 
-    render(<ChatDrawer />)
+    render(<PersonalDigibotModal onClose={() => {}} />)
     expect(screen.getByText(/Estresse alto \(75\/100\)/i)).toBeTruthy()
 
     // BotEmbedCard cooldown unit check
@@ -312,7 +305,6 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
 
   it('renders cleanly in SSR via renderToStaticMarkup', async () => {
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ssr-pick',
       senderId: 'u-ssr',
@@ -321,14 +313,14 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
       now: 1000,
       skipDescriptionFetch: true,
     })
-    const state = getDigibotSpaceState(ROOM_ID)
+    const state = getDigibotProfileState('u-ssr')
     const tamer = state.tamers['u-ssr']
     const selected = getSelectedDigimon(tamer)
     const cooldowns = getDigibotCooldowns(state, tamer, 2000)
 
     const html = renderToStaticMarkup(
       <DigibotRpgScreen
-        roomId={ROOM_ID}
+
         state={state}
         version={1}
         tamer={tamer}
@@ -344,7 +336,6 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
 
     // Also render cleanly in SSR with an active anomaly battle
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ssr-anomaly',
       senderId: 'u-ssr',
@@ -355,7 +346,6 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
       skipDescriptionFetch: true,
     })
     await processDigibotMessage({
-      roomId: ROOM_ID,
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'ssr-battle',
       senderId: 'u-ssr',
@@ -364,10 +354,10 @@ describe('DigibotRpgScreen & ChatDrawer #digibot integration', () => {
       now: 13_000,
       skipDescriptionFetch: true,
     })
-    const battleState = getDigibotSpaceState(ROOM_ID)
+    const battleState = getDigibotProfileState('u-ssr')
     const battleHtml = renderToStaticMarkup(
       <DigibotRpgScreen
-        roomId={ROOM_ID}
+
         state={battleState}
         version={2}
         tamer={battleState.tamers['u-ssr']}

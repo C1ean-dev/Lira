@@ -15,7 +15,7 @@ import {
 import { getDigimonSpeciesById } from '../../services/bots/digimonCatalog'
 import { getDigibotCooldowns } from '../../services/bots/digimonCooldowns'
 import { clearProcessedDigibotMessages } from '../../services/bots/digimonEngine'
-import { getDigibotSpaceState, resetDigibotSpaceState } from '../../services/bots/digimonStore'
+import { getDigibotProfileState, resetDigibotProfileState } from '../../services/bots/digimonStore'
 import type { CaughtDigimon, TamerProfile } from '../../services/bots/digimonStore'
 
 function advanceRig(rig: ReturnType<typeof createAgumonVoxelRig>, seconds: number, step = 0.05): void {
@@ -27,7 +27,7 @@ function advanceRig(rig: ReturnType<typeof createAgumonVoxelRig>, seconds: numbe
 
 describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
   beforeEach(() => {
-    resetDigibotSpaceState('ROOM-VOXEL-TEST')
+    resetDigibotProfileState('ROOM-VOXEL-TEST')
     clearProcessedDigibotMessages()
   })
 
@@ -314,7 +314,7 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
       evolutionHistory: [2],
       highStressTicks: 0,
     }
-    const spaceState = getDigibotSpaceState('ROOM-VOXEL-TEST')
+    const spaceState = getDigibotProfileState('ROOM-VOXEL-TEST')
     spaceState.activeSpawn = {
       spawnId: 'spawn-test-1',
       speciesId: 7,
@@ -391,7 +391,6 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
     let screenVersion = 1
     const renderScreen = (ver: number) => (
       <DigibotRpgScreen
-        roomId="ROOM-VOXEL-TEST"
         state={spaceState}
         version={ver}
         tamer={tamer}
@@ -508,7 +507,7 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
       recoveryReason: undefined,
     }
 
-    const spaceState = getDigibotSpaceState('ROOM-VOXEL-TEST')
+    const spaceState = getDigibotProfileState('ROOM-VOXEL-TEST')
     const tamer: TamerProfile = {
       id: 'u-rest',
       name: 'Tai',
@@ -527,7 +526,6 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
 
     const { rerender: rerenderScreen } = render(
       <DigibotRpgScreen
-        roomId="ROOM-VOXEL-TEST"
         state={spaceState}
         version={1}
         tamer={tamer}
@@ -553,7 +551,6 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
     // Once recovery timer expires, both modal and main pedestal return to idle
     rerenderScreen(
       <DigibotRpgScreen
-        roomId="ROOM-VOXEL-TEST"
         state={spaceState}
         version={2}
         tamer={tamer}
@@ -573,7 +570,6 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
     // Back in resting state, then switching to an awake partner clears rest animation
     rerenderScreen(
       <DigibotRpgScreen
-        roomId="ROOM-VOXEL-TEST"
         state={spaceState}
         version={3}
         tamer={tamer}
@@ -588,7 +584,6 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
 
     rerenderScreen(
       <DigibotRpgScreen
-        roomId="ROOM-VOXEL-TEST"
         state={spaceState}
         version={4}
         tamer={{ ...tamer, selectedDigimonUid: awakePartner.uid }}

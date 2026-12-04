@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { createVoxelBipedRig, type VoxelBipedParts } from './voxelBipedRig'
 import { buildVoxelMesh, VoxelGrid } from './voxelBuilder'
 import { buildEnergyOrbMesh, createEnergyMaterial, type VoxelParticlePool } from './voxelProps'
+import { named, voxelLine } from './voxelSculpt'
 
 const ivory = '#F5F0DF'
 const silver = '#B5CADA'
@@ -39,8 +40,8 @@ const magnaAngemon: AngelDesign = {
   feathers: ['#FFF5EB', '#DFE4F3', '#9EA9D7'], wingPairs: 4, blade: true,
 }
 const seraphimon: AngelDesign = {
-  size: 0.078, armor: gold, ridge: '#F9D675', shadow: bronze, cloth: navy, trim: '#65CFF0', face: navy,
-  feathers: ['#FFF5D9', '#EDDABE', '#BA9D8F'], wingPairs: 5,
+  size: 0.078, armor: '#B3C3DA', ridge: '#F2F6FC', shadow: '#546E94', cloth: navy, trim: gold, face: navy,
+  feathers: ['#FFEAB2', '#EDC468', '#B57930'], wingPairs: 5,
 }
 
 function torsoGrid(design: AngelDesign) {
@@ -62,7 +63,13 @@ function torsoGrid(design: AngelDesign) {
     grid.box(side * 4, 8, -2, side * 4, 9, 1, trim)
     grid.set(side * 2, 7, 3, armor)
     grid.set(side * 2, 4, 3, shadow)
-    if (design.staff) grid.box(side * 2, 2, -2, side * 3, 8, -2, blue)
+    if (design.staff) {
+      voxelLine(grid, [side * 3, 8, 4], [side, 2, 4], '#4383BB')
+      voxelLine(grid, [side, 2, 4], [side * 2, -2, 4], '#4383BB')
+    } else {
+      voxelLine(grid, [side * 4, 8, 3], [side, 4, 4], trim, 1)
+      grid.set(side * 3, 7, 4, ridge)
+    }
   }
   return grid
 }
@@ -92,6 +99,8 @@ function helmetGrid(design: AngelDesign) {
       grid.box(side * 3, 2, -2, side * 3, 5, -1, lavender)
     } else {
       grid.box(side * 3, 0, 1, side * 3, 2, 3, gold)
+      voxelLine(grid, [side * 2, 4, 4], [side * 4, 6, 1], gold)
+      voxelLine(grid, [side * 4, 6, 1], [side * 5, 8, -1], ridge)
     }
   }
   return grid
@@ -111,14 +120,14 @@ function armGrid(design: AngelDesign, side: number) {
   if (side === 1 && design.staff) {
     grid.box(1, -13, 2, 1, 4, 2, bronze)
     grid.box(1, -12, 3, 1, 3, 3, gold)
-    grid.box(-1, 3, 2, 3, 3, 2, gold)
-    grid.box(0, 4, 2, 2, 5, 2, gold)
-    grid.set(1, 4, 3, cyan)
+    grid.box(-2, 3, 2, 4, 3, 2, gold)
+    grid.box(0, 2, 2, 2, 5, 2, gold)
+    grid.set(1, 6, 2, '#FFE5A1').set(1, 4, 3, '#F4C15A')
   }
   if (side === 1 && design.blade) {
     grid.box(-1, -5, 3, 1, -3, 3, gold)
-    grid.box(0, -5, 4, 0, -4, 10, '#81DFFF')
-    grid.box(0, -4, 6, 0, -4, 11, '#E0FCFE')
+    voxelLine(grid, [1, -4, 4], [1, -4, 13], '#81DFFF', 1.3)
+    voxelLine(grid, [1, -4, 6], [1, -4, 14], '#E0FCFE')
   }
   return grid
 }
@@ -135,21 +144,21 @@ function legGrid(design: AngelDesign, side: number) {
     .box(side * 2, -6, 0, side * 2, -4, 1, trim)
 }
 
-function wingGrid(design: AngelDesign, side: number) {
+function wingGrid(design: AngelDesign, side: number, row: number) {
   const [light, main, tips] = design.feathers
   const grid = new VoxelGrid()
-  const middle = (design.wingPairs - 1) * 0.5
-  for (let wing = 0; wing < design.wingPairs; wing++) {
-    const gap = middle - wing
-    const reach = 11 - Math.round(Math.abs(gap) * 1.4)
-    for (let x = 0; x <= reach; x++) {
-      const y = Math.round(gap * (1.05 + x * 0.51))
-      const z = -Math.floor(x / 4) - (wing % 2)
-      const length = x < 3 ? 1 : (x < reach - 3 ? 2 : (reach - x + 1) % 3 + 1)
-      grid.box(side * x, y - length, z, side * x, y, z, main)
-      grid.set(side * x, y, z, light)
-      if (x >= 4) grid.set(side * x, y - length, z, tips)
-      if (x <= 3) grid.set(side * x, y, z + 1, main)
+  const fan = (design.wingPairs - 1) * 0.5 - row
+  const reach = 13 - Math.round(Math.abs(fan) * 0.9)
+  for (let x = 0; x <= reach; x++) {
+    const ratio = x / reach
+    const y = Math.round(fan * (1 + 4.25 * ratio) + Math.sin(Math.PI * ratio) * 1.75)
+    const z = -Math.round(1.4 * ratio ** 2) - row
+    const chord = Math.max(0, Math.round((3.6 - Math.abs(fan) * 0.45) * Math.sin(Math.PI * ratio)))
+    grid.box(side * x, y - chord, z, side * x, y, z, main)
+    grid.set(side * x, y, z, light)
+    if (x <= 3) grid.set(side * x, y - 1, z + 1, main)
+    if (x > 3 && x % 2 === 0) {
+      voxelLine(grid, [side * x, y - 1, z + 1], [side * (x - 1), y - chord - 1, z], tips)
     }
   }
   return grid
@@ -166,6 +175,15 @@ function createAngelRig(design: AngelDesign, special: Special) {
     const jaw = add(head, [0, 0.25, 1.4], new VoxelGrid()
       .box(-1, -1, 0, 1, 0, 1, design.face)
       .box(-1, -1, 2, 1, -1, 2, design.shadow))
+    const fan = (side: number) => {
+      const anchor = new THREE.Group()
+      anchor.position.set(side * 2.2, 7.4, -3.5).multiplyScalar(design.size)
+      torso.add(anchor)
+      for (let row = 0; row < design.wingPairs; row++) {
+        named(add(anchor, [0, 0, 0], wingGrid(design, side, row)), 'holy-feather-wing')
+      }
+      return anchor
+    }
     return {
       torso, head, jaw,
       arms: [
@@ -173,7 +191,7 @@ function createAngelRig(design: AngelDesign, special: Special) {
         add(torso, [-4.6, 8.4, 0.2], armGrid(design, -1)),
       ],
       legs: [add(body, [2.9, 8.5, 0], legGrid(design, 1)), add(body, [-2.9, 8.5, 0], legGrid(design, -1))],
-      wings: [add(torso, [2.2, 7.4, -3.5], wingGrid(design, 1)), add(torso, [-2.2, 7.4, -3.5], wingGrid(design, -1))],
+      wings: [fan(1), fan(-1)],
     }
   }, {
     voxelSize: design.size,

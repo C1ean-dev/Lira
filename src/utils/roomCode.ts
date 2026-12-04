@@ -1,3 +1,13 @@
+import { generateUUID } from './uuid'
+
+export function generateRoomCode(): string {
+  return `ROOM-${generateUUID()}`
+}
+
+export function isGeneratedRoomCode(code: string): boolean {
+  return /^ROOM-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(code)
+}
+
 export function sanitizeRoomCode(raw?: string | null): string {
   if (!raw || typeof raw !== 'string') return ''
   let cleaned = raw.trim()
