@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { isPlayerInCorridor } from '../engine/proximityCall'
 import { Player } from '../types/game'
 import { diagLog } from '../utils/diagnosticLogger'
 import { useGameStore } from './useGameStore'
@@ -9,13 +10,19 @@ interface LiveWatchState {
   stop: (sharerId: string) => void
 }
 
-export function isWatchable(sharer: Player | undefined, localZoneId: string | null | undefined): boolean {
+type LiveCall = {
+  localPlayer: Pick<Player, 'currentZoneId' | 'currentHouseId'>
+  proximityPeerIds: readonly string[]
+}
+
+export function isWatchable(sharer: Player | undefined, { localPlayer, proximityPeerIds }: LiveCall): boolean {
+  if (sharer?.isScreenSharing !== true) return false
+  const localZoneId = localPlayer.currentZoneId
+  if (localZoneId != null) return sharer.currentZoneId === localZoneId
   return (
-    !!sharer &&
-    sharer.isScreenSharing === true &&
-    localZoneId !== null &&
-    localZoneId !== undefined &&
-    sharer.currentZoneId === localZoneId
+    proximityPeerIds.includes(sharer.id) &&
+    isPlayerInCorridor(localPlayer) &&
+    isPlayerInCorridor(sharer)
   )
 }
 
@@ -25,7 +32,7 @@ export const useLiveWatchStore = create<LiveWatchState>((set, get) => ({
   watch: (sharerId) => {
     if (!sharerId || get().watching[sharerId]) return
     const game = useGameStore.getState()
-    if (!isWatchable(game.remotePlayers[sharerId], game.localPlayer.currentZoneId)) return
+    if (!isWatchable(game.remotePlayers[sharerId], game)) return
     set({ watching: { ...get().watching, [sharerId]: Date.now() } })
     diagLog('screenshare', 'watch', { sharer: sharerId, on: true }, `${sharerId}:on`)
   },
@@ -52,7 +59,7 @@ useGameStore.subscribe((state) => {
   const { watching } = useLiveWatchStore.getState()
   let next: Record<string, number> | null = null
   for (const sharerId in watching) {
-    if (isWatchable(state.remotePlayers[sharerId], state.localPlayer.currentZoneId)) continue
+    if (isWatchable(state.remotePlayers[sharerId], state)) continue
     next = next ?? { ...watching }
     delete next[sharerId]
     diagLog('screenshare', 'watch', { sharer: sharerId, on: false, why: 'ended' }, `${sharerId}:off`)

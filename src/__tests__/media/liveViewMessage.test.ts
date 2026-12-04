@@ -129,6 +129,7 @@ beforeEach(() => {
   useGameStore.setState({
     remotePlayers: {},
     callStates: {},
+    proximityPeerIds: [],
     localPlayer: { ...useGameStore.getState().localPlayer, currentZoneId: null, isScreenSharing: false },
   })
   __resetLiveViewForTests()
@@ -139,6 +140,7 @@ afterEach(() => {
   useGameStore.setState({
     remotePlayers: {},
     callStates: {},
+    proximityPeerIds: [],
     localPlayer: { ...useGameStore.getState().localPlayer, currentZoneId: null },
   })
   __resetLiveViewForTests()
@@ -347,6 +349,29 @@ describe('the click, from the button to who is live', () => {
     expect(liveViews(hostConn).map((m) => m.payload)[2]).toEqual({ to: SHARER, watch: false, h: 0 })
   })
 
+  it('requests a corridor live on click and stops renewing it when the proximity call ends', async () => {
+    const { hostConn } = await join()
+    useGameStore.setState({
+      localPlayer: { ...useGameStore.getState().localPlayer, x: 0, y: 0, currentZoneId: null, currentHouseId: null },
+      remotePlayers: { [SHARER]: sharing(SHARER, { currentZoneId: null }) },
+    })
+    await vi.advanceTimersByTimeAsync(VIEW_SEND_DELAY_MS)
+    expect(liveViews(hostConn)).toHaveLength(0)
+
+    useGameStore.getState().setProximityState([SHARER])
+    await vi.advanceTimersByTimeAsync(VIEW_SEND_DELAY_MS)
+    expect(liveViews(hostConn).map((m) => m.payload)).toEqual([{ to: SHARER, watch: false, h: 0 }])
+
+    useLiveWatchStore.getState().watch(SHARER)
+    await vi.advanceTimersByTimeAsync(VIEW_SEND_DELAY_MS)
+    expect(liveViews(hostConn).map((m) => m.payload)[1]).toEqual({ to: SHARER, watch: true, h: null })
+
+    useGameStore.getState().setProximityState([])
+    await vi.advanceTimersByTimeAsync(VIEW_RENEW_MS * 2)
+    expect(useLiveWatchStore.getState().watching[SHARER]).toBeUndefined()
+    expect(liveViews(hostConn)).toHaveLength(2)
+  })
+
   it('says nothing to a live of a version without the click, or of somebody in another call', async () => {
     const { hostConn } = await join()
     inCallWith(
@@ -413,6 +438,7 @@ describe('liveSharers', () => {
     ({
       localPlayer: { currentZoneId: zone },
       remotePlayers: Object.fromEntries(players.map((p) => [p.id, p])),
+      proximityPeerIds: [],
     }) as any
 
   it('are the lives of this call that wait for a click', () => {
