@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { load } from 'js-yaml'
 import { describe, expect, it, vi } from 'vitest'
@@ -100,7 +101,7 @@ describe('release publication', () => {
     expect(workflow.jobs['cleanup-draft']).toBeUndefined()
   })
 
-  it('builds Android APKs on ubuntu-latest with pipefail-safe sdkmanager and temporary keystore cleanup', () => {
+  it('builds Android APKs on ubuntu-latest with pipefail-safe sdkmanager', () => {
     const apkJob = androidWorkflow.jobs['build-apk']
     expect(apkJob['runs-on']).toBe('ubuntu-latest')
 
@@ -110,19 +111,53 @@ describe('release publication', () => {
     expect(sdkStep.run).toContain('PIPESTATUS[1]')
     expect(sdkStep.run).toContain('set -o pipefail')
 
-    const restoreStep = apkJob.steps.find((step: any) => /LIRA_KEYSTORE_PATH=/.test(step.run ?? ''))
-    expect(restoreStep).toBeTruthy()
-    expect(restoreStep.run).toContain('$RUNNER_TEMP/lira-release.jks')
-    expect(restoreStep['working-directory']).toBeUndefined()
-
-    const cleanupKeystoreStep = apkJob.steps.find(
-      (step: any) => step.if === 'always()' && /rm -f "\$RUNNER_TEMP\/lira-release\.jks"/.test(step.run ?? ''),
-    )
-    expect(cleanupKeystoreStep).toBeTruthy()
-
     const gradleStep = apkJob.steps.find((step: any) => /\.\/gradlew :app:assembleRelease/.test(step.run ?? ''))
     expect(gradleStep).toBeTruthy()
     expect(gradleStep.run).not.toContain('--no-daemon')
+  })
+
+  it('keeps Android signing keystores out of the checkout and Git index', () => {
+    const tracked = execFileSync('git', ['ls-files', '-z', '--', 'android'], { encoding: 'utf8' })
+    expect(tracked.split('\0').filter(file => /\.(?:jks|keystore|p12|pfx)$/i.test(file))).toEqual([])
+
+    const localKeystores = ['.jks', '.keystore', '.p12', '.pfx'].map(ext => `android/app/local-signing${ext}`)
+    const ignored = execFileSync('git', ['check-ignore', '--no-index', '--', ...localKeystores], { encoding: 'utf8' })
+    expect(ignored.trim().split(/\r?\n/)).toEqual(localKeystores)
+  })
+
+  it('reads release credentials only from explicit Gradle environment variables and isolates debug signing', () => {
+    const gradle = readFileSync('android/app/build.gradle', 'utf8')
+    const signing = gradle.slice(gradle.indexOf('def keystorePath'), gradle.indexOf('repositories {'))
+    for (const variable of ['LIRA_KEYSTORE_PATH', 'LIRA_STORE_PASSWORD', 'LIRA_KEY_ALIAS', 'LIRA_KEY_PASSWORD']) {
+      const environmentLine = signing.split(/\r?\n/).find(line => line.includes(`environmentVariable("${variable}")`))
+      expect(Boolean(environmentLine)).toBe(true)
+      expect(Boolean(environmentLine?.includes('?:'))).toBe(false)
+    }
+    expect(signing.includes('lira-release.jks')).toBe(false)
+    expect(signing.includes('debug {')).toBe(false)
+  })
+
+  it('publishes only a release APK verified against the expected signing certificate', () => {
+    const apkJob = androidWorkflow.jobs['build-apk']
+    expect(apkJob.environment).toBe('android-release')
+    const tagStep = apkJob.steps.find((step: any) => step.id === 'tag')
+    expect(tagStep.run).toMatch(/git checkout --detach[\s\S]*git ls-files --error-unmatch -- android\/app\/lira-release\.jks[\s\S]*exit 1/)
+    const gradleStep = apkJob.steps.find((step: any) => /\.\/gradlew :app:assembleRelease/.test(step.run ?? ''))
+    expect(gradleStep.env).toMatchObject({
+      KEYSTORE_BASE64: '${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}',
+      LIRA_STORE_PASSWORD: '${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}',
+      LIRA_KEY_ALIAS: '${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}',
+      LIRA_KEY_PASSWORD: '${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}',
+      EXPECTED_CERT_SHA256: '${{ vars.ANDROID_RELEASE_CERT_SHA256 }}',
+    })
+    expect(gradleStep.run).toMatch(/for name in KEYSTORE_BASE64 LIRA_STORE_PASSWORD LIRA_KEY_ALIAS LIRA_KEY_PASSWORD EXPECTED_CERT_SHA256; do[\s\S]*exit 1[\s\S]*base64 --decode/)
+    expect(gradleStep.run).toContain('mktemp -d "$RUNNER_TEMP/')
+    expect(gradleStep.run).toContain("trap 'rm -rf -- \"$signing_dir\"' EXIT")
+    expect(gradleStep.run).toContain('--no-configuration-cache')
+    expect(gradleStep.run).not.toMatch(/app-debug|assembleDebug|GITHUB_ENV/)
+    expect(gradleStep.run).toMatch(/apksigner[^\n]* verify --print-certs[\s\S]*ACTUAL_CERT_SHA256[\s\S]*EXPECTED_CERT_SHA256[\s\S]*exit 1[\s\S]*cp /)
+    const uploadStep = apkJob.steps.find((step: any) => /gh release upload\b/.test(step.run ?? ''))
+    expect(apkJob.steps.indexOf(gradleStep)).toBeLessThan(apkJob.steps.indexOf(uploadStep))
   })
 
   it('runs PR validation checks in ci.yml with cancel-in-progress concurrency', () => {
