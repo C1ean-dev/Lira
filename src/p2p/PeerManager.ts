@@ -1184,6 +1184,7 @@ export class PeerManager {
     this.setupSignalingListeners(localPeer)
     const state = useGameStore.getState()
     state.setLocalPlayer({ id: localPeer.id })
+    state.setConnectionHostId(localPeer.id)
     state.setSignalingTier('local')
     state.setConnected(true)
     state.setIsRoomPublic(false)
@@ -1304,7 +1305,11 @@ export class PeerManager {
   }
 
   public async joinAllInvite(invite: AllInvite, player: Player): Promise<string | undefined> {
-    const hostKeyFp = invite.hostKeyFp ?? invite.direct?.hostKeyFp
+    const directHostKeyFp = invite.direct?.hostKeyFp
+    if (invite.hostKeyFp && directHostKeyFp && invite.hostKeyFp !== directHostKeyFp) {
+      throw new Error('A identidade do anfitrião diverge entre as rotas do convite. Peça um novo convite.')
+    }
+    const hostKeyFp = invite.hostKeyFp ?? directHostKeyFp
     const routes = []
     if (invite.signaling && hostKeyFp) routes.push({ code: invite.room, tier: invite.signaling })
     if (invite.ipv6) {
@@ -1320,8 +1325,7 @@ export class PeerManager {
       }
     }
     if (invite.direct && invite.direct.expiresAt > Date.now()) {
-      this.expectedHostKeyFp = hostKeyFp ?? null
-      return encodeDirectInvite(invite.direct)
+      return encodeDirectInvite({ ...invite.direct, hostKeyFp })
     }
     throw new Error('Nenhuma rota do convite conectou. Peça ao anfitrião um novo convite.')
   }
@@ -1651,7 +1655,7 @@ export class PeerManager {
     this.clearManualConnections()
     this.lanEndpoint = lanInvite
     this.expectedHostKeyFp = expectedHostKeyFp ?? null
-    const requireFreshHostProof = !!expectedHostKeyFp && !directPeerId
+    const requireFreshHostProof = !!expectedHostKeyFp
     this.requireFreshHostProof = requireFreshHostProof
     this.clearE2EEState()
     void this.ensureLocalIdentity().catch(() => {})
@@ -1717,6 +1721,7 @@ export class PeerManager {
         // A registered signaling peer is not proof of an established transport.
         // A failed transport is not proof that the host has left, either.
         this.peer = null
+        if (currentTier === 'direct') this.clearManualConnections()
         if (this.connections.get(hostPeerId) === hostConnection) this.connections.delete(hostPeerId)
         this.stopHeartbeat()
         myPeer.removeAllListeners?.()
@@ -1880,8 +1885,16 @@ export class PeerManager {
             resolve()
           }
         }
-        if (requireFreshHostProof) this.afterHostVerification.set(conn, finishJoin)
-        else conn.on('open', finishJoin)
+        if (requireFreshHostProof) {
+          this.afterHostVerification.set(conn, finishJoin)
+          if (currentTier === 'direct') {
+            conn.on('open', () => {
+              if (isResolved) return
+              clearTimeout(fallbackTimer)
+              fallbackTimer = setTimeout(() => failHostConnection('host-verification'), HOST_TRANSPORT_TIMEOUT_MS)
+            })
+          }
+        } else conn.on('open', finishJoin)
 
         conn.on('error', (connErr) => {
           console.warn(`[P2P Data] Failed to connect to host:`, connErr)
@@ -1892,8 +1905,9 @@ export class PeerManager {
 
         conn.on('close', () => {
           if (!isResolved) {
-            console.warn(`[P2P Data] Host connection closed before open`)
-            failHostConnection('data-closed')
+            console.warn(`[P2P Data] Host connection closed before joining`)
+            const wasVerifyingHost = requireFreshHostProof && this.connections.get(hostPeerId) === conn
+            failHostConnection(wasVerifyingHost ? 'host-verification' : 'data-closed')
           }
         })
 

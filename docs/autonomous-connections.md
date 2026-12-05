@@ -34,8 +34,12 @@ manual continua necessária. Convites acima do limite de tamanho de links do
 aplicativo devem ser compartilhados com **Copiar convite completo**, que continua
 disponível. Visitantes conectados por um serviço online podem copiar um link com
 o identificador e a chave do anfitrião autenticado. Salas novas usam um
-identificador de peer aleatório. Para entrar em uma sala privada, peça o convite
-ao anfitrião. Salas públicas também podem ser encontradas no Hub.
+identificador de peer aleatório. Para entrar nessas salas pelo Hub, por sinalização
+online, por LAN, por IPv6 ou por troca de convite e resposta, anfitrião e visitante
+precisam usar uma versão atualizada do Lira. Depois de atualizar, peça ao anfitrião
+um novo convite para entrar em uma sala privada. Salas públicas também podem ser
+encontradas no Hub. Visitantes conectados somente por LAN, IPv6 ou troca de convite
+e resposta devem pedir ao anfitrião um convite para compartilhar o espaço.
 
 O instalador Windows registra `lira://`, e o aplicativo instalado renova esse
 registro ao abrir. Uma build de desenvolvimento registra seu próprio caminho
@@ -78,8 +82,9 @@ convite. Os textos preservam maiúsculas e minúsculas; não os edite.
 A troca cria um canal WebRTC para transportar a negociação do PeerJS. Mapa, chat,
 chamadas e compartilhamento continuam usando os protocolos existentes do Lira.
 Conexões de dados entre versões compatíveis também transportam a negociação de
-novas chamadas; uma queda do servidor de sinalização não exige fechar esses
-canais. Clientes antigos continuam usando a sinalização normal.
+novas chamadas. Os canais existentes podem continuar em uso se o servidor de
+sinalização cair. Quando o convite direto contém a identidade do anfitrião, a
+entrada aguarda a confirmação assinada dessa identidade no canal WebRTC.
 
 ## Na mesma rede
 

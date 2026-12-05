@@ -62,7 +62,7 @@ describe('LAN room entry', () => {
     FakePeer.instances[0].emit('error', { type: 'peer-unavailable' })
     await vi.waitFor(() => expect(FakePeer.instances[1]?.options).toMatchObject({ host: '[2001:db8::20]', port: 9002 }))
     FakePeer.instances[1].emit('error', { type: 'peer-unavailable' })
-    await expect(joining).resolves.toBe(encodeDirectInvite(direct))
+    await expect(joining).resolves.toBe(encodeDirectInvite({ ...direct, hostKeyFp: identity.fingerprint }))
     expect(FakePeer.instances).toHaveLength(2)
     expect(FakePeer.instances.every(peer => peer.destroyed)).toBe(true)
   })
@@ -166,7 +166,10 @@ describe('activating LAN inside the space', () => {
     ])
     expect(originalPeer.destroyed).toBe(true)
     expect(localPeer.id).toMatch(/^lira-ROOM-s-[a-f0-9]{32}-host$/)
-    expect(useGameStore.getState()).toMatchObject({ roomId: 'ROOM', roomName: 'Escritório', signalingTier: 'local' })
+    expect(useGameStore.getState()).toMatchObject({
+      roomId: 'ROOM', roomName: 'Escritório', signalingTier: 'local',
+      connectionHostId: localPeer.id, isHost: true, localPlayer: { id: localPeer.id, isHost: true },
+    })
   })
 
   it('keeps the original session if local registration fails', async () => {

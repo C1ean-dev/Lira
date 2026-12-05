@@ -13,7 +13,14 @@ const { TestPeer } = vi.hoisted(() => {
   class Conn extends Events {
     open = false
     sent: any[] = []
-    constructor(readonly provider: any, readonly peer: string, readonly connectionId: string, readonly metadata: any) { super() }
+    readonly peerConnection: EventTarget
+    constructor(readonly provider: any, readonly peer: string, readonly connectionId: string, readonly metadata: any, inbound = false) {
+      super()
+      this.peerConnection = Object.assign(new EventTarget(), {
+        localDescription: { sdp: `a=fingerprint:sha-256 ${inbound ? '22:22' : '11:11'}` },
+        remoteDescription: { sdp: `a=fingerprint:sha-256 ${inbound ? '11:11' : '22:22'}` },
+      })
+    }
     send(value: any) {
       this.sent.push(value)
       queueMicrotask(() => peers.get(this.peer)?.links.get(this.connectionId)?.emit('data', value))
@@ -39,7 +46,7 @@ const { TestPeer } = vi.hoisted(() => {
     _handleMessage(message: any) {
       if (message.type === 'OPEN') { this.open = true; this.emit('open', this.id) }
       if (message.type === 'OFFER') {
-        const conn = new Conn(this, message.src, message.payload.connectionId, message.payload.metadata)
+        const conn = new Conn(this, message.src, message.payload.connectionId, message.payload.metadata, true)
         this.links.set(conn.connectionId, conn)
         this.emit('connection', conn)
         this.socket.send({ type: 'ANSWER', dst: conn.peer, payload: { connectionId: conn.connectionId } })
@@ -124,10 +131,24 @@ afterEach(() => {
 it('connects two room managers by offer/answer, synchronizes room data and uses no signaling server', async () => {
   await host.createRoom('ROOM', { ...original.localPlayer, name: 'Host' }, { connectionMode: 'direct' })
   const offer = await host.createDirectInvite()
+  expect(decodeDirectInvite(offer).hostKeyFp).toBeDefined()
+  const sessions = host.getE2EESessionManager()
+  const handleHandshake = sessions.handleHandshake.bind(sessions)
+  let releaseProof!: () => void
+  const proofGate = new Promise<void>(resolve => { releaseProof = resolve })
+  const proveIdentity = vi.spyOn(sessions, 'handleHandshake').mockImplementation(async (payload, context) => {
+    if (payload.phase === 'init') await proofGate
+    return handleHandshake(payload, context)
+  })
   const result = await guest.prepareDirectJoin(offer, { ...original.localPlayer, name: 'Guest' })
+  const finished = vi.fn()
+  void result.connected.then(finished, finished)
   expect((guest as any).connections.size).toBe(0)
   await host.acceptDirectAnswer(result.answer)
-  await vi.advanceTimersByTimeAsync(0)
+  await vi.waitFor(() => expect(proveIdentity).toHaveBeenCalledWith(expect.objectContaining({ phase: 'init' }), expect.any(Object)))
+  expect(useGameStore.getState().isConnected).toBe(false)
+  expect(finished).not.toHaveBeenCalled()
+  releaseProof()
   await expect(result.connected).resolves.toBeUndefined()
   const guestId = decodeDirectInvite(offer).guest
   expect((host as any).connections.get(guestId).open).toBe(true)
@@ -149,12 +170,39 @@ it('keeps a copied complete invitation usable after opening and closing the manu
   expect(first.direct?.session).not.toBe(second.direct?.session)
   await host.createDirectInvite()
   host.cancelDirectInvite()
-  const offer = await guest.joinAllInvite(first, original.localPlayer)
+  expect(first.hostKeyFp).toBeDefined()
+  const offer = await guest.joinAllInvite({ ...first, direct: { ...first.direct!, hostKeyFp: undefined } }, original.localPlayer)
+  expect(decodeDirectInvite(offer!).hostKeyFp).toBe(first.hostKeyFp)
   const result = await guest.prepareDirectJoin(offer!, original.localPlayer)
   await host.acceptDirectAnswer(result.answer)
   await vi.advanceTimersByTimeAsync(0)
   await expect(result.connected).resolves.toBeUndefined()
   expect((host as any).connections.get(first.direct?.guest).open).toBe(true)
+})
+
+it('rejects a complete invitation with conflicting host identities before trying a route', async () => {
+  await host.createRoom('ROOM', original.localPlayer, { connectionMode: 'direct' })
+  const invite = decodeAllInvite(await host.createAllInvite())
+  const conflicting = { ...invite, signaling: 'render' as const, hostKeyFp: 'a'.repeat(64),
+    direct: { ...invite.direct!, hostKeyFp: 'b'.repeat(64) } }
+
+  await expect(guest.joinAllInvite(conflicting, original.localPlayer)).rejects.toThrow(/identidade do anfitrião diverge/i)
+  expect(TestPeer.networkAttempts).toBe(0)
+})
+
+it('closes the manual transport when the host does not match the expected identity', async () => {
+  await host.createRoom('ROOM', original.localPlayer, { connectionMode: 'direct' })
+  const offer = decodeDirectInvite(await host.createDirectInvite())
+  const result = await guest.prepareDirectJoin(encodeDirectInvite({ ...offer, hostKeyFp: 'f'.repeat(64) }), original.localPlayer)
+  const rejected = expect(result.connected).rejects.toThrow(/identidade do anfitrião/i)
+  const guestPc = [...pcs.values()].at(-1)!
+
+  await host.acceptDirectAnswer(result.answer)
+  await rejected
+
+  expect(guestPc.connectionState).toBe('closed')
+  expect(guest.getPeerId()).toBeNull()
+  expect(useGameStore.getState().isConnected).toBe(false)
 })
 
 it('expires individual and complete invitations without closing an established direct connection', async () => {
