@@ -32,15 +32,26 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    def keystorePath = project.providers.environmentVariable("LIRA_KEYSTORE_PATH").orNull?.trim() ?: "lira-release.jks"
-    def keystoreFile = file(keystorePath)
-    signingConfigs {
-        release {
-            if (keystoreFile.isFile()) {
+    def keystorePath = project.providers.environmentVariable("LIRA_KEYSTORE_PATH").orNull?.trim()
+    def keystoreFile = keystorePath ? file(keystorePath) : null
+    if (keystoreFile != null) {
+        if (!keystoreFile.isFile() || !keystoreFile.canRead()) {
+            throw new GradleException("LIRA_KEYSTORE_PATH must point to a readable keystore.")
+        }
+
+        def releaseStorePassword = project.providers.environmentVariable("LIRA_STORE_PASSWORD").orNull
+        def releaseKeyAlias = project.providers.environmentVariable("LIRA_KEY_ALIAS").orNull
+        def releaseKeyPassword = project.providers.environmentVariable("LIRA_KEY_PASSWORD").orNull
+        if (!releaseStorePassword || !releaseKeyAlias || !releaseKeyPassword) {
+            throw new GradleException("Android release signing requires LIRA_STORE_PASSWORD, LIRA_KEY_ALIAS and LIRA_KEY_PASSWORD.")
+        }
+
+        signingConfigs {
+            release {
                 storeFile keystoreFile
-                storePassword project.providers.environmentVariable("LIRA_STORE_PASSWORD").orNull
-                keyAlias project.providers.environmentVariable("LIRA_KEY_ALIAS").orNull
-                keyPassword project.providers.environmentVariable("LIRA_KEY_PASSWORD").orNull
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
             }
         }
     }
@@ -49,10 +60,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.release
-        }
-        debug {
-            if (keystoreFile.isFile()) {
+            if (keystoreFile != null) {
                 signingConfig signingConfigs.release
             }
         }
