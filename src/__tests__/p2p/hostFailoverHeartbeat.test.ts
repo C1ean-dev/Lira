@@ -91,6 +91,7 @@ beforeEach(() => {
     peer: null, roomCode: null, isHost: false, isIntentionalDisconnect: false,
     manualConnections: new Set(), manualGeneration: 0,
     connections: new Map(), mediaCalls: new Map(), peerLastSeen: new Map(),
+    roomControlChannels: new WeakMap(),
     liveVoiceCalls: new Map(), incomingLiveVoiceCalls: new Map(),
     liveVoiceRetryTimers: new Map(), liveVoiceReadyTimers: new Map(), liveVoiceRetryCounts: new Map(),
     pendingHeartbeats: new Map(), pendingZoneCalls: new Map(), zoneCallTimer: null,
@@ -98,6 +99,11 @@ beforeEach(() => {
     hostRecovery: null, signalingReconnectTimer: null, signalingReconnectAttempts: 0,
     hostTransfer: null, preparedHostTransfer: null,
     currentSignalingTier: 'render', djPeer: null, djMediaCalls: new Map(),
+  })
+  // These simulated connections exercise election and handoff mechanics after authentication.
+  vi.spyOn(manager, 'sendRoomControl').mockImplementation((conn: any, msg: any) => {
+    if (msg.type === 'HOST_TRANSFER') conn.send(msg)
+    return true
   })
   vi.spyOn(manager, 'endMediaCallWithPeer').mockImplementation(() => {})
   vi.spyOn(manager, 'checkZoneCallEligibility').mockImplementation(() => {})
@@ -529,6 +535,9 @@ describe('manual connection host transfer', () => {
     payload: { kind, id: 'handoff-1', targetPeerId: B, targetGameId: `game-${B}`,
       room: { roomName: 'Shared room', roomDescription: 'Kept description', isPublic: true, maxPlayers: 12, color: '#112233' }, ...extra },
   })
+  const receiveVerifiedTransfer = (conn: InstanceType<typeof FakeConn>, message: unknown) => {
+    manager.handleHostTransfer(message, conn.peer)
+  }
   const host = () => {
     const peer = client(HOST, [A, B, C])
     manager.isHost = true
@@ -549,7 +558,7 @@ describe('manual connection host transfer', () => {
     expect(manager.isHost).toBe(true)
     expect(original.destroyed).toBe(false)
     expect(useGameStore.getState().connectionHostId).toBe(HOST)
-    target.emit('data', { ...plan('ready', { id: prepare.payload.id }), senderId: B })
+    receiveVerifiedTransfer(target, { ...plan('ready', { id: prepare.payload.id }), senderId: B })
     expect(original.destroyed).toBe(true)
     expect(manager.isHost).toBe(false)
     const restored = FakePeer.instances.at(-1)!
@@ -586,7 +595,7 @@ describe('manual connection host transfer', () => {
   it('promotes the chosen recipient instead of the first alphabetical candidate after the old host releases its ID', () => {
     const original = client(B, [A, C])
     const conn = connection(HOST)
-    conn.emit('data', plan('prepare'))
+    receiveVerifiedTransfer(conn, plan('prepare'))
     expect(conn.sent).toContainEqual(expect.objectContaining({ type: 'HOST_TRANSFER', payload: expect.objectContaining({ kind: 'ready', id: 'handoff-1' }) }))
     expect(manager.peer).toBe(original)
     expect(manager.isHost).toBe(false)
@@ -600,7 +609,7 @@ describe('manual connection host transfer', () => {
 
   it('makes earlier candidates wait for the selected successor', () => {
     const original = client(A, [B, C])
-    connection(HOST).emit('data', plan('prepare'))
+    receiveVerifiedTransfer(connection(HOST), plan('prepare'))
     manager.removePeer(HOST)
     expect(manager.peer).toBe(original)
     expect(original.destroyed).toBe(false)
@@ -612,7 +621,7 @@ describe('manual connection host transfer', () => {
 
   it.each(['unavailable-id', 'network', 'registration-timeout'])('retries the selected host claim after %s without registering its still-reserved former client ID', reason => {
     client(B, [A, C])
-    connection(HOST).emit('data', plan('prepare'))
+    receiveVerifiedTransfer(connection(HOST), plan('prepare'))
     manager.removePeer(HOST)
     const first = FakePeer.instances.at(-1)!
     if (reason === 'registration-timeout') vi.advanceTimersByTime(15_000)
@@ -631,7 +640,7 @@ describe('manual connection host transfer', () => {
 
   it('keeps followers from reclaiming the host during the selected recipient registration window', () => {
     const original = client(A, [B])
-    connection(HOST).emit('data', plan('prepare'))
+    receiveVerifiedTransfer(connection(HOST), plan('prepare'))
     manager.removePeer(HOST)
     vi.advanceTimersByTime(40_000)
     expect(FakePeer.instances.map(peer => peer.id)).toEqual([A])
@@ -642,7 +651,7 @@ describe('manual connection host transfer', () => {
 
   it('reserves the preferred candidate even when its player join has not reached a follower yet', () => {
     const original = client(A, [])
-    connection(HOST).emit('data', plan('prepare'))
+    receiveVerifiedTransfer(connection(HOST), plan('prepare'))
     manager.removePeer(HOST)
     expect(manager.peer).toBe(original)
     expect(manager.isHost).toBe(false)
@@ -650,7 +659,7 @@ describe('manual connection host transfer', () => {
 
   it('cancels a selected recipient claim retry on exit and ignores late registration events', () => {
     client(B, [A])
-    connection(HOST).emit('data', plan('prepare'))
+    receiveVerifiedTransfer(connection(HOST), plan('prepare'))
     manager.removePeer(HOST)
     const claimant = FakePeer.instances.at(-1)!
     claimant.emit('error', { type: 'unavailable-id' })
@@ -669,7 +678,7 @@ describe('manual connection host transfer', () => {
     let outcome = 'pending'
     const pending = manager.transferConnectionHost(B).then(() => { outcome = 'confirmed' }, () => { outcome = 'failed' })
     const prepare = target.sent.find(message => message.type === 'HOST_TRANSFER')
-    target.emit('data', { ...plan('ready', { id: prepare.payload.id }), senderId: B })
+    receiveVerifiedTransfer(target, { ...plan('ready', { id: prepare.payload.id }), senderId: B })
     const restored = FakePeer.instances.at(-1)!
     restored.emit('open', restored.id)
     // Exercise a recovery that has already exhausted the successor's priority,
@@ -687,7 +696,7 @@ describe('manual connection host transfer', () => {
 
   it('falls back to normal recovery once the selected recipient priority expires', () => {
     client(B, [A])
-    connection(HOST).emit('data', plan('prepare'))
+    receiveVerifiedTransfer(connection(HOST), plan('prepare'))
     manager.removePeer(HOST)
     manager.hostRecovery.preferenceExpiresAt = Date.now()
     FakePeer.instances.at(-1)!.emit('error', { type: 'unavailable-id' })
@@ -712,7 +721,7 @@ describe('manual connection host transfer', () => {
     const request = currentHost.sent.find(message => message.type === 'HOST_TRANSFER')
     expect(request.payload).toMatchObject({ kind: 'request', targetPeerId: B })
     expect(useGameStore.getState().connectionHostId).toBe(HOST)
-    currentHost.emit('data', plan('rejected', { id: request.payload.id, message: 'unavailable' }))
+    receiveVerifiedTransfer(currentHost, plan('rejected', { id: request.payload.id, message: 'unavailable' }))
     await rejected
   })
 
@@ -732,9 +741,9 @@ describe('manual connection host transfer', () => {
       remotePlayers: { ...state.remotePlayers, [A]: { ...state.remotePlayers[A], isOwner: true } } }))
     const owner = connection(A)
     const target = connection(B)
-    owner.emit('data', { ...plan('request'), senderId: A })
+    receiveVerifiedTransfer(owner, { ...plan('request'), senderId: A })
     expect(target.sent).toContainEqual(expect.objectContaining({ type: 'HOST_TRANSFER', payload: expect.objectContaining({ kind: 'prepare', id: 'handoff-1' }) }))
-    target.emit('data', { ...plan('ready'), senderId: B })
+    receiveVerifiedTransfer(target, { ...plan('ready'), senderId: B })
     expect(manager.isHost).toBe(false)
     manager.e2eeSessions = undefined
     manager.disconnect()
@@ -761,8 +770,8 @@ describe('manual connection host transfer', () => {
     const pending = manager.transferConnectionHost(B)
     const rejected = expect(pending).rejects.toThrow()
     const prepare = target.sent.find(message => message.type === 'HOST_TRANSFER')
-    other.emit('data', { ...plan('ready', { id: prepare.payload.id }), senderId: A })
-    target.emit('data', { ...plan('ready', { id: 'previous-transfer' }), senderId: B })
+    receiveVerifiedTransfer(other, { ...plan('ready', { id: prepare.payload.id }), senderId: A })
+    receiveVerifiedTransfer(target, { ...plan('ready', { id: 'previous-transfer' }), senderId: B })
     expect(manager.isHost).toBe(true)
     expect(original.destroyed).toBe(false)
     manager.disconnect()
@@ -775,7 +784,7 @@ describe('manual connection host transfer', () => {
     const pending = manager.transferConnectionHost(B)
     const rejected = expect(pending).rejects.toThrow('outro participante')
     const prepare = target.sent.find(message => message.type === 'HOST_TRANSFER')
-    target.emit('data', { ...plan('ready', { id: prepare.payload.id }), senderId: B })
+    receiveVerifiedTransfer(target, { ...plan('ready', { id: prepare.payload.id }), senderId: B })
     const restored = FakePeer.instances.at(-1)!
     restored.emit('open', restored.id)
     vi.advanceTimersByTime(2500)
@@ -791,8 +800,8 @@ describe('manual connection host transfer', () => {
   it.each(['cancelled', 'expired'])('uses normal recovery after a transfer plan is %s', reason => {
     client(A, [B, C])
     const hostConnection = connection(HOST)
-    hostConnection.emit('data', plan('prepare'))
-    if (reason === 'cancelled') hostConnection.emit('data', plan('cancel'))
+    receiveVerifiedTransfer(hostConnection, plan('prepare'))
+    if (reason === 'cancelled') receiveVerifiedTransfer(hostConnection, plan('cancel'))
     else vi.advanceTimersByTime(15_001)
     manager.removePeer(HOST)
     expect(FakePeer.instances.at(-1)!.id).toBe(HOST)
@@ -807,7 +816,7 @@ describe('manual connection host transfer', () => {
     manager.disconnect()
     await rejected
     const count = FakePeer.instances.length
-    target.emit('data', { ...plan('ready', { id: prepare.payload.id }), senderId: B })
+    receiveVerifiedTransfer(target, { ...plan('ready', { id: prepare.payload.id }), senderId: B })
     vi.advanceTimersByTime(60_000)
     expect(FakePeer.instances).toHaveLength(count)
     expect(manager.hostTransfer).toBeNull()

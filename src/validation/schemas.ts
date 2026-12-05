@@ -169,7 +169,8 @@ const furnitureLightSchema = z.object({
 }).passthrough()
 const furnitureWireSchema = z.object({ id, defId: id, x: finite, y: finite, rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional(), direction: directionSchema.optional(), tintColor: text.optional(), houseName: text.optional(), houseOwnerId: id.optional(), houseOwnerName: text.optional(), consumptionStage: finite.int().min(0).max(3).optional(), light: furnitureLightSchema.optional() }).passthrough()
 const furniture = domain<PlacedFurniture>(furnitureWireSchema)
-const zoneWireSchema = z.object({ id, name: text, color: text.optional(), x: finite, y: finite, width: finite.positive(), height: finite.positive(), description: text.optional(), maxCapacity: optionalFinite, hasWalls: optionalBool, wallType: text.optional(), admins: z.array(id).optional(), members: z.array(id).optional(), authorizedPeers: z.array(id).optional(), isLocked: optionalBool, allowKnock: optionalBool, welcomeMessage: text.optional() }).passthrough()
+const identityFingerprint = z.string().regex(/^[a-f0-9]{64}$/)
+const zoneWireSchema = z.object({ id, name: text, color: text.optional(), x: finite, y: finite, width: finite.positive(), height: finite.positive(), description: text.optional(), maxCapacity: optionalFinite, hasWalls: optionalBool, wallType: text.optional(), admins: z.array(id).optional(), moderatorIdentities: z.record(id, identityFingerprint).optional(), members: z.array(id).optional(), authorizedPeers: z.array(id).optional(), knockGrants: z.array(identityFingerprint).optional(), isLocked: optionalBool, allowKnock: optionalBool, welcomeMessage: text.optional() }).passthrough()
 const zone = domain<PrivateZone>(zoneWireSchema)
 const innerMapWireSchema = z.object({
   id, name: text, width: finite.positive(), height: finite.positive(),
@@ -320,9 +321,9 @@ export const networkPayloadSchemas = {
     message: text.optional(), room: z.object({ roomName: text, roomDescription: text, isPublic: z.boolean(), maxPlayers: finite, color: text }).optional(),
   }).passthrough(),
   PEER_UNREACHABLE_REPORT: z.object({ peerId: id }),
-  ROOM_LOCK_TOGGLE: z.object({ zoneId: id, isLocked: z.boolean(), authorizedPeers: z.array(text).optional(), members: z.array(text).optional(), admins: z.array(text).optional() }),
+  ROOM_LOCK_TOGGLE: z.object({ zoneId: id, isLocked: z.boolean(), houseId: id.optional() }),
   ROOM_KNOCK_REQUEST: domain<RoomKnockRequest>(z.object({ id, zoneId: id, requesterId: id, timestamp: finite }).passthrough()),
-  ROOM_KNOCK_RESPONSE: z.object({ zoneId: id, requesterId: id, approved: z.boolean(), requesterName: text.optional(), approverName: text.optional() }),
+  ROOM_KNOCK_RESPONSE: z.object({ requestId: id, zoneId: id, requesterId: id, approved: z.boolean() }),
   USER_AUDIO_ISOLATION: z.object({ targetUserId: text, sourceUserId: text, sourceUserName: text.optional(), isSilenced: z.boolean() }),
   ADMIN_MUTE_PARTICIPANT: z.object({ targetUserId: text.optional(), targetGameId: text.optional(), targetUserName: text.optional(), mute: z.boolean(), adminName: text.optional() }),
   ADMIN_DEAFEN_PARTICIPANT: z.object({ targetUserId: text.optional(), targetGameId: text.optional(), targetUserName: text.optional(), deafen: z.boolean(), adminName: text.optional() }),
@@ -366,11 +367,14 @@ export const networkPayloadSchemas = {
   }).passthrough(),
 } as const
 
+const roomControlProof = z.object({ sequence: finite.int().positive(), signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/) })
+
 export type ValidatedNetworkMessage = { [K in keyof typeof networkPayloadSchemas]: {
   type: K; senderId: string; timestamp: number; payload: z.output<(typeof networkPayloadSchemas)[K]>
+  roomControlProof?: z.output<typeof roomControlProof>
 } }[keyof typeof networkPayloadSchemas]
 
-const envelopeSchema = z.object({ type: text, senderId: id, timestamp: finite, payload: z.unknown() })
+const envelopeSchema = z.object({ type: text, senderId: id, timestamp: finite, payload: z.unknown(), roomControlProof: roomControlProof.optional() })
 export function parseNetworkMessage(raw: unknown): ValidatedNetworkMessage | null {
   const envelope = envelopeSchema.safeParse(raw)
   if (!envelope.success || !Object.prototype.hasOwnProperty.call(networkPayloadSchemas, envelope.data.type)) return null

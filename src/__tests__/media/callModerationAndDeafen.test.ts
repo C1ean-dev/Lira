@@ -5,6 +5,12 @@ import { useGameStore } from '../../store/useGameStore'
 import { useMapStore } from '../../store/useMapStore'
 import { processNetworkMessage } from '../../p2p/messageHandlers'
 import { NetworkMessage } from '../../types/p2p'
+import { RoomKnocks } from '../../p2p/roomControl'
+
+function applyVerifiedModeration(...args: Parameters<typeof processNetworkMessage>) {
+  args[9] = { knocks: new RoomKnocks(), fingerprint: 'host' }
+  processNetworkMessage(...args)
+}
 
 describe('Call Controls, Audio Deafen & Moderation Features', () => {
   it('does not apply or relay guest claims of moderation authority', () => {
@@ -165,7 +171,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
       timestamp: Date.now(),
     }
 
-    processNetworkMessage(
+    applyVerifiedModeration(
       adminMsg,
       'admin-peer',
       false,
@@ -192,7 +198,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
       timestamp: Date.now(),
     }
 
-    processNetworkMessage(
+    applyVerifiedModeration(
       adminMsg,
       'admin-peer',
       false,
@@ -247,7 +253,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
       timestamp: Date.now(),
     }
 
-    processNetworkMessage(
+    applyVerifiedModeration(
       adminMsg,
       'admin-peer',
       false,
@@ -336,7 +342,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
       timestamp: Date.now(),
     }
 
-    processNetworkMessage(
+    applyVerifiedModeration(
       adminMsg,
       'admin-peer',
       false,
@@ -393,7 +399,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
       timestamp: Date.now(),
     }
 
-    processNetworkMessage(
+    applyVerifiedModeration(
       adminMsg,
       'admin-peer-id',
       false,
@@ -407,7 +413,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
     expect(useGameStore.getState().localPlayer.isMuted).toBe(false)
 
     useGameStore.getState().setLocalPlayer({ id: 'remote-peer-2', gameId: 'remote-game-2', name: 'Player', isMuted: false, isMutedByAdmin: false })
-    processNetworkMessage(
+    applyVerifiedModeration(
       adminMsg,
       'admin-peer-id',
       false,
@@ -466,7 +472,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
       timestamp: Date.now(),
     }
 
-    processNetworkMessage(
+    applyVerifiedModeration(
       adminMsg,
       'lira-room-host',
       false,
@@ -528,7 +534,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
       timestamp: Date.now(),
     }
 
-    processNetworkMessage(
+    applyVerifiedModeration(
       adminMsg,
       'lira-room-host',
       false,
@@ -588,7 +594,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
   })
 
   it('does not mute another remote player who shares gameId on the sender side in sendAdminMuteParticipant', () => {
-    useGameStore.getState().setLocalPlayer({ id: 'admin-host', gameId: 'admin-game', name: 'Admin', isMuted: false, isMutedByAdmin: false })
+    useGameStore.getState().setLocalPlayer({ currentZoneId: null, id: 'admin-host', gameId: 'admin-game', name: 'Admin', isMuted: false, isMutedByAdmin: false })
     useGameStore.getState().setRemotePlayer({
       id: 'lira-room-host',
       gameId: 'user-shared-id',
@@ -618,7 +624,9 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
       isMutedByAdmin: false,
     })
 
-    PeerManager.getInstance().sendAdminMuteParticipant('peer-ann', true, 'Ann', 'user-shared-id')
+    const host = new (PeerManager as any)()
+    host.isHost = true
+    host.sendAdminMuteParticipant('peer-ann', true, 'Ann', 'user-shared-id')
 
     const ann = useGameStore.getState().remotePlayers['peer-ann']
     const clean = useGameStore.getState().remotePlayers['lira-room-host']
@@ -630,7 +638,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
   })
 
   it('does not deafen another remote player who shares gameId on the sender side in sendAdminDeafenParticipant', () => {
-    useGameStore.getState().setLocalPlayer({ id: 'admin-host', gameId: 'admin-game', name: 'Admin', isDeafened: false })
+    useGameStore.getState().setLocalPlayer({ currentZoneId: null, id: 'admin-host', gameId: 'admin-game', name: 'Admin', isDeafened: false })
     useGameStore.getState().setRemotePlayer({
       id: 'lira-room-host',
       gameId: 'user-shared-id',
@@ -658,7 +666,9 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
       isDeafened: false,
     })
 
-    PeerManager.getInstance().sendAdminDeafenParticipant('peer-ann', true, 'Ann', 'user-shared-id')
+    const host = new (PeerManager as any)()
+    host.isHost = true
+    host.sendAdminDeafenParticipant('peer-ann', true, 'Ann', 'user-shared-id')
 
     const ann = useGameStore.getState().remotePlayers['peer-ann']
     const clean = useGameStore.getState().remotePlayers['lira-room-host']

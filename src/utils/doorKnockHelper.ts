@@ -56,9 +56,9 @@ export function knockOnLockedDoor(zone: PrivateZone) {
   useMapStore.getState().checkAndUnlockEmptyZones()
 
   const currentKnockStatus = useGameStore.getState().myKnockStatus[zone.id]
-  if (currentKnockStatus !== 'knocking') {
+  if (zone.allowKnock !== false && currentKnockStatus !== 'knocking') {
     const req: RoomKnockRequest = {
-      id: `knock-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+      id: crypto.randomUUID(),
       zoneId: zone.id,
       zoneName: zone.name,
       requesterId: localPlayer.id,

@@ -774,6 +774,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       isOwner,
       isHost: isOwner,
       connectionHostId: isOwner ? state.localPlayer.id : null,
+      pendingKnocks: [],
+      myKnockStatus: {},
       isRoomPublic: isPublic,
       roomName: name,
       roomDescription: description,
@@ -884,13 +886,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
   addKnockRequest: (request) =>
     set((state) => ({
       pendingKnocks: [
-        ...state.pendingKnocks.filter((k) => k.id !== request.id && k.requesterId !== request.requesterId),
+        ...state.pendingKnocks.filter((k) => k.id !== request.id && (k.requesterId !== request.requesterId || k.zoneId !== request.zoneId)),
         request,
       ],
     })),
   removeKnockRequest: (id) =>
     set((state) => ({
-      pendingKnocks: state.pendingKnocks.filter((k) => k.id !== id && k.requesterId !== id),
+      pendingKnocks: state.pendingKnocks.filter((k) => k.id !== id),
     })),
   myKnockStatus: {},
   setMyKnockStatus: (zoneId, status) =>

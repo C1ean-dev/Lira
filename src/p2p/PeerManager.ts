@@ -16,6 +16,7 @@ import { buildAtlas, atlasDigest } from '../assets/atlasService'
 import { CustomAsset } from '../types/customAsset'
 import { PublicRoomsService } from '../services/publicRoomsService'
 import { processNetworkMessage } from './messageHandlers'
+import { isRoomControl, KNOCK_LIFETIME_MS, RoomControlChannel, RoomKnocks, type VerifiedRoomControl } from './roomControl'
 import {
   MediaCallHandler,
   ICE_CONNECT_TIMEOUT_MS,
@@ -55,7 +56,7 @@ import { getPlayerUserId, findFriendKey } from '../utils/userId'
 import { getRoomChannels, isRoomChannel } from '../utils/roomChannels'
 import { restoreRoomChannels } from '../services/roomChannelsService'
 import { useSpotifyJamStore } from '../store/useSpotifyJamStore'
-import { E2EESessionManager, type E2EEHandshakePayload } from '../crypto/sessionManager'
+import { E2EESessionManager, type E2EEHandshakePayload, type EstablishedE2EESession } from '../crypto/sessionManager'
 import { getLocalIdentity, type LocalIdentity } from '../crypto/identityStore'
 import { getConnectionDtlsBinding } from '../crypto/dtlsBinding'
 import { PairwiseRatchetManager, type DirectCipherEnvelope } from '../crypto/ratchet'
@@ -333,6 +334,11 @@ export class PeerManager {
   private expectedHostKeyFp: string | null = null
   private trustedRoomOwnerKey: string | null = null
   private pendingHostMessages = new WeakMap<DataConnection, NetworkMessage[]>()
+  private roomControlChannels = new WeakMap<DataConnection, RoomControlChannel>()
+  private roomKnocks = new RoomKnocks()
+  private outgoingKnocks = new Map<string, ReturnType<typeof setTimeout>>()
+  private roomControlHostFingerprint: string | null = null
+  private roomControlSuccessorFingerprint: string | null = null
   private localIdentity: LocalIdentity | null = null
   private get gstreamer(): GStreamerRoom {
     return this.nativeLive ??= new GStreamerRoom({
@@ -866,6 +872,12 @@ export class PeerManager {
   }
 
   private clearE2EEState() {
+    this.roomControlChannels = new WeakMap()
+    this.roomKnocks = new RoomKnocks()
+    this.outgoingKnocks?.forEach(clearTimeout)
+    this.outgoingKnocks = new Map()
+    this.roomControlHostFingerprint = null
+    this.roomControlSuccessorFingerprint = null
     this.cancelPendingRoomDms()
     this.e2eeSessions?.clear()
     this.pairwiseRatchets?.clear()
@@ -1482,6 +1494,9 @@ export class PeerManager {
           role: 'host',
         })
         useGameStore.getState().setRoomSession(this.roomCode!, true, options)
+        void this.ensureLocalIdentity().then(identity => {
+          if (this.peer === myPeer && this.isHost) this.trustedRoomOwnerKey = identity.publicKeyB64
+        }).catch(() => {})
         restoreRoomChannels(this.roomCode!)
         useGameStore.getState().setConnected(true)
         useGameStore.getState().setConnectionStatus('connected')
@@ -2366,6 +2381,7 @@ export class PeerManager {
   }
 
   private removePeer(peerId: string, reason = 'peer-removed') {
+    this.roomKnocks?.cancelRequester(peerId)
     this.cancelPendingRoomDms(peerId)
     this.e2eeSessions?.removePeer(peerId)
     this.pairwiseRatchets?.removeSession(peerId)
@@ -2479,7 +2495,7 @@ export class PeerManager {
         this.broadcast({
           type: 'HOST_TRANSFER', senderId: this.peer!.id, timestamp: Date.now(),
           payload: { kind: 'prepare', id, targetPeerId, targetGameId: transfer.targetGameId,
-            targetFingerprint: this.e2eeSessions?.getSession(targetPeerId)?.remoteFingerprint,
+            targetFingerprint: this.getRoomControlFingerprint(targetPeerId),
             room: { roomName: state.roomName, roomDescription: state.roomDescription,
               isPublic: state.isRoomPublic, maxPlayers: state.maxPlayers, color: state.roomColor } },
         })
@@ -2552,7 +2568,7 @@ export class PeerManager {
       diagLog('room', 'host-transfer-release', { roomCode: this.roomCode, targetPeerId: peerId, id: transfer.id })
       PublicRoomsService.getInstance().stopHosting()
       this.isHost = false
-      this.expectedHostKeyFp = this.e2eeSessions?.getSession(peerId)?.remoteFingerprint ?? this.expectedHostKeyFp
+      this.expectedHostKeyFp = this.getRoomControlFingerprint(peerId) ?? this.expectedHostKeyFp
       const state = useGameStore.getState()
       useGameStore.getState().setLocalPlayer({ isHost: false, role: state.isOwner ? 'owner' : 'member' })
       const clientPeerId = `lira-${this.roomCode}-peer-${crypto.randomUUID()}`
@@ -2593,8 +2609,10 @@ export class PeerManager {
 
   private handleHostDisconnected(hostPeerId: string, clientPeerId?: string, preferredCandidate?: string, reason = 'host-link-lost') {
     if (!this.roomCode || !this.peer || this.peer.destroyed || this.isHost || this.isIntentionalDisconnect || this.hostRecovery) return
-    const plan = this.preparedHostTransfer
-    if (plan?.roomCode === this.roomCode && plan.hostPeerId === hostPeerId && plan.expiresAt > Date.now()) {
+    const prepared = this.preparedHostTransfer
+    const plan = prepared?.roomCode === this.roomCode && prepared.hostPeerId === hostPeerId && prepared.expiresAt > Date.now()
+      ? prepared : null
+    if (plan) {
       preferredCandidate ??= plan.targetPeerId
       if (plan.targetFingerprint) this.expectedHostKeyFp = plan.targetFingerprint
     }
@@ -2622,6 +2640,10 @@ export class PeerManager {
       candidates.splice(candidates.indexOf(preferredCandidate), 1)
       candidates.unshift(preferredCandidate)
     }
+    this.roomControlSuccessorFingerprint = plan?.targetFingerprint ??
+      this.e2eeSessions?.getSession(candidates[0])?.remoteFingerprint ?? null
+    this.roomKnocks = new RoomKnocks()
+    useGameStore.setState({ pendingKnocks: [], myKnockStatus: {} })
     const recovery: HostRecovery = {
       roomCode: this.roomCode, hostPeerId, clientPeerId: myId,
       attempts: 0, reconnectDeadline: Date.now() + HOST_RECONNECT_ROUND_MS, timer: null, connection: null,
@@ -2956,6 +2978,7 @@ export class PeerManager {
       if (typeof descriptor?.value === 'string') type = descriptor.value.slice(0, 40)
       const msg = parseNetworkMessage(raw)
       if (!msg) throw new Error('Invalid network message')
+      if (isRoomControl(msg.type) && !msg.roomControlProof) return
       this.peerLastSeen.set(peerId, Date.now())
       const host = useGameStore.getState().connectionHostId
       if (this.requiresHostVerification(peerId)) {
@@ -3099,8 +3122,25 @@ export class PeerManager {
         }
         return
       }
-      if (msg.type === 'HOST_TRANSFER') {
-        this.handleHostTransfer(msg, peerId)
+      if (isRoomControl(msg.type)) {
+        const conn = this.connections.get(peerId)
+        const localPeer = this.peer
+        const roomCode = this.roomCode
+        const isHost = this.isHost
+        if (!conn?.open || !localPeer || !roomCode || (isHost ? msg.senderId !== peerId : peerId !== host)) return
+        void this.enqueueE2EEInbound(peerId, async () => {
+          const channel = this.roomControlChannels.get(conn)
+          const session = channel?.session
+          const isCurrent = () => this.peer === localPeer && this.roomCode === roomCode && this.isHost === isHost &&
+            conn.open && this.connections.get(peerId) === conn && this.roomControlChannels.get(conn) === channel &&
+            (isHost || useGameStore.getState().connectionHostId === peerId)
+          if (!channel || !session || !isCurrent() || !await channel.verify(roomCode, peerId, localPeer.id, msg) || !isCurrent()) return
+          if (msg.type === 'HOST_TRANSFER') this.handleHostTransfer(msg, peerId)
+          else this.applyRoomControl(msg, peerId, {
+            knocks: this.roomKnocks, fingerprint: session.remoteFingerprint,
+            roomOwner: session.remoteIdentityPub === this.trustedRoomOwnerKey,
+          })
+        }).catch(() => {})
         return
       }
       if (msg.type === 'HEARTBEAT' || msg.type === 'HEARTBEAT_ACK') {
@@ -3496,7 +3536,12 @@ export class PeerManager {
   }
 
   private sendToPeer(conn: DataConnection, msg: NetworkMessage) {
+    if (isRoomControl(msg.type)) return this.sendRoomControl(conn, msg)
     if (msg.type !== 'E2EE_HANDSHAKE' && this.requiresHostVerification(conn.peer)) return false
+    return this.sendWireMessage(conn, msg)
+  }
+
+  private sendWireMessage(conn: DataConnection, msg: NetworkMessage) {
     if (conn.open) {
       try {
         conn.send(omitUndefinedFields(msg))
@@ -3506,6 +3551,50 @@ export class PeerManager {
       }
     }
     return false
+  }
+
+  private sendRoomControl(conn: DataConnection, msg: NetworkMessage): boolean {
+    const localPeer = this.peer
+    const roomCode = this.roomCode
+    const isHost = this.isHost
+    if (!localPeer || !roomCode || !conn.open || (!isHost && conn.peer !== useGameStore.getState().connectionHostId)) return false
+    let channel = this.roomControlChannels.get(conn)
+    if (!channel) {
+      channel = new RoomControlChannel(conn.connectionId)
+      this.roomControlChannels.set(conn, channel)
+    }
+    const packet = parseNetworkMessage(omitUndefinedFields({ ...msg,
+      senderId: isHost ? msg.senderId : localPeer.id, roomControlProof: undefined }))
+    if (!packet) return false
+    if (!channel.session) {
+      if (channel.pending.length >= 128) return false
+      channel.pending.push(packet)
+      return true
+    }
+    const activeChannel = channel
+    const isCurrent = () => this.peer === localPeer && this.roomCode === roomCode && this.isHost === isHost &&
+      this.connections.get(conn.peer) === conn && this.roomControlChannels.get(conn) === activeChannel && conn.open &&
+      (isHost || useGameStore.getState().connectionHostId === conn.peer)
+    channel.outbound = channel.outbound.then(async () => {
+      const identity = await this.ensureLocalIdentity()
+      if (!isCurrent()) return
+      const signed = await activeChannel.sign(roomCode, localPeer.id, conn.peer, identity.privateKey, packet)
+      if (isCurrent()) this.sendWireMessage(conn, signed)
+    }).catch(() => {})
+    return true
+  }
+
+  private applyRoomControl(msg: NetworkMessage, peerId: string, control: VerifiedRoomControl) {
+    processNetworkMessage(msg, peerId, this.isHost, (packet, exclude) => this.broadcast(packet, exclude),
+      pid => this.removePeer(pid), player => this.checkZoneCallEligibility(player), this.peer?.id,
+      undefined, undefined, { ...control, requesterFingerprint: id => this.getRoomControlFingerprint(id) })
+  }
+
+  private publishRoomControl(msg: NetworkMessage) {
+    if (this.isHost) this.applyRoomControl(msg, msg.senderId, {
+      knocks: this.roomKnocks, fingerprint: this.localIdentity?.fingerprint ?? '', local: true,
+    })
+    else this.broadcast(msg)
   }
 
   public checkZoneCallEligibility(remotePlayer: Player) {
@@ -4441,7 +4530,6 @@ export class PeerManager {
         this.pendingHostMessages.delete(directConn)
         for (const message of pending ?? []) this.handleNetworkMessage(message, transportPeerId)
       }
-      this.rememberRoomOwner(payload.from)
       if (this.isHost && this.trustedRoomOwnerKey === res.session.remoteIdentityPub) {
         const player = useGameStore.getState().remotePlayers[payload.from]
         if (player && !player.isOwner) {
@@ -4473,6 +4561,10 @@ export class PeerManager {
             timestamp: Date.now(),
           })
         }
+      }
+      if (directConn?.open) {
+        this.bindRoomControl(directConn, res.session, expectedFingerprint)
+        this.rememberRoomOwner(payload.from)
       }
       if (newSession) this.flushPendingRoomDms(payload.from)
       if (newSession && this.isHost) {
@@ -4512,6 +4604,28 @@ export class PeerManager {
     )
     this.e2eeInboundQueues.set(peerId, settled)
     return next
+  }
+
+  private bindRoomControl(conn: DataConnection, session: EstablishedE2EESession,
+    expectedFingerprint?: string) {
+    if (!session.dtlsBound || (!this.isHost && conn.peer !== useGameStore.getState().connectionHostId)) return
+    const fingerprint = session.remoteFingerprint
+    if (!this.isHost) {
+      const pinned = this.roomControlHostFingerprint
+      if ((expectedFingerprint && fingerprint !== expectedFingerprint) ||
+        (pinned && fingerprint !== pinned && fingerprint !== this.roomControlSuccessorFingerprint && fingerprint !== expectedFingerprint)) {
+        this.roomControlChannels.delete(conn)
+        return
+      }
+      this.roomControlHostFingerprint = fingerprint
+      this.roomControlSuccessorFingerprint = null
+    }
+    const previous = this.roomControlChannels.get(conn)
+    if (previous?.session === session) return
+    const channel = new RoomControlChannel(conn.connectionId)
+    channel.session = session
+    this.roomControlChannels.set(conn, channel)
+    for (const packet of previous?.pending ?? []) this.sendRoomControl(conn, packet)
   }
 
   private enqueueOutboundScope<T>(scope: string, op: () => Promise<T>): Promise<T> {
@@ -4736,7 +4850,8 @@ export class PeerManager {
     if (this.isHost || this.trustedRoomOwnerKey) return
     const state = useGameStore.getState()
     if (peerId === state.connectionHostId && state.remotePlayers[peerId]?.isOwner) {
-      this.trustedRoomOwnerKey = this.e2eeSessions?.getSession(peerId)?.remoteIdentityPub ?? null
+      const connection = this.connections.get(peerId)
+      this.trustedRoomOwnerKey = (connection && this.roomControlChannels.get(connection)?.session?.remoteIdentityPub) || null
     }
   }
 
@@ -5741,51 +5856,52 @@ export class PeerManager {
     this.broadcast(msg)
   }
 
-  public sendRoomLockToggle(zoneId: string, isLocked: boolean) {
+  public sendRoomLockToggle(zoneId: string, isLocked: boolean, houseId?: string) {
+    if (!this.isHost || !this.peer) return
+    if (!isLocked && !houseId) this.roomKnocks.cancelZone(zoneId)
     this.handleZoneLockToggled(zoneId)
-    const senderId = this.peer ? this.peer.id : useGameStore.getState().localPlayer.id
-    const zone = useMapStore.getState().mapData.zones.find((candidate) => candidate.id === zoneId)
-    const msg: NetworkMessage = {
+    this.broadcast({
       type: 'ROOM_LOCK_TOGGLE',
-      senderId,
-      payload: {
-        zoneId,
-        isLocked,
-        authorizedPeers: zone?.authorizedPeers || [],
-        members: zone?.members || [],
-        admins: zone?.admins || [],
-      },
+      senderId: this.peer.id,
+      payload: { zoneId, isLocked, houseId },
       timestamp: Date.now(),
-    }
-    this.broadcast(msg)
+    })
   }
 
   public sendRoomKnockRequest(request: RoomKnockRequest) {
+    const timer = this.outgoingKnocks.get(request.zoneId)
+    if (timer) clearTimeout(timer)
+    const room = this.roomCode
+    this.outgoingKnocks.set(request.zoneId, setTimeout(() => {
+      this.outgoingKnocks.delete(request.zoneId)
+      const state = useGameStore.getState()
+      if (this.roomCode === room && state.myKnockStatus[request.zoneId] === 'knocking') state.setMyKnockStatus(request.zoneId, 'idle')
+    }, KNOCK_LIFETIME_MS))
     const senderId = this.peer ? this.peer.id : useGameStore.getState().localPlayer.id
-    const msg: NetworkMessage = {
+    this.publishRoomControl({
       type: 'ROOM_KNOCK_REQUEST',
       senderId,
       payload: request,
       timestamp: Date.now(),
-    }
-    this.broadcast(msg)
+    })
   }
 
-  public sendRoomKnockResponse(
-    zoneId: string,
-    requesterId: string,
-    approved: boolean,
-    approverName: string,
-    requesterName?: string
-  ) {
+  public sendRoomKnockResponse(request: RoomKnockRequest, approved: boolean) {
     const senderId = this.peer ? this.peer.id : useGameStore.getState().localPlayer.id
-    const msg: NetworkMessage = {
+    this.publishRoomControl({
       type: 'ROOM_KNOCK_RESPONSE',
       senderId,
-      payload: { zoneId, requesterId, approved, approverName, requesterName },
+      payload: { requestId: request.id, zoneId: request.zoneId, requesterId: request.requesterId, approved },
       timestamp: Date.now(),
-    }
-    this.broadcast(msg)
+    })
+  }
+
+  public getRoomControlFingerprint(peerId?: string): string | undefined {
+    if (!peerId || peerId === this.peer?.id) return this.localIdentity?.fingerprint
+    const connection = this.connections.get(peerId)
+    if (connection?.open) return this.roomControlChannels.get(connection)?.session?.remoteFingerprint
+    // Guests also establish end-to-end identity sessions through the host relay.
+    if (!this.isHost && peerId !== this.getHostPeerId()) return this.e2eeSessions?.getSession(peerId)?.remoteFingerprint
   }
 
   public sendUserAudioIsolation(targetUserId: string, isSilenced: boolean) {
@@ -5808,19 +5924,6 @@ export class PeerManager {
   public sendAdminMuteParticipant(targetUserId: string, mute: boolean, targetUserName?: string, targetGameId?: string) {
     const localPlayer = useGameStore.getState().localPlayer
     const senderId = this.peer ? this.peer.id : localPlayer.id
-    const remotePlayers = useGameStore.getState().remotePlayers
-    for (const [rId, rPlayer] of Object.entries(remotePlayers)) {
-      if (
-        (Boolean(targetUserId) && (rId === targetUserId || rPlayer.id === targetUserId)) ||
-        (!targetUserId && Boolean(targetGameId) && (rId === targetGameId || rPlayer.id === targetGameId || rPlayer.gameId === targetGameId))
-      ) {
-        useGameStore.getState().setRemotePlayer({
-          ...rPlayer,
-          isMuted: mute,
-          isMutedByAdmin: mute,
-        })
-      }
-    }
     const msg: NetworkMessage = {
       type: 'ADMIN_MUTE_PARTICIPANT',
       senderId,
@@ -5833,24 +5936,12 @@ export class PeerManager {
       },
       timestamp: Date.now(),
     }
-    this.broadcast(msg)
+    this.publishRoomControl(msg)
   }
 
   public sendAdminDeafenParticipant(targetUserId: string, deafen: boolean, targetUserName?: string, targetGameId?: string) {
     const localPlayer = useGameStore.getState().localPlayer
     const senderId = this.peer ? this.peer.id : localPlayer.id
-    const remotePlayers = useGameStore.getState().remotePlayers
-    for (const [rId, rPlayer] of Object.entries(remotePlayers)) {
-      if (
-        (Boolean(targetUserId) && (rId === targetUserId || rPlayer.id === targetUserId)) ||
-        (!targetUserId && Boolean(targetGameId) && (rId === targetGameId || rPlayer.id === targetGameId || rPlayer.gameId === targetGameId))
-      ) {
-        useGameStore.getState().setRemotePlayer({
-          ...rPlayer,
-          isDeafened: deafen,
-        })
-      }
-    }
     const msg: NetworkMessage = {
       type: 'ADMIN_DEAFEN_PARTICIPANT',
       senderId,
@@ -5863,7 +5954,7 @@ export class PeerManager {
       },
       timestamp: Date.now(),
     }
-    this.broadcast(msg)
+    this.publishRoomControl(msg)
   }
 
   public disconnect() {
