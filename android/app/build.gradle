@@ -16,7 +16,7 @@ android {
     namespace "com.lira.app"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.lira.app"
+        applicationId "com.lira.app.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Automatically computed monotonic versionCode based on version name (e.g. 1.1.98 -> 101098).
