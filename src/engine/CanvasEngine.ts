@@ -63,7 +63,7 @@ export class CanvasEngine {
     if (e.key === 'Shift') this.isShiftPressed = false
   }
 
-  constructor(viewportHost: HTMLElement | null, onRenderError?: (message: string) => void) {
+  constructor(viewportHost: HTMLElement | null, onRenderError?: (message: string | null) => void) {
     this.viewportWidth = Math.max(2, viewportHost?.clientWidth || 800)
     this.viewportHeight = Math.max(2, viewportHost?.clientHeight || 600)
 
