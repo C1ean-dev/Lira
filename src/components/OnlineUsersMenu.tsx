@@ -603,7 +603,7 @@ const OnlineUsersMenuInner: React.FC = () => {
                           {isOwner ? 'Gerenciar Participante (Dono da Sala)' : 'Host de Conexão'}
                         </div>
 
-                        <button
+                        {isOwner && <button
                           disabled={isPlayerConnectionHost || transferTargetId !== null}
                           onClick={async () => {
                             if (transferInProgress.current || isPlayerConnectionHost) return
@@ -632,7 +632,7 @@ const OnlineUsersMenuInner: React.FC = () => {
                             <span>{transferTargetId === player.id ? 'Transferindo…' : isPlayerConnectionHost ? 'Host de Conexão Ativo' : 'Tornar Host de Conexão'}</span>
                           </div>
                           <span className="text-[10px] font-mono text-lira-online">{pingMs}ms</span>
-                        </button>
+                        </button>}
 
                         {isOwner && <>
                         <div className="flex items-center justify-between gap-1 text-xs">

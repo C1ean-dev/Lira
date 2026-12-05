@@ -41,6 +41,11 @@ const render = () => { controls.index = 0; return renderToStaticMarkup(<OnlineUs
 const transferButton = (html: string) => (html.match(/<button\b[^>]*>.*?<\/button>/gs) || []).find(button => /Tornar Host|Transferindo|Host de Conexão Ativo/.test(button))!
 
 describe('manual host transfer controls', () => {
+  it('requires room ownership to offer a manual transfer', () => {
+    useGameStore.setState({ isOwner: false })
+    expect(transferButton(render())).toBeUndefined()
+  })
+
   it('shows the pending transfer without announcing an active host or allowing duplicate requests', () => {
     controls.pending = TARGET
     const html = render()
