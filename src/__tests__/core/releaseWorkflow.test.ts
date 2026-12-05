@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { load } from 'js-yaml'
 import { describe, expect, it, vi } from 'vitest'
@@ -176,6 +176,48 @@ describe('release publication', () => {
     expect(gradleStep.run).toMatch(/apksigner[^\n]* verify --print-certs[\s\S]*ACTUAL_CERT_SHA256[\s\S]*EXPECTED_CERT_SHA256[\s\S]*exit 1[\s\S]*cp /)
     const uploadStep = apkJob.steps.find((step: any) => /gh release upload\b/.test(step.run ?? ''))
     expect(apkJob.steps.indexOf(gradleStep)).toBeLessThan(apkJob.steps.indexOf(uploadStep))
+  })
+
+  const fingerprint = 'ab'.repeat(32)
+  const otherFingerprint = 'cd'.repeat(32)
+  const legacySigner = `Signer #1 certificate SHA-256 digest: ${fingerprint}`
+  const v3Signer = `V3.0 Signer: certificate SHA-256 digest: ${fingerprint}`
+  const sourceStamp = `Source Stamp Signer certificate SHA-256 digest: ${otherFingerprint}`
+
+  it.each([
+    { name: 'a legacy signer', output: legacySigner, publish: true },
+    { name: 'a Build Tools 37 v3.0 signer', output: v3Signer, publish: true },
+    { name: 'the signer plus a source stamp', output: `${v3Signer}\n${sourceStamp}`, publish: true },
+    { name: 'a different signer', output: v3Signer.replace(fingerprint, otherFingerprint), publish: false },
+    { name: 'a second signer', output: `${legacySigner}\n${legacySigner.replace('#1', '#2')}`, publish: false },
+    { name: 'a duplicate digest', output: `${v3Signer}\n${v3Signer}`, publish: false },
+    { name: 'a signer for another Android SDK range', output: `${v3Signer}\nV3.1 Signer: (minSdkVersion=33, maxSdkVersion=2147483647) certificate SHA-256 digest: ${otherFingerprint}`, publish: false },
+    { name: 'only a source stamp', output: sourceStamp.replace(otherFingerprint, fingerprint), publish: false },
+    { name: 'an invalid digest', output: `${v3Signer} unexpected`, publish: false },
+    { name: 'apksigner failure', output: v3Signer, verifyStatus: '1', publish: false },
+  ])('gates the APK upload on $name', ({ output, verifyStatus = '0', publish }) => {
+    const step = androidWorkflow.jobs['build-apk'].steps.find((entry: any) =>
+      entry.name === 'Build and verify signed release APK')
+    const apkVerification = step.run.slice(step.run.indexOf('verification='))
+    const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-s'], {
+      input: `
+        apksigner() { printf '%s\\n' "$SIGNER_OUTPUT"; return "$VERIFY_STATUS"; }
+        aapt2() { printf '%s\\n' 'com.lira.app.mobile'; }
+        cp() { printf '%s\\n' 'APK approved'; }
+        apksigner=apksigner
+        aapt2=aapt2
+        apk=app-release.apk
+        TAG_NAME=v1.2.3
+        EXPECTED_APPLICATION_ID=com.lira.app.mobile
+        ${apkVerification}
+      `,
+      env: { ...process.env, EXPECTED_CERT_SHA256: fingerprint, SIGNER_OUTPUT: output, VERIFY_STATUS: verifyStatus },
+      encoding: 'utf8',
+    })
+
+    expect(result.error).toBeUndefined()
+    expect(result.status, result.stderr).toBe(publish ? 0 : 1)
+    expect(result.stdout.includes('APK approved')).toBe(publish)
   })
 
   it('runs PR validation checks in ci.yml with cancel-in-progress concurrency', () => {

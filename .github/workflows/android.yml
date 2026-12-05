@@ -193,9 +193,19 @@ jobs:
             exit 1
           fi
           verification=$("$apksigner" verify --print-certs "$apk")
-          ACTUAL_CERT_SHA256=$(awk -F ': ' '/^Signer #[[:digit:]]+ certificate SHA-256 digest: / {print $2}' <<< "$verification")
+          # Build Tools 37 labels APK Signature Scheme v3.0 separately.
+          if ! ACTUAL_CERT_SHA256=$(awk '
+            /^Source Stamp Signer:? certificate SHA-256 digest: / { next }
+            / certificate SHA-256 digest: / {
+              if (!sub(/^(Signer #1|V3\.0 Signer:) certificate SHA-256 digest: /, "")) exit 1
+              print
+            }
+          ' <<< "$verification") || [[ ! "$ACTUAL_CERT_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo 'Expected exactly one APK signing certificate and a valid SHA-256 digest from apksigner.' >&2
+            exit 1
+          fi
           if [[ "${ACTUAL_CERT_SHA256,,}" != "${EXPECTED_CERT_SHA256,,}" ]]; then
-            echo 'The APK was not signed by the expected Android release certificate.' >&2
+            printf 'APK signing certificate mismatch. Expected %s, got %s.\n' "$EXPECTED_CERT_SHA256" "$ACTUAL_CERT_SHA256" >&2
             exit 1
           fi
           ACTUAL_APPLICATION_ID=$("$aapt2" dump packagename "$apk")
