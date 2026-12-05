@@ -162,6 +162,7 @@ jobs:
           LIRA_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
           LIRA_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
           EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+          EXPECTED_APPLICATION_ID: com.lira.app.mobile
         run: |
           for name in KEYSTORE_BASE64 LIRA_STORE_PASSWORD LIRA_KEY_ALIAS LIRA_KEY_PASSWORD EXPECTED_CERT_SHA256; do
             if [[ -z "${!name}" ]]; then
@@ -186,14 +187,20 @@ jobs:
 
           apk=app/build/outputs/apk/release/app-release.apk
           apksigner=$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)
-          if [[ ! -f "$apk" || ! -x "$apksigner" ]]; then
-            echo 'The release APK or Android apksigner is missing.' >&2
+          aapt2="${apksigner%/*}/aapt2"
+          if [[ ! -f "$apk" || ! -x "$apksigner" || ! -x "$aapt2" ]]; then
+            echo 'The release APK or Android signature and package verification tools are missing.' >&2
             exit 1
           fi
           verification=$("$apksigner" verify --print-certs "$apk")
           ACTUAL_CERT_SHA256=$(awk -F ': ' '/^Signer #[[:digit:]]+ certificate SHA-256 digest: / {print $2}' <<< "$verification")
           if [[ "${ACTUAL_CERT_SHA256,,}" != "${EXPECTED_CERT_SHA256,,}" ]]; then
             echo 'The APK was not signed by the expected Android release certificate.' >&2
+            exit 1
+          fi
+          ACTUAL_APPLICATION_ID=$("$aapt2" dump packagename "$apk")
+          if [[ "$ACTUAL_APPLICATION_ID" != "$EXPECTED_APPLICATION_ID" ]]; then
+            echo 'The APK does not use the rotated Android application ID.' >&2
             exit 1
           fi
           cp "$apk" "../Lira-$TAG_NAME.apk"

@@ -137,6 +137,24 @@ describe('release publication', () => {
     expect(signing.includes('debug {')).toBe(false)
   })
 
+  it('installs the rotated Android app under an identity separate from the legacy app', () => {
+    const newId = 'com.lira.app.mobile'
+    const gradle = readFileSync('android/app/build.gradle', 'utf8')
+    const capacitor = readFileSync('capacitor.config.ts', 'utf8')
+    const strings = readFileSync('android/app/src/main/res/values/strings.xml', 'utf8')
+    expect(gradle).toContain(`applicationId "${newId}"`)
+    expect(capacitor).toContain(`appId: '${newId}'`)
+    expect(strings).toContain(`<string name="package_name">${newId}</string>`)
+    expect(strings).toContain(`<string name="custom_url_scheme">${newId}</string>`)
+  })
+
+  it('rejects APKs using the legacy application ID before copying the release asset', () => {
+    const steps = androidWorkflow.jobs['build-apk'].steps
+    const gradleStep = steps.find((step: any) => /\.\/gradlew :app:assembleRelease/.test(step.run ?? ''))
+    expect(gradleStep.env.EXPECTED_APPLICATION_ID).toBe('com.lira.app.mobile')
+    expect(gradleStep.run).toMatch(/aapt2[^\n]* dump packagename[\s\S]*ACTUAL_APPLICATION_ID[\s\S]*EXPECTED_APPLICATION_ID[\s\S]*exit 1[\s\S]*cp /)
+  })
+
   it('publishes only a release APK verified against the expected signing certificate', () => {
     const apkJob = androidWorkflow.jobs['build-apk']
     expect(apkJob.environment).toBe('android-release')
