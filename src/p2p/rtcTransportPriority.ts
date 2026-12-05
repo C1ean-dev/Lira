@@ -32,7 +32,11 @@ export type ManualTransportSwitchResult = {
   relayTier?: RelayTier
   reason?: string
 }
-type Options = { cloudflare: () => Promise<RTCIceServer[]>; metered: RTCIceServer[]; discovery: RTCIceServer[] }
+type Options = {
+  cloudflare: () => Promise<RTCIceServer[]>
+  metered: (() => Promise<RTCIceServer[]>) | RTCIceServer[]
+  discovery: RTCIceServer[]
+}
 
 export async function forceDegradedUpgrade(target: any, reason: string): Promise<boolean> {
   if (!target) return false
@@ -210,7 +214,13 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
   const peerManualTransports = new Map<string, PeerManualTransportEntry>()
   let voiceRelayUpgradeHandler: ((peerId: string, reason: string) => Promise<boolean>) | null = null
   const tiers: RelayTier[] = ['cloudflare', 'metered']
-  const loadServersForTier = async (next: RelayTier) => next === 'cloudflare' ? options.cloudflare() : options.metered
+  let meteredHasServers: boolean | undefined = Array.isArray(options.metered) ? options.metered.length > 0 : undefined
+  const loadMetered = async (): Promise<RTCIceServer[]> => {
+    const servers = Array.isArray(options.metered) ? options.metered : await options.metered()
+    meteredHasServers = servers.length > 0
+    return servers
+  }
+  const loadServersForTier = async (next: RelayTier) => next === 'cloudflare' ? options.cloudflare() : loadMetered()
   const add = internal._addConnection.bind(peer)
   const handle = internal._handleMessage.bind(peer)
   const signal = peer.socket.send.bind(peer.socket)
@@ -361,7 +371,7 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
       if (manualOverride === 'direct' || turnRecovery) return
       if (originator && tier < 1 && alive()) timer = setTimeout(() => { void advance() }, delay)
     }
-    const serversFor = async (next: RelayTier) => next === 'cloudflare' ? options.cloudflare() : options.metered
+    const serversFor = loadServersForTier
     const configure = (servers: RTCIceServer[], relayOnly = false) => {
       const forceRelay = relayOnly && servers.length > 0
       pc.setConfiguration({
@@ -375,7 +385,17 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
     }
     // Older clients cannot renegotiate the same PeerJS connection. Preserve
     // their existing authenticated Metered behavior when they initiate a call.
-    if (!supportsPriority) { tier = 1; activeRelayTier = 'metered'; configure(options.metered) }
+    if (!supportsPriority) {
+      tier = 1
+      activeRelayTier = 'metered'
+      if (Array.isArray(options.metered)) {
+        configure(options.metered)
+      } else {
+        void loadMetered()
+          .then(servers => { if (alive() && !supportsPriority && servers.length) configure(servers) })
+          .catch(() => {})
+      }
+    }
     const manualPref = conn.type === 'media' ? peerManualTransports.get(conn.peer) : undefined
     const savedRelay = incomingVoiceRelays.get(conn.peer)
     const pinnedVoiceRelay = conn.type === 'media' && !manualPref && savedRelay && savedRelay.expiresAt > Date.now() ? savedRelay : undefined
@@ -944,7 +964,7 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
         if (!failed || isMbbSwitch) return
         manualOverride = undefined
       }
-      if (isMbbSwitch && !originator && (conn.metadata?.liraTransportSwitch === 'direct' || options.metered.length === 0)) return
+      if (isMbbSwitch && !originator && (conn.metadata?.liraTransportSwitch === 'direct' || meteredHasServers === false)) return
       if (!supportsPriority || !((failed || disconnected) && tier < 1 || failed && busy)) return
       event.stopImmediatePropagation()
       diagLog('p2p', 'rtc.fallback-trigger', {

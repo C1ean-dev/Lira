@@ -150,10 +150,8 @@ jobs:
           LIRA_TARGET: web
           VITE_APP_VERSION: ${{ steps.tag.outputs.version }}
           LIRA_VERSION_NAME: ${{ steps.tag.outputs.version }}
-          VITE_TURN_URLS: ${{ secrets.VITE_TURN_URLS }}
-          VITE_TURN_USERNAME: ${{ secrets.VITE_TURN_USERNAME }}
-          VITE_TURN_CREDENTIAL: ${{ secrets.VITE_TURN_CREDENTIAL }}
           VITE_TURN_CREDENTIALS_URL: ${{ secrets.VITE_TURN_CREDENTIALS_URL }}
+          VITE_METERED_TURN_CREDENTIALS_URL: ${{ secrets.VITE_METERED_TURN_CREDENTIALS_URL }}
         run: ./node_modules/.bin/vite build
 
       - name: Sync Capacitor Android project

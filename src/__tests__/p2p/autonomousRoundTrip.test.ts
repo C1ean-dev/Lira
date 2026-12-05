@@ -62,6 +62,7 @@ const { TestPeer } = vi.hoisted(() => {
 })
 vi.mock('peerjs', () => ({ default: TestPeer }))
 vi.mock('../../p2p/cloudflareTurn', () => ({ loadCloudflareIceServers: vi.fn(async () => []) }))
+vi.mock('../../p2p/meteredTurn', () => ({ loadMeteredIceServers: vi.fn(async () => []) }))
 import { PeerManager } from '../../p2p/PeerManager'
 import { useGameStore } from '../../store/useGameStore'
 import { decodeAllInvite, decodeDirectInvite, encodeDirectInvite, type DirectInvite } from '../../p2p/directInvite'

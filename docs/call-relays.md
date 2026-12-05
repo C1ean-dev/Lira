@@ -55,22 +55,29 @@ compartilha pedidos simultâneos e renova o cache um minuto antes do vencimento.
 
 Documentação: https://developers.cloudflare.com/realtime/turn/generate-credentials/
 
-## Metered: último fallback
+## Metered: credenciais temporárias no backend
 
-As credenciais de cliente Metered existentes continuam em `.env.local` e nos
-Secrets do GitHub Actions usados para gerar os instaladores:
+Assim como na Cloudflare, nenhuma credencial TURN do Metered deve entrar no build
+do cliente ou em variáveis `VITE_`. O servidor `lira-signaling` expõe
+`GET /turn/metered-credentials`, gera credenciais temporárias com a API do Metered
+no backend e retorna apenas `{ iceServers, expiresAt }` com `Cache-Control: no-store`.
+
+Configure **no servidor de sinalização**, como variáveis secretas de runtime:
 
 ```dotenv
-VITE_TURN_URLS=turn:relay.example.com:3478,turns:relay.example.com:443?transport=tcp
-VITE_TURN_USERNAME=usuario-do-relay
-VITE_TURN_CREDENTIAL=credencial-do-relay
+METERED_APP_NAME=seu-subdominio-metered
+METERED_SECRET_KEY=SUA_CHAVE_SECRETA_METERED
 ```
 
-Copie as rotas UDP, TCP e TLS fornecidas pelo painel da sua conta. Configurações
-incompletas ou inválidas são ignoradas. Variáveis `VITE_` ficam acessíveis no
-cliente: use apenas credenciais TURN destinadas a clientes, nunca chaves de API.
-Alterar essas credenciais estáticas exige gerar novos instaladores.
+Opcionalmente, no cliente, somente o endereço público do endpoint é configurável:
 
-Sem Cloudflare disponível e sem Metered configurado, apenas conexões diretas
-podem ser estabelecidas. O relay anônimo antigo `openrelay.metered.ca` continua
-desabilitado.
+```dotenv
+VITE_METERED_TURN_CREDENTIALS_URL=https://p01--lira--tj9yvq5j5cgs.code.run/turn/metered-credentials
+```
+
+Esse endereço é o padrão quando a variável está vazia. Para outro backend,
+configure `.env.local` e o Secret `VITE_METERED_TURN_CREDENTIALS_URL` do repositório Lira.
+
+Sem Cloudflare disponível e sem Metered configurado no backend, apenas conexões
+diretas podem ser estabelecidas. O relay anônimo antigo `openrelay.metered.ca`
+continua desabilitado.
