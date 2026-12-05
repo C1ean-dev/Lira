@@ -198,6 +198,8 @@ jobs:
     runs-on: [self-hosted, windows, x64]
     permissions:
       contents: write
+    outputs:
+      update_public_keys: ${{ steps.package.outputs.update_public_keys }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -233,13 +235,33 @@ jobs:
           node -e "require('node:fs').rmSync('release', { recursive: true, force: true })"
 
       - name: Build and Package Electron App
+        id: package
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          LIRA_WINDOWS_UPDATE_PUBLIC_KEYS: ${{ vars.LIRA_WINDOWS_UPDATE_PUBLIC_KEYS }}
           VITE_TURN_URLS: ${{ secrets.VITE_TURN_URLS }}
           VITE_TURN_USERNAME: ${{ secrets.VITE_TURN_USERNAME }}
           VITE_TURN_CREDENTIAL: ${{ secrets.VITE_TURN_CREDENTIAL }}
           VITE_TURN_CREDENTIALS_URL: ${{ secrets.VITE_TURN_CREDENTIALS_URL }}
-        run: npm run build
+        run: |
+          $keys = node scripts/windows-update-signing.mjs check-keys
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "update_public_keys=$keys`n")
+          $env:LIRA_WINDOWS_UPDATE_PUBLIC_KEYS = $keys
+          npm run build
+
+      - name: Prepare Windows update metadata from local artifacts
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: node scripts/windows-update-signing.mjs prepare "$env:RELEASE_VERSION" release release/windows-update-metadata.json
+
+      - name: Send Windows update metadata to the signing job
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-update-metadata
+          path: release/windows-update-metadata.json
+          if-no-files-found: error
+          overwrite: true
 
       - name: Upload Windows artifacts to draft release
         shell: bash
@@ -258,6 +280,45 @@ jobs:
             "release/lira-win-x64-incremental.json.gz" \
             "release/lira-win-x64-payload.pack" \
             --clobber
+
+  sign-windows-update:
+    name: Sign Windows update metadata
+    if: github.ref == 'refs/heads/main'
+    needs: [prepare, build-and-release]
+    runs-on: ubuntu-latest
+    environment: windows-update-signing
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+
+      - name: Download metadata from the Windows build
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-update-metadata
+          path: windows-update-metadata
+
+      - name: Sign metadata with Ed25519
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          LIRA_WINDOWS_UPDATE_PUBLIC_KEYS: ${{ needs.build-and-release.outputs.update_public_keys }}
+          LIRA_WINDOWS_UPDATE_PRIVATE_KEY: ${{ secrets.LIRA_WINDOWS_UPDATE_PRIVATE_KEY }}
+        run: node scripts/windows-update-signing.mjs sign "$RELEASE_VERSION" windows-update-metadata/windows-update-metadata.json lira-win-x64-release.json
+
+      - name: Upload signed Windows update metadata to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+        run: gh release upload "$TAG_NAME" lira-win-x64-release.json --clobber
 
   android:
     name: Android APK
@@ -281,11 +342,13 @@ jobs:
       - test-unit-and-browser
       - test-installer-windows
       - build-and-release
+      - sign-windows-update
       - android
     if: >-
       ${{ !cancelled() &&
           needs.prepare.result == 'success' &&
           needs.build-and-release.result == 'success' &&
+          needs.sign-windows-update.result == 'success' &&
           needs.android.result == 'success' &&
           ((needs.check-pr-ci.result == 'success' && needs.check-pr-ci.outputs.reuse == 'true') ||
            (needs.verify-rnnoise-wasm.result == 'success' &&

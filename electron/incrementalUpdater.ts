@@ -10,6 +10,12 @@ import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { GITHUB_REPO } from '../src/services/updateCheck'
 import type { UpdateDownloadGate } from './updateDownload'
+import {
+  MAX_WINDOWS_UPDATE_SIGNATURE_BYTES,
+  sha256,
+  verifyWindowsUpdateSignature,
+  WINDOWS_UPDATE_SIGNATURE_NAME,
+} from './windowsUpdateSignature'
 
 const gunzipAsync = promisify(zlib.gunzip)
 const yieldToEventLoop = () => new Promise<void>(resolve => setImmediate(resolve))
@@ -53,6 +59,8 @@ export const INCREMENTAL_READY_FILE_NAME = 'staged-ready.json'
 const MAX_COALESCE_GAP_BYTES = 64 * 1024
 const MAX_COALESCE_WINDOW_BYTES = 12 * 1024 * 1024
 const MAX_INCREMENTAL_RATIO = 0.75
+const MAX_COMPRESSED_MANIFEST_BYTES = 4 * 1024 * 1024
+const MAX_MANIFEST_BYTES = 32 * 1024 * 1024
 const RESERVED_WIN_NAME = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i
 const SHA256_RE = /^[A-F0-9]{64}$/
 
@@ -179,6 +187,7 @@ export interface IncrementalStageOptions {
   onProgress?: (percent: number, downloaded: number, total: number) => void
   delay?: (ms: number) => Promise<void>
   pauseGate?: UpdateDownloadGate
+  signedRelease?: Buffer
 }
 
 type RequestFailure = Error & { code?: string; status?: number }
@@ -537,6 +546,7 @@ async function fetchBuffer(
   timeoutMs: number,
   attempts: number,
   delay: (ms: number) => Promise<void>,
+  maxBytes: number,
   pauseGate?: UpdateDownloadGate,
 ): Promise<Buffer> {
   return withRetries(async () => {
@@ -547,15 +557,45 @@ async function fetchBuffer(
       res.resume()
       throw makeFailure(`HTTP ${status} fetching ${url}`, status === 404 ? 'HTTP_404' : 'HTTP_ERROR', status)
     }
-    const chunks: Buffer[] = []
-    for await (const chunk of res) chunks.push(Buffer.from(chunk))
-    const buffer = Buffer.concat(chunks)
     const declared = Number(res.headers['content-length']) || 0
-    if (!buffer.length || (declared > 0 && buffer.length !== declared)) {
+    if (declared > maxBytes) {
+      res.destroy()
+      throw new Error('Update metadata exceeds maximum size')
+    }
+    const chunks: Buffer[] = []
+    let length = 0
+    for await (const chunk of res) {
+      length += chunk.length
+      if (length > maxBytes) throw new Error('Update metadata exceeds maximum size')
+      chunks.push(chunk)
+    }
+    if (!length || (declared > 0 && length !== declared)) {
       throw makeFailure('Incomplete manifest download', 'UPDATE_INCOMPLETE')
     }
-    return buffer
+    return Buffer.concat(chunks, length)
   }, attempts, delay)
+}
+
+export async function fetchWindowsUpdateMetadata(options: Pick<IncrementalStageOptions,
+  'targetVersion' | 'releaseBaseUrl' | 'timeoutMs' | 'attempts' | 'delay' | 'pauseGate'>) {
+  const baseUrl = (options.releaseBaseUrl || getIncrementalReleaseBaseUrl(options.targetVersion)).replace(/\/+$/, '')
+  const envelope = await fetchBuffer(
+    `${baseUrl}/${WINDOWS_UPDATE_SIGNATURE_NAME}`,
+    options.timeoutMs || 45_000,
+    options.attempts || 3,
+    options.delay || (ms => new Promise(resolve => setTimeout(resolve, ms))),
+    MAX_WINDOWS_UPDATE_SIGNATURE_BYTES,
+    options.pauseGate,
+  )
+  return { envelope, metadata: verifyWindowsUpdateSignature(envelope, options.targetVersion) }
+}
+
+async function readAuthenticatedManifest(compressed: Buffer, expectedHash: string, version: string): Promise<IncrementalManifest> {
+  if (compressed.length > MAX_COMPRESSED_MANIFEST_BYTES || sha256(compressed) !== expectedHash) {
+    throw new Error('Incremental manifest does not match the signed SHA-256')
+  }
+  const jsonText = (await gunzipAsync(compressed, { maxOutputLength: MAX_MANIFEST_BYTES })).toString('utf8')
+  return validateIncrementalManifest(JSON.parse(jsonText), version)
 }
 
 async function writeVerifiedBytes(targetPath: string, bytes: Buffer, expectedLength: number, expectedHash: string): Promise<void> {
@@ -948,23 +988,45 @@ async function isLocalEntryPresentAndSized(installDir: string, entry: UpdateMani
   }
 }
 
-export async function readStagedIncrementalPlan(stageDir: string, expectedVersion?: string): Promise<IncrementalStagePlan | null> {
+export async function readStagedIncrementalPlan(
+  stageDir: string,
+  expectedVersion?: string,
+  expectedManifestHash?: string,
+): Promise<IncrementalStagePlan | null> {
   try {
     const readyRaw = await fsp.readFile(path.join(stageDir, INCREMENTAL_READY_FILE_NAME), 'utf8')
     const ready = JSON.parse(readyRaw)
     const planRaw = await fsp.readFile(path.join(stageDir, INCREMENTAL_PLAN_FILE_NAME), 'utf8')
     const plan = JSON.parse(planRaw) as IncrementalStagePlan
-    if (plan?.FormatVersion !== 1 || ready?.TargetVersion !== plan.TargetVersion) return null
-    if (expectedVersion) {
-      const cleanExpected = expectedVersion.trim().replace(/^v/i, '')
-      if (cleanExpected && plan.TargetVersion !== cleanExpected) return null
-    }
+    if (plan?.FormatVersion !== 1 || ready?.TargetVersion !== plan.TargetVersion ||
+        typeof plan.TargetVersion !== 'string' || typeof plan.InstallDir !== 'string' || !Array.isArray(plan.StagedFiles)) return null
+    const envelope = await fsp.readFile(path.join(stageDir, WINDOWS_UPDATE_SIGNATURE_NAME))
+    const metadata = verifyWindowsUpdateSignature(envelope, expectedVersion ?? plan.TargetVersion)
+    if (metadata.Version !== plan.TargetVersion ||
+        (expectedManifestHash && metadata.IncrementalManifestSha256 !== expectedManifestHash)) return null
+    const compressed = await fsp.readFile(path.join(stageDir, INCREMENTAL_MANIFEST_NAME))
+    const manifest = await readAuthenticatedManifest(compressed, metadata.IncrementalManifestSha256, metadata.Version)
     const payloadDir = path.join(stageDir, 'payload')
+    const manifestBytes = Buffer.from(JSON.stringify(manifest.Manifest, null, 2) + '\n')
+    const received = await fsp.readFile(path.join(payloadDir, UPDATE_MANIFEST_RELATIVE_NAME))
+    if (!received.equals(manifestBytes)) return null
+    const manifestName = UPDATE_MANIFEST_RELATIVE_NAME.toLowerCase()
+    const expected = new Map(manifest.Manifest.Files.map(file => [file.Name.toLowerCase(), file]))
+    expected.set(manifestName, {
+      Name: UPDATE_MANIFEST_RELATIVE_NAME,
+      Length: manifestBytes.length,
+      Hash: sha256(manifestBytes).toUpperCase(),
+    })
+    const seen = new Set<string>()
     for (const file of plan.StagedFiles) {
-      assertSafeRelativePath(file.Name)
+      const name = file.Name.toLowerCase()
+      const entry = expected.get(name)
+      if (!entry || seen.has(name) || file.Length !== entry.Length || file.Hash !== entry.Hash) return null
+      seen.add(name)
       const stat = await fsp.lstat(path.join(payloadDir, file.Name))
       if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== file.Length) return null
     }
+    if (!seen.has(manifestName)) return null
     return plan
   } catch {
     return null
@@ -989,18 +1051,25 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
   const manifestUrl = `${baseUrl}/${INCREMENTAL_MANIFEST_NAME}`
 
   let manifest: IncrementalManifest
+  let envelope: Buffer
+  let compressed: Buffer
+  let manifestHash: string
   try {
     onProgress(0, 0, 0)
-    const compressed = await fetchBuffer(manifestUrl, timeoutMs, attempts, delay, pauseGate)
-    const jsonText = (await gunzipAsync(compressed)).toString('utf8')
-    manifest = validateIncrementalManifest(JSON.parse(jsonText), options.targetVersion)
+    const signed = options.signedRelease
+      ? { envelope: options.signedRelease, metadata: verifyWindowsUpdateSignature(options.signedRelease, options.targetVersion) }
+      : await fetchWindowsUpdateMetadata(options)
+    envelope = signed.envelope
+    manifestHash = signed.metadata.IncrementalManifestSha256
+    compressed = await fetchBuffer(manifestUrl, timeoutMs, attempts, delay, MAX_COMPRESSED_MANIFEST_BYTES, pauseGate)
+    manifest = await readAuthenticatedManifest(compressed, manifestHash, options.targetVersion)
   } catch (error) {
     const err = error as RequestFailure
     return { ok: false, fallbackToFull: true, reason: `Incremental manifest unavailable: ${err.message}` }
   }
 
   // If this exact target version is already staged and verified, reuse it immediately.
-  const alreadyStaged = await readStagedIncrementalPlan(stageDir, manifest.Version)
+  const alreadyStaged = await readStagedIncrementalPlan(stageDir, manifest.Version, manifestHash)
   if (alreadyStaged && path.resolve(alreadyStaged.InstallDir).toLowerCase() === installDir.toLowerCase()) {
     onProgress(100, alreadyStaged.Stats.DownloadBytes || 1, alreadyStaged.Stats.DownloadBytes || 1)
     return { ok: true, stageDir, plan: alreadyStaged }
@@ -1237,7 +1306,7 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
     // Write the new resources/update-manifest.json into staging payload
     const manifestJsonText = JSON.stringify(manifest.Manifest, null, 2) + '\n'
     const manifestBuf = Buffer.from(manifestJsonText, 'utf8')
-    const manifestHash = crypto.createHash('sha256').update(manifestBuf).digest('hex').toUpperCase()
+    const installedManifestHash = sha256(manifestBuf).toUpperCase()
     const stagedManifestPath = path.join(payloadDir, UPDATE_MANIFEST_RELATIVE_NAME)
     await fsp.mkdir(path.dirname(stagedManifestPath), { recursive: true })
     await fsp.writeFile(stagedManifestPath, manifestBuf)
@@ -1253,7 +1322,7 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
     const stagedFiles: UpdateManifestEntry[] = [
       ...externalToDownload.map(f => ({ Name: f.Name, Length: f.Length, Hash: f.Hash })),
       ...(!asarUnchanged ? [{ Name: ASAR_RELATIVE_NAME, Length: manifest.Asar.Length, Hash: manifest.Asar.Hash }] : []),
-      { Name: UPDATE_MANIFEST_RELATIVE_NAME, Length: manifestBuf.length, Hash: manifestHash },
+      { Name: UPDATE_MANIFEST_RELATIVE_NAME, Length: manifestBuf.length, Hash: installedManifestHash },
     ]
 
     const plan: IncrementalStagePlan = {
@@ -1274,6 +1343,8 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
     }
 
     const planPath = path.join(stageDir, INCREMENTAL_PLAN_FILE_NAME)
+    await fsp.writeFile(path.join(stageDir, WINDOWS_UPDATE_SIGNATURE_NAME), envelope)
+    await fsp.writeFile(path.join(stageDir, INCREMENTAL_MANIFEST_NAME), compressed)
     await fsp.writeFile(planPath, JSON.stringify(plan, null, 2) + '\n', 'utf8')
     const readyTemp = path.join(stageDir, `${INCREMENTAL_READY_FILE_NAME}.tmp`)
     const readyPath = path.join(stageDir, INCREMENTAL_READY_FILE_NAME)

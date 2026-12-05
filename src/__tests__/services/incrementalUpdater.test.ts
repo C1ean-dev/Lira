@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import type { AddressInfo } from 'node:net'
 import { createPackage } from '@electron/asar'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ASAR_RELATIVE_NAME,
   INCREMENTAL_FORMAT_VERSION,
@@ -19,9 +19,12 @@ import {
   planByteRanges,
   prepareIncrementalUpdate,
   readStagedIncrementalPlan,
+  UPDATE_MANIFEST_RELATIVE_NAME,
   validateIncrementalManifest,
 } from '../../../electron/incrementalUpdater'
 import { createUpdateDownloadGate } from '../../../electron/updateDownload'
+import { authenticateWindowsInstaller, WINDOWS_UPDATE_SIGNATURE_NAME, verifyWindowsUpdateSignature } from '../../../electron/windowsUpdateSignature'
+import { testWindowsUpdatePublicKey, trustTestWindowsUpdateKey, writeTestWindowsUpdateSignature } from '../helpers/windowsUpdateSigning'
 
 const require = createRequire(import.meta.url)
 const { writeUpdateManifest } = require('../../../scripts/windows-update-package.cjs')
@@ -30,7 +33,10 @@ const { buildIncrementalReleaseArtifacts, parseAsarLayout } = require('../../../
 const tempRoots: string[] = []
 const servers: http.Server[] = []
 
+beforeEach(trustTestWindowsUpdateKey)
+
 afterEach(async () => {
+  vi.unstubAllGlobals()
   await Promise.all(
     servers.splice(0).map(
       server => new Promise<void>(resolve => server.close(() => resolve())),
@@ -113,9 +119,11 @@ async function startRangeServer(
   let rangeRequests = 0
   let rangeBytesSent = 0
   let manifestRequests = 0
+  let packRequests = 0
 
   const server = http.createServer((req, res) => {
     const fileName = decodeURIComponent((req.url || '/').replace(/^\/+/, ''))
+    if (fileName === INCREMENTAL_PACK_NAME) packRequests++
     if (options.hideManifest && fileName === INCREMENTAL_MANIFEST_NAME) {
       res.writeHead(404)
       res.end()
@@ -163,7 +171,7 @@ async function startRangeServer(
   const port = (server.address() as AddressInfo).port
   return {
     baseUrl: `http://127.0.0.1:${port}`,
-    stats: () => ({ rangeRequests, rangeBytesSent, manifestRequests }),
+    stats: () => ({ rangeRequests, rangeBytesSent, manifestRequests, packRequests }),
   }
 }
 
@@ -228,6 +236,7 @@ describe('incremental ASAR + file pack updater', () => {
     expect(fs.existsSync(path.join(releaseDir, INCREMENTAL_PACK_NAME))).toBe(true)
     expect(packStats.asarBlockCount).toBeGreaterThanOrEqual(6)
 
+    await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
     const server = await startRangeServer(releaseDir)
     const progressEvents: number[] = []
     const stageDir = path.join(installParent, 'lira.update-stage')
@@ -270,6 +279,16 @@ describe('incremental ASAR + file pack updater', () => {
     expect(reused.ok).toBe(true)
     expect(server.stats().rangeRequests).toBe(beforeReuseRequests)
     expect(await readStagedIncrementalPlan(stageDir, '1.0.1')).not.toBeNull()
+    const stagedSignature = path.join(stageDir, WINDOWS_UPDATE_SIGNATURE_NAME)
+    const savedEnvelope = await fsp.readFile(stagedSignature)
+    await fsp.unlink(stagedSignature)
+    expect(await readStagedIncrementalPlan(stageDir, '1.0.1')).toBeNull()
+    await fsp.writeFile(stagedSignature, savedEnvelope)
+    const stagedManifest = path.join(stageDir, 'payload', UPDATE_MANIFEST_RELATIVE_NAME)
+    const savedManifest = await fsp.readFile(stagedManifest)
+    await fsp.writeFile(stagedManifest, Buffer.from(savedManifest.toString('utf8').replace('\n', ' ')))
+    expect(await readStagedIncrementalPlan(stageDir, '1.0.1')).toBeNull()
+    await fsp.writeFile(stagedManifest, savedManifest)
 
     // On Windows, execute the REAL PowerShell SparseDeltaUpdate + Commit and verify unchanged files keep timestamps
     if (process.platform === 'win32') {
@@ -342,6 +361,7 @@ describe('incremental ASAR + file pack updater', () => {
     await fsp.cp(v1.appDir, liveInstall, { recursive: true })
     await buildIncrementalReleaseArtifacts({ appOutDir: v2.appDir, outputDir: releaseDir, version: '1.0.1', manifest: v2.manifest })
 
+    await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
     const server = await startRangeServer(releaseDir)
     const stageDir = path.join(installParent, 'lira.update-stage')
     const staged = await prepareIncrementalUpdate({ installDir: liveInstall, stageDir, targetVersion: '1.0.1', releaseBaseUrl: server.baseUrl })
@@ -382,6 +402,53 @@ describe('incremental ASAR + file pack updater', () => {
     expect(fs.readFileSync(path.join(userDataDir, 'data/spaces/saved.json'), 'utf8')).toBe('{"v":1}')
   }, 60_000)
 
+  it('requests no pack when release authentication fails', async () => {
+    const root = makeTempDir('lira-inc-signature-')
+    const releaseDir = path.join(root, 'release')
+    const current = await createSyntheticAppInstall(root, '1.0.0', { mainCode: 'console.log(1)' })
+    const next = await createSyntheticAppInstall(root, '1.0.1', { mainCode: 'console.log(2)' })
+    await buildIncrementalReleaseArtifacts({ appOutDir: next.appDir, outputDir: releaseDir, version: '1.0.1', manifest: next.manifest })
+    const server = await startRangeServer(releaseDir)
+    const stageDir = path.join(root, 'stage')
+    const prepare = (targetVersion = '1.0.1') => prepareIncrementalUpdate({
+      installDir: current.appDir, stageDir, targetVersion, releaseBaseUrl: server.baseUrl, attempts: 1,
+    })
+
+    expect(await prepare()).toMatchObject({ ok: false, reason: expect.stringContaining('HTTP 404') })
+    const envelope = await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
+    const { publicKey } = crypto.generateKeyPairSync('ed25519')
+    const otherKey = publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
+    vi.stubGlobal('__LIRA_WINDOWS_UPDATE_PUBLIC_KEYS__', otherKey)
+    expect(await prepare()).toMatchObject({ ok: false, reason: expect.stringContaining('Invalid Windows update signature') })
+    vi.stubGlobal('__LIRA_WINDOWS_UPDATE_PUBLIC_KEYS__', '')
+    expect(await prepare()).toMatchObject({ ok: false, reason: expect.stringContaining('No trusted Windows update signing keys') })
+    vi.stubGlobal('__LIRA_WINDOWS_UPDATE_PUBLIC_KEYS__', `${otherKey},${testWindowsUpdatePublicKey}`)
+    expect(await prepare('1.0.2')).toMatchObject({ ok: false, reason: expect.stringContaining('version mismatch') })
+
+    const signaturePath = path.join(releaseDir, WINDOWS_UPDATE_SIGNATURE_NAME)
+    const alteredEnvelope = JSON.parse(envelope.toString('utf8'))
+    const alteredSignature = Buffer.from(alteredEnvelope.Signature, 'base64')
+    alteredSignature[0] ^= 1
+    alteredEnvelope.Signature = alteredSignature.toString('base64')
+    await fsp.writeFile(signaturePath, JSON.stringify(alteredEnvelope))
+    expect(await prepare()).toMatchObject({ ok: false, reason: expect.stringContaining('Invalid Windows update signature') })
+    expect(server.stats().manifestRequests).toBe(0)
+
+    await fsp.writeFile(signaturePath, envelope)
+    const { Installer } = verifyWindowsUpdateSignature(envelope, 'v1.0.1')
+    const asset = { downloadUrl: `${server.baseUrl}/${Installer.Name}`, assetSize: Installer.Length, assetDigest: Installer.Sha256 }
+    expect(authenticateWindowsInstaller(Installer, asset)).toBe(Installer.Sha256)
+    expect(() => authenticateWindowsInstaller(Installer, { ...asset, assetDigest: '0'.repeat(64) })).toThrow('signed Windows installer metadata')
+
+    const manifestPath = path.join(releaseDir, INCREMENTAL_MANIFEST_NAME)
+    const changed = JSON.parse(zlib.gunzipSync(await fsp.readFile(manifestPath)).toString('utf8'))
+    changed.PackSize++
+    await fsp.writeFile(manifestPath, zlib.gzipSync(JSON.stringify(changed)))
+    expect(await prepare()).toMatchObject({ ok: false, reason: expect.stringContaining('signed SHA-256') })
+    expect(server.stats().packRequests).toBe(0)
+    expect(fs.existsSync(stageDir)).toBe(false)
+  })
+
   it('falls back gracefully when manifest is 404, Range is unsupported, delta exceeds threshold, or local ASAR has bit-rot', async () => {
     const root = makeTempDir('lira-inc-fallback-')
     const releaseDir = path.join(root, 'release')
@@ -392,6 +459,7 @@ describe('incremental ASAR + file pack updater', () => {
     await fsp.cp(v1.appDir, liveInstall, { recursive: true })
     await buildIncrementalReleaseArtifacts({ appOutDir: v2.appDir, outputDir: releaseDir, version: '1.0.1', manifest: v2.manifest })
 
+    await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
     // 1. 404 manifest -> fallback
     const noManifestServer = await startRangeServer(releaseDir, { hideManifest: true })
     const r404 = await prepareIncrementalUpdate({ installDir: liveInstall, targetVersion: '1.0.1', releaseBaseUrl: noManifestServer.baseUrl, attempts: 1 })
@@ -434,6 +502,7 @@ describe('incremental ASAR + file pack updater', () => {
     await fsp.cp(v1.appDir, liveInstall, { recursive: true })
     await buildIncrementalReleaseArtifacts({ appOutDir: v2.appDir, outputDir: releaseDir, version: '1.0.1', manifest: v2.manifest })
 
+    await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
     const server = await startRangeServer(releaseDir)
     const stageDir = path.join(root, 'stage-code-only')
     const res = await prepareIncrementalUpdate({ installDir: liveInstall, stageDir, targetVersion: '1.0.1', releaseBaseUrl: server.baseUrl })
@@ -455,6 +524,7 @@ describe('incremental ASAR + file pack updater', () => {
     await fsp.cp(v1.appDir, liveInstall, { recursive: true })
     await buildIncrementalReleaseArtifacts({ appOutDir: v2.appDir, outputDir: releaseDir, version: '1.0.1', manifest: v2.manifest })
 
+    await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
     const server = await startRangeServer(releaseDir)
     const stageDir = path.join(installParent, 'lira.update-stage')
     const staged = await prepareIncrementalUpdate({ installDir: liveInstall, stageDir, targetVersion: '1.0.1', releaseBaseUrl: server.baseUrl })
@@ -513,6 +583,7 @@ describe('incremental ASAR + file pack updater', () => {
       externalChunkSize: 64 * 1024,
     })
 
+    await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
     const server = await startRangeServer(releaseDir)
     const stageDir = path.join(root, 'stage-chunked-exe')
     const staged = await prepareIncrementalUpdate({
@@ -607,6 +678,7 @@ describe('incremental ASAR + file pack updater', () => {
       manifest: v2.manifest,
     })
 
+    await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
     const server = await startRangeServer(releaseDir)
     const stageDir = path.join(root, 'stage-paused')
     const gate = createUpdateDownloadGate({ defaultMaxPauseMs: 5000 })

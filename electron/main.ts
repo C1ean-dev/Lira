@@ -57,13 +57,11 @@ import { resolveSpotifyDjIconPath } from './spotifyDjIcon'
 import { createThrottledProgressEmitter, createUpdateDownloadGate, singleFlightDownload } from './updateDownload'
 import { checkCachedUpdate } from '../src/services/updateCheck'
 import { downloadUpdateFile, updateDownloadErrorMessage } from './updateFileDownload'
+import { authenticateWindowsInstaller } from './windowsUpdateSignature'
 import {
-  assertSafeRelativePath,
+  fetchWindowsUpdateMetadata,
   getIncrementalStageDir,
-  INCREMENTAL_PLAN_FILE_NAME,
-  INCREMENTAL_READY_FILE_NAME,
   prepareIncrementalUpdate,
-  rawFs,
   readStagedIncrementalPlan,
 } from './incrementalUpdater'
 import {
@@ -1042,17 +1040,30 @@ ipcMain.handle('check-update', async () => {
 })
 
 type WindowsRelease = Awaited<ReturnType<typeof checkCachedUpdate>>
-let verifiedWindowsRelease: WindowsRelease | null = null
+type VerifiedWindowsRelease = WindowsRelease & { signedRelease: Buffer; manifestHash: string }
+let verifiedWindowsRelease: VerifiedWindowsRelease | null = null
 
 async function checkWindowsUpdate(timeout?: number): Promise<WindowsRelease> {
   const info = await checkCachedUpdate(app.getVersion() || '1.0.0', 'windows', fetch, {
     verifiedGitHubAsset: true, githubTimeoutMs: timeout,
   })
-  if (!info.checkFailed) {
-    verifiedWindowsRelease = info.hasUpdate && info.assetDigest && info.downloadUrl ? info : null
-    latestAssetExpectedSize = info.assetSize
+  if (info.checkFailed) return info
+  if (!info.hasUpdate) {
+    verifiedWindowsRelease = null
+    return info
   }
-  return info
+  try {
+    const { envelope, metadata } = await fetchWindowsUpdateMetadata({
+      targetVersion: info.latestVersion, timeoutMs: timeout ?? 15_000, attempts: 1,
+    })
+    const release = { ...info, assetDigest: authenticateWindowsInstaller(metadata.Installer, info) }
+    verifiedWindowsRelease = { ...release, signedRelease: envelope, manifestHash: metadata.IncrementalManifestSha256 }
+    return release
+  } catch (error) {
+    verifiedWindowsRelease = null
+    console.warn('[Updater] Could not authenticate the Windows release:', error)
+    return { ...info, hasUpdate: false, downloadUrl: null, checkFailed: true }
+  }
 }
 
 function matchesUpdateVersion(version: unknown): boolean {
@@ -1073,9 +1084,6 @@ async function matchesInstallerDigest(filePath: string, expected?: string): Prom
   }
 }
 
-let latestAssetExpectedSize = 0
-let downloadedInstallerPath: string | null = null
-let downloadedInstallerVersion: string | null = null
 let incrementalApplyFailedThisSession = false
 let maintainingUpdateBackup = false
 let applyingUpdate = false
@@ -1092,60 +1100,6 @@ function getInstallerPath(version?: string): string {
   const tempDir = installerDirectory()
   const cleanVer = (version || 'latest').replace(/^v/i, '').replace(/[^a-zA-Z0-9._-]/g, '')
   return path.join(tempDir, `Lira-Update-Setup-${cleanVer}.exe`)
-}
-
-function isInstallerFileValid(filePath: string): boolean {
-  if (!filePath || !fs.existsSync(filePath)) return false
-  try {
-    const stats = fs.statSync(filePath)
-    if (!stats.isFile()) return false
-    if (latestAssetExpectedSize > 0) {
-      return stats.size === latestAssetExpectedSize
-    }
-    return stats.size > 10 * 1024 * 1024
-  } catch {
-    return false
-  }
-}
-
-function findExistingInstaller(version?: string): string | null {
-  const tempDir = installerDirectory()
-  const cleanVer = (version || '').replace(/^v/i, '').replace(/[^a-zA-Z0-9._-]/g, '')
-
-  const candidates: string[] = []
-  if (cleanVer) {
-    candidates.push(
-      path.join(tempDir, `Lira-Update-Setup-${cleanVer}.exe`),
-      path.join(tempDir, `Lira.Setup.${cleanVer}.exe`),
-      path.join(tempDir, `Lira-Setup-${cleanVer}.exe`)
-    )
-  }
-  if (downloadedInstallerPath && fs.existsSync(downloadedInstallerPath)) {
-    candidates.push(downloadedInstallerPath)
-  }
-  candidates.push(getInstallerPath(version))
-
-  for (const candidate of candidates) {
-    if (isInstallerFileValid(candidate)) {
-      return candidate
-    }
-  }
-
-  try {
-    const files = fs.readdirSync(tempDir)
-    for (const file of files) {
-      if (file.startsWith('Lira') && file.endsWith('.exe')) {
-        if (!cleanVer || file.includes(cleanVer)) {
-          const full = path.join(tempDir, file)
-          if (isInstallerFileValid(full)) {
-            return full
-          }
-        }
-      }
-    }
-  } catch {}
-
-  return null
 }
 
 function cleanupOldInstallers(currentInstallerPath?: string): void {
@@ -1181,64 +1135,35 @@ function getCurrentInstallDir(): string {
   return getInstallDirFromExecPath(process.execPath)
 }
 
-function isIncrementalUpdateStagedSync(targetVersion?: string): boolean {
+async function isIncrementalUpdateStaged(release: VerifiedWindowsRelease): Promise<boolean> {
   if (!canUseIncrementalUpdater()) return false
-  try {
-    const installDir = getCurrentInstallDir()
-    const stageDir = getIncrementalStageDir(installDir)
-    const readyPath = path.join(stageDir, INCREMENTAL_READY_FILE_NAME)
-    const planPath = path.join(stageDir, INCREMENTAL_PLAN_FILE_NAME)
-    if (!fs.existsSync(readyPath) || !fs.existsSync(planPath)) return false
-    const ready = JSON.parse(fs.readFileSync(readyPath, 'utf8'))
-    const plan = JSON.parse(fs.readFileSync(planPath, 'utf8'))
-    if (plan?.FormatVersion !== 1 || ready?.TargetVersion !== plan.TargetVersion) return false
-    if (path.resolve(plan.InstallDir || '').toLowerCase() !== path.resolve(installDir).toLowerCase()) return false
-    if (targetVersion) {
-      const cleanVer = targetVersion.trim().replace(/^v/i, '')
-      if (cleanVer && plan.TargetVersion !== cleanVer) return false
-    }
-    const payloadDir = path.join(stageDir, 'payload')
-    if (!Array.isArray(plan.StagedFiles) || plan.StagedFiles.length === 0) return false
-    for (const file of plan.StagedFiles) {
-      assertSafeRelativePath(file.Name)
-      const stat = rawFs.lstatSync(path.join(payloadDir, file.Name))
-      if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== file.Length) return false
-    }
-    return true
-  } catch {
-    return false
-  }
+  const installDir = getCurrentInstallDir()
+  const plan = await readStagedIncrementalPlan(getIncrementalStageDir(installDir), release.latestVersion, release.manifestHash)
+  return !!plan && path.resolve(plan.InstallDir).toLowerCase() === path.resolve(installDir).toLowerCase()
 }
 
-function checkIsUpdateDownloaded(targetVersion?: string): boolean {
-  if (isIncrementalUpdateStagedSync(targetVersion)) {
-    downloadedInstallerVersion = targetVersion || null
-    return true
-  }
-  const installerPath = findExistingInstaller(targetVersion) || (targetVersion ? getInstallerPath(targetVersion) : downloadedInstallerPath)
-  if (!installerPath || !isInstallerFileValid(installerPath)) return false
-  downloadedInstallerPath = installerPath
-  downloadedInstallerVersion = targetVersion || null
-  return true
+async function checkIsUpdateDownloaded(targetVersion?: string): Promise<boolean> {
+  const release = verifiedWindowsRelease
+  if (!release || !matchesUpdateVersion(targetVersion)) return false
+  return await isIncrementalUpdateStaged(release) ||
+    await matchesInstallerDigest(getInstallerPath(release.latestVersion), release.assetDigest)
 }
 
 const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targetVersion?: string): Promise<boolean> => {
   const release = verifiedWindowsRelease
   if (!release || downloadUrl !== release.downloadUrl || !matchesUpdateVersion(targetVersion)) return false
 
-  const ver = targetVersion || 'latest'
+  const ver = release.latestVersion
   const installerPath = getInstallerPath(ver)
   const tempInstallerPath = `${installerPath}.tmp`
 
   cleanupOldInstallers(installerPath)
 
-  const stagedIncremental = isIncrementalUpdateStagedSync(ver)
+  const stagedIncremental = await isIncrementalUpdateStaged(release)
   if (stagedIncremental || await matchesInstallerDigest(installerPath, release.assetDigest)) {
     const existing = stagedIncremental
       ? getIncrementalStageDir(getCurrentInstallDir())
       : installerPath
-    downloadedInstallerPath = stagedIncremental ? null : existing
-    downloadedInstallerVersion = ver
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('update-download-progress', { percent: 100, downloaded: 1, total: 1 })
       mainWindow.webContents.send('update-download-complete', { installerPath: existing, version: ver })
@@ -1252,13 +1177,14 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
     }
   }, { minIntervalMs: 150 })
 
-  if (canUseIncrementalUpdater() && targetVersion && /^v?\d+\.\d+\.\d+$/.test(targetVersion.trim())) {
+  if (canUseIncrementalUpdater()) {
     try {
       const installDir = getCurrentInstallDir()
       const incremental = await prepareIncrementalUpdate({
         installDir,
         targetVersion: ver,
-        fullInstallerSize: latestAssetExpectedSize,
+        fullInstallerSize: release.assetSize,
+        signedRelease: release.signedRelease,
         onProgress: sendDownloadProgress,
         pauseGate: updateDownloadGate,
       })
@@ -1268,8 +1194,6 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
           `(${(incremental.plan.Stats.DownloadBytes / 1048576).toFixed(2)} MB downloaded; ` +
           `reused ${incremental.plan.Stats.AsarBlocksReused} ASAR blocks, ${incremental.plan.Stats.ExternalFilesKept} external files).`,
         )
-        downloadedInstallerPath = null
-        downloadedInstallerVersion = ver
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('update-download-progress', { percent: 100, downloaded: 1, total: 1 })
           mainWindow.webContents.send('update-download-complete', { installerPath: incremental.stageDir, version: ver })
@@ -1299,8 +1223,6 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
       }
       fs.renameSync(tempInstallerPath, installerPath)
 
-      downloadedInstallerPath = installerPath
-      downloadedInstallerVersion = ver
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('update-download-progress', { percent: 100, downloaded: 1, total: 1 })
         mainWindow.webContents.send('update-download-complete', { installerPath, version: ver })
@@ -1350,7 +1272,7 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
     if (canUseIncrementalUpdater()) {
       const installDir = getCurrentInstallDir()
       const stageDir = getIncrementalStageDir(installDir)
-      const stagedPlan = await readStagedIncrementalPlan(stageDir, targetVersion)
+      const stagedPlan = await readStagedIncrementalPlan(stageDir, targetVersion, release.manifestHash)
       if (stagedPlan && path.resolve(stagedPlan.InstallDir).toLowerCase() === path.resolve(installDir).toLowerCase()) {
         console.log('[Updater] Applying staged incremental update for v' + stagedPlan.TargetVersion)
         const launched = await launchIncrementalApplier({
@@ -2615,6 +2537,9 @@ app.whenReady().then(async () => {
       pid: process.pid,
       isUserLaunchRequested: () => startupUserLaunchRequested,
       checkUpdate: (interactive) => checkWindowsUpdate(interactive ? 6000 : undefined),
+      prepareIncremental: (options) => prepareIncrementalUpdate({
+        ...options, signedRelease: verifiedWindowsRelease?.signedRelease,
+      }),
       fallbackSilentFullUpdate: async (info, launchAfter) => {
         if (!info.downloadUrl || !info.assetDigest) return false
         const ver = info.latestVersion
