@@ -16,12 +16,14 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -29,6 +31,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class AppUpdatePlugin extends Plugin {
     private static final String TAG = "AppUpdatePlugin";
     private static final String APK_FILE_NAME = "Lira-update.apk";
+    private static final String CACHE_HOST = "p01--lira--tj9yvq5j5cgs.code.run";
+    private static final String CACHE_METADATA_URL = "https://" + CACHE_HOST + "/updates/lira/latest";
+    private static final String GITHUB_METADATA_URL = "https://api.github.com/repos/C1ean-dev/Lira/releases/latest";
+    private static final int MAX_METADATA_BYTES = 1024 * 1024;
     private static final long MAX_APK_BYTES = 512L * 1024 * 1024;
     private final AtomicBoolean downloading = new AtomicBoolean();
 
@@ -54,6 +60,61 @@ public class AppUpdatePlugin extends Plugin {
             ret.put("versionCode", 0);
         }
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void fetchUpdateMetadata(PluginCall call) {
+        String url = call.getString("url");
+        Context context = getContext();
+        boolean fromCache = CACHE_METADATA_URL.equals(url);
+        if (context == null || (!fromCache && !GITHUB_METADATA_URL.equals(url))) {
+            call.reject("Origem dos metadados da atualização inválida.");
+            return;
+        }
+
+        new Thread(() -> {
+            try {
+                String body = readUpdateMetadata(context, new URL(url), fromCache ? 65000 : 15000);
+                JSObject result = new JSObject();
+                result.put("body", body);
+                call.resolve(result);
+            } catch (Exception e) {
+                Log.w(TAG, "Falha ao consultar metadados da atualização: " + e.getClass().getSimpleName());
+                call.reject("Falha ao consultar a versão da atualização.");
+            }
+        }).start();
+    }
+
+    private static String readUpdateMetadata(Context context, URL url, int timeout) throws IOException {
+        HttpURLConnection connection = UpdateTls.openConnection(context, url);
+        try {
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(timeout);
+            connection.setRequestProperty("Cache-Control", "no-cache, no-store");
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("User-Agent", "Lira-Android-App");
+            int status = connection.getResponseCode();
+            if (status != HttpURLConnection.HTTP_OK) {
+                throw new IOException("Falha na consulta da atualização: HTTP " + status);
+            }
+
+            try (InputStream input = connection.getInputStream()) {
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > MAX_METADATA_BYTES) {
+                        throw new IOException("Metadados da atualização excedem o limite de download.");
+                    }
+                    output.write(buffer, 0, count);
+                }
+                return output.toString(StandardCharsets.UTF_8.name());
+            }
+        } finally {
+            connection.disconnect();
+        }
     }
 
     @PluginMethod
@@ -128,7 +189,7 @@ public class AppUpdatePlugin extends Plugin {
         boolean githubApk = "github.com".equalsIgnoreCase(url.getHost()) && path.matches(
             "/C1ean-dev/Lira/releases/download/(v?[0-9]+\\.[0-9]+\\.[0-9]+)/Lira-\\1\\.apk"
         );
-        boolean cacheAsset = "p01--lira--tj9yvq5j5cgs.code.run".equalsIgnoreCase(url.getHost()) &&
+        boolean cacheAsset = CACHE_HOST.equalsIgnoreCase(url.getHost()) &&
             path.matches("/updates/lira/assets/[1-9][0-9]*");
         if (!isHttps(url) || url.getQuery() != null || (!githubApk && !cacheAsset)) {
             throw new IOException("Origem da atualização inválida.");
