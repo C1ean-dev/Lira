@@ -45,9 +45,14 @@ describe('MQTT.js discovery integration', () => {
   it('publishes announcements, compact heartbeats and removals to both clients', async () => {
     mqttMock.clients.forEach(client => client.emit('connect'))
     service.startHosting(room)
+    const sentTypes = (client: typeof mqttMock.clients[number]) =>
+      client.publish.mock.calls.map(call => JSON.parse(call[1]).type)
+    await vi.waitFor(() => expect(sentTypes(mqttMock.clients[0])).toContain('ANNOUNCE_ROOM'))
     mqttMock.clients.forEach(client => client.publish.mockClear())
     await vi.advanceTimersByTimeAsync(4000); service.stopHosting()
-    for (const client of mqttMock.clients) expect(client.publish.mock.calls.map(call => JSON.parse(call[1]).type)).toEqual(['HEARTBEAT', 'UNREGISTER_ROOM'])
+    await vi.waitFor(() => {
+      for (const client of mqttMock.clients) expect(sentTypes(client)).toEqual(['HEARTBEAT', 'UNREGISTER_ROOM'])
+    })
   })
   it('ends clients offline and ignores stale events after reconnecting', () => {
     const old = mqttMock.clients[0]; const stale = old.events.get('connect')![0]

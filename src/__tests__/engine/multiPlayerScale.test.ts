@@ -63,6 +63,7 @@ describe('10-Player Multi-Player Scale & Relay Stability Tests', () => {
         gameId: LOCAL_GAME_ID,
       },
       remotePlayers: {},
+      connectionHostId: HOST_PEER_ID,
     })
   })
 
@@ -458,6 +459,7 @@ describe('10-Player Multi-Player Scale & Relay Stability Tests', () => {
     const hostPeerId = `lira-${ROOM_CODE}-host`
 
     useGameStore.getState().setRoomSession(ROOM_CODE, false)
+    useGameStore.getState().setConnectionHostId(hostPeerId)
     expect(useGameStore.getState().isHost).toBe(false)
 
     for (let i = 0; i < PLAYERS_DATA.length; i++) {

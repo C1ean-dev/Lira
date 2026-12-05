@@ -155,7 +155,8 @@ export interface IElectronAPI extends GStreamerCaptureAPI {
     callback: (event: { tag?: string; action: 'click' | 'button'; buttonIndex?: number }) => void
   ) => () => void
   getSystemIdleTime: () => Promise<number>
-  getSignalingConfig?: () => Promise<{ port: number; addresses: string[] }>
+  getSignalingConfig?: (room?: string) => Promise<{ port: number; addresses: string[]; admissionKey?: string }>
+  getLocalSignalingRegistration?: () => { port: number; key: string } | null
   localSignalingPort?: number
 }
 
@@ -327,7 +328,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('notification-action', handler)
   },
   getSystemIdleTime: () => ipcRenderer.invoke('get-system-idle-time'),
-  getSignalingConfig: () => ipcRenderer.invoke('get-signaling-config'),
+  getSignalingConfig: (room?: string) => ipcRenderer.invoke('get-signaling-config', room),
+  getLocalSignalingRegistration: () => ipcRenderer.sendSync('get-signaling-registration-sync'),
   localSignalingPort: (() => {
     try {
       return ipcRenderer.sendSync('get-signaling-port-sync') || 9000

@@ -212,7 +212,8 @@ it.each([0, 15_000, 30_000])('completes a two-renderer handoff when signaling re
     localPlayer: { id: HOST, gameId: `game-${CLIENT}` } })
   expect(owner.state).toMatchObject({ isHost: false, isOwner: true, connectionHostId: HOST })
   expect(owner.state.remotePlayers[HOST]).toMatchObject({ gameId: `game-${CLIENT}`, isHost: true })
-  expect(Object.values(selected.state.remotePlayers)).toContainEqual(expect.objectContaining({ gameId: `game-${HOST}`, isOwner: true }))
+  // The simulated transport does not complete a signed identity handshake.
+  expect(Object.values(selected.state.remotePlayers)).toContainEqual(expect.objectContaining({ gameId: `game-${HOST}`, isOwner: false }))
 })
 
 it('recovers the room without confirming a handoff if the selected renderer exits while registration is blocked', async () => {

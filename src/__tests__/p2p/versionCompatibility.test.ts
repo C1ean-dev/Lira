@@ -21,6 +21,7 @@ describe('Version Compatibility & Outdated Flag', () => {
       } as any,
       remotePlayers: {},
       callStates: {},
+      connectionHostId: 'lira-TEST-host',
     })
 
     useChatStore.setState({
@@ -72,6 +73,22 @@ describe('Version Compatibility & Outdated Flag', () => {
     processNetworkMessage({ type: 'PLAYER_JOIN', senderId: 'invalid-version-peer', timestamp: 1, payload: { player: { id: 'invalid-version-peer', name: 'Unknown version', appVersion: 'invalid' } } }, 'invalid-version-peer', true, vi.fn(), vi.fn(), vi.fn(), 'host')
     expect(useGameStore.getState().remotePlayers['invalid-version-peer']).toBeUndefined()
     expect(useChatStore.getState().messages.some(message => message.id === 'compat-warn-invalid-version-peer')).toBe(true)
+  })
+
+  it('ignores update demands from participant connections', () => {
+    const broadcast = vi.fn()
+    const openUpdate = vi.spyOn(useUpdateStore.getState(), 'setIsUpdateScreenOpen')
+    try {
+      processNetworkMessage({ type: 'VERSION_INCOMPATIBLE', senderId: 'guest', timestamp: 1,
+        payload: { minVersion: '99.0.0' } }, 'guest', true, broadcast, vi.fn(), vi.fn())
+      processNetworkMessage({ type: 'PLAYER_JOIN', senderId: 'guest', timestamp: 1,
+        payload: { player: { id: 'guest', appVersion: CURRENT_LIRA_VERSION, minCompatibleVersion: '99.0.0' } } },
+      'guest', true, broadcast, vi.fn(), vi.fn())
+      expect(openUpdate).not.toHaveBeenCalled()
+      expect(broadcast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'VERSION_INCOMPATIBLE' }), expect.anything())
+    } finally {
+      openUpdate.mockRestore()
+    }
   })
   it('marks incoming peer with older appVersion (1.1.209) as outdated', () => {
     const broadcast = vi.fn()

@@ -12,6 +12,7 @@ type Options = {
   expectedSize?: number
   delay?: (ms: number) => Promise<void>
   pauseGate?: UpdateDownloadGate
+  allowUrl?: (url: URL, isRedirect: boolean) => boolean
 }
 type Failure = Error & { code?: string; status?: number }
 function failure(message: string, code: string): Failure { return Object.assign(new Error(message), { code }) }
@@ -21,10 +22,12 @@ async function responseFor(
   timeoutMs: number,
   redirects = 0,
   pauseGate?: UpdateDownloadGate,
+  allowUrl?: Options['allowUrl'],
 ): Promise<IncomingMessage> {
   if (redirects > 10) throw failure('Too many update redirects', 'UPDATE_REDIRECTS')
   const target = new URL(url)
   if (!['http:', 'https:'].includes(target.protocol)) throw failure('Invalid download protocol', 'UPDATE_URL')
+  if (allowUrl && !allowUrl(target, redirects > 0)) throw failure('Untrusted update URL', 'UPDATE_URL')
   let cleanupGate: (() => void) | undefined
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
     let received: IncomingMessage | undefined
@@ -61,7 +64,7 @@ async function responseFor(
     cleanupGate?.()
     cleanupGate = undefined
     response.resume()
-    return responseFor(new URL(response.headers.location, url).toString(), timeoutMs, redirects + 1, pauseGate)
+    return responseFor(new URL(response.headers.location, url).toString(), timeoutMs, redirects + 1, pauseGate, allowUrl)
   }
   if (status !== 200) {
     cleanupGate?.()
@@ -87,7 +90,7 @@ export async function downloadUpdateFile(url: string, file: string,
     try {
       progress(0, 0, options.expectedSize || 0)
       await pauseGate?.waitIfPaused()
-      const response = await responseFor(url, options.timeoutMs || 60_000, 0, pauseGate)
+      const response = await responseFor(url, options.timeoutMs || 60_000, 0, pauseGate, options.allowUrl)
       const declaredSize = Number(response.headers['content-length']) || 0
       const total = options.expectedSize || declaredSize
       let downloaded = 0

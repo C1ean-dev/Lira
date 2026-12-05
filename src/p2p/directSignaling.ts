@@ -71,13 +71,15 @@ export class DirectSignaling {
     const socket = lanPeer.socket
     socket.removeAllListeners(SocketEventType.Message)
     socket.on(SocketEventType.Message, (message: Signal) => {
-      if (!['OFFER', 'ANSWER', 'CANDIDATE'].includes(message.type)) {
-        ;(lanPeer as any)._handleMessage(message)
+      if (!message || typeof message !== 'object') return
+      if (message.src === undefined && message.dst === undefined && message.type === 'OPEN') {
+        ;(lanPeer as any)._handleMessage({ type: 'OPEN' })
         return
       }
       if (!valid(message) || message.dst !== this.id || !message.src.startsWith(guestPrefix)) return
       const now = Date.now()
       for (const [id, expiresAt] of this.lanRoutes) if (expiresAt <= now) this.lanRoutes.delete(id)
+      if (!this.lanRoutes.has(message.src) && (message.type !== 'OFFER' || message.payload.type !== 'data')) return
       if (this.lanRoutes.size >= 128 && !this.lanRoutes.has(message.src)) return
       this.lanRoutes.set(message.src, now + 45000)
       try { (this.peer as any)._handleMessage(message) } catch { /* Isolate malformed negotiation. */ }

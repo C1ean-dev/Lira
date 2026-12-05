@@ -1,13 +1,16 @@
 import { app, BrowserWindow, ipcMain, desktopCapturer, session, shell, screen, Notification, powerMonitor, Tray, Menu, nativeImage, clipboard, protocol, safeStorage } from 'electron'
 import { createBoardFontHandler } from './boardFontProtocol'
 import path from 'path'
-import { randomUUID } from 'node:crypto'
-import { fileURLToPath } from 'url'
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
+import { fileURLToPath, pathToFileURL } from 'url'
+import type { IpcMainInvokeEvent } from 'electron'
 import fs from 'fs'
 import dgram from 'dgram'
-import { spawn, exec, execSync, execFile } from 'child_process'
+import { spawn, exec, execFileSync, execFile } from 'child_process'
 import { release as getOsRelease } from 'os'
 import { guardIpcMain } from './ipcGuard'
+import { allowWindowsReleaseUrl, externalAppLink, externalWebUrl, isAppDocument } from './securityPolicy'
+import { chatMessageSchema, savedSpaceSchema, userPresenceSchema } from '../src/validation/schemas'
 import { findCaptureDisplay, getCaptureDisplayPoint } from './captureDisplay'
 import { findGStreamerRuntime, getGStreamerMonitorHandle, launchGStreamer, resolveGStreamerSource, warmupGStreamerRegistry } from './gstreamerLive'
 import { gstreamerSignalSchema } from '../src/media/gstreamerProtocol'
@@ -714,6 +717,14 @@ if (isMultiInstance) {
 
 registerSpaceInviteProtocol(app, { isMultiInstance })
 
+const appDocumentUrl = process.env.VITE_DEV_SERVER_URL || pathToFileURL(path.join(__dirname, '../dist/index.html')).href
+
+function isTrustedAppFrame(event: Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>): boolean {
+  const contents = mainWindow?.webContents
+  const frame = event.senderFrame
+  return !!contents && !!frame && event.sender === contents && frame === contents.mainFrame &&
+    isAppDocument(frame.url, appDocumentUrl)
+}
 
 function createWindow() {
   const instNum = parseInt(instanceId, 10) || 1
@@ -736,6 +747,8 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       webSecurity: true,
+      sandbox: true,
+      devTools: !app.isPackaged,
       backgroundThrottling: false,
     },
     autoHideMenuBar: true,
@@ -746,46 +759,49 @@ function createWindow() {
   spotifyWindowHost.bindOwner(mainWindow, () => { spotifyLogin.cancel(); spotifyPlayer.close() })
   watchWindow(mainWindow)
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) {
-      shell.openExternal(url).catch(() => {})
-    }
+    const external = externalWebUrl(url)
+    if (external) shell.openExternal(external).catch(() => {})
     return { action: 'deny' }
   })
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    try {
-      const target = new URL(url)
-      if (target.protocol === 'file:') return
-      const currentUrl = mainWindow?.webContents.getURL()
-      if (currentUrl) {
-        const currentOrigin = new URL(currentUrl).origin
-        if (target.origin === currentOrigin) return
-      }
-    } catch {
-      // Invalid URL: block navigation below
-    }
+    if (isAppDocument(url, appDocumentUrl)) return
     event.preventDefault()
-    if (/^https?:\/\//i.test(url)) {
-      shell.openExternal(url).catch(() => {})
-    }
+    const external = externalWebUrl(url)
+    if (external) shell.openExternal(external).catch(() => {})
   })
 
-
-  session.defaultSession.setPermissionCheckHandler(() => {
-    return true
+  mainWindow.webContents.on('will-redirect', (event, url, _isInPlace, isMainFrame) => {
+    if (isMainFrame && !isAppDocument(url, appDocumentUrl)) event.preventDefault()
   })
 
-  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-    callback(true)
+  const appPermissions = new Set(['media', 'notifications', 'display-capture', 'fullscreen', 'clipboard-sanitized-write'])
+  session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) => {
+    return !!contents && contents === mainWindow?.webContents && details.isMainFrame &&
+      appPermissions.has(permission) && isAppDocument(details.requestingUrl, appDocumentUrl)
+  })
+
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    callback(contents === mainWindow?.webContents && details.isMainFrame &&
+      appPermissions.has(permission) && isAppDocument(details.requestingUrl, appDocumentUrl))
   })
 
   session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+    if (!request.frame || request.frame !== mainWindow?.webContents.mainFrame ||
+        !isAppDocument(request.frame.url, appDocumentUrl) || !request.userGesture) {
+      callback({})
+      return
+    }
     const now = Date.now()
-    const requestedAudio = pendingScreenCapture?.withAudio ?? !!(request as any)?.audio
+    const requestedAudio = pendingScreenCapture?.withAudio ?? request.audioRequested
     const captureMethod = pendingScreenCapture?.captureMethod || 'auto'
     console.info(`[Electron] display capture method=${captureMethod}`)
-    const wantedId = pendingScreenCapture?.sourceId || (now - lastSelectedSourceTime < 30000 ? lastSelectedSourceId : null)
+    const wantedId = now - lastSelectedSourceTime < 30000 ? pendingScreenCapture?.sourceId || lastSelectedSourceId : null
     pendingScreenCapture = null
+    if (!wantedId) {
+      callback({})
+      return
+    }
 
     desktopCapturer
       .getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 }, fetchWindowIcons: false })
@@ -794,7 +810,7 @@ function createWindow() {
           callback({})
           return
         }
-        const picked = wantedId ? sources.find((s) => s.id === wantedId) : sources[0]
+        const picked = sources.find((s) => s.id === wantedId)
         if (!picked) {
           callback({})
           return
@@ -835,7 +851,8 @@ function createWindow() {
     }
   }
 
-  ipcMain.handle('set-screen-source', (_event, payload: { sourceId?: string | null; sourceName?: string | null; withAudio?: boolean; captureMethod?: string }) => {
+  ipcMain.handle('set-screen-source', (event, payload: { sourceId?: string | null; sourceName?: string | null; withAudio?: boolean; captureMethod?: string }) => {
+    if (!isTrustedAppFrame(event)) return false
     lastSelectedSourceId = payload?.sourceId ?? null
     lastSelectedSourceName = payload?.sourceName ?? null
     lastSelectedSourceTime = Date.now()
@@ -877,7 +894,7 @@ function createWindow() {
   })
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
-    if (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i')) {
+    if (!app.isPackaged && (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i'))) {
       mainWindow?.webContents.toggleDevTools()
     }
   })
@@ -1020,10 +1037,41 @@ ipcMain.handle('is-fullscreen', () => {
 })
 
 ipcMain.handle('check-update', async () => {
-  const { assetSize, ...info } = await checkCachedUpdate(app.getVersion() || '1.0.0', 'windows')
-  if (!info.checkFailed) latestAssetExpectedSize = assetSize
+  const { assetSize: _size, assetDigest: _digest, ...info } = await checkWindowsUpdate()
   return info
 })
+
+type WindowsRelease = Awaited<ReturnType<typeof checkCachedUpdate>>
+let verifiedWindowsRelease: WindowsRelease | null = null
+
+async function checkWindowsUpdate(timeout?: number): Promise<WindowsRelease> {
+  const info = await checkCachedUpdate(app.getVersion() || '1.0.0', 'windows', fetch, {
+    verifiedGitHubAsset: true, githubTimeoutMs: timeout,
+  })
+  if (!info.checkFailed) {
+    verifiedWindowsRelease = info.hasUpdate && info.assetDigest && info.downloadUrl ? info : null
+    latestAssetExpectedSize = info.assetSize
+  }
+  return info
+}
+
+function matchesUpdateVersion(version: unknown): boolean {
+  return !!verifiedWindowsRelease && (version === undefined || (typeof version === 'string' &&
+    /^v?\d+\.\d+\.\d+$/.test(version) &&
+    version.replace(/^v/, '') === verifiedWindowsRelease.latestVersion.replace(/^v/, '')))
+}
+
+async function matchesInstallerDigest(filePath: string, expected?: string): Promise<boolean> {
+  if (!expected) return false
+  try {
+    if (!(await fs.promises.lstat(filePath)).isFile()) return false
+    const hash = createHash('sha256')
+    for await (const chunk of fs.createReadStream(filePath)) hash.update(chunk)
+    return hash.digest('hex') === expected
+  } catch {
+    return false
+  }
+}
 
 let latestAssetExpectedSize = 0
 let downloadedInstallerPath: string | null = null
@@ -1034,8 +1082,14 @@ let applyingUpdate = false
 let activeUpdateDownloads = 0
 const updateDownloadGate = createUpdateDownloadGate({ defaultMaxPauseMs: 15_000 })
 
+function installerDirectory(): string {
+  const directory = path.join(app.getPath('userData'), 'update-installers')
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 })
+  return directory
+}
+
 function getInstallerPath(version?: string): string {
-  const tempDir = app.getPath('temp')
+  const tempDir = installerDirectory()
   const cleanVer = (version || 'latest').replace(/^v/i, '').replace(/[^a-zA-Z0-9._-]/g, '')
   return path.join(tempDir, `Lira-Update-Setup-${cleanVer}.exe`)
 }
@@ -1055,7 +1109,7 @@ function isInstallerFileValid(filePath: string): boolean {
 }
 
 function findExistingInstaller(version?: string): string | null {
-  const tempDir = app.getPath('temp')
+  const tempDir = installerDirectory()
   const cleanVer = (version || '').replace(/^v/i, '').replace(/[^a-zA-Z0-9._-]/g, '')
 
   const candidates: string[] = []
@@ -1096,7 +1150,7 @@ function findExistingInstaller(version?: string): string | null {
 
 function cleanupOldInstallers(currentInstallerPath?: string): void {
   try {
-    const tempDir = app.getPath('temp')
+    const tempDir = installerDirectory()
     const files = fs.readdirSync(tempDir)
     for (const f of files) {
       if ((f.startsWith('Lira-Update-Setup') || f.startsWith('Lira.Setup')) && (f.endsWith('.exe') || f.endsWith('.tmp'))) {
@@ -1169,9 +1223,8 @@ function checkIsUpdateDownloaded(targetVersion?: string): boolean {
 }
 
 const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targetVersion?: string): Promise<boolean> => {
-  if (!downloadUrl) {
-    throw new Error('No download URL provided')
-  }
+  const release = verifiedWindowsRelease
+  if (!release || downloadUrl !== release.downloadUrl || !matchesUpdateVersion(targetVersion)) return false
 
   const ver = targetVersion || 'latest'
   const installerPath = getInstallerPath(ver)
@@ -1179,11 +1232,11 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
 
   cleanupOldInstallers(installerPath)
 
-  if (checkIsUpdateDownloaded(ver)) {
-    const stagedIncremental = isIncrementalUpdateStagedSync(ver)
+  const stagedIncremental = isIncrementalUpdateStagedSync(ver)
+  if (stagedIncremental || await matchesInstallerDigest(installerPath, release.assetDigest)) {
     const existing = stagedIncremental
       ? getIncrementalStageDir(getCurrentInstallDir())
-      : (findExistingInstaller(ver) || installerPath)
+      : installerPath
     downloadedInstallerPath = stagedIncremental ? null : existing
     downloadedInstallerVersion = ver
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1235,9 +1288,11 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
       }
 
       await downloadUpdateFile(downloadUrl, tempInstallerPath, sendDownloadProgress, {
-        expectedSize: latestAssetExpectedSize,
+        expectedSize: release.assetSize,
         pauseGate: updateDownloadGate,
+        allowUrl: allowWindowsReleaseUrl,
       })
+      if (!await matchesInstallerDigest(tempInstallerPath, release.assetDigest)) throw new Error('Installer SHA-256 mismatch')
 
       if (fs.existsSync(installerPath)) {
         try { fs.unlinkSync(installerPath) } catch {}
@@ -1286,7 +1341,9 @@ function exitForUpdate() {
 }
 
 async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
-  if (maintainingUpdateBackup || applyingUpdate) return false
+  const release = verifiedWindowsRelease
+  if (!release || !matchesUpdateVersion(targetVersion) || maintainingUpdateBackup || applyingUpdate) return false
+  targetVersion = release.latestVersion
   updateDownloadGate.resume()
   applyingUpdate = true
   try {
@@ -1318,9 +1375,9 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
       }
     }
 
-    const installerPath = findExistingInstaller(targetVersion) || downloadedInstallerPath
-    if (!installerPath || !fs.existsSync(installerPath)) {
-      console.warn('[Updater] Installer file not found:', installerPath)
+    const installerPath = getInstallerPath(targetVersion)
+    if (!await matchesInstallerDigest(installerPath, release.assetDigest)) {
+      console.warn('[Updater] Installer failed integrity verification.')
       return false
     }
 
@@ -1349,8 +1406,8 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
       // fazendo o instalador fechar sem concluir. O compact.exe /U remove a compressão nativamente.
       try {
         console.log('[Updater] Ensuring installer binary is uncompressed on NTFS:', installerPath)
-        execSync(`compact.exe /U /F "${installerPath}"`, { windowsHide: true, stdio: 'ignore' })
-        execSync(`compact.exe /U /EXE "${installerPath}"`, { windowsHide: true, stdio: 'ignore' })
+        execFileSync('compact.exe', ['/U', '/F', installerPath], { windowsHide: true, stdio: 'ignore' })
+        execFileSync('compact.exe', ['/U', '/EXE', installerPath], { windowsHide: true, stdio: 'ignore' })
       } catch (compactErr) {
         console.warn('[Updater] compact.exe uncompress warning (non-fatal):', compactErr)
       }
@@ -1408,7 +1465,8 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
       if (!launched) {
         try {
           console.log('[Updater] Fallback: Launching installer via PowerShell Start-Process...')
-          const psCommand = `Start-Process -FilePath "${installerPath.replace(/"/g, '`"')}"`
+          const pathB64 = Buffer.from(installerPath, 'utf16le').toString('base64')
+          const psCommand = `Start-Process -FilePath ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${pathB64}'))`
           await new Promise<void>((resolve, reject) => {
             const ps = spawn('powershell.exe', [
               '-NoProfile',
@@ -1556,8 +1614,9 @@ ipcMain.handle('clear-update-backups', async (event) => {
   }
 })
 
-ipcMain.handle('download-update', async (_event, downloadUrl: string, targetVersion?: string) => {
-  return await performDownloadUpdate(downloadUrl, targetVersion)
+ipcMain.handle('download-update', async (event, downloadUrl: string, targetVersion?: string) => {
+  if (!isTrustedAppFrame(event) || !matchesUpdateVersion(targetVersion) || downloadUrl !== verifiedWindowsRelease?.downloadUrl) return false
+  return await performDownloadUpdate(downloadUrl, verifiedWindowsRelease?.latestVersion)
 })
 
 ipcMain.handle('set-update-download-paused', (_event, paused: boolean) => {
@@ -1566,7 +1625,8 @@ ipcMain.handle('set-update-download-paused', (_event, paused: boolean) => {
   return true
 })
 
-ipcMain.handle('apply-update', async (_event, targetVersion?: string) => {
+ipcMain.handle('apply-update', async (event, targetVersion?: string) => {
+  if (!isTrustedAppFrame(event)) return false
   return await performApplyUpdate(targetVersion)
 })
 
@@ -1574,10 +1634,12 @@ ipcMain.handle('is-update-downloaded', (_event, targetVersion?: string) => {
   return checkIsUpdateDownloaded(targetVersion)
 })
 
-ipcMain.handle('download-and-install-update', async (_event, downloadUrl: string, targetVersion?: string) => {
-  const ok = await performDownloadUpdate(downloadUrl, targetVersion)
+ipcMain.handle('download-and-install-update', async (event, downloadUrl: string, targetVersion?: string) => {
+  if (!isTrustedAppFrame(event) || !matchesUpdateVersion(targetVersion) || downloadUrl !== verifiedWindowsRelease?.downloadUrl) return false
+  const version = verifiedWindowsRelease?.latestVersion
+  const ok = await performDownloadUpdate(downloadUrl, version)
   if (ok) {
-    return await performApplyUpdate(targetVersion)
+    return await performApplyUpdate(version)
   }
   return false
 })
@@ -1597,9 +1659,9 @@ const parsecEchoHandler = createParsecEchoHandler(
 ipcMain.handle('configure-parsec-echo', parsecEchoHandler)
 
 ipcMain.handle('open-external', async (event, url: string) => {
-  if (url) {
-    await shell.openExternal(url)
-  }
+  if (!isTrustedAppFrame(event)) return
+  const external = externalAppLink(url)
+  if (external) await shell.openExternal(external)
 })
 
 ipcMain.handle('clipboard-copy-image', async (_event, dataUrl: string, text?: string) => {
@@ -1950,7 +2012,9 @@ ipcMain.handle('load-native-assets', async () => {
   return null
 })
 
-ipcMain.handle('save-native-spaces', async (_event, spaces: any[]) => {
+ipcMain.handle('save-native-spaces', async (event, spaces: unknown) => {
+  if (!isTrustedAppFrame(event) || !Array.isArray(spaces) ||
+      !spaces.every(space => savedSpaceSchema.safeParse(space).success)) return false
   try {
     const dataDir = getDataDirectory()
     const filePath = path.join(dataDir, 'nativeSpaces.json')
@@ -2032,17 +2096,17 @@ ipcMain.handle('spaces:import-legacy', async (_event, records: unknown[]) => {
 })
 
 function getPresenceDirectory(): string {
-  const dir = path.join(app.getPath('temp'), 'lira_presence')
+  const dir = path.join(defaultUserData, 'local-presence')
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true })
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
   }
   return dir
 }
 
 function getMessagesDirectory(): string {
-  const dir = path.join(app.getPath('temp'), 'lira_messages')
+  const dir = path.join(defaultUserData, 'local-messages')
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true })
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
   }
   return dir
 }
@@ -2067,27 +2131,36 @@ function writeCrossMessage(file: string, message: Record<string, unknown>): void
   }
 }
 
-function readCrossMessage(file: string, migrateLegacy = false) {
+function readCrossMessage(file: string) {
   const stored = JSON.parse(fs.readFileSync(file, 'utf-8'))
   if (stored.version === 1 && typeof stored.ciphertext === 'string') {
     return JSON.parse(safeStorage.decryptString(Buffer.from(stored.ciphertext, 'base64')))
   }
-  if (migrateLegacy && Number.isFinite(stored.savedAt) && Date.now() - stored.savedAt <= CROSS_MESSAGE_TTL_MS) {
-    writeCrossMessage(file, stored)
-  }
-  return stored
+  throw new Error('Formato de mensagem local inválido.')
 }
 
 function isCrossMessageId(id: unknown): id is string {
   return typeof id === 'string' && /^[a-z0-9_-]{1,200}$/i.test(id)
 }
 
-ipcMain.handle('broadcast-presence', async (_event, presence: any) => {
+let localPresence: { userId: string; name: string } | null = null
+
+ipcMain.handle('broadcast-presence', async (event, presence: any) => {
   try {
-    if (!presence || !presence.userId) return []
+    if (!isTrustedAppFrame(event) || !isCrossMessageId(presence?.userId)) return []
+    const parsed = userPresenceSchema.safeParse({ ...presence, lastHeartbeat: Date.now() })
+    if (!parsed.success) return []
+    if (localPresence && parsed.data.userId !== localPresence.userId) return []
     const dir = getPresenceDirectory()
-    const myFile = path.join(dir, `user_${presence.userId}.json`)
-    fs.writeFileSync(myFile, JSON.stringify({ ...presence, lastHeartbeat: Date.now() }), 'utf-8')
+    const myFile = path.join(dir, `user_${parsed.data.userId}.json`)
+    const temporary = path.join(dir, `${randomUUID()}.tmp`)
+    try {
+      fs.writeFileSync(temporary, JSON.stringify(parsed.data), { flag: 'wx', mode: 0o600 })
+      fs.renameSync(temporary, myFile)
+      localPresence = { userId: parsed.data.userId, name: parsed.data.name }
+    } finally {
+      fs.rmSync(temporary, { force: true })
+    }
 
     const now = Date.now()
     const activePresences: any[] = []
@@ -2112,9 +2185,9 @@ ipcMain.handle('broadcast-presence', async (_event, presence: any) => {
   }
 })
 
-ipcMain.handle('remove-presence', async (_event, userId: string) => {
+ipcMain.handle('remove-presence', async (event, userId: string) => {
   try {
-    if (!userId) return
+    if (!isTrustedAppFrame(event) || !isCrossMessageId(userId) || localPresence?.userId !== userId) return
     const dir = getPresenceDirectory()
     const myFile = path.join(dir, `user_${userId}.json`)
     if (fs.existsSync(myFile)) {
@@ -2123,9 +2196,17 @@ ipcMain.handle('remove-presence', async (_event, userId: string) => {
   } catch (err) {}
 })
 
-ipcMain.handle('send-cross-message', async (_event, message: any) => {
+ipcMain.handle('send-cross-message', async (event, message: any) => {
   try {
-    if (!isCrossMessageId(message?.id) || !canEncryptCrossMessages()) return false
+    if (!isTrustedAppFrame(event) || !localPresence || message?.senderId !== localPresence.userId ||
+        !isCrossMessageId(message?.id) || !canEncryptCrossMessages()) return false
+    if (message.isStatusReceipt === true) {
+      if (!['sent', 'delivered', 'read'].includes(message.status) ||
+          typeof message.recipientId !== 'string' || !Number.isFinite(message.timestamp) ||
+          (message.targetMessageId !== undefined && !isCrossMessageId(message.targetMessageId))) return false
+    } else if (!chatMessageSchema.safeParse(message).success) {
+      return false
+    }
     const dir = getMessagesDirectory()
     const file = path.join(dir, `msg_${message.id}.json`)
     writeCrossMessage(file, { ...message, savedAt: Date.now() })
@@ -2138,7 +2219,8 @@ ipcMain.handle('send-cross-message', async (_event, message: any) => {
           const otherPath = path.join(dir, f)
           try {
             const data = readCrossMessage(otherPath)
-            if (data.friendRequest?.requestId === message.friendRequest.requestId) {
+            if (data.friendRequest?.requestId === message.friendRequest.requestId &&
+              data.recipientId === message.senderId && data.senderId === message.recipientId) {
               data.friendRequest.status = message.friendRequest.status
               writeCrossMessage(otherPath, data)
             }
@@ -2147,13 +2229,15 @@ ipcMain.handle('send-cross-message', async (_event, message: any) => {
       } catch (e) {}
     }
 
-    if (isCrossMessageId(message.targetMessageId) && message.status) {
+    if (message.isStatusReceipt === true && isCrossMessageId(message.targetMessageId)) {
       try {
         const targetPath = path.join(dir, `msg_${message.targetMessageId}.json`)
         if (fs.existsSync(targetPath)) {
           const data = readCrossMessage(targetPath)
-          data.status = message.status
-          writeCrossMessage(targetPath, data)
+          if (data.recipientId === message.senderId && data.senderId === message.recipientId) {
+            data.status = message.status
+            writeCrossMessage(targetPath, data)
+          }
         }
       } catch (e) {}
     }
@@ -2165,10 +2249,11 @@ ipcMain.handle('send-cross-message', async (_event, message: any) => {
   }
 })
 
-ipcMain.handle('fetch-cross-messages', async (_event, payload: { forUserId: string; forUserName?: string }) => {
+ipcMain.handle('fetch-cross-messages', async (event, payload: { forUserId: string }) => {
   try {
-    const { forUserId, forUserName } = payload || {}
-    if ((!forUserId && !forUserName) || !canEncryptCrossMessages()) return []
+    if (!isTrustedAppFrame(event)) return []
+    if (!localPresence || payload?.forUserId !== localPresence.userId || !canEncryptCrossMessages()) return []
+    const { userId, name } = localPresence
     const dir = getMessagesDirectory()
     const files = fs.readdirSync(dir)
     const now = Date.now()
@@ -2177,14 +2262,13 @@ ipcMain.handle('fetch-cross-messages', async (_event, payload: { forUserId: stri
       if (!f.startsWith('msg_') || !f.endsWith('.json')) continue
       const filePath = path.join(dir, f)
       try {
-        const data = readCrossMessage(filePath, true)
+        const data = readCrossMessage(filePath)
         if (now - data.savedAt > CROSS_MESSAGE_TTL_MS) {
           try { fs.unlinkSync(filePath) } catch (e) {}
           continue
         }
-        const matchesUser =
-          (forUserId && (data.recipientId === forUserId || (data.channelId && data.channelId.includes(forUserId)))) ||
-          (forUserName && (data.recipientName?.toLowerCase() === forUserName.toLowerCase() || (data.channelId && data.channelId.toLowerCase().includes(forUserName.toLowerCase()))))
+        const matchesUser = data.recipientId === userId ||
+          (!data.recipientId && typeof data.recipientName === 'string' && data.recipientName.toLowerCase() === name.toLowerCase())
 
         if (matchesUser) {
           matching.push(data)
@@ -2228,6 +2312,9 @@ let localPeerServer: any = null
 let localPeerPort = 9000
 let localPeerReady = false
 let localPeerIPv6 = false
+const lanAdmissionSecret = randomBytes(32)
+const lanKeyForRoom = (room: string) => createHmac('sha256', lanAdmissionSecret).update(room).digest('hex')
+const lanRegistrationKey = randomBytes(32).toString('hex')
 
 async function initLocalPeerServer() {
   try {
@@ -2239,6 +2326,8 @@ async function initLocalPeerServer() {
     }
 
     localPeerServer = startLocalSignalingServer(PeerServer, {
+      keyForRoom: lanKeyForRoom,
+      registrationKey: lanRegistrationKey,
       onReady: ({ port, ipv6 }) => {
         localPeerReady = true
         localPeerPort = port
@@ -2256,119 +2345,83 @@ ipcMain.on('get-signaling-port-sync', (event) => {
   event.returnValue = localPeerPort
 })
 
-ipcMain.handle('get-signaling-config', () => {
+ipcMain.on('get-signaling-registration-sync', (event) => {
+  event.returnValue = isTrustedAppFrame(event) ? { port: localPeerPort, key: lanRegistrationKey } : null
+})
+
+ipcMain.handle('get-signaling-config', (event, room?: string) => {
+  if (!isTrustedAppFrame(event)) return { port: localPeerPort, addresses: [] }
   return {
     port: localPeerPort,
     addresses: localPeerReady ? getLanAddresses(undefined, localPeerIPv6) : [],
+    admissionKey: localPeerReady && typeof room === 'string' && /^[A-Z0-9][A-Z0-9_-]{0,99}$/.test(room)
+      ? lanKeyForRoom(room) : undefined,
   }
 })
+
+function firewallExecutableLiteral(): string {
+  const encodedPath = Buffer.from(process.execPath, 'utf16le').toString('base64')
+  return "[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('" + encodedPath + "'))"
+}
 
 async function isFirewallRuleAllowed(): Promise<boolean> {
   if (process.platform !== 'win32') return true
-  return new Promise((resolve) => {
-    const currentExe = process.execPath.replace(/'/g, "''")
-    const query = `
-$isAllowed = $false
+  const script = `
+$targetExe = ${firewallExecutableLiteral()}
 try {
-  $fw = New-Object -ComObject HNetCfg.FwPolicy2
-  $targetExe = '${currentExe}'.ToLower()
-  $targetName = [System.IO.Path]::GetFileNameWithoutExtension($targetExe)
-  foreach ($r in $fw.Rules) {
-    if ($r.Enabled -and $r.Action -eq 1) {
-      $app = if ($r.ApplicationName) { $r.ApplicationName.ToLower() } else { '' }
-      $nm = if ($r.Name) { $r.Name.ToLower() } else { '' }
-      if ($app -eq $targetExe -or ($targetName -and ($app.Contains($targetName) -or $nm.Contains($targetName))) -or $app.EndsWith('\\lira.exe') -or $app.EndsWith('\\electron.exe') -or $nm.Contains('lira')) {
-        $isAllowed = $true
-        break
-      }
-    }
-  }
-} catch {
-  try {
-    $out = netsh advfirewall firewall show rule name=all | Select-String -Pattern 'lira|electron'
-    if ($out) { $isAllowed = $true }
-  } catch {}
-}
-Write-Output $isAllowed
+  $rules = (New-Object -ComObject HNetCfg.FwPolicy2).Rules
+  $valid = @($rules | Where-Object {
+    $_.Name -eq 'Lira Signaling' -and $_.ApplicationName -eq $targetExe -and $_.Enabled -and
+    $_.Action -eq 1 -and $_.Direction -eq 1 -and $_.Protocol -eq 6 -and
+    $_.LocalPorts -eq '9000-9031' -and ($_.Profiles -band 4) -eq 0
+  })
+  Write-Output ($valid.Count -gt 0)
+} catch { Write-Output $false }
 `
-    const encoded = Buffer.from(query, 'utf16le').toString('base64')
-    exec(`powershell.exe -NoProfile -EncodedCommand ${encoded}`, (error, stdout) => {
-      if (error) {
-        resolve(false)
-        return
-      }
-      resolve(stdout?.trim().toLowerCase() === 'true')
-    })
+  const encoded = Buffer.from(script, 'utf16le').toString('base64')
+  return new Promise(resolve => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+      { windowsHide: true }, (error, stdout) => resolve(!error && stdout.trim().toLowerCase() === 'true'))
   })
 }
 
-ipcMain.handle('check-firewall-status', async () => {
-  if (process.platform !== 'win32') return { isAllowed: true }
-  const isAllowed = await isFirewallRuleAllowed()
-  return { isAllowed }
-})
+ipcMain.handle('check-firewall-status', async () => ({ isAllowed: await isFirewallRuleAllowed() }))
 
-ipcMain.handle('request-firewall-access', async () => {
-  if (process.platform !== 'win32') return { success: true }
+ipcMain.handle('request-firewall-access', async (event) => {
+  if (!isTrustedAppFrame(event)) return { success: false }
+  if (process.platform !== 'win32' || await isFirewallRuleAllowed()) return { success: true }
 
-  const alreadyAllowed = await isFirewallRuleAllowed()
-  if (alreadyAllowed) {
-    console.log('[Firewall] Regras já existentes e permitidas no Firewall.')
-    return { success: true }
+  const innerScript = `
+$targetExe = ${firewallExecutableLiteral()}
+$paths = @($targetExe, (Join-Path $env:LOCALAPPDATA 'Programs/lira/Lira.exe')) |
+  Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -Unique
+$netsh = Join-Path $env:SystemRoot 'System32/netsh.exe'
+foreach ($path in $paths) {
+  foreach ($rule in @('Lira', 'Lira Outbound', 'Lira Signaling', 'Lira Discovery')) {
+    & $netsh advfirewall firewall delete rule "name=$rule" "program=$path" | Out-Null
   }
-
-  return new Promise((resolve) => {
-    const currentExe = process.execPath.replace(/'/g, "''")
-    const innerScript = `
-$paths = @(
-  '${currentExe}',
-  (Join-Path $env:LOCALAPPDATA 'Programs\\lira\\Lira.exe')
-) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
-
-foreach ($p in $paths) {
-  & netsh advfirewall firewall delete rule name="Lira" program="$p" 2>$null | Out-Null
-  & netsh advfirewall firewall delete rule name="Lira Outbound" program="$p" 2>$null | Out-Null
-  & netsh advfirewall firewall add rule name="Lira" dir=in action=allow program="$p" enable=yes profile=any 2>$null | Out-Null
-  & netsh advfirewall firewall add rule name="Lira Outbound" dir=out action=allow program="$p" enable=yes profile=any 2>$null | Out-Null
+  & $netsh advfirewall firewall add rule 'name=Lira Signaling' dir=in action=allow "program=$path" protocol=TCP localport=9000-9031 enable=yes profile=private,domain | Out-Null
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  & $netsh advfirewall firewall add rule 'name=Lira Discovery' dir=in action=allow "program=$path" protocol=UDP localport=41234 remoteip=localsubnet enable=yes profile=private,domain | Out-Null
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 exit 0
 `
-    const innerB64 = Buffer.from(innerScript, 'utf16le').toString('base64')
-
-    const outerScript = `
+  const innerB64 = Buffer.from(innerScript, 'utf16le').toString('base64')
+  const outerScript = `
 try {
-  $p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList '-NoProfile', '-EncodedCommand', '${innerB64}'
-  if ($p.ExitCode -eq 0) {
-    exit 0
-  } else {
-    exit $p.ExitCode
-  }
-} catch {
-  exit 1223
-}
+  $ps = Join-Path $PSHOME 'powershell.exe'
+  $p = Start-Process $ps -Verb RunAs -Wait -PassThru -ArgumentList '-NoProfile', '-NonInteractive', '-EncodedCommand', '${innerB64}'
+  exit $p.ExitCode
+} catch { exit 1223 }
 `
-    const outerB64 = Buffer.from(outerScript, 'utf16le').toString('base64')
-
-    exec(`powershell.exe -NoProfile -EncodedCommand ${outerB64}`, async (error) => {
-      const isNowAllowed = await isFirewallRuleAllowed()
-      if (isNowAllowed) {
-        console.log('[Firewall] Regra verificada com sucesso no Firewall do Windows!')
-        resolve({ success: true })
-        return
-      }
-
-      if (error) {
-        console.warn('[Firewall] Erro ou cancelamento pelo usuário:', error)
-        resolve({
-          success: false,
-          error:
-            'Acesso de Administrador foi recusado ou cancelado. Permita a elevação do UAC para liberar o Firewall.',
-        })
-      } else {
-        console.log('[Firewall] Regra adicionada/atualizada com sucesso no Firewall do Windows!')
-        resolve({ success: true })
-      }
-    })
+  const outerB64 = Buffer.from(outerScript, 'utf16le').toString('base64')
+  return new Promise(resolve => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', outerB64],
+      { windowsHide: true }, async (error) => {
+        if (!error && await isFirewallRuleAllowed()) resolve({ success: true })
+        else resolve({ success: false, error: 'Não foi possível aplicar as regras do Firewall do Windows.' })
+      })
   })
 })
 
@@ -2380,31 +2433,46 @@ ipcMain.handle('set-app-settings', (_event, partial: Partial<AppSettings>) => {
   return trayManager?.updateSettings(partial) || { ...DEFAULT_APP_SETTINGS }
 })
 
-ipcMain.handle('secure-storage:available', () => {
+ipcMain.handle('secure-storage:available', (event) => {
   try {
-    return safeStorage.isEncryptionAvailable()
+    return isTrustedAppFrame(event) && canEncryptCrossMessages()
   } catch {
     return false
   }
 })
 
-ipcMain.handle('secure-storage:encrypt', (_event, plaintext: string) => {
+const DM_STORAGE_SCOPE = 'lira:dm-history:v1\n'
+
+function isDmHistory(value: string): boolean {
+  if (value.length > 25_000_000) return false
+  const entries: unknown = JSON.parse(value)
+  return Array.isArray(entries) && entries.length <= 300 && entries.every((entry) => {
+    const message = chatMessageSchema.safeParse(entry)
+    return message.success && (message.data.channelId.startsWith('dm-') || !!message.data.recipientId)
+  })
+}
+
+ipcMain.handle('secure-storage:encrypt', (event, plaintext: string) => {
   try {
-    if (typeof plaintext !== 'string' || !safeStorage.isEncryptionAvailable()) {
+    if (!isTrustedAppFrame(event) || typeof plaintext !== 'string' ||
+        !canEncryptCrossMessages() || !isDmHistory(plaintext)) {
       return null
     }
-    return safeStorage.encryptString(plaintext).toString('base64')
+    return safeStorage.encryptString(DM_STORAGE_SCOPE + plaintext).toString('base64')
   } catch {
     return null
   }
 })
 
-ipcMain.handle('secure-storage:decrypt', (_event, ciphertextB64: string) => {
+ipcMain.handle('secure-storage:decrypt', (event, ciphertextB64: string) => {
   try {
-    if (typeof ciphertextB64 !== 'string' || !safeStorage.isEncryptionAvailable()) {
+    if (!isTrustedAppFrame(event) || typeof ciphertextB64 !== 'string' ||
+        ciphertextB64.length > 34_000_000 || !canEncryptCrossMessages()) {
       return null
     }
-    return safeStorage.decryptString(Buffer.from(ciphertextB64, 'base64'))
+    const value = safeStorage.decryptString(Buffer.from(ciphertextB64, 'base64'))
+    if (value.startsWith(DM_STORAGE_SCOPE)) return value.slice(DM_STORAGE_SCOPE.length)
+    return isDmHistory(value) ? value : null
   } catch {
     return null
   }
@@ -2512,8 +2580,8 @@ app.on('before-quit', event => {
 function launchSilentFullInstaller(installerPath: string, launchAfter: boolean): boolean {
   try {
     try {
-      execSync(`compact.exe /U /F "${installerPath}"`, { windowsHide: true, stdio: 'ignore' })
-      execSync(`compact.exe /U /EXE "${installerPath}"`, { windowsHide: true, stdio: 'ignore' })
+      execFileSync('compact.exe', ['/U', '/F', installerPath], { windowsHide: true, stdio: 'ignore' })
+      execFileSync('compact.exe', ['/U', '/EXE', installerPath], { windowsHide: true, stdio: 'ignore' })
     } catch {}
     const args = ['/S', ...(launchAfter ? [] : ['/NOLAUNCH'])]
     const child = spawn(installerPath, args, {
@@ -2546,25 +2614,19 @@ app.whenReady().then(async () => {
       resourcesPath: process.resourcesPath,
       pid: process.pid,
       isUserLaunchRequested: () => startupUserLaunchRequested,
-      checkUpdate: async (interactive) => {
-        const result = await checkCachedUpdate(
-          app.getVersion() || '1.0.0',
-          'windows',
-          fetch,
-          interactive ? { cacheTimeoutMs: 7000, githubTimeoutMs: 6000 } : undefined,
-        )
-        if (!result.checkFailed) latestAssetExpectedSize = result.assetSize
-        return result
-      },
+      checkUpdate: (interactive) => checkWindowsUpdate(interactive ? 6000 : undefined),
       fallbackSilentFullUpdate: async (info, launchAfter) => {
-        if (!info.downloadUrl) return false
+        if (!info.downloadUrl || !info.assetDigest) return false
         const ver = info.latestVersion
         const installerPath = getInstallerPath(ver)
         const tempInstallerPath = `${installerPath}.tmp`
         cleanupOldInstallers(installerPath)
-        if (!isInstallerFileValid(installerPath)) {
+        if (!await matchesInstallerDigest(installerPath, info.assetDigest)) {
           try {
-            await downloadUpdateFile(info.downloadUrl, tempInstallerPath, () => {}, { expectedSize: info.assetSize })
+            await downloadUpdateFile(info.downloadUrl, tempInstallerPath, () => {}, {
+              expectedSize: info.assetSize, allowUrl: allowWindowsReleaseUrl,
+            })
+            if (!await matchesInstallerDigest(tempInstallerPath, info.assetDigest)) throw new Error('Installer SHA-256 mismatch')
           } catch (err) {
             try { if (fs.existsSync(tempInstallerPath)) fs.unlinkSync(tempInstallerPath) } catch {}
             throw err

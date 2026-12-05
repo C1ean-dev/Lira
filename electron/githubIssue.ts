@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { app, shell } from 'electron'
+import { externalWebUrl } from './securityPolicy'
 import { formatDigest, groupReports, parseReportLines } from '../src/utils/reportDigest'
 import { buildGithubWebUrl, MAX_WEB_URL_LENGTH } from '../src/utils/githubIssueUrl'
 
@@ -305,10 +306,13 @@ export async function submitIssueToBackend(
       return { ok: false, error: 'Backend HTTP ' + res.status + ': ' + detail.slice(0, 500) }
     }
     const data = (await res.json()) as { ok?: boolean; issueUrl?: string; gistUrl?: string; error?: string }
-    if (!data.ok || typeof data.issueUrl !== 'string' || !data.issueUrl.trim()) {
+    const issueUrl = externalWebUrl(data.issueUrl)
+    if (!data.ok || !issueUrl || !/^https:\/\/github\.com\/C1ean-dev\/Lira\/issues\/[1-9]\d*$/i.test(issueUrl)) {
       return { ok: false, error: data.error || 'O servidor não confirmou a criação da issue no GitHub.' }
     }
-    return { ok: true, issueUrl: data.issueUrl, gistUrl: data.gistUrl }
+    const gistUrl = externalWebUrl(data.gistUrl)
+    return { ok: true, issueUrl,
+      gistUrl: gistUrl && /^https:\/\/gist\.github\.com\/[\w-]+\/[a-f0-9]+$/i.test(gistUrl) ? gistUrl : undefined }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
   }

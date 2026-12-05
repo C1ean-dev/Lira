@@ -9,12 +9,12 @@ export interface DirectInvite {
   description: RTCSessionDescriptionInit
   hostKeyFp?: string
 }
-export interface LanInvite { room: string; host: string; port: number; hostKeyFp?: string }
+export interface LanInvite { room: string; host: string; port: number; hostKeyFp?: string; admissionKey?: string }
 export interface AllInvite {
   version: 1
   room: string
   signaling?: 'render' | 'public'
-  ipv6?: { addresses: string[]; port: number }
+  ipv6?: { addresses: string[]; port: number; admissionKey?: string }
   direct?: DirectInvite
   hostKeyFp?: string
 }
@@ -53,28 +53,43 @@ function validateDirectInvite(value: any): DirectInvite {
 }
 export const decodeDirectInvite = (text: string) => validateDirectInvite(decode('LIRA-DIRECT:', text))
 export const encodeLanInvite = (invite: LanInvite) => encode('LIRA-LAN:', invite)
-function validAddressHost(host: unknown): host is string {
+export function isLiraLanAddress(host: unknown): host is string {
   if (typeof host !== 'string') return false
-  if (/^[a-zA-Z0-9.-]{1,253}$/.test(host)) return true
+  if (/^(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}$/.test(host)) {
+    const octets = host.split('.').map(Number)
+    if (octets.some(value => value > 255)) return false
+    const [first, second] = octets
+    return first === 10 || (first === 172 && second >= 16 && second <= 31) ||
+      (first === 192 && second === 168) || (first === 100 && second >= 64 && second <= 127)
+  }
   if (!/^\[[a-fA-F0-9:]+\]$/.test(host)) return false
-  try { return new URL(`http://${host}/`).hostname.startsWith('[') }
+  try { return /^\[(?:[23][a-f0-9]{3}|f[cd][a-f0-9]{2}):/i.test(new URL(`http://${host}/`).hostname) }
   catch { return false }
+}
+
+function validLanPort(port: unknown): port is number {
+  return typeof port === 'number' && Number.isInteger(port) && port >= 9000 && port <= 9031
+}
+
+function validAdmissionKey(key: unknown): key is string | undefined {
+  return key === undefined || (typeof key === 'string' && /^[a-f0-9]{64}$/.test(key))
 }
 export function decodeLanInvite(text: string): LanInvite {
   const value = decode('LIRA-LAN:', text)
-  if (!ROOM.test(value?.room) || !validAddressHost(value.host)
-    || !Number.isInteger(value.port) || value.port < 1 || value.port > 65535
+  if (typeof value?.room !== 'string' || !ROOM.test(value.room) || !isLiraLanAddress(value.host)
+    || !validLanPort(value.port) || !validAdmissionKey(value.admissionKey)
     || (value.hostKeyFp !== undefined && (typeof value.hostKeyFp !== 'string' || !HOST_KEY_FP.test(value.hostKeyFp)))) throw error()
   return {
     room: value.room,
     host: value.host,
     port: value.port,
+    ...(value.admissionKey ? { admissionKey: value.admissionKey } : {}),
     ...(value.hostKeyFp ? { hostKeyFp: value.hostKeyFp } : {}),
   }
 }
 
 export function isGlobalIpv6InviteAddress(host: unknown): host is string {
-  return typeof host === 'string' && /^\[[23][a-f0-9]{3}:/i.test(host) && validAddressHost(host)
+  return typeof host === 'string' && /^\[[23][a-f0-9]{3}:/i.test(host) && isLiraLanAddress(host)
 }
 
 export function encodeAllInvite(invite: AllInvite): string {
@@ -90,7 +105,7 @@ export function decodeAllInvite(text: string): AllInvite {
   if (hostKeyFp !== undefined && (typeof hostKeyFp !== 'string' || !HOST_KEY_FP.test(hostKeyFp))) throw error()
   if (signaling !== undefined && signaling !== 'render' && signaling !== 'public') throw error()
   if (ipv6 !== undefined && (!Array.isArray(ipv6?.addresses) || ipv6.addresses.length < 1 || ipv6.addresses.length > 4
-    || !ipv6.addresses.every(isGlobalIpv6InviteAddress) || !Number.isInteger(ipv6.port) || ipv6.port < 1 || ipv6.port > 65535)) throw error()
+    || !ipv6.addresses.every(isGlobalIpv6InviteAddress) || !validLanPort(ipv6.port) || !validAdmissionKey(ipv6.admissionKey))) throw error()
   // An expired direct offer must not invalidate routes that are still usable.
   let offer: DirectInvite | undefined
   if (direct !== undefined) {
@@ -102,7 +117,8 @@ export function decodeAllInvite(text: string): AllInvite {
     version: 1,
     room,
     signaling,
-    ipv6: ipv6 ? { addresses: [...new Set<string>(ipv6.addresses)], port: ipv6.port } : undefined,
+    ipv6: ipv6 ? { addresses: [...new Set<string>(ipv6.addresses)], port: ipv6.port,
+      ...(ipv6.admissionKey ? { admissionKey: ipv6.admissionKey } : {}) } : undefined,
     direct: offer,
     ...(hostKeyFp ? { hostKeyFp } : {}),
   }

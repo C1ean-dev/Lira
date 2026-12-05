@@ -316,7 +316,8 @@ export const networkPayloadSchemas = {
   REACTION: z.object({ reaction: domain<ReactionItem>(z.object({ id, playerId: id, emoji: text, x: finite, y: finite, createdAt: finite }).passthrough()) }), REQUEST_MAP: object,
   HEARTBEAT: object, HEARTBEAT_ACK: z.object({ clientTimestamp: finite }),
   HOST_TRANSFER: z.object({ kind: z.enum(['request', 'prepare', 'release', 'reject', 'confirm', 'ready', 'cancel', 'rejected']), id, targetPeerId: id.optional(),
-    targetGameId: text.optional(), message: text.optional(), room: z.object({ roomName: text, roomDescription: text, isPublic: z.boolean(), maxPlayers: finite, color: text }).optional(),
+    targetGameId: text.optional(), targetFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    message: text.optional(), room: z.object({ roomName: text, roomDescription: text, isPublic: z.boolean(), maxPlayers: finite, color: text }).optional(),
   }).passthrough(),
   PEER_UNREACHABLE_REPORT: z.object({ peerId: id }),
   ROOM_LOCK_TOGGLE: z.object({ zoneId: id, isLocked: z.boolean(), authorizedPeers: z.array(text).optional(), members: z.array(text).optional(), admins: z.array(text).optional() }),
@@ -379,7 +380,12 @@ export function parseNetworkMessage(raw: unknown): ValidatedNetworkMessage | nul
 }
 
 export const hubMessageSchema = z.object({ type: z.enum(['ANNOUNCE_ROOM', 'UNREGISTER_ROOM', 'QUERY_ROOMS', 'HEARTBEAT']),
-  roomId: id.optional(), roomInfo: publicRoomSchema.optional(), timestamp: finite.default(0) })
+  roomId: id.optional(), roomInfo: publicRoomSchema.optional(), timestamp: finite.default(0),
+  signature: z.object({
+    publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/), value: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+    avatarHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  }).optional(),
+})
 const presenceFields = {
   userId: id, gameId: text.optional(), name: text, profilePicture: text.optional(), avatar: avatarSchema.optional(),
   profile: userProfileSchema.optional(),

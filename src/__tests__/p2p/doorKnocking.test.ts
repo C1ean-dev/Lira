@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { useMapStore } from '../../store/useMapStore'
 import { useGameStore } from '../../store/useGameStore'
 import { checkCollision, isPlayerInZone } from '../../engine/physics/collision'
@@ -54,10 +54,19 @@ describe('Door Knocking & Room Locking System', () => {
       remotePlayers: {},
       pendingKnocks: [],
       myKnockStatus: {},
+      connectionHostId: 'host-1',
     })
   })
 
   describe('useMapStore: Locking & Authorization', () => {
+    it('does not let an ordinary participant replace a zone access list through a map edit', () => {
+      const broadcast = vi.fn()
+      processNetworkMessage({ type: 'MAP_EDIT', senderId: 'guest', timestamp: 1,
+        payload: { action: 'update_zone', data: { id: testZone.id, partial: { isLocked: false, admins: ['guest'] } } } },
+      'guest', true, broadcast, vi.fn(), vi.fn())
+      expect(useMapStore.getState().mapData.zones[0]).toMatchObject({ isLocked: true, admins: ['admin-user'] })
+      expect(broadcast).not.toHaveBeenCalled()
+    })
     it('toggleZoneLock toggles isLocked state', () => {
       const { toggleZoneLock } = useMapStore.getState()
       expect(useMapStore.getState().mapData.zones[0].isLocked).toBe(true)
@@ -309,7 +318,7 @@ describe('Door Knocking & Room Locking System', () => {
         timestamp: Date.now(),
       }
 
-      processNetworkMessage(msg, 'occupant-1', false, () => {}, () => {}, () => {})
+      processNetworkMessage(msg, 'host-1', false, () => {}, () => {}, () => {})
 
       expect(useMapStore.getState().isPeerAuthorizedForZone('locked-zone-1', 'outsider-peer-1')).toBe(true)
       expect(useMapStore.getState().isPeerAuthorizedForZone('locked-zone-1', 'diff-id', 'Visitante')).toBe(true)
@@ -330,7 +339,7 @@ describe('Door Knocking & Room Locking System', () => {
         timestamp: Date.now(),
       }
 
-      processNetworkMessage(msg, 'occupant-1', false, () => {}, () => {}, () => {})
+      processNetworkMessage(msg, 'host-1', false, () => {}, () => {}, () => {})
 
       expect(useMapStore.getState().isPeerAuthorizedForZone('locked-zone-1', 'outsider-peer-1')).toBe(false)
       expect(useGameStore.getState().myKnockStatus['locked-zone-1']).toBe('denied')

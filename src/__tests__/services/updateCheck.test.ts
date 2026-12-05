@@ -13,6 +13,18 @@ const githubRelease = () => ({ ...release(), assets: release().assets.map(asset 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
 
 describe('update checks through Render with GitHub fallback', () => {
+  it('requires an official GitHub asset digest for privileged Windows downloads', async () => {
+    const digest = 'a'.repeat(64)
+    const payload = githubRelease()
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(payload))
+      .mockResolvedValueOnce(Response.json({ ...payload, assets: [{ ...payload.assets[0], digest: `sha256:${digest}` }] }))
+    expect(await checkCachedUpdate('1.0.0', 'windows', fetcher, { verifiedGitHubAsset: true }))
+      .toMatchObject({ checkFailed: true })
+    expect(await checkCachedUpdate('1.0.0', 'windows', fetcher, { verifiedGitHubAsset: true }))
+      .toMatchObject({ hasUpdate: true, assetDigest: digest })
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([github, github])
+  })
   it.each([['windows', exe, 100], ['android', apk, 200]] as const)('prefers Render and selects its %s installer', async (platform, url, size) => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(release()))
     const result = await checkCachedUpdate('1.0.0', platform, fetcher)

@@ -287,7 +287,7 @@ export const LobbyModal: React.FC<Props> = ({
 
       await Promise.all([
         MediaManager.getInstance().startMedia(false, true),
-        PeerManager.getInstance().joinRoom(room.code, playerPayload),
+        PeerManager.getInstance().joinRoom(room.code, playerPayload, 0, undefined, false, room.hostKeyFp),
       ])
       onJoined()
     } catch (err: any) {

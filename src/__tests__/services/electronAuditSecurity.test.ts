@@ -1,0 +1,56 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import * as policy from '../../../electron/securityPolicy'
+
+const main = readFileSync('electron/main.ts', 'utf8')
+
+describe('privileged desktop inputs', () => {
+  it('accepts only HTTP(S) links without embedded credentials', () => {
+    expect(policy.externalWebUrl('https://github.com/C1ean-dev/Lira')).toBe('https://github.com/C1ean-dev/Lira')
+    for (const value of [null, 'file:///tmp/example', 'custom:example', 'https://user@example.com', 'http:\\example.com']) {
+      expect(policy.externalWebUrl(value)).toBeNull()
+    }
+    expect(policy.externalAppLink('spotify:search:Music%20Lira')).toBe('spotify:search:Music%20Lira')
+    expect(policy.externalAppLink('spotify:other:unknown')).toBeNull()
+  })
+
+  it('matches the loaded app document and allows fragment changes', () => {
+    expect(policy.isAppDocument('file:///Lira/dist/index.html#/chat', 'file:///Lira/dist/index.html')).toBe(true)
+    expect(policy.isAppDocument('file:///Lira/dist/other.html', 'file:///Lira/dist/index.html')).toBe(false)
+    expect(policy.isAppDocument('https://localhost:5174/', 'https://localhost:5173/')).toBe(false)
+  })
+
+  it('requires the application main frame on the sensitive IPC entry points', () => {
+    for (const channel of ['open-external', 'broadcast-presence', 'remove-presence', 'save-native-spaces',
+      'download-update', 'download-and-install-update', 'apply-update', 'send-cross-message', 'fetch-cross-messages',
+      'secure-storage:encrypt', 'secure-storage:decrypt', 'request-firewall-access', 'set-screen-source']) {
+      const start = main.indexOf(`ipcMain.handle('${channel}',`)
+      expect(start, channel).toBeGreaterThanOrEqual(0)
+      expect(main.slice(start, start + 450), channel).toContain('isTrustedAppFrame(event)')
+    }
+  })
+
+  it('does not carry a persisted dependency tree into release builds', () => {
+    const release = readFileSync('.github/workflows/release.yml', 'utf8')
+    expect(release).not.toContain('-e node_modules')
+    expect(release).not.toContain('ci-sync-deps.mjs')
+    expect(release.split('runs-on: [self-hosted, windows, x64]')[1]).toContain('npm ci')
+  })
+
+  it('treats the executable path as data when creating restricted firewall rules', () => {
+    const firewall = main.slice(main.indexOf('async function isFirewallRuleAllowed'), main.indexOf("ipcMain.handle('get-app-settings'"))
+    expect(firewall).not.toContain('profile=any')
+    expect(firewall).not.toMatch(/process\.execPath\.replace/)
+    expect(firewall).toContain('localport=9000-9031')
+    expect(firewall).toContain("execFile('powershell.exe'")
+  })
+
+  it('locks Mermaid and the build tools to their supported dependency versions', () => {
+    const { packages } = JSON.parse(readFileSync('package-lock.json', 'utf8'))
+    const dependency = (parent: string, name: string) =>
+      packages[`node_modules/${parent}/node_modules/${name}`] ?? packages[`node_modules/${name}`]
+    expect(dependency('@excalidraw/mermaid-to-excalidraw', 'nanoid').version).toBe('5.1.16')
+    expect(dependency('dir-compare', 'minimatch').version).toBe('3.1.5')
+    expect(dependency('filelist', 'minimatch').version).toBe('5.1.9')
+  })
+})

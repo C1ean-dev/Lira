@@ -46,6 +46,7 @@ const enter = (isOwner: boolean) =>
     roomId: 'ROOM-1',
     isOwner,
     isHost: isOwner,
+    connectionHostId: HOST,
     localPlayer: { ...useGameStore.getState().localPlayer, id: isOwner ? HOST : CLIENT },
   })
 

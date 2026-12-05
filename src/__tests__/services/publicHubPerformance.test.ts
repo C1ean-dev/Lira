@@ -19,11 +19,13 @@ describe('discovery payload and cache costs', () => {
     mqttMock.clients.forEach(c => c.emit('connect'))
     const toJSON = vi.fn(() => ({ customSkinUrl: 'a'.repeat(1_200_000) }))
     service.startHosting({ ...room, hostAvatar: { toJSON } as any })
+    await vi.waitFor(() => expect(JSON.parse(mqttMock.clients[0].publish.mock.calls.at(-1)![1]).type).toBe('ANNOUNCE_ROOM'))
     expect(toJSON).toHaveBeenCalledOnce()
     const first = mqttMock.clients[0].publish.mock.calls.at(-1)![1]
     expect(first).toBe(mqttMock.clients[1].publish.mock.calls.at(-1)![1])
     expect(first.length).toBeGreaterThan(1_200_000); toJSON.mockClear()
     await vi.advanceTimersByTimeAsync(8000)
+    await vi.waitFor(() => expect(JSON.parse(mqttMock.clients[0].publish.mock.calls.at(-1)![1]).type).toBe('HEARTBEAT'))
     expect(toJSON).not.toHaveBeenCalled()
     for (const c of mqttMock.clients) expect(c.publish.mock.calls.at(-1)![1].length).toBeLessThan(4096)
   })

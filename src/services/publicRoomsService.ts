@@ -1,7 +1,8 @@
 import mqtt, { type MqttClient } from 'mqtt'
 import { hubMessageSchema } from '../validation/schemas'
 import { PublicRoomInfo } from '../types/game'
-import { publicRoomMetadata } from './publicRoomMetadata'
+import { publicRoomMetadata, signRoomAnnouncement, verifyRoomAnnouncement, type RoomAnnouncementSignature } from './publicRoomMetadata'
+import { getLocalIdentity } from '../crypto/identityStore'
 
 const STORAGE_KEY = 'lira_public_hub_cache'
 const BROADCAST_CHANNEL_NAME = 'lira_public_hub_channel'
@@ -17,6 +18,7 @@ interface HubMessage {
   roomId?: string
   roomInfo?: PublicRoomInfo
   timestamp: number
+  signature?: RoomAnnouncementSignature
 }
 
 export type BrokerConnectionStatus = 'connecting' | 'connected' | 'disconnected'
@@ -49,6 +51,9 @@ export class PublicRoomsService {
   private static instance: PublicRoomsService | null = null
   private rooms: Map<string, PublicRoomInfo> = new Map()
   private roomSources = new Map<string, Map<string, number>>()
+  private roomSigners = new Map<string, { fingerprint: string; timestamp: number; closed: boolean }>()
+  private lastPublication = 0
+  private publicationQueue = Promise.resolve()
   private listeners: Set<(rooms: PublicRoomInfo[]) => void> = new Set()
   private broadcastChannel: BroadcastChannel | null = null
   private relays: BrokerRelay[] = ROOM_BROKERS.map(broker => ({
@@ -279,7 +284,7 @@ export class PublicRoomsService {
   private queryRelay(relay: BrokerRelay) {
     this.publishToRelays({ type: 'QUERY_ROOMS', timestamp: Date.now() }, [relay])
     if (this.currentHosting) {
-      this.publishToRelays({ type: 'ANNOUNCE_ROOM', roomInfo: this.currentHosting, timestamp: Date.now() }, [relay])
+      void this.publishSigned({ type: 'ANNOUNCE_ROOM', roomInfo: this.currentHosting, timestamp: Date.now() }, [relay])
     }
   }
 
@@ -337,6 +342,30 @@ export class PublicRoomsService {
   }
 
   private broadcastMessage(msg: HubMessage) {
+    if (msg.type !== 'QUERY_ROOMS') {
+      void this.publishSigned(msg)
+      return
+    }
+    this.broadcastLocally(msg)
+    this.publishToRelays(msg)
+  }
+
+  private publishSigned(msg: HubMessage, relays?: BrokerRelay[]) {
+    const targets = relays ?? this.relays.filter(relay => relay.status === 'connected')
+    msg.timestamp = this.lastPublication = Math.max(msg.timestamp, this.lastPublication + 1)
+    this.publicationQueue = this.publicationQueue.then(async () => {
+      try {
+        const avatarJson = JSON.stringify(msg.roomInfo?.hostAvatar)
+        msg.signature = await signRoomAnnouncement(msg, await getLocalIdentity(), avatarJson)
+        if (!relays) this.broadcastLocally(msg)
+        this.publishToRelays(msg, targets, avatarJson)
+      } catch (error) {
+        console.warn('[PublicRoomsHub] Failed to sign room announcement.', error)
+      }
+    })
+  }
+
+  private broadcastLocally(msg: HubMessage) {
     if (this.broadcastChannel) {
       try {
         this.broadcastChannel.postMessage(msg)
@@ -344,10 +373,9 @@ export class PublicRoomsService {
       }
     }
 
-    this.publishToRelays(msg)
   }
 
-  private publishToRelays(msg: HubMessage, relays = this.relays) {
+  private publishToRelays(msg: HubMessage, relays = this.relays, avatarJson?: string) {
     let mqttJson: string | undefined
     let json: string | undefined
     let publicationChanged = false
@@ -359,7 +387,16 @@ export class PublicRoomsService {
           json ??= JSON.stringify(msg.roomInfo ? { ...msg, roomInfo: publicRoomMetadata(msg.roomInfo) } : msg)
           relay.ws!.send(json)
         } else {
-          mqttJson ??= JSON.stringify(msg)
+          if (mqttJson === undefined) {
+            if (msg.roomInfo && avatarJson !== undefined) {
+              // Reuse the serialized avatar covered by the signature without serializing it again.
+              const { roomInfo, ...envelope } = msg
+              const roomJson = JSON.stringify(publicRoomMetadata(roomInfo))
+              mqttJson = `${JSON.stringify(envelope).slice(0, -1)},"roomInfo":${roomJson.slice(0, -1)},"hostAvatar":${avatarJson}}}`
+            } else {
+              mqttJson = JSON.stringify(msg)
+            }
+          }
           relay.mqtt!.publish('lira_public_hub/events', mqttJson, { qos: 0 })
         }
         if (msg.roomInfo && this.currentHosting?.code === msg.roomInfo.code &&
@@ -378,9 +415,34 @@ export class PublicRoomsService {
     const parsed = hubMessageSchema.safeParse(raw)
     if (!parsed.success) return
     const msg = parsed.data
-    if (!msg || !msg.type) return
+    if (msg.signature && msg.type !== 'QUERY_ROOMS') {
+      if (Math.abs(Date.now() - msg.timestamp) > STALE_ROOM_THRESHOLD_MS) return
+      void verifyRoomAnnouncement(msg).then(fingerprint => {
+        if (fingerprint) this.applyIncomingMessage(msg, relay, fingerprint)
+      })
+      return
+    }
+    this.applyIncomingMessage(msg, relay)
+  }
 
+  private applyIncomingMessage(msg: HubMessage, relay?: BrokerRelay, fingerprint?: string) {
     const now = Date.now()
+    const code = msg.type === 'UNREGISTER_ROOM' ? msg.roomId : msg.roomInfo?.code
+    if (code && msg.type !== 'QUERY_ROOMS') {
+      if (this.currentHosting?.code === code) return
+      const signer = this.roomSigners.get(code)
+      const cachedFingerprint = this.rooms.get(code)?.hostKeyFp
+      if (!fingerprint) {
+        if (signer || cachedFingerprint) return
+      } else {
+        const closed = msg.type === 'UNREGISTER_ROOM'
+        if (signer && (msg.timestamp < signer.timestamp ||
+          (signer.closed ? msg.timestamp === signer.timestamp : signer.fingerprint !== fingerprint))) return
+        if (!signer && cachedFingerprint && cachedFingerprint !== fingerprint) return
+        if (closed && !signer && !cachedFingerprint) return
+        this.roomSigners.set(code, { fingerprint, timestamp: msg.timestamp, closed })
+      }
+    }
 
     switch (msg.type) {
       case 'ANNOUNCE_ROOM':
@@ -388,6 +450,7 @@ export class PublicRoomsService {
         if (msg.roomInfo && msg.roomInfo.code) {
           const previous = this.rooms.get(msg.roomInfo.code)
           const sameAnnouncement = previous &&
+            previous.hostKeyFp === fingerprint &&
             previous.hostId === msg.roomInfo.hostId &&
             previous.announcementId === msg.roomInfo.announcementId
           const keepAvatar = (msg.type === 'HEARTBEAT' || relay?.protocol === 'json') && sameAnnouncement &&
@@ -397,6 +460,7 @@ export class PublicRoomsService {
           this.roomSources.set(msg.roomInfo.code, sources)
           const room: PublicRoomInfo = {
             ...msg.roomInfo,
+            hostKeyFp: fingerprint,
             ...(keepAvatar ? { hostAvatar: previous.hostAvatar } : {}),
             lastHeartbeat: now,
           }
@@ -410,7 +474,7 @@ export class PublicRoomsService {
       case 'UNREGISTER_ROOM': {
         if (msg.roomId) {
           if (this.currentHosting?.code === msg.roomId) break
-          const sources = this.roomSources.get(msg.roomId)
+          const sources = fingerprint ? undefined : this.roomSources.get(msg.roomId)
           if (sources) {
             sources.delete(relay?.host ?? 'local')
             for (const [source, updatedAt] of sources) {
@@ -441,7 +505,7 @@ export class PublicRoomsService {
             },
             timestamp: now,
           }
-          if (relay) this.publishToRelays(announcement, [relay])
+          if (relay) void this.publishSigned(announcement, [relay])
           else this.broadcastMessage(announcement)
         }
         break
@@ -544,6 +608,9 @@ export class PublicRoomsService {
     this.pruneTimer = setInterval(() => {
       const now = Date.now()
       let changed = false
+      for (const [code, signer] of this.roomSigners) {
+        if (now - signer.timestamp >= 2 * STALE_ROOM_THRESHOLD_MS) this.roomSigners.delete(code)
+      }
 
       for (const sources of this.roomSources.values()) {
         for (const [source, updatedAt] of sources) {

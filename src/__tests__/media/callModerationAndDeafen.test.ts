@@ -1,5 +1,5 @@
 import { PeerManager } from '../../p2p/PeerManager'
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { useMediaStore } from '../../store/useMediaStore'
 import { useGameStore } from '../../store/useGameStore'
 import { useMapStore } from '../../store/useMapStore'
@@ -7,6 +7,13 @@ import { processNetworkMessage } from '../../p2p/messageHandlers'
 import { NetworkMessage } from '../../types/p2p'
 
 describe('Call Controls, Audio Deafen & Moderation Features', () => {
+  it('does not apply or relay guest claims of moderation authority', () => {
+    const broadcast = vi.fn()
+    processNetworkMessage({ type: 'ADMIN_MUTE_PARTICIPANT', senderId: 'guest', timestamp: 1,
+      payload: { targetUserId: 'local-test-id', mute: true } }, 'guest', true, broadcast, vi.fn(), vi.fn())
+    expect(useMediaStore.getState().isMuted).toBe(false)
+    expect(broadcast).not.toHaveBeenCalled()
+  })
   beforeEach(() => {
     useMediaStore.setState({
       isDeafened: false,
@@ -42,6 +49,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
         currentZoneId: 'zone-123',
       },
       remotePlayers: {},
+      connectionHostId: 'admin-peer',
     })
 
     useMapStore.setState({
@@ -298,7 +306,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
 
     processNetworkMessage(
       playerUpdateMsg,
-      'alice-peer',
+      'admin-peer',
       false,
       () => {},
       () => {},
@@ -355,6 +363,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
   })
 
   it('does not mute the admin when muting another player who has the same name (e.g. Player)', () => {
+    useGameStore.setState({ connectionHostId: 'admin-peer-id' })
     useGameStore.getState().setLocalPlayer({ id: 'admin-id-1', name: 'Player', isMuted: false, isMutedByAdmin: false })
     useGameStore.getState().setRemotePlayer({
       id: 'remote-peer-2',
@@ -413,6 +422,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
   })
 
   it('does not mute another remote player who shares gameId when muting a specific participant by targetUserId', () => {
+    useGameStore.setState({ connectionHostId: 'lira-room-host' })
     useGameStore.getState().setLocalPlayer({ id: 'peer-aravon', gameId: 'user-aravon', name: 'Aravon', isMuted: false, isMutedByAdmin: false })
     useGameStore.getState().setRemotePlayer({
       id: 'lira-room-host',
@@ -476,6 +486,7 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
   })
 
   it('does not deafen another remote player who shares gameId when deafening a specific participant by targetUserId', () => {
+    useGameStore.setState({ connectionHostId: 'lira-room-host' })
     useGameStore.getState().setLocalPlayer({ id: 'peer-aravon', gameId: 'user-aravon', name: 'Aravon', isDeafened: false })
     useGameStore.getState().setRemotePlayer({
       id: 'lira-room-host',

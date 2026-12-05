@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { getLanAddresses, startLocalSignalingServer } from '../../../electron/lanSignaling'
+import * as signaling from '../../../electron/lanSignaling'
 import { EventEmitter } from 'node:events'
 import { vi } from 'vitest'
+
+const { getLanAddresses, startLocalSignalingServer } = signaling
+
+it('admits LAN guests with the invitation key and reserves host registration for loopback', () => {
+  const key = 'a'.repeat(64)
+  const localKey = 'f'.repeat(64)
+  const keyForRoom = (room: string) => room === 'ROOM' ? key : 'b'.repeat(64)
+  const guest = '/peerjs?id=lira-ROOM-peer-guest'
+  const host = '/peerjs?id=lira-ROOM-host'
+  expect(signaling.allowLanClient('192.168.1.2', guest, keyForRoom)).toBe(false)
+  expect(signaling.allowLanClient('192.168.1.2', `${guest}&token=${key}.random`, keyForRoom)).toBe(true)
+  expect(signaling.allowLanClient('192.168.1.2', `${guest}&id=lira-ROOM-peer-other&token=${key}.random`, keyForRoom)).toBe(false)
+  expect(signaling.allowLanClient('192.168.1.2', `${guest.replace('ROOM', 'OTHER')}&token=${key}.random`, keyForRoom)).toBe(false)
+  expect(signaling.allowLanClient('192.168.1.2', `${host}&token=${key}.random`, keyForRoom)).toBe(false)
+  expect(signaling.allowLanClient('::ffff:127.0.0.1', host, keyForRoom, localKey)).toBe(false)
+  expect(signaling.allowLanClient('::ffff:127.0.0.1', `${host}&token=${localKey}.random`, keyForRoom, localKey)).toBe(true)
+})
 
 describe('local signaling addresses', () => {
   it('offers reachable IPv4 adapters, excludes loopback and deduplicates interfaces', () => {

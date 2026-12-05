@@ -76,12 +76,13 @@ describe('Ghost avatar regression (frozen self-clone)', () => {
   })
 
   it('drops the stale entry when the same human rejoins with a new connection id', () => {
+    useGameStore.setState({ connectionHostId: 'known-host' })
     const joinA = makePlayer({ id: 'local-flappy', name: 'Flappy', x: 1, y: 1 })
-    processNetworkMessage(makeJoinMsg(joinA, 'conn-old'), 'conn-old', false, noopBroadcast, noopRemovePeer, noopEligibility)
+    processNetworkMessage(makeJoinMsg(joinA, 'conn-old'), 'known-host', false, noopBroadcast, noopRemovePeer, noopEligibility)
     expect(Object.keys(useGameStore.getState().remotePlayers)).toEqual(['conn-old'])
 
     const joinB = makePlayer({ id: 'local-flappy', name: 'Flappy', x: 7, y: 8 })
-    processNetworkMessage(makeJoinMsg(joinB, 'conn-new'), 'conn-new', false, noopBroadcast, noopRemovePeer, noopEligibility)
+    processNetworkMessage(makeJoinMsg(joinB, 'conn-new'), 'known-host', false, noopBroadcast, noopRemovePeer, noopEligibility)
 
     const remotes = useGameStore.getState().remotePlayers
     expect(Object.keys(remotes)).toEqual(['conn-new'])
@@ -127,7 +128,7 @@ describe('Ghost avatar regression (frozen self-clone)', () => {
     const successor = makePlayer({ id: hostId, gameId: 'successor-game', name: 'Successor' })
 
     beforeEach(() => {
-      useGameStore.setState(state => ({ localPlayer: { ...state.localPlayer, gameId: hostId } }))
+      useGameStore.setState(state => ({ connectionHostId: hostId, localPlayer: { ...state.localPlayer, gameId: hostId } }))
     })
 
     it('accepts the new host with a different stable identity instead of treating it as a self echo', () => {
@@ -162,9 +163,9 @@ describe('Ghost avatar regression (frozen self-clone)', () => {
       useGameStore.setState(state => ({ localPlayer: { ...state.localPlayer, id: hostId, gameId: 'successor-game' } }))
     })
 
-    it('accepts the owner whose stable identity equals our newly acquired transport ID', () => {
+    it('adds the returning player whose stable identity equals the host transport without trusting the owner claim', () => {
       processNetworkMessage(makeJoinMsg(owner, ownerId), ownerId, true, noopBroadcast, noopRemovePeer, noopEligibility, hostId)
-      expect(useGameStore.getState().remotePlayers[ownerId]).toMatchObject({ gameId: hostId, isOwner: true })
+      expect(useGameStore.getState().remotePlayers[ownerId]).toMatchObject({ gameId: hostId, isOwner: false })
     })
 
     it.each(['PLAYER_MOVE', 'PLAYER_UPDATE'] as const)('applies %s for the returning owner', type => {

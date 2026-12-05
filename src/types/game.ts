@@ -360,6 +360,7 @@ export interface PublicRoomInfo {
   zonesCount?: number
   isOfficial?: boolean
   announcementId?: string
+  hostKeyFp?: string
 }
 
 export interface RoomKnockRequest {
