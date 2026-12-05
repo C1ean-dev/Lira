@@ -7,7 +7,8 @@ const plugin = source('java/com/lira/app/AppUpdatePlugin.java')
 
 describe('Android update trust boundary', () => {
   it('validates the release URL before connecting and checks every redirect', () => {
-    expect(plugin).toMatch(/openDownload\(validateReleaseUrl\(downloadUrl\)\)/)
+    expect(plugin).toMatch(/openDownload\(\s*context,\s*validateReleaseUrl\(downloadUrl\)\s*\)/)
+    expect(plugin).toMatch(/UpdateTls\.openConnection\(\s*context,\s*url\s*\)/)
     expect(plugin).toContain('setInstanceFollowRedirects(false)')
     expect(plugin).toMatch(/url = validateRedirect\(new URL\(url, location\)\)/)
   })
