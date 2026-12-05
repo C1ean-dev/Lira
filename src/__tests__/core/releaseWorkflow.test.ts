@@ -61,7 +61,7 @@ describe('release publication', () => {
 
     const syncIndex = buildJob.steps.findIndex((step: any) => /^npm ci\b/.test(step.run ?? ''))
     const setVerIndex = buildJob.steps.findIndex((step: any) => /node scripts\/bump-version\.js --set-version/.test(step.run ?? ''))
-    const buildIndex = buildJob.steps.findIndex((step: any) => step.run === 'npm run build')
+    const buildIndex = buildJob.steps.findIndex((step: any) => /^[ \t]*npm run build[ \t]*$/m.test(step.run ?? ''))
     const uploadIndex = buildJob.steps.findIndex((step: any) => /gh release upload\b/.test(step.run ?? ''))
     expect(syncIndex).toBeGreaterThan(-1)
     expect(setVerIndex).toBeGreaterThan(syncIndex)
@@ -73,7 +73,37 @@ describe('release publication', () => {
     expect(workflow.jobs.android.with?.commit_sha).toBe('${{ github.sha }}')
   })
 
-  it('requires both builds and successful tests before publishing, then prunes separately', () => {
+  it('signs Windows metadata from the current build on a separate runner before uploading it', () => {
+    const buildJob = workflow.jobs['build-and-release']
+    const packageStep = buildJob.steps.find((step: any) => step.id === 'package')
+    expect(packageStep.run).toMatch(/windows-update-signing\.mjs check-keys[\s\S]*exit \$LASTEXITCODE[\s\S]*npm run build/)
+    expect(buildJob.outputs.update_public_keys).toBe('${{ steps.package.outputs.update_public_keys }}')
+    const prepareIndex = buildJob.steps.findIndex((step: any) => /windows-update-signing\.mjs prepare\b/.test(step.run ?? ''))
+    const artifactIndex = buildJob.steps.findIndex((step: any) => step.uses === 'actions/upload-artifact@v4')
+    expect(prepareIndex).toBeGreaterThan(buildJob.steps.indexOf(packageStep))
+    expect(artifactIndex).toBeGreaterThan(prepareIndex)
+    const artifact = buildJob.steps[artifactIndex].with
+    expect(artifact.path).toBe('release/windows-update-metadata.json')
+    expect(JSON.stringify(buildJob)).not.toContain('LIRA_WINDOWS_UPDATE_PRIVATE_KEY')
+
+    const signingJob = workflow.jobs['sign-windows-update']
+    expect(signingJob.needs).toEqual(['prepare', 'build-and-release'])
+    expect(signingJob['runs-on']).toBe('ubuntu-latest')
+    expect(signingJob.environment).toBe('windows-update-signing')
+    const downloadIndex = signingJob.steps.findIndex((step: any) => step.uses === 'actions/download-artifact@v4')
+    const signIndex = signingJob.steps.findIndex((step: any) => /windows-update-signing\.mjs sign\b/.test(step.run ?? ''))
+    const uploadIndex = signingJob.steps.findIndex((step: any) => /gh release upload\b.*lira-win-x64-release\.json/.test(step.run ?? ''))
+    expect(downloadIndex).toBeGreaterThan(-1)
+    expect(signingJob.steps[downloadIndex].with.name).toBe(artifact.name)
+    expect(signIndex).toBeGreaterThan(downloadIndex)
+    expect(signingJob.steps[signIndex].env).toMatchObject({
+      LIRA_WINDOWS_UPDATE_PUBLIC_KEYS: '${{ needs.build-and-release.outputs.update_public_keys }}',
+      LIRA_WINDOWS_UPDATE_PRIVATE_KEY: '${{ secrets.LIRA_WINDOWS_UPDATE_PRIVATE_KEY }}',
+    })
+    expect(uploadIndex).toBeGreaterThan(signIndex)
+  })
+
+  it('requires both builds, Windows signing and successful tests before publishing, then prunes separately', () => {
     const publishJob = workflow.jobs.publish
     expect(publishJob['runs-on']).toBe('ubuntu-latest')
     expect(publishJob.needs).toEqual([
@@ -83,10 +113,11 @@ describe('release publication', () => {
       'test-unit-and-browser',
       'test-installer-windows',
       'build-and-release',
+      'sign-windows-update',
       'android',
     ])
     const publishCondition = publishJob.if.replace(/\s+/g, ' ')
-    expect(publishCondition).toContain("!cancelled() && needs.prepare.result == 'success' && needs.build-and-release.result == 'success' && needs.android.result == 'success'")
+    expect(publishCondition).toContain("!cancelled() && needs.prepare.result == 'success' && needs.build-and-release.result == 'success' && needs.sign-windows-update.result == 'success' && needs.android.result == 'success'")
     expect(publishCondition).toContain("((needs.check-pr-ci.result == 'success' && needs.check-pr-ci.outputs.reuse == 'true') || (needs.verify-rnnoise-wasm.result == 'success' && needs.test-unit-and-browser.result == 'success' && needs.test-installer-windows.result == 'success'))")
     expect(publishJob.steps).toHaveLength(1)
     expect(publishJob.steps[0].env?.GH_REPO).toBe('${{ github.repository }}')
