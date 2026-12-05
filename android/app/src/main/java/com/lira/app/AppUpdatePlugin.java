@@ -99,7 +99,7 @@ public class AppUpdatePlugin extends Plugin {
                 if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cache de atualizações indisponível.");
 
                 temporaryApk = File.createTempFile("Lira-update-", ".apk", context.getCacheDir());
-                HttpURLConnection connection = openDownload(validateReleaseUrl(downloadUrl));
+                HttpURLConnection connection = openDownload(context, validateReleaseUrl(downloadUrl));
                 try {
                     downloadApk(connection, temporaryApk);
                 } finally {
@@ -150,9 +150,9 @@ public class AppUpdatePlugin extends Plugin {
             (url.getPort() == -1 || url.getPort() == 443);
     }
 
-    private static HttpURLConnection openDownload(URL url) throws IOException {
+    private static HttpURLConnection openDownload(Context context, URL url) throws IOException {
         for (int redirects = 0; redirects <= 5; redirects++) {
-            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            HttpURLConnection connection = UpdateTls.openConnection(context, url);
             boolean accepted = false;
             try {
                 connection.setInstanceFollowRedirects(false);
