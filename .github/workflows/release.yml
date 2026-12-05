@@ -283,6 +283,7 @@ jobs:
 
   sign-windows-update:
     name: Sign Windows update metadata
+    if: github.ref == 'refs/heads/main'
     needs: [prepare, build-and-release]
     runs-on: ubuntu-latest
     environment: windows-update-signing

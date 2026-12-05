@@ -87,6 +87,7 @@ describe('release publication', () => {
     expect(JSON.stringify(buildJob)).not.toContain('LIRA_WINDOWS_UPDATE_PRIVATE_KEY')
 
     const signingJob = workflow.jobs['sign-windows-update']
+    expect(signingJob.if).toBe("github.ref == 'refs/heads/main'")
     expect(signingJob.needs).toEqual(['prepare', 'build-and-release'])
     expect(signingJob['runs-on']).toBe('ubuntu-latest')
     expect(signingJob.environment).toBe('windows-update-signing')

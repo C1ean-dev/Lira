@@ -83,8 +83,12 @@ do desinstalador precisará de uma etapa própria de empacotamento/assinatura.
   públicas Ed25519 em SPKI DER base64, separadas por vírgula. O build incorpora essa lista
   no processo principal do Electron. Builds locais sem chaves podem ser instalados
   manualmente e ficam com o updater automático desabilitado.
-- Configure o segredo `LIRA_WINDOWS_UPDATE_PRIVATE_KEY` no ambiente do GitHub Actions
-  `windows-update-signing`. O valor é o PEM PKCS#8 da chave privada codificado em base64.
+- Antes de cadastrar a chave privada, proteja a branch `main` para exigir alterações por pull
+  request. Configure o ambiente `windows-update-signing` no GitHub Actions para aceitar somente
+  a branch `main` em **Deployment branches and tags**. O workflow também limita o job de
+  assinatura à `main`.
+- Cadastre `LIRA_WINDOWS_UPDATE_PRIVATE_KEY` como segredo desse ambiente. O valor é o PEM PKCS#8
+  da chave privada codificado em base64.
   O job de assinatura recebe os hashes calculados no build pelo armazenamento de artefatos
   do workflow, assina em um runner hospedado e envia os metadados para a release em rascunho.
   A publicação exige que a chave privada corresponda a uma das chaves públicas do build.
