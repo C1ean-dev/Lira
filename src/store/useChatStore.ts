@@ -1169,12 +1169,14 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     if (!roomId || !target.id) return false
 
     get().openDirectMessage({ id: target.id, name: target.name })
-    const hostKeyFp = PeerManager.getInstance?.().getRoomHostKeyFp?.() ?? undefined
+    const manager = PeerManager.getInstance?.()
+    const hostKeyFp = manager?.getRoomHostKeyFp?.() ?? undefined
+    const connectionInvite = manager?.getOnlineRoomInvite?.()
     const message = buildRoomInviteMessage({
       id: `dm-invite-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`,
       from: { id: getLocalUserId(), name: localPlayer.name || 'Você', avatar: localPlayer.avatar },
       to: { id: target.id, name: target.name },
-      room: { code: roomId, name: roomName, ...(hostKeyFp ? { hostKeyFp } : {}) },
+      room: { code: roomId, name: roomName, hostKeyFp, connectionInvite },
       channelId: get().activeChannelId,
       timestamp: Date.now(),
     })

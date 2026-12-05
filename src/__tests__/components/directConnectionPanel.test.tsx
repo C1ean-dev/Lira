@@ -5,6 +5,7 @@ import { DirectConnectionPanel } from '../../components/lobby/DirectConnectionPa
 import { PeerManager } from '../../p2p/PeerManager'
 import { useGameStore } from '../../store/useGameStore'
 import { encodeLanInvite } from '../../p2p/directInvite'
+import { lanProof } from '../p2p/lanFixture'
 
 const captured = vi.hoisted(() => ({ state: [] as unknown[], elements: [] as any[], invites: undefined as string[] | undefined }))
 vi.mock('react', async original => {
@@ -31,8 +32,8 @@ beforeEach(() => { captured.state = []; captured.elements = []; captured.invites
 afterEach(() => vi.unstubAllGlobals())
 describe('direct connection controls', () => {
   it('offers an IPv6 invitation that can be copied without a manual answer exchange', async () => {
-    const invite = encodeLanInvite({ room: 'ROOM', host: '[2001:db8::20]', port: 9002 })
-    captured.invites = [encodeLanInvite({ room: 'ROOM', host: '192.168.1.20', port: 9002 }), invite]
+    const invite = encodeLanInvite({ ...lanProof, room: 'ROOM', host: '[2001:db8::20]', port: 9002 })
+    captured.invites = [encodeLanInvite({ ...lanProof, room: 'ROOM', host: '192.168.1.20', port: 9002 }), invite]
     const copy = vi.fn(async () => {})
     vi.stubGlobal('navigator', { clipboard: { writeText: copy } })
     const html = renderPanel({ role: 'host' })
@@ -46,14 +47,14 @@ describe('direct connection controls', () => {
     expect(copy).toHaveBeenCalledWith(invite)
   })
   it('describes private IPv6 as a local network invitation', () => {
-    captured.invites = [encodeLanInvite({ room: 'ROOM', host: '[fd12:3456::4]', port: 9000 })]
+    captured.invites = [encodeLanInvite({ ...lanProof, room: 'ROOM', host: '[fd12:3456::4]' })]
     const html = renderPanel({ role: 'host' })
     expect(html).toContain('Convite IPv6 da rede local')
     expect(html).toContain('Copiar convite IPv6 local')
     expect(html).toContain('O IPv6 disponível é apenas para a rede local.')
   })
   it('explains why an IPv4-only list has no internet IPv6 invitation', () => {
-    captured.invites = [encodeLanInvite({ room: 'ROOM', host: '192.168.1.20', port: 9000 })]
+    captured.invites = [encodeLanInvite({ ...lanProof, room: 'ROOM', host: '192.168.1.20' })]
     const html = renderPanel({ role: 'host' })
     expect(html).toContain('Apenas IPv4 está disponível para convites na rede local.')
     expect(html).toContain('o anfitrião precisa de um endereço IPv6 global')

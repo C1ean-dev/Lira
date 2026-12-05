@@ -81,9 +81,9 @@ Object.assign(window, { conversationBenchmark: {
         await new Promise(resolve => setTimeout(resolve, 15000))
       }
       console.log('[conversation-stage] opening room ' + config.engine)
-      await participants[0].create(config.room)
+      const invite = await participants[0].create(config.room)
       console.log('[conversation-stage] host room created')
-      await participants[1].join(config.room)
+      await participants[1].join(invite)
       console.log('[conversation-stage] guest joined')
       await until(async () => (await Promise.all(participants.map(participant => participant.connected()))).every(Boolean), 'bidirectional Lira call')
       console.log('[conversation-stage] connected, opening remote playback')

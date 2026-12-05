@@ -19,7 +19,10 @@ import {
   encodeAllInvite,
   encodeDirectInvite,
   encodeLanInvite,
+  signLanInvitation,
+  verifyLanInvitation,
 } from '../../p2p/directInvite'
+import { createHostPeerId } from '../../p2p/lanProtocol'
 import { buildRoomInviteMessage, readRoomInvite } from '../../utils/roomInvite'
 import { processNetworkMessage } from '../../p2p/messageHandlers'
 import { MediaCallHandler } from '../../p2p/mediaCalls'
@@ -184,9 +187,12 @@ describe('Phase 1 E2EE Identity & Anti-MITM Handshake', () => {
     const realHostId = await createEphemeralIdentityForTests()
     const fakeHostId = await createEphemeralIdentityForTests()
 
-    const lan = { room: 'ROOM1', host: '192.168.1.50', port: 9000, hostKeyFp: realHostId.fingerprint }
+    const signalingPeerId = createHostPeerId('ROOM1')
+    const proof = await signLanInvitation('ROOM1', { signalingPeerId, hostPeerId: signalingPeerId, port: 9000,
+      admissionKey: 'a'.repeat(64), certificate: 'c'.repeat(512) }, realHostId)
+    const lan = { ...proof, room: 'ROOM1', host: '192.168.1.50' }
     expect(decodeLanInvite(encodeLanInvite(lan))).toEqual(lan)
-    expect(() => decodeLanInvite(encodeLanInvite({ ...lan, hostKeyFp: 'not-hex' }))).toThrow()
+    await expect(verifyLanInvitation(lan)).resolves.toBe(realHostId.fingerprint)
 
     const direct = {
       version: 1 as const,

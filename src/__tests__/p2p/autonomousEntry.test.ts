@@ -3,6 +3,7 @@ import { util } from 'peerjs'
 import { PeerManager, SIGNALING_TIERS } from '../../p2p/PeerManager'
 import { useGameStore } from '../../store/useGameStore'
 import { decodeLanInvite } from '../../p2p/directInvite'
+import { lanProof } from './lanFixture'
 
 const original = useGameStore.getState()
 const support = util.supports.data
@@ -35,15 +36,15 @@ describe('rooms independent of signaling servers', () => {
     expect(useGameStore.getState().connectionStatus).toBe('disconnected')
   })
   it('creates LAN invitations only for the local server where the host actually registered', async () => {
-    const config = vi.fn(async () => ({ port: 9002, addresses: ['192.168.1.20', '10.0.0.4', '[2001:db8::20]'] }))
+    const config = vi.fn(async () => ({ ...lanProof, port: 9002, addresses: ['192.168.1.20', '10.0.0.4', '[2001:db8::20]'] }))
     vi.stubGlobal('window', { electronAPI: { getSignalingConfig: config } })
     await manager.createRoom('ROOM', original.localPlayer, { connectionMode: 'direct' })
     expect(await manager.getLanInvites()).toEqual([])
     ;(manager as any).currentSignalingTier = 'local'
     expect((await manager.getLanInvites()).map(decodeLanInvite)).toEqual([
-      { room: 'ROOM', host: '192.168.1.20', port: 9002, hostKeyFp: expect.any(String) },
-      { room: 'ROOM', host: '10.0.0.4', port: 9002, hostKeyFp: expect.any(String) },
-      { room: 'ROOM', host: '[2001:db8::20]', port: 9002, hostKeyFp: expect.any(String) },
+      expect.objectContaining({ room: 'ROOM', host: '192.168.1.20', port: 9002, identityKey: expect.any(String) }),
+      expect.objectContaining({ room: 'ROOM', host: '10.0.0.4', port: 9002, identityKey: expect.any(String) }),
+      expect.objectContaining({ room: 'ROOM', host: '[2001:db8::20]', port: 9002, identityKey: expect.any(String) }),
     ])
   })
 })

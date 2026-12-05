@@ -273,7 +273,7 @@ describe('room entry (joinRoom)', () => {
     const pm = PeerManager.getInstance()
     const create = vi.spyOn(pm, 'createRoom')
     const result = pm.joinRoom('code-aaa', player() as any).catch(error => error)
-    for (let index = 0; index < 3; index++) {
+    for (let index = 0; index < 2; index++) {
       const peer = FakePeer.instances[index]
       expect(peer).toBeDefined()
       peer.emit('open', `client-${index}`)
@@ -285,19 +285,17 @@ describe('room entry (joinRoom)', () => {
     expect(useGameStore.getState().localPlayer.isHost).toBe(false)
   })
 
-  it('finds a local host after both remote servers report it missing', async () => {
+  it('requires an authenticated invitation before trying LAN after the online servers fail', async () => {
     const pm = PeerManager.getInstance()
     const create = vi.spyOn(pm, 'createRoom')
-    const pending = pm.joinRoom('code-aaa', player() as any)
+    const pending = expect(pm.joinRoom('code-aaa', player() as any)).rejects.toThrow(/convite.*rede local/i)
     for (let index = 0; index < 2; index++) {
       FakePeer.instances[index].emit('open', `remote-client-${index}`)
       FakePeer.instances[index].emit('error', { type: 'peer-unavailable' })
     }
-    FakePeer.instances[2].emit('open', 'local-client')
-    FakeConn.instances[2].emit('open')
-    await expect(pending).resolves.toBeUndefined()
+    await pending
+    expect(FakePeer.instances).toHaveLength(2)
     expect(create).not.toHaveBeenCalled()
-    expect(useGameStore.getState().signalingTier).toBe('local')
     expect(useGameStore.getState().localPlayer.isHost).toBe(false)
   })
 
@@ -421,7 +419,7 @@ describe('room entry (joinRoom)', () => {
     expect(outcome).toHaveBeenCalledOnce()
     expect(outcome.mock.calls[0][0]).toMatch(/servidor.*sinalização/i)
     await result
-    expect(FakePeer.instances).toHaveLength(3)
+    expect(FakePeer.instances).toHaveLength(2)
     expect(create).not.toHaveBeenCalled()
     expect(useGameStore.getState().connectionStatus).toBe('disconnected')
   })
@@ -484,10 +482,12 @@ describe('saved room re-entry after host registration has not been released', ()
   it('reclaims a briefly occupied host ID on the same signaling server', async () => {
     const pm = PeerManager.getInstance()
     const pending = pm.createRoom('code-aaa', player() as any)
+    const hostId = FakePeer.instances[0].id
     FakePeer.instances[0].emit('error', { type: 'unavailable-id', message: 'ID is taken' })
     await vi.advanceTimersByTimeAsync(1000)
-    expect(FakePeer.instances.map(peer => peer.id)).toEqual(['lira-CODE-AAA-host', 'lira-CODE-AAA-host'])
-    FakePeer.instances[1].emit('open', 'lira-CODE-AAA-host')
+    expect(hostId).toMatch(/^lira-CODE-AAA-s-[a-f0-9]{32}-host$/)
+    expect(FakePeer.instances.map(peer => peer.id)).toEqual([hostId, hostId])
+    FakePeer.instances[1].emit('open', hostId)
     await expect(pending).resolves.toBe('CODE-AAA')
   })
 

@@ -206,7 +206,7 @@ export const TopNavBar: React.FC<Props> = ({
     try {
       const link = isHost
         ? PeerManager.getInstance().createAllInvite().then(createSpaceInviteLink)
-        : Promise.resolve(createSpaceInviteLink(roomId))
+        : Promise.resolve(createSpaceInviteLink(PeerManager.getInstance().getOnlineRoomInvite?.() ?? roomId))
       if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
         await navigator.clipboard.write([
           new ClipboardItem({

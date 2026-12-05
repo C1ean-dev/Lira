@@ -398,9 +398,7 @@ export class DynamicBufferManager {
             )
 
             if (isSustainedDegradation && !isRelayRoute) {
-              const game = useGameStore.getState()
-              const roomCode = PeerManager.getInstance().getRoomCode()
-              const hostPeerId = game.connectionHostId || (roomCode ? `lira-${roomCode}-host` : '')
+              const hostPeerId = useGameStore.getState().connectionHostId
               const hostQuality = hostPeerId ? useNetworkQualityStore.getState().peerQualities[hostPeerId] : undefined
               const isHostLinkHealthy = !hostQuality || (hostQuality.lossPct < 2 && hostQuality.pingMs < 300)
 
@@ -459,9 +457,7 @@ export class DynamicBufferManager {
             }
           }
         } else if (routingState.tier === 2) {
-          const game = useGameStore.getState()
-          const roomCode = PeerManager.getInstance().getRoomCode()
-          const hostPeerId = game.connectionHostId || (roomCode ? `lira-${roomCode}-host` : '')
+          const hostPeerId = useGameStore.getState().connectionHostId
           const hostConn = hostPeerId ? PeerManager.getInstance().getConnection(hostPeerId) : undefined
           const hostQuality = hostPeerId ? useNetworkQualityStore.getState().peerQualities[hostPeerId] : undefined
           const isHostLinkFailing = !hostPeerId || !hostConn || !hostConn.open || (hostQuality && hostQuality.lossPct > 5)

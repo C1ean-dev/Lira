@@ -1,3 +1,7 @@
+import type { LocalIdentity } from '../crypto/identityStore'
+import { computeKeyFingerprint, importIdentityPublicKey, signData, utf8Bytes, verifySignature } from '../crypto/primitives'
+import { LAN_CERTIFICATE, LAN_FINGERPRINT, RANDOM_HOST_PEER_ID, type LanTransport } from './lanProtocol'
+
 export interface DirectInvite {
   version: 1
   kind: 'offer' | 'answer'
@@ -9,19 +13,21 @@ export interface DirectInvite {
   description: RTCSessionDescriptionInit
   hostKeyFp?: string
 }
-export interface LanInvite { room: string; host: string; port: number; hostKeyFp?: string; admissionKey?: string }
+type LanProof = Omit<LanTransport, 'host'> & { identityKey: string; signature: string }
+export interface LanInvite extends LanProof { room: string; host: string }
 export interface AllInvite {
   version: 1
   room: string
   signaling?: 'render' | 'public'
-  ipv6?: { addresses: string[]; port: number; admissionKey?: string }
+  hostPeerId?: string
+  ipv6?: LanProof & { addresses: string[] }
   direct?: DirectInvite
   hostKeyFp?: string
 }
 export const ALL_INVITE_PREFIX = 'LIRA-ALL:'
 const MAX_LENGTH = 160000
 const ROOM = /^[A-Z0-9][A-Z0-9_-]{0,99}$/
-const HOST_KEY_FP = /^[a-f0-9]{64}$/
+const HOST_KEY_FP = LAN_FINGERPRINT
 const error = () => new Error('Convite inválido ou expirado. Peça um novo convite ao anfitrião.')
 
 function encode(prefix: string, data: unknown): string {
@@ -43,7 +49,7 @@ export const encodeDirectInvite = (invite: DirectInvite) => encode('LIRA-DIRECT:
 function validateDirectInvite(value: any): DirectInvite {
   if (value?.version !== 1 || !['offer', 'answer'].includes(value.kind) || typeof value.room !== 'string' || !ROOM.test(value.room)
     || typeof value.session !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(value.session)
-    || value.host !== `lira-${value.room}-host` || typeof value.guest !== 'string'
+    || !validHostId(value.host, value.room) || typeof value.guest !== 'string'
     || !value.guest.startsWith(`lira-${value.room}-peer-`) || !/^[a-zA-Z0-9_-]{1,160}$/.test(value.guest)
     || !Number.isFinite(value.expiresAt) || value.expiresAt <= Date.now() || value.expiresAt > Date.now() + 15 * 60000
     || value.description?.type !== value.kind || typeof value.description.sdp !== 'string'
@@ -71,21 +77,42 @@ function validLanPort(port: unknown): port is number {
   return typeof port === 'number' && Number.isInteger(port) && port >= 9000 && port <= 9031
 }
 
-function validAdmissionKey(key: unknown): key is string | undefined {
-  return key === undefined || (typeof key === 'string' && /^[a-f0-9]{64}$/.test(key))
+function validHostId(id: unknown, room: string): boolean {
+  return typeof id === 'string' && (id === `lira-${room}-host` || RANDOM_HOST_PEER_ID.exec(id)?.[1] === room)
+}
+
+function readLanProof(value: any, room: string): LanProof {
+  const { port, certificate, admissionKey, hostPeerId, signalingPeerId, identityKey, signature } = value ?? {}
+  if (!validLanPort(port) || typeof certificate !== 'string' || !LAN_CERTIFICATE.test(certificate)
+    || typeof admissionKey !== 'string' || !LAN_FINGERPRINT.test(admissionKey) || !validHostId(hostPeerId, room)
+    || typeof signalingPeerId !== 'string' || RANDOM_HOST_PEER_ID.exec(signalingPeerId)?.[1] !== room
+    || typeof identityKey !== 'string' || !/^[A-Za-z0-9_-]{87}$/.test(identityKey)
+    || typeof signature !== 'string' || !/^[A-Za-z0-9_-]{86}$/.test(signature)) throw error()
+  return { port, certificate, admissionKey, hostPeerId, signalingPeerId, identityKey, signature }
+}
+
+function lanProofBytes(room: string, proof: Omit<LanProof, 'signature' | 'identityKey'>) {
+  return utf8Bytes(JSON.stringify(['lira-lan-v2', room, proof.port, proof.certificate, proof.admissionKey,
+    proof.hostPeerId, proof.signalingPeerId]))
+}
+
+export async function signLanInvitation(room: string, proof: Omit<LanProof, 'signature' | 'identityKey'>, identity: LocalIdentity): Promise<LanProof> {
+  return { ...proof, identityKey: identity.publicKeyB64, signature: await signData(identity.privateKey, lanProofBytes(room, proof)) }
+}
+
+export async function verifyLanInvitation(invite: LanInvite): Promise<string> {
+  try {
+    const key = await importIdentityPublicKey(invite.identityKey)
+    if (await verifySignature(key, invite.signature, lanProofBytes(invite.room, invite))) {
+      return await computeKeyFingerprint(invite.identityKey)
+    }
+  } catch { /* Invalid identity key. */ }
+  throw error()
 }
 export function decodeLanInvite(text: string): LanInvite {
   const value = decode('LIRA-LAN:', text)
-  if (typeof value?.room !== 'string' || !ROOM.test(value.room) || !isLiraLanAddress(value.host)
-    || !validLanPort(value.port) || !validAdmissionKey(value.admissionKey)
-    || (value.hostKeyFp !== undefined && (typeof value.hostKeyFp !== 'string' || !HOST_KEY_FP.test(value.hostKeyFp)))) throw error()
-  return {
-    room: value.room,
-    host: value.host,
-    port: value.port,
-    ...(value.admissionKey ? { admissionKey: value.admissionKey } : {}),
-    ...(value.hostKeyFp ? { hostKeyFp: value.hostKeyFp } : {}),
-  }
+  if (typeof value?.room !== 'string' || !ROOM.test(value.room) || !isLiraLanAddress(value.host)) throw error()
+  return { room: value.room, host: value.host, ...readLanProof(value, value.room) }
 }
 
 export function isGlobalIpv6InviteAddress(host: unknown): host is string {
@@ -101,25 +128,30 @@ export function encodeAllInvite(invite: AllInvite): string {
 export function decodeAllInvite(text: string): AllInvite {
   const value = decode(ALL_INVITE_PREFIX, text)
   if (value?.version !== 1 || typeof value.room !== 'string' || !ROOM.test(value.room)) throw error()
-  const { room, signaling, ipv6, direct, hostKeyFp } = value
+  const { room, signaling, hostPeerId, ipv6, direct, hostKeyFp } = value
   if (hostKeyFp !== undefined && (typeof hostKeyFp !== 'string' || !HOST_KEY_FP.test(hostKeyFp))) throw error()
   if (signaling !== undefined && signaling !== 'render' && signaling !== 'public') throw error()
+  if (hostPeerId !== undefined && (!signaling || !hostKeyFp || typeof hostPeerId !== 'string' || RANDOM_HOST_PEER_ID.exec(hostPeerId)?.[1] !== room)) throw error()
   if (ipv6 !== undefined && (!Array.isArray(ipv6?.addresses) || ipv6.addresses.length < 1 || ipv6.addresses.length > 4
-    || !ipv6.addresses.every(isGlobalIpv6InviteAddress) || !validLanPort(ipv6.port) || !validAdmissionKey(ipv6.admissionKey))) throw error()
+    || !ipv6.addresses.every(isGlobalIpv6InviteAddress) || !validLanPort(ipv6.port))) throw error()
+  // Old complete invitations can still carry a usable online or direct route.
+  const secureIpv6 = ipv6?.certificate === undefined ? undefined : {
+    ...readLanProof(ipv6, room), addresses: [...new Set<string>(ipv6.addresses)],
+  }
   // An expired direct offer must not invalidate routes that are still usable.
   let offer: DirectInvite | undefined
   if (direct !== undefined) {
     if (direct?.kind !== 'offer' || direct.room !== room || !Number.isFinite(direct.expiresAt)) throw error()
     if (direct.expiresAt > Date.now()) offer = validateDirectInvite(direct)
   }
-  if (!signaling && !ipv6 && !offer) throw error()
+  if (!signaling && !secureIpv6 && !offer) throw error()
   return {
     version: 1,
     room,
     signaling,
-    ipv6: ipv6 ? { addresses: [...new Set<string>(ipv6.addresses)], port: ipv6.port,
-      ...(ipv6.admissionKey ? { admissionKey: ipv6.admissionKey } : {}) } : undefined,
+    ipv6: secureIpv6,
     direct: offer,
+    ...(hostPeerId ? { hostPeerId } : {}),
     ...(hostKeyFp ? { hostKeyFp } : {}),
   }
 }

@@ -131,7 +131,7 @@ it('connects two room managers by offer/answer, synchronizes room data and uses 
   await expect(result.connected).resolves.toBeUndefined()
   const guestId = decodeDirectInvite(offer).guest
   expect((host as any).connections.get(guestId).open).toBe(true)
-  expect((guest as any).connections.get('lira-ROOM-host').open).toBe(true)
+  expect((guest as any).connections.get(decodeDirectInvite(offer).host).open).toBe(true)
   expect((host as any).connections.get(guestId).sent).toContainEqual(expect.objectContaining({ type: 'MAP_SYNC' }))
   expect(TestPeer.networkAttempts).toBe(0)
 })
@@ -139,7 +139,7 @@ it('connects two room managers by offer/answer, synchronizes room data and uses 
 it('automatically creates a direct room when constructing every server transport fails', async () => {
   await expect(host.createRoom('ROOM', original.localPlayer)).resolves.toBe('ROOM')
   expect(host.getSignalingTier()).toBe('direct')
-  expect(TestPeer.networkAttempts).toBe(3)
+  expect(TestPeer.networkAttempts).toBe(2)
 })
 
 it('keeps a copied complete invitation usable after opening and closing the manual invitation panel', async () => {
@@ -190,7 +190,7 @@ it('expires a complete invitation while its relay credentials are still loading'
 
 it('offers manual connection instead of silently creating a separate room when all join servers fail', async () => {
   await expect(guest.joinRoom('ROOM', original.localPlayer)).rejects.toThrow(/convite.*diret|rede local/i)
-  expect(TestPeer.networkAttempts).toBe(3)
+  expect(TestPeer.networkAttempts).toBe(2)
   expect((guest as any).isHost).toBe(false)
 })
 
@@ -238,6 +238,6 @@ it('does not disconnect a newer room when an older manual join finishes loading 
   await guest.createRoom('NEW', original.localPlayer, { connectionMode: 'direct' })
   finish([])
   await expect(pending).rejects.toThrow()
-  expect(guest.getPeerId()).toBe('lira-NEW-host')
+  expect(guest.getPeerId()).toMatch(/^lira-NEW-s-[a-f0-9]{32}-host$/)
   expect((guest as any).peer.destroyed).toBe(false)
 })
