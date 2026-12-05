@@ -726,6 +726,8 @@ describe('manual connection host transfer', () => {
 
   it('coordinates a request from the room owner through a different connection host', async () => {
     host()
+    manager.trustedRoomOwnerKey = 'verified-owner-key'
+    manager.e2eeSessions = { getSession: (id: string) => id === A ? { remoteIdentityPub: 'verified-owner-key' } : undefined }
     useGameStore.setState(state => ({ isOwner: false, localPlayer: { ...state.localPlayer, isOwner: false },
       remotePlayers: { ...state.remotePlayers, [A]: { ...state.remotePlayers[A], isOwner: true } } }))
     const owner = connection(A)
@@ -734,12 +736,16 @@ describe('manual connection host transfer', () => {
     expect(target.sent).toContainEqual(expect.objectContaining({ type: 'HOST_TRANSFER', payload: expect.objectContaining({ kind: 'prepare', id: 'handoff-1' }) }))
     target.emit('data', { ...plan('ready'), senderId: B })
     expect(manager.isHost).toBe(false)
+    manager.e2eeSessions = undefined
     manager.disconnect()
     await Promise.resolve()
   })
 
   it('ignores an ordinary member requesting transfer over the wire', () => {
     const original = host()
+    useGameStore.setState(state => ({ remotePlayers: {
+      ...state.remotePlayers, [A]: { ...state.remotePlayers[A], isOwner: true, role: 'owner' },
+    } }))
     const member = connection(A)
     const target = connection(B)
     member.emit('data', { ...plan('request'), senderId: A })

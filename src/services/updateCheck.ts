@@ -19,6 +19,7 @@ export interface UpdateInfo {
 export interface UpdateCheckTimeouts {
   cacheTimeoutMs?: number
   githubTimeoutMs?: number
+  verifiedGitHubAsset?: boolean
 }
 
 /** Prefer Render's verified installers; query GitHub if Render cannot confirm the latest release. */
@@ -27,7 +28,7 @@ export async function checkCachedUpdate(
   platform: 'windows' | 'android',
   fetcher: typeof fetch = fetch,
   timeouts: UpdateCheckTimeouts = {},
-): Promise<UpdateInfo & { assetSize: number }> {
+): Promise<UpdateInfo & { assetSize: number; assetDigest?: string }> {
   const fallback = { hasUpdate: false, currentVersion, latestVersion: currentVersion, releaseName: '', releaseNotes: '',
     downloadUrl: null, releaseUrl: `https://github.com/${GITHUB_REPO}/releases`, checkFailed: true, assetSize: 0 }
   const sources = [
@@ -36,10 +37,14 @@ export async function checkCachedUpdate(
     { url: `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, timeout: timeouts.githubTimeoutMs ?? 15000, cached: false },
   ]
   for (const source of sources) {
+    if (timeouts.verifiedGitHubAsset && source.cached) continue
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), source.timeout)
     try {
-      const response = await fetcher(source.url, { signal: controller.signal, cache: 'no-store', headers: { Accept: 'application/json' } })
+      const response = await fetcher(source.url, {
+        signal: controller.signal, cache: 'no-store', headers: { Accept: 'application/json' },
+        ...(timeouts.verifiedGitHubAsset ? { redirect: 'error' } : {}),
+      })
       if (!response.ok) continue
       const data = await response.json()
       if (!/^v?\d+\.\d+\.\d+$/.test(data?.tag_name || '') || !Array.isArray(data.assets) ||
@@ -52,13 +57,17 @@ export async function checkCachedUpdate(
         : url === `https://github.com/${GITHUB_REPO}/releases/download/${data.tag_name}/${encodeURIComponent(asset.name)}`)
       const downloadUrl = validUrl ? url : null
       const newer = isNewerVersion(data.tag_name, currentVersion)
-      if (newer && !downloadUrl) continue
+      const assetDigest = timeouts.verifiedGitHubAsset && typeof asset?.digest === 'string'
+        ? /^sha256:([a-f0-9]{64})$/i.exec(asset.digest)?.[1].toLowerCase()
+        : undefined
+      if (newer && (!downloadUrl || (timeouts.verifiedGitHubAsset && !assetDigest))) continue
       const notes = typeof data.body === 'string' ? data.body : ''
       return { hasUpdate: newer, currentVersion, latestVersion: data.tag_name,
         releaseName: typeof data.name === 'string' ? data.name : data.tag_name, releaseNotes: notes, downloadUrl,
         releaseUrl: `https://github.com/${GITHUB_REPO}/releases/tag/${data.tag_name}`,
         prUrl: notes.match(/https:\/\/github\.com\/(?:[^\s/]+\/[^\s/]+\/)?pull\/\d+/i)?.[0] || null,
-        assetSize: Number.isSafeInteger(asset?.size) && asset.size > 0 ? asset.size : 0 }
+        assetSize: Number.isSafeInteger(asset?.size) && asset.size > 0 ? asset.size : 0,
+        ...(assetDigest ? { assetDigest } : {}) }
     } catch { /* Try the next source after a network, timeout or metadata failure. */ }
     finally { clearTimeout(timer) }
   }

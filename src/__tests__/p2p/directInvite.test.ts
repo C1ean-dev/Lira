@@ -19,9 +19,10 @@ describe('portable direct invitations', () => {
   it('supports LAN addresses and excludes credentials, paths and unrelated URLs', () => {
     const lan = { room: 'ROOM', host: '192.168.1.20', port: 9001 }
     expect(decodeLanInvite(encodeLanInvite(lan))).toEqual(lan)
-    for (const host of ['user:secret@host', 'https://host/path', 'host/path']) {
+    for (const host of ['user:secret@host', 'https://host/path', 'host/path', 'localhost', 'device.example', '127.0.0.1', '169.254.169.254']) {
       expect(() => decodeLanInvite(encodeLanInvite({ ...lan, host }))).toThrow()
     }
+    expect(() => decodeLanInvite(encodeLanInvite({ ...lan, port: 8080 }))).toThrow()
   })
   it('round trips IPv6 address invitations and rejects malformed IPv6 literals', () => {
     const invite = { room: 'ROOM', host: '[2001:db8:1234::20]', port: 9000 }

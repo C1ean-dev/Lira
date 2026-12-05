@@ -13,6 +13,8 @@ import type { UpdateInfo } from '../src/services/updateCheck'
 import type { UpdateBackupStatus } from './preload'
 import type { AppSettings } from './traySettings'
 
+type StartupUpdateInfo = UpdateInfo & { assetSize?: number; assetDigest?: string }
+
 export const STARTUP_UPDATE_ARG = '--startup-update'
 export const POST_UPDATE_ARG = '--post-update'
 export const APPLYING_LOCK_FILE_NAME = 'lira.update-applying.lock'
@@ -327,7 +329,7 @@ export interface StartupUpdateDeps {
   resourcesPath: string
   pid: number
   isUserLaunchRequested: () => boolean
-  checkUpdate: (interactive: boolean) => Promise<UpdateInfo & { assetSize?: number }>
+  checkUpdate: (interactive: boolean) => Promise<StartupUpdateInfo>
   prepareIncremental?: (opts: {
     installDir: string
     targetVersion: string
@@ -336,7 +338,7 @@ export interface StartupUpdateDeps {
     timeoutMs?: number
   }) => Promise<IncrementalStageResult>
   launchApplier?: (opts: LaunchIncrementalApplierOptions) => Promise<boolean>
-  fallbackSilentFullUpdate?: (info: UpdateInfo & { assetSize?: number }, launchAfter: boolean) => Promise<boolean>
+  fallbackSilentFullUpdate?: (info: StartupUpdateInfo, launchAfter: boolean) => Promise<boolean>
   delay?: (ms: number) => Promise<void>
   log?: (message: string) => void
 }
@@ -359,7 +361,7 @@ export async function runStartupUpdateRoutine(deps: StartupUpdateDeps): Promise<
   }
 
   // Wait with bounded retries if network isn't ready yet right after Windows logon (silent mode only).
-  let info: (UpdateInfo & { assetSize?: number }) | null = null
+  let info: StartupUpdateInfo | null = null
   const retryDelays = shouldOpen() ? [] : SILENT_BOOT_RETRY_DELAYS_MS
   for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
     const interactive = shouldOpen()

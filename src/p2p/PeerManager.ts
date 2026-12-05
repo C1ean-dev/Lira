@@ -169,7 +169,7 @@ export function shouldPreferLocalSignaling(): boolean {
 
 export function createPeerInstance(
   id: string,
-  options?: { tier?: SignalingTier; useLocalFallback?: boolean; endpoint?: { host: string; port: number } }
+  options?: { tier?: SignalingTier; useLocalFallback?: boolean; endpoint?: { host: string; port: number; admissionKey?: string } }
 ): Peer {
   const prioritize = (peer: Peer) => {
     if (typeof peer.socket?.send === 'function') installDirectSignaling(peer, id)
@@ -206,10 +206,16 @@ export function createPeerInstance(
     }))
   }
 
-  console.log(`[P2P] Connecting via Embedded local signaling server (127.0.0.1:${localPort})...`)
+  const host = options?.endpoint?.host || '127.0.0.1'
+  const registration = host === '127.0.0.1' && typeof window !== 'undefined'
+    ? window.electronAPI?.getLocalSignalingRegistration?.() : null
+  const port = options?.endpoint?.port || registration?.port || localPort
+  const admission = options?.endpoint?.admissionKey || registration?.key
+  console.log(`[P2P] Connecting via Embedded local signaling server (${host}:${port})...`)
   return prioritize(new Peer(id, {
-    host: options?.endpoint?.host || '127.0.0.1',
-    port: options?.endpoint?.port || localPort,
+    host,
+    port,
+    ...(admission ? { token: `${admission}.${crypto.randomUUID()}` } : {}),
     path: '/',
     secure: false,
     config: SHARED_RTC_CONFIG,
@@ -239,6 +245,7 @@ interface HostTransferPlan {
   hostPeerId: string
   targetPeerId: string
   targetGameId: string
+  targetFingerprint?: string
   expiresAt: number
 }
 
@@ -277,7 +284,7 @@ export class PeerManager {
   public isHost: boolean = false
   private currentSignalingTier: SignalingTier = 'render'
   private isUsingLocalSignaling = false
-  private lanEndpoint?: { host: string; port: number }
+  private lanEndpoint?: { host: string; port: number; admissionKey?: string }
   private manualConnections = new Set<ManualConnection>()
   private pendingManualInvite?: ManualConnection
   private sharedManualInvites?: Map<string, ManualConnection>
@@ -324,6 +331,8 @@ export class PeerManager {
   private almLiveKeys = new Map<string, { keyRaw: Uint8Array; salt: Uint8Array }>()
   private attachedCallSecurityPcs = new WeakSet<RTCPeerConnection>()
   private expectedHostKeyFp: string | null = null
+  private trustedRoomOwnerKey: string | null = null
+  private pendingHostMessages = new WeakMap<DataConnection, NetworkMessage[]>()
   private localIdentity: LocalIdentity | null = null
   private get gstreamer(): GStreamerRoom {
     return this.nativeLive ??= new GStreamerRoom({
@@ -1058,11 +1067,11 @@ export class PeerManager {
     const owner = this.peer
     const room = this.roomCode
     if (!this.isHost || !room || !owner) return []
-    const config = await window.electronAPI?.getSignalingConfig?.()
+    const config = await window.electronAPI?.getSignalingConfig?.(room)
     if (!config || this.peer !== owner || (this.currentSignalingTier !== 'local' && getDirectSignaling(owner)?.getLanPort() !== config.port)) return []
     const identity = await this.ensureLocalIdentity().catch(() => null)
     const hostKeyFp = identity?.fingerprint
-    return (config.addresses || []).map(host => encodeLanInvite({ room, host, port: config.port, ...(hostKeyFp ? { hostKeyFp } : {}) }))
+    return (config.addresses || []).map(host => encodeLanInvite({ room, host, port: config.port, hostKeyFp, admissionKey: config.admissionKey }))
   }
 
   private async registerLanPeer(room: string, port: number): Promise<Peer> {
@@ -1084,7 +1093,7 @@ export class PeerManager {
   }
 
   private async prepareIpv6Invite(owner: Peer, room: string): Promise<AllInvite['ipv6']> {
-    const config = await window.electronAPI?.getSignalingConfig?.()
+    const config = await window.electronAPI?.getSignalingConfig?.(room)
     const addresses = [...new Set(config?.addresses?.filter(isGlobalIpv6InviteAddress))].slice(0, 4)
     if (!config || !addresses.length || this.peer !== owner) return
     if (this.currentSignalingTier !== 'local') {
@@ -1096,7 +1105,7 @@ export class PeerManager {
         router.attachLanPeer(lanPeer)
       }
     }
-    return { addresses, port: config.port }
+    return { addresses, port: config.port, ...(config.admissionKey ? { admissionKey: config.admissionKey } : {}) }
   }
 
   public async enableLanHosting(): Promise<string[]> {
@@ -1104,13 +1113,13 @@ export class PeerManager {
     const room = this.roomCode
     if (!owner || !room || !this.isHost) throw new Error('Somente o anfitrião pode ativar a rede local.')
 
-    const config = await window.electronAPI?.getSignalingConfig?.()
+    const config = await window.electronAPI?.getSignalingConfig?.(room)
     if (!config?.addresses?.length) throw new Error('Nenhum endereço de rede disponível. Verifique a conexão deste computador.')
     if (this.peer !== owner || this.roomCode !== room || !this.isHost) throw new Error('O espaço mudou. Abra Convites individuais novamente.')
     const buildLanInvites = async () => {
       const identity = await this.ensureLocalIdentity().catch(() => null)
       const hostKeyFp = identity?.fingerprint
-      return config.addresses.map(host => encodeLanInvite({ room, host, port: config.port, ...(hostKeyFp ? { hostKeyFp } : {}) }))
+      return config.addresses.map(host => encodeLanInvite({ room, host, port: config.port, hostKeyFp, admissionKey: config.admissionKey }))
     }
     if (this.currentSignalingTier === 'local' || getDirectSignaling(owner)?.getLanPort() === config.port) return buildLanInvites()
 
@@ -1255,8 +1264,8 @@ export class PeerManager {
     const routes = []
     if (invite.signaling) routes.push({ code: invite.room, tier: invite.signaling })
     if (invite.ipv6) {
-      const { addresses, port } = invite.ipv6
-      for (const host of addresses) routes.push({ code: encodeLanInvite({ room: invite.room, host, port, ...(hostKeyFp ? { hostKeyFp } : {}) }), tier: 'local' as const })
+      const { addresses, port, admissionKey } = invite.ipv6
+      for (const host of addresses) routes.push({ code: encodeLanInvite({ room: invite.room, host, port, hostKeyFp, admissionKey }), tier: 'local' as const })
     }
     for (const { code, tier } of routes) {
       try {
@@ -1334,6 +1343,7 @@ export class PeerManager {
     this.clearManualConnections()
     if (tierIndex === 0) {
       this.lanEndpoint = undefined
+      this.trustedRoomOwnerKey = null
       if (options?.connectionMode === 'lan') tierIndex = SIGNALING_TIERS.indexOf('local')
       if (options?.connectionMode === 'direct') tierIndex = SIGNALING_TIERS.indexOf('direct')
     }
@@ -1568,7 +1578,7 @@ export class PeerManager {
     let lanHostKeyFp: string | undefined
     if (roomCode.trim().startsWith('LIRA-LAN:')) {
       const invite = decodeLanInvite(roomCode)
-      this.lanEndpoint = { host: invite.host, port: invite.port }
+      this.lanEndpoint = { host: invite.host, port: invite.port, admissionKey: invite.admissionKey }
       lanHostKeyFp = invite.hostKeyFp
       roomCode = invite.room
       tierIndex = SIGNALING_TIERS.indexOf('local')
@@ -1591,7 +1601,9 @@ export class PeerManager {
     this.cancelHostRecovery()
     this.stopHeartbeat()
     this.clearPendingZoneCalls()
-    this.roomCode = sanitizeRoomCode(roomCode)
+    const nextRoom = sanitizeRoomCode(roomCode)
+    if (this.roomCode !== nextRoom) this.trustedRoomOwnerKey = null
+    this.roomCode = nextRoom
     this.isHost = false
     this.isIntentionalDisconnect = false
     if (this.signalingReconnectTimer) {
@@ -1762,7 +1774,8 @@ export class PeerManager {
         }
         try {
           hostConnection = myPeer.connect(hostPeerId, {
-            metadata: { player: minimalMetadata, assetAtlasChunks: 'binary-v1', individualLibrary: 2 },
+            metadata: { ...(this.expectedHostKeyFp ? {} : { player: minimalMetadata }),
+              assetAtlasChunks: 'binary-v1', individualLibrary: 2 },
             reliable: true,
           })
         } catch {
@@ -1986,6 +1999,10 @@ export class PeerManager {
     this.peer.on('call', (call) => {
       const owner = this.peer
       const remotePlayer = useGameStore.getState().remotePlayers[call.peer]
+      if (this.isIdentityBlocked(call.peer) || this.requiresHostVerification(call.peer)) {
+        call.close()
+        return
+      }
       if (remotePlayer?.isOutdated) {
         console.warn(`[P2P Media] Chamada de voz recusada: par ${call.peer} desatualizado.`)
         try { call.close() } catch {}
@@ -2165,29 +2182,7 @@ export class PeerManager {
       openHandled = true
       if (getDirectSignaling(owner)) conn.send({ __liraSignalHello: 1 })
       this.peerLastSeen.set(conn.peer, Date.now())
-      this.sendToPeer(conn, { type: 'INDIVIDUAL_LIBRARY', senderId: this.peer!.id,
-        payload: { kind: 'hello', id: 'individual-images-v2', catalogVersion: 3 }, timestamp: Date.now() })
-
-      const localPlayer = useGameStore.getState().localPlayer
-      this.sendToPeer(conn, {
-        type: 'PLAYER_JOIN',
-        senderId: this.peer!.id,
-        payload: {
-          player: {
-            ...localPlayer,
-            isCameraOff: localPlayer.isCameraOff !== undefined ? localPlayer.isCameraOff : true,
-            id: this.peer!.id,
-            gameId: localPlayer.gameId || localPlayer.id,
-            liveOptIn: true,
-            appVersion: CURRENT_LIRA_VERSION,
-            minCompatibleVersion: MIN_COMPATIBLE_VERSION,
-            ...(this.localIdentity ? { identityKey: this.localIdentity.publicKeyB64 } : {}),
-            e2eeVersion: ROOM_E2EE_VERSION,
-          },
-        },
-        timestamp: Date.now(),
-      })
-
+      if (!this.requiresHostVerification(conn.peer)) this.sendPeerIntroduction(conn)
       void this.initiateE2EEHandshake(conn.peer, conn)
 
       if (this.isHost) {
@@ -2468,6 +2463,9 @@ export class PeerManager {
     if (!target || target.isDjBot || targetPeerId.startsWith('dj-') || targetPeerId === hostPeerId || !connection?.open) {
       return Promise.reject(new Error('O participante selecionado não está disponível para receber o host.'))
     }
+    if (this.isHost && state.isOwner && this.localIdentity) {
+      this.trustedRoomOwnerKey = this.localIdentity.publicKeyB64
+    }
     return new Promise<void>((resolve, reject) => {
       const transfer: HostTransfer = {
         id, roomCode: this.roomCode!, hostPeerId, targetPeerId, targetGameId: target.gameId || target.id,
@@ -2481,6 +2479,7 @@ export class PeerManager {
         this.broadcast({
           type: 'HOST_TRANSFER', senderId: this.peer!.id, timestamp: Date.now(),
           payload: { kind: 'prepare', id, targetPeerId, targetGameId: transfer.targetGameId,
+            targetFingerprint: this.e2eeSessions?.getSession(targetPeerId)?.remoteFingerprint,
             room: { roomName: state.roomName, roomDescription: state.roomDescription,
               isPublic: state.isRoomPublic, maxPlayers: state.maxPlayers, color: state.roomColor } },
         })
@@ -2536,8 +2535,9 @@ export class PeerManager {
     if (!connection?.open) return
     const hostPeerId = `lira-${this.roomCode}-host`
     if (payload.kind === 'request') {
-      const requester = useGameStore.getState().remotePlayers[peerId]
-      if (!this.isHost || !(requester?.isOwner || requester?.role === 'owner') || typeof payload.targetPeerId !== 'string') return
+      if (!this.isHost || !this.trustedRoomOwnerKey ||
+        this.e2eeSessions?.getSession(peerId)?.remoteIdentityPub !== this.trustedRoomOwnerKey ||
+        typeof payload.targetPeerId !== 'string') return
       void this.startHostTransfer(payload.targetPeerId, payload.id).catch(error => {
         this.sendToPeer(connection, { type: 'HOST_TRANSFER', senderId: hostPeerId, timestamp: Date.now(),
           payload: { kind: 'rejected', id: payload.id, message: String(error.message || error) } })
@@ -2552,6 +2552,7 @@ export class PeerManager {
       diagLog('room', 'host-transfer-release', { roomCode: this.roomCode, targetPeerId: peerId, id: transfer.id })
       PublicRoomsService.getInstance().stopHosting()
       this.isHost = false
+      this.expectedHostKeyFp = this.e2eeSessions?.getSession(peerId)?.remoteFingerprint ?? this.expectedHostKeyFp
       const state = useGameStore.getState()
       useGameStore.getState().setLocalPlayer({ isHost: false, role: state.isOwner ? 'owner' : 'member' })
       const clientPeerId = `lira-${this.roomCode}-peer-${crypto.randomUUID()}`
@@ -2565,12 +2566,14 @@ export class PeerManager {
     }
     if (this.isHost || peerId !== hostPeerId) return
     if (payload.kind === 'prepare') {
+      this.rememberRoomOwner(peerId)
       if (typeof payload.targetPeerId !== 'string' || !payload.targetPeerId || payload.targetPeerId.length > 200 ||
         typeof payload.targetGameId !== 'string' || !payload.targetGameId || payload.targetGameId.length > 200) return
       const local = useGameStore.getState().localPlayer
       if (payload.targetPeerId === local.id && payload.targetGameId !== (local.gameId || local.id)) return
       this.preparedHostTransfer = { id: payload.id, roomCode: this.roomCode, hostPeerId,
-        targetPeerId: payload.targetPeerId, targetGameId: payload.targetGameId, expiresAt: Date.now() + 15_000 }
+        targetPeerId: payload.targetPeerId, targetGameId: payload.targetGameId,
+        targetFingerprint: payload.targetFingerprint, expiresAt: Date.now() + 15_000 }
       const room = payload.room
       if (room && typeof room.roomName === 'string' && typeof room.roomDescription === 'string' && typeof room.isPublic === 'boolean' &&
         Number.isInteger(room.maxPlayers) && room.maxPlayers > 0 && room.maxPlayers <= 1000 && typeof room.color === 'string') {
@@ -2591,7 +2594,10 @@ export class PeerManager {
   private handleHostDisconnected(hostPeerId: string, clientPeerId?: string, preferredCandidate?: string, reason = 'host-link-lost') {
     if (!this.roomCode || !this.peer || this.peer.destroyed || this.isHost || this.isIntentionalDisconnect || this.hostRecovery) return
     const plan = this.preparedHostTransfer
-    if (!preferredCandidate && plan?.roomCode === this.roomCode && plan.hostPeerId === hostPeerId && plan.expiresAt > Date.now()) preferredCandidate = plan.targetPeerId
+    if (plan?.roomCode === this.roomCode && plan.hostPeerId === hostPeerId && plan.expiresAt > Date.now()) {
+      preferredCandidate ??= plan.targetPeerId
+      if (plan.targetFingerprint) this.expectedHostKeyFp = plan.targetFingerprint
+    }
     this.preparedHostTransfer = null
     if (this.hostTransfer?.roomCode === this.roomCode) {
       this.hostTransfer.released = true
@@ -2890,7 +2896,8 @@ export class PeerManager {
     let connection: DataConnection | undefined
     try {
       connection = this.peer.connect(recovery.hostPeerId, {
-        metadata: { player: minimalMetadata, assetAtlasChunks: 'binary-v1', individualLibrary: 2 },
+        metadata: { ...(this.expectedHostKeyFp ? {} : { player: minimalMetadata }),
+          assetAtlasChunks: 'binary-v1', individualLibrary: 2 },
         reliable: true,
       })
     } catch (error) {
@@ -2950,6 +2957,21 @@ export class PeerManager {
       const msg = parseNetworkMessage(raw)
       if (!msg) throw new Error('Invalid network message')
       this.peerLastSeen.set(peerId, Date.now())
+      const host = useGameStore.getState().connectionHostId
+      if (this.requiresHostVerification(peerId)) {
+        // The roster and map are sent before the asynchronous identity handshake.
+        // Queue those initial messages for this transport and replay only after verification.
+        if (msg.type !== 'E2EE_HANDSHAKE') {
+          const connection = this.connections.get(peerId)
+          if (connection) {
+            const pending = this.pendingHostMessages.get(connection) ?? []
+            if (pending.length < 128) pending.push(msg)
+            this.pendingHostMessages.set(connection, pending)
+          }
+          return
+        }
+        if (msg.senderId !== host || msg.payload.from !== host) return
+      }
       if (msg.type === 'VOICE_RELAY_CONTROL') {
         SuperPeerVoiceRelay.getInstance().handleControlMessage(msg.payload, peerId)
         return
@@ -3159,7 +3181,8 @@ export class PeerManager {
         },
         (targetPeerId, m) => this.sendToTargetPeer(targetPeerId, m)
       )
-      if (!this.isHost && msg.type === 'PLAYER_JOIN') {
+      if (!this.isHost && peerId === host && msg.type === 'PLAYER_JOIN') {
+        this.rememberRoomOwner(peerId)
         const joinedId = msg.senderId || msg.payload?.player?.id
         const hostPeerId = this.roomCode ? `lira-${this.roomCode}-host` : null
         if (
@@ -3454,7 +3477,26 @@ export class PeerManager {
     })
   }
 
+  private sendPeerIntroduction(conn: DataConnection) {
+    if (!this.peer) return
+    const id = this.peer.id
+    const localPlayer = useGameStore.getState().localPlayer
+    this.sendToPeer(conn, { type: 'INDIVIDUAL_LIBRARY', senderId: id,
+      payload: { kind: 'hello', id: 'individual-images-v2', catalogVersion: 3 }, timestamp: Date.now() })
+    this.sendToPeer(conn, {
+      type: 'PLAYER_JOIN', senderId: id, timestamp: Date.now(),
+      payload: { player: {
+        ...localPlayer, id, gameId: localPlayer.gameId || localPlayer.id,
+        isCameraOff: localPlayer.isCameraOff ?? true, liveOptIn: true,
+        appVersion: CURRENT_LIRA_VERSION, minCompatibleVersion: MIN_COMPATIBLE_VERSION,
+        ...(this.localIdentity ? { identityKey: this.localIdentity.publicKeyB64 } : {}),
+        e2eeVersion: ROOM_E2EE_VERSION,
+      } },
+    })
+  }
+
   private sendToPeer(conn: DataConnection, msg: NetworkMessage) {
+    if (msg.type !== 'E2EE_HANDSHAKE' && this.requiresHostVerification(conn.peer)) return false
     if (conn.open) {
       try {
         conn.send(omitUndefinedFields(msg))
@@ -4356,12 +4398,23 @@ export class PeerManager {
           reason: res.message,
         })
         const peerName = this.getPeerDisplayName(payload.from)
+        const keyMismatch = res.reason === 'pinned_key_changed' || res.reason === 'host_key_mismatch'
         useSecurityStore.getState().recordAlert({
           peerId: payload.from,
           reason: res.reason,
-          message: `${peerName}: ${res.message} A participação na chamada continua permitida sem E2EE.`,
+          message: keyMismatch ? `${peerName}: ${res.message} Conexão bloqueada.`
+            : `${peerName}: ${res.message} A participação na chamada continua permitida sem E2EE.`,
         })
         diagLog('p2p', 'e2ee.handshake-failed', { peerId: payload.from, reason: res.reason })
+        if (res.reason === 'host_key_mismatch') {
+          this.disconnect()
+          return
+        }
+        if (res.reason === 'pinned_key_changed') {
+          this.mediaCalls.get(payload.from)?.close()
+          this.endLiveVoiceCallsWithPeer(payload.from)
+          return
+        }
         const remote = useGameStore.getState().remotePlayers[payload.from]
         if (remote) this.checkZoneCallEligibility(remote)
         return
@@ -4382,6 +4435,22 @@ export class PeerManager {
         dtlsBound: res.session.dtlsBound,
       })
       const newSession = previousSession !== res.session
+      if (isDirect && directConn && expectedFingerprint) {
+        if (!previousSession) this.sendPeerIntroduction(directConn)
+        const pending = this.pendingHostMessages.get(directConn)
+        this.pendingHostMessages.delete(directConn)
+        for (const message of pending ?? []) this.handleNetworkMessage(message, transportPeerId)
+      }
+      this.rememberRoomOwner(payload.from)
+      if (this.isHost && this.trustedRoomOwnerKey === res.session.remoteIdentityPub) {
+        const player = useGameStore.getState().remotePlayers[payload.from]
+        if (player && !player.isOwner) {
+          const verifiedOwner: Player = { ...player, isOwner: true, role: 'owner' }
+          useGameStore.getState().setRemotePlayer(verifiedOwner)
+          this.broadcast({ type: 'PLAYER_UPDATE', senderId: payload.from, timestamp: Date.now(),
+            payload: { player: verifiedOwner } })
+        }
+      }
       if (newSession) {
         this.pairwiseRatchets.initSession(payload.from, res.session.sendChainKey, res.session.recvChainKey)
         if (this.mediaE2EE && previousSession) {
@@ -4654,6 +4723,23 @@ export class PeerManager {
     return status === 'mitm_blocked' || status === 'key_changed' || status === 'legacy'
   }
 
+  private isIdentityBlocked(peerId: string): boolean {
+    return useSecurityStore.getState().peers[peerId]?.status === 'key_changed'
+  }
+
+  private requiresHostVerification(peerId: string): boolean {
+    return !this.isHost && !!this.expectedHostKeyFp && peerId === useGameStore.getState().connectionHostId &&
+      this.e2eeSessions?.getSession(peerId)?.remoteFingerprint !== this.expectedHostKeyFp
+  }
+
+  private rememberRoomOwner(peerId: string): void {
+    if (this.isHost || this.trustedRoomOwnerKey) return
+    const state = useGameStore.getState()
+    if (peerId === state.connectionHostId && state.remotePlayers[peerId]?.isOwner) {
+      this.trustedRoomOwnerKey = this.e2eeSessions?.getSession(peerId)?.remoteIdentityPub ?? null
+    }
+  }
+
   private shouldUseProtectedMediaForCall(peerId: string): boolean {
     const player = useGameStore.getState().remotePlayers[peerId]
     if (peerId.startsWith('dj-') || player?.isDjBot) return true
@@ -4683,6 +4769,7 @@ export class PeerManager {
   }
 
   private shouldDeferCallForE2EE(peerId: string): boolean {
+    if (this.isIdentityBlocked(peerId)) return true
     const player = useGameStore.getState().remotePlayers[peerId]
     if (peerId.startsWith('dj-') || player?.isDjBot) return false
     if (this.canStartProtectedCall(peerId, false)) return false
@@ -5185,7 +5272,7 @@ export class PeerManager {
     if (msg.type !== 'CHAT_MESSAGE' && msg.type !== 'CHAT_MESSAGE_STATUS') return false
     if (!this.pairwiseRatchets) return false
     const msgSender = msg.type === 'CHAT_MESSAGE' ? msg.payload?.message?.senderId : undefined
-    const isHostSource = peerId.endsWith('-host') || peerId === useGameStore.getState().connectionHostId
+    const isHostSource = !this.isHost && peerId === useGameStore.getState().connectionHostId
     if ((msgSender === 'sistema' || msgSender === 'system') && isHostSource) {
       return false
     }
@@ -5782,6 +5869,7 @@ export class PeerManager {
   public disconnect() {
     this.clearE2EEState()
     this.expectedHostKeyFp = null
+    this.trustedRoomOwnerKey = null
     useSecurityStore.getState().clearRoomPeers()
     SuperPeerVoiceRelay.getInstance().reset()
     this.clearManualConnections()

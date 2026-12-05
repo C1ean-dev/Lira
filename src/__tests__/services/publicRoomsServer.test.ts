@@ -32,10 +32,11 @@ describe('independent discovery brokers', () => {
     await expect(service.testConnection()).resolves.toBe(true)
     expect(b.reconnect).toHaveBeenCalledOnce(); expect(a.end).not.toHaveBeenCalled()
   })
-  it('announces the current room after a late broker subscribes', () => {
+  it('announces the current room after a late broker subscribes', async () => {
     mqttMock.clients[0].emit('connect'); service.startHosting(room)
     const late = mqttMock.clients[1]; late.emit('connect')
-    expect(late.publish.mock.calls.map(call => JSON.parse(call[1]).type)).toEqual(['QUERY_ROOMS', 'ANNOUNCE_ROOM'])
+    await vi.waitFor(() => expect(late.publish.mock.calls.map(call => JSON.parse(call[1]).type)).toEqual(['QUERY_ROOMS', 'ANNOUNCE_ROOM']))
+    expect(JSON.parse(late.publish.mock.calls[1][1]).signature).toHaveProperty('publicKey')
   })
   it('waits for any available broker rather than failing after the first closes', async () => {
     const pending = service.testConnection(); mqttMock.clients[0].emit('close'); mqttMock.clients[1].emit('connect')

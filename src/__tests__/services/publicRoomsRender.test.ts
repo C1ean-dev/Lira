@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mqttMock, FakeRoomSocket, roomSockets } from '../helpers/mockMqtt'
 import { PublicRoomsService } from '../../services/publicRoomsService'
+import { createEphemeralIdentityForTests } from '../../crypto/identityStore'
+import { signRoomAnnouncement } from '../../services/publicRoomMetadata'
 vi.mock('mqtt', async () => ({ default: { connect: (await import('../helpers/mockMqtt')).mqttMock.connect } }))
 const room = { id: 'test', code: 'TEST', name: 'Sala', hostId: 'host', hostName: 'Ana', playerCount: 1, maxPlayers: 12, color: '#fff' }
 let service: PublicRoomsService
@@ -29,10 +31,11 @@ describe('Render discovery alongside MQTT', () => {
     render().send.mockClear(); service.refresh()
     expect(JSON.parse(render().send.mock.calls[0][0]).type).toBe('QUERY_ROOMS')
   })
-  it('publishes metadata without avatar images to Render', () => {
+  it('publishes signed metadata without avatar images to Render', async () => {
     ready(); service.startHosting({ ...room, hostAvatar: { customSkinUrl: 'data:image/png;base64,abc' } as any })
-    const messages = render().send.mock.calls.map(call => JSON.parse(call[0]))
-    expect(messages.find(m => m.type === 'ANNOUNCE_ROOM').roomInfo).not.toHaveProperty('hostAvatar')
+    const sent = () => render().send.mock.calls.map(call => JSON.parse(call[0])).find(m => m.type === 'ANNOUNCE_ROOM')
+    await vi.waitFor(() => expect(sent()?.signature).toHaveProperty('avatarHash'))
+    expect(sent().roomInfo).not.toHaveProperty('hostAvatar')
   })
   it('reports only the servers advertising a given room', () => {
     ready(); mqttMock.clients.forEach(c => c.emit('connect'))
@@ -49,6 +52,24 @@ describe('Render discovery alongside MQTT', () => {
     ready(); mqttMock.clients[0].emit('connect'); mqttMock.clients[0].receive({ type: 'ANNOUNCE_ROOM', roomInfo: room })
     render().receive({ type: 'ANNOUNCE_ROOM', roomInfo: room }); render().receive({ type: 'UNREGISTER_ROOM', roomId: 'TEST' })
     expect(service.getRooms()).toHaveLength(1)
+  })
+  it('requires the verified publisher to update or withdraw a signed room', async () => {
+    ready()
+    const owner = await createEphemeralIdentityForTests()
+    const other = await createEphemeralIdentityForTests()
+    const event = { type: 'ANNOUNCE_ROOM', timestamp: Date.now(),
+      roomInfo: { ...room, createdAt: Date.now(), lastHeartbeat: Date.now() } }
+    render().receive({ ...event, signature: await signRoomAnnouncement(event, owner) })
+    await vi.waitFor(() => expect(service.getRooms()[0]?.hostKeyFp).toBe(owner.fingerprint))
+
+    const withdrawal = { type: 'UNREGISTER_ROOM', roomId: 'TEST', timestamp: Date.now() }
+    render().receive(withdrawal)
+    render().receive({ ...withdrawal, signature: await signRoomAnnouncement(withdrawal, other) })
+    await vi.advanceTimersByTimeAsync(50)
+    expect(service.getRooms()[0]?.hostName).toBe('Ana')
+
+    render().receive({ ...withdrawal, signature: await signRoomAnnouncement(withdrawal, owner) })
+    await vi.waitFor(() => expect(service.getRooms()).toHaveLength(0))
   })
   it('times out an incompatible Render server without disrupting MQTT', async () => {
     mqttMock.clients[0].emit('connect'); render().open(); render().receive('{bad'); render().receive({ type: 'READY', protocolVersion: 999 })

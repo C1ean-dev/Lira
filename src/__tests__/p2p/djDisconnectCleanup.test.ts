@@ -82,6 +82,7 @@ describe('DJ disconnection cleanup', () => {
   })
 
   it('cleans up on the owner leave message relayed to another participant', () => {
+    useGameStore.setState({ connectionHostId: 'host' })
     processNetworkMessage({ type: 'PLAYER_LEAVE', senderId: 'host', payload: { peerId: OWNER }, timestamp: Date.now() },
       'host', false, manager.broadcast, (id) => manager.removePeer(id), vi.fn(), 'local')
     expect(useSpotifyJamStore.getState().djStateByZone.room).toBeUndefined()

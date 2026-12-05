@@ -26,6 +26,9 @@ describe('signaling through existing direct links', () => {
     const [event, receive] = lan.socket.on.mock.calls[0]
     expect(event).toBe(SocketEventType.Message)
     expect(router.getLanPort()).toBe(9000)
+    receive({ type: 'OPEN', payload: {} })
+    receive({ type: 'ERROR', src: 'lira-ROOM-peer-ipv6', payload: { msg: 'unexpected' } })
+    expect(lan._handleMessage.mock.calls).toEqual([[{ type: 'OPEN' }]])
 
     const offer = { type: 'OFFER', src: 'lira-ROOM-peer-ipv6', dst: host.id,
       payload: { type: 'data', serialization: 'json', connectionId: 'dc_1' } }

@@ -156,9 +156,6 @@ export class UpdateService {
         return !!res.success
       } catch (e: any) {
         console.error('[UpdateService] Error executing Android in-app update:', e)
-        if (typeof window !== 'undefined') {
-          window.open(downloadUrl, '_blank')
-        }
         return false
       }
     }

@@ -2,9 +2,13 @@ package com.lira.app;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.system.Os;
 import android.util.Log;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
@@ -15,13 +19,18 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @CapacitorPlugin(name = "AppUpdatePlugin")
 public class AppUpdatePlugin extends Plugin {
     private static final String TAG = "AppUpdatePlugin";
     private static final String APK_FILE_NAME = "Lira-update.apk";
+    private static final long MAX_APK_BYTES = 512L * 1024 * 1024;
+    private final AtomicBoolean downloading = new AtomicBoolean();
 
     @PluginMethod
     public void getAppVersion(PluginCall call) {
@@ -76,103 +85,160 @@ public class AppUpdatePlugin extends Plugin {
     @PluginMethod
     public void downloadAndInstallApk(PluginCall call) {
         String downloadUrl = call.getString("downloadUrl");
-        if (downloadUrl == null || downloadUrl.trim().isEmpty()) {
-            call.reject("URL de download inválida ou ausente.");
-            return;
-        }
-
+        String targetVersion = call.getString("targetVersion");
         Context context = getContext();
-        if (context == null) {
-            call.reject("Contexto Android indisponível.");
+        if (context == null || downloadUrl == null || !downloading.compareAndSet(false, true)) {
+            call.reject("Não foi possível iniciar a atualização.");
             return;
         }
 
-        // Executar download em thread separada
         new Thread(() -> {
+            File temporaryApk = null;
             try {
-                File dir = context.getExternalCacheDir() != null ? context.getExternalCacheDir() : context.getCacheDir();
+                File dir = updateDirectory(context);
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cache de atualizações indisponível.");
+
+                temporaryApk = File.createTempFile("Lira-update-", ".apk", context.getCacheDir());
+                HttpURLConnection connection = openDownload(validateReleaseUrl(downloadUrl));
+                try {
+                    downloadApk(connection, temporaryApk);
+                } finally {
+                    connection.disconnect();
+                }
+
+                verifyUpdate(context, temporaryApk, targetVersion);
                 File apkFile = new File(dir, APK_FILE_NAME);
-                if (apkFile.exists()) {
-                    apkFile.delete();
-                }
-
-                URL url = new URL(downloadUrl);
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setInstanceFollowRedirects(true);
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(30000);
-                conn.setRequestProperty("User-Agent", "Lira-Android-App");
-
-                int responseCode = conn.getResponseCode();
-                // Seguir redirecionamentos comuns do GitHub para AWS S3
-                if (responseCode == HttpURLConnection.HTTP_MOVED_TEMP ||
-                    responseCode == HttpURLConnection.HTTP_MOVED_PERM ||
-                    responseCode == 307 || responseCode == 308) {
-                    String redirectUrl = conn.getHeaderField("Location");
-                    if (redirectUrl != null) {
-                        conn.disconnect();
-                        url = new URL(redirectUrl);
-                        conn = (HttpURLConnection) url.openConnection();
-                        conn.setInstanceFollowRedirects(true);
-                        conn.setConnectTimeout(15000);
-                        conn.setReadTimeout(30000);
-                        conn.setRequestProperty("User-Agent", "Lira-Android-App");
-                        responseCode = conn.getResponseCode();
-                    }
-                }
-
-                if (responseCode != HttpURLConnection.HTTP_OK) {
-                    throw new Exception("Falha no servidor: código HTTP " + responseCode);
-                }
-
-                long fileLength = conn.getContentLengthLong();
-                InputStream input = conn.getInputStream();
-                FileOutputStream output = new FileOutputStream(apkFile);
-
-                byte[] buffer = new byte[8192];
-                long totalDownloaded = 0;
-                int count;
-                long lastProgressTime = 0;
-
-                while ((count = input.read(buffer)) != -1) {
-                    totalDownloaded += count;
-                    output.write(buffer, 0, count);
-
-                    long now = System.currentTimeMillis();
-                    if (now - lastProgressTime > 80 || totalDownloaded == fileLength) {
-                        lastProgressTime = now;
-                        int percent = fileLength > 0 ? (int) ((totalDownloaded * 100) / fileLength) : 0;
-
-                        JSObject progressObj = new JSObject();
-                        progressObj.put("percent", percent);
-                        progressObj.put("downloaded", totalDownloaded);
-                        progressObj.put("total", fileLength);
-                        notifyListeners("onUpdateProgress", progressObj);
-                    }
-                }
-
-                output.flush();
-                output.close();
-                input.close();
-                conn.disconnect();
-
-                Log.d(TAG, "Download do APK concluído com sucesso: " + apkFile.getAbsolutePath());
-
-                // Disparar instalador nativo na UI thread
-                getActivity().runOnUiThread(() -> {
-                    boolean triggered = triggerApkInstallation(context, apkFile);
-                    JSObject ret = new JSObject();
-                    ret.put("success", triggered);
-                    ret.put("path", apkFile.getAbsolutePath());
-                    call.resolve(ret);
-                });
-
+                Os.rename(temporaryApk.getAbsolutePath(), apkFile.getAbsolutePath());
+                JSObject result = new JSObject();
+                result.put("success", triggerApkInstallation(context, apkFile, targetVersion));
+                call.resolve(result);
             } catch (Exception e) {
-                Log.e(TAG, "Erro ao baixar ou instalar APK", e);
-                call.reject("Falha no download da atualização: " + e.getMessage());
+                Log.w(TAG, "Falha ao preparar a atualização: " + e.getClass().getSimpleName());
+                call.reject("Falha ao baixar ou verificar a atualização.");
+            } finally {
+                if (temporaryApk != null) temporaryApk.delete();
+                downloading.set(false);
             }
         }).start();
     }
+
+    private static URL validateReleaseUrl(String value) throws IOException {
+        URL url = new URL(value);
+        String path = url.getPath();
+        boolean githubApk = "github.com".equalsIgnoreCase(url.getHost()) && path.matches(
+            "/C1ean-dev/Lira/releases/download/(v?[0-9]+\\.[0-9]+\\.[0-9]+)/Lira-\\1\\.apk"
+        );
+        boolean cacheAsset = "p01--lira--tj9yvq5j5cgs.code.run".equalsIgnoreCase(url.getHost()) &&
+            path.matches("/updates/lira/assets/[1-9][0-9]*");
+        if (!isHttps(url) || url.getQuery() != null || (!githubApk && !cacheAsset)) {
+            throw new IOException("Origem da atualização inválida.");
+        }
+        return url;
+    }
+
+    private static URL validateRedirect(URL url) throws IOException {
+        if (isHttps(url) && ("release-assets.githubusercontent.com".equalsIgnoreCase(url.getHost()) ||
+            "objects.githubusercontent.com".equalsIgnoreCase(url.getHost())) &&
+            url.getPath().startsWith("/github-production-release-asset")) {
+            return url;
+        }
+        return validateReleaseUrl(url.toExternalForm());
+    }
+
+    private static boolean isHttps(URL url) {
+        return "https".equals(url.getProtocol()) && url.getUserInfo() == null && url.getRef() == null &&
+            (url.getPort() == -1 || url.getPort() == 443);
+    }
+
+    private static HttpURLConnection openDownload(URL url) throws IOException {
+        for (int redirects = 0; redirects <= 5; redirects++) {
+            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            boolean accepted = false;
+            try {
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(30000);
+                connection.setRequestProperty("User-Agent", "Lira-Android-App");
+                int status = connection.getResponseCode();
+                if (status == HttpURLConnection.HTTP_OK) {
+                    accepted = true;
+                    return connection;
+                }
+                String location = connection.getHeaderField("Location");
+                if (location == null || (status != 301 && status != 302 && status != 303 && status != 307 && status != 308)) {
+                    throw new IOException("Falha no servidor de atualização: HTTP " + status);
+                }
+                url = validateRedirect(new URL(url, location));
+            } finally {
+                if (!accepted) connection.disconnect();
+            }
+        }
+        throw new IOException("Redirecionamentos demais na atualização.");
+    }
+
+    private void downloadApk(HttpURLConnection connection, File apkFile) throws IOException {
+        long fileLength = connection.getHeaderFieldInt("Content-Length", -1);
+        if (fileLength > MAX_APK_BYTES) throw new IOException("APK excede o limite de download.");
+        long downloaded = 0;
+        long lastProgressTime = 0;
+        byte[] buffer = new byte[8192];
+        try (InputStream input = connection.getInputStream(); FileOutputStream output = new FileOutputStream(apkFile)) {
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                downloaded += count;
+                if (downloaded > MAX_APK_BYTES) throw new IOException("APK excede o limite de download.");
+                output.write(buffer, 0, count);
+                long now = System.currentTimeMillis();
+                if (now - lastProgressTime > 80 || downloaded == fileLength) {
+                    lastProgressTime = now;
+                    JSObject progress = new JSObject();
+                    progress.put("percent", fileLength > 0 ? Math.min(100, downloaded * 100 / fileLength) : 0);
+                    progress.put("downloaded", downloaded);
+                    progress.put("total", fileLength);
+                    notifyListeners("onUpdateProgress", progress);
+                }
+            }
+        }
+        if (downloaded == 0 || (fileLength >= 0 && downloaded != fileLength)) {
+            throw new IOException("Download do APK incompleto.");
+        }
+    }
+
+    private static File updateDirectory(Context context) {
+        return new File(context.getCacheDir(), "updates");
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void verifyUpdate(Context context, File apkFile, String targetVersion) throws Exception {
+        PackageManager manager = context.getPackageManager();
+        int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+            ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        PackageInfo installed = manager.getPackageInfo(context.getPackageName(), flags);
+        PackageInfo candidate = manager.getPackageArchiveInfo(apkFile.getAbsolutePath(), flags);
+        if (candidate == null || !installed.packageName.equals(candidate.packageName) ||
+            versionCode(candidate) <= versionCode(installed) ||
+            (targetVersion != null && !targetVersion.replaceFirst("^v", "").equals(candidate.versionName))) {
+            throw new IOException("Pacote ou versão da atualização inválida.");
+        }
+        Signature[] installedSigners = currentSigners(installed);
+        Signature[] candidateSigners = currentSigners(candidate);
+        if (installedSigners == null || installedSigners.length != 1 ||
+            !Arrays.equals(installedSigners, candidateSigners)) {
+            throw new IOException("Certificado da atualização inválido.");
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Signature[] currentSigners(PackageInfo pkg) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return pkg.signatures;
+        return pkg.signingInfo == null ? null : pkg.signingInfo.getApkContentsSigners();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static long versionCode(PackageInfo pkg) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? pkg.getLongVersionCode() : pkg.versionCode;
+    }
+
 
     @PluginMethod
     public void installApk(PluginCall call) {
@@ -182,21 +248,21 @@ public class AppUpdatePlugin extends Plugin {
             return;
         }
 
-        File dir = context.getExternalCacheDir() != null ? context.getExternalCacheDir() : context.getCacheDir();
-        File apkFile = new File(dir, APK_FILE_NAME);
+        File apkFile = new File(updateDirectory(context), APK_FILE_NAME);
         if (!apkFile.exists() || apkFile.length() == 0) {
             call.reject("Arquivo APK não encontrado em cache.");
             return;
         }
 
-        boolean success = triggerApkInstallation(context, apkFile);
+        boolean success = triggerApkInstallation(context, apkFile, null);
         JSObject ret = new JSObject();
         ret.put("success", success);
         call.resolve(ret);
     }
 
-    private boolean triggerApkInstallation(Context context, File apkFile) {
+    private boolean triggerApkInstallation(Context context, File apkFile, String targetVersion) {
         try {
+            verifyUpdate(context, apkFile, targetVersion);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (!context.getPackageManager().canRequestPackageInstalls()) {
                     Log.w(TAG, "Permissão REQUEST_INSTALL_PACKAGES necessária. Abrindo configurações.");
@@ -204,7 +270,7 @@ public class AppUpdatePlugin extends Plugin {
                     settingsIntent.setData(Uri.parse("package:" + context.getPackageName()));
                     settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     context.startActivity(settingsIntent);
-                    // Não encerra aqui, prossegue para tentar acionar o intent assim que o usuário retornar
+                    return false;
                 }
             }
 

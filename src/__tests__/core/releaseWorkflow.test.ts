@@ -59,7 +59,7 @@ describe('release publication', () => {
     const setupNodeStep = buildJob.steps.find((step: any) => step.uses === 'actions/setup-node@v4')
     expect(setupNodeStep.with?.cache).toBeUndefined()
 
-    const syncIndex = buildJob.steps.findIndex((step: any) => step.run === 'node scripts/ci-sync-deps.mjs')
+    const syncIndex = buildJob.steps.findIndex((step: any) => /^npm ci\b/.test(step.run ?? ''))
     const setVerIndex = buildJob.steps.findIndex((step: any) => /node scripts\/bump-version\.js --set-version/.test(step.run ?? ''))
     const buildIndex = buildJob.steps.findIndex((step: any) => step.run === 'npm run build')
     const uploadIndex = buildJob.steps.findIndex((step: any) => /gh release upload\b/.test(step.run ?? ''))

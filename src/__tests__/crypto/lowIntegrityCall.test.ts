@@ -176,7 +176,7 @@ describe('Warn-only low-integrity call participation', () => {
     expect(pm.attachCallSecurity('peer-bob', extraCall, 'main')).toBe(true)
   })
 
-  it('warns on host_key_mismatch and pinned_key_changed without disconnecting room or blocking calls', async () => {
+  it('blocks calls when a pinned contact changes key and disconnects from a host with the wrong key', async () => {
     const localId = await createEphemeralIdentityForTests()
     const realHostId = await createEphemeralIdentityForTests()
     const impostorHostId = await createEphemeralIdentityForTests()
@@ -190,6 +190,7 @@ describe('Warn-only low-integrity call participation', () => {
 
     const hostPeerId = 'lira-ROOM1-host'
     useGameStore.setState({
+      connectionHostId: hostPeerId,
       remotePlayers: {
         ...useGameStore.getState().remotePlayers,
         [hostPeerId]: {
@@ -219,28 +220,30 @@ describe('Warn-only low-integrity call participation', () => {
     pm.connections.set(hostPeerId, hostConn)
     pm.connections.set('peer-bob', bobConn)
     const disconnectSpy = vi.spyOn(pm, 'disconnect')
-
-    const impostorMgr = new E2EESessionManager(async () => impostorHostId)
-    const hostInit = await impostorMgr.startHandshake('local-peer', hostPeerId)
-    await pm.handleIncomingE2EEHandshake(hostInit, hostPeerId)
+    expect(pm.sendToPeer(hostConn, { type: 'PLAYER_JOIN', senderId: 'local-peer', timestamp: Date.now(),
+      payload: { player: useGameStore.getState().localPlayer } })).toBe(false)
+    expect(hostConn.send).not.toHaveBeenCalled()
 
     const bobNewMgr = new E2EESessionManager(async () => bobNew)
     const bobInit = await bobNewMgr.startHandshake('local-peer', 'peer-bob')
     await pm.handleIncomingE2EEHandshake(bobInit, 'peer-bob')
 
     expect(disconnectSpy).not.toHaveBeenCalled()
-    expect(hostConn.close).not.toHaveBeenCalled()
     expect(bobConn.close).not.toHaveBeenCalled()
-    expect(useSecurityStore.getState().peers[hostPeerId]?.status).toBe('key_changed')
     expect(useSecurityStore.getState().peers['peer-bob']?.status).toBe('key_changed')
+    expect(pm.shouldDeferCallForE2EE('peer-bob')).toBe(true)
+    vi.advanceTimersByTime(50)
+    expect(pm.mediaCalls.has('peer-bob')).toBe(false)
+
+    const impostorMgr = new E2EESessionManager(async () => impostorHostId)
+    const hostInit = await impostorMgr.startHandshake('local-peer', hostPeerId)
+    await pm.handleIncomingE2EEHandshake(hostInit, hostPeerId)
+    expect(disconnectSpy).toHaveBeenCalledOnce()
+    expect(hostConn.close).toHaveBeenCalled()
+    expect(pm.mediaCalls.has(hostPeerId)).toBe(false)
     expect(useSecurityStore.getState().alerts.map((a) => a.reason)).toEqual(
       expect.arrayContaining(['host_key_mismatch', 'pinned_key_changed'])
     )
-
-    // Both participants can still join calls unprotected
-    vi.advanceTimersByTime(50)
-    expect(pm.mediaCalls.has(hostPeerId)).toBe(true)
-    expect(pm.mediaCalls.has('peer-bob')).toBe(true)
   })
 
   it('handles asymmetric fallback: accepts incoming unprotected call and redials unprotected when SFrame fails integrity', async () => {

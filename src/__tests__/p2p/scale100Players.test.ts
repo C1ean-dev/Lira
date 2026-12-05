@@ -80,6 +80,7 @@ describe('100-Player Scale & Performance Stress Test', () => {
         gameId: LOCAL_GAME_ID,
       },
       remotePlayers: {},
+      connectionHostId: HOST_PEER_ID,
     })
   })
 
