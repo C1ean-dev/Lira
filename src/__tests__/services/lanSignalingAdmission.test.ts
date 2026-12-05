@@ -1,9 +1,9 @@
 import { once } from 'node:events'
-import type { Server } from 'node:http'
-import { createConnection, type AddressInfo } from 'node:net'
+import { createServer, type Server } from 'node:http'
+import { createConnection, Socket, type AddressInfo } from 'node:net'
 import { PeerServer } from 'peer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import WebSocket from 'ws'
+import WebSocket, { type WebSocketServer } from 'ws'
 import { startLocalSignalingServer } from '../../../electron/lanSignaling'
 
 const invitationKey = 'a'.repeat(64)
@@ -23,6 +23,7 @@ afterEach(() => {
 
 async function startServer() {
   let server!: Server
+  let webSocketServer!: WebSocketServer
   let remoteAddress = guestIp
   let ready!: () => void
   let onError!: (error: unknown) => void
@@ -36,7 +37,8 @@ async function startServer() {
       server.prependListener('connection', socket => {
         Object.defineProperty(socket, 'remoteAddress', { value: remoteAddress })
       })
-      return options.createWebSocketServer!(wsOptions)
+      webSocketServer = options.createWebSocketServer!(wsOptions)
+      return webSocketServer
     },
   }, onListening), { onReady: ready, onError, keyForRoom, registrationKey }, 0)
   await listening
@@ -65,7 +67,7 @@ async function startServer() {
     return result.socket
   }
 
-  return { server, port, keyForRoom, connect, open, close: async () => {
+  return { server, webSocketServer, port, keyForRoom, connect, open, close: async () => {
     const closed = once(server, 'close')
     controller.close()
     await closed
@@ -104,24 +106,63 @@ it('limits token checks by socket IP, backs off and resumes admission after a qu
   }
 })
 
-it('limits simultaneous WebSockets per IP and in total, and frees slots on close', async () => {
+it('limits guest WebSockets and preserves capacity for authenticated host registration', async () => {
   const f = await startServer()
   try {
-    const connections = []
-    for (let i = 0; i < 8; i++) connections.push(await f.open(`lira-ROOM-peer-first-${i}`, invitationKey))
+    const firstAccepted = once(f.webSocketServer, 'connection')
+    const firstGuest = await f.open('lira-ROOM-peer-first-0', invitationKey)
+    const [firstGuestOnServer] = await firstAccepted
+    for (let i = 1; i < 8; i++) await f.open(`lira-ROOM-peer-first-${i}`, invitationKey)
     expect(await f.connect('lira-ROOM-peer-over', invitationKey)).toMatchObject({ status: 429 })
 
-    for (let ip = 3; ip < 10; ip++) {
+    for (let ip = 3; ip < 9; ip++) {
       for (let i = 0; i < 8; i++) await f.open(`lira-ROOM-peer-${ip}-${i}`, invitationKey, `192.168.1.${ip}`)
     }
-    expect(await f.connect(hostId, registrationKey, '::1')).toMatchObject({ status: 503 })
-    const closed = once(connections[0], 'close')
-    connections[0].close()
+    for (let i = 0; i < 7; i++) await f.open(`lira-ROOM-peer-9-${i}`, invitationKey, '192.168.1.9')
+    expect(await f.connect('lira-ROOM-peer-extra', invitationKey, '192.168.1.10')).toMatchObject({ status: 503 })
+    expect(await f.connect('lira-ROOM-peer-local', invitationKey, '::1')).toMatchObject({ status: 503 })
+
+    const hostAccepted = once(f.webSocketServer, 'connection')
+    const host = await f.open(hostId, registrationKey, '::1')
+    const [hostOnServer] = await hostAccepted
+    expect(await f.connect('lira-OTHER-host', registrationKey, '::1')).toMatchObject({ status: 503 })
+    const hostClosed = once(hostOnServer, 'close')
+    host.close()
+    await hostClosed
+    await f.open(hostId, registrationKey, '::1')
+
+    const closed = once(firstGuestOnServer, 'close')
+    firstGuest.close()
     await closed
     const replacement = await f.open('lira-ROOM-peer-replacement', invitationKey)
     expect(replacement.readyState).toBe(WebSocket.OPEN)
   } finally {
     await f.close()
+  }
+})
+
+it('keeps a TCP slot for loopback within the global cap', () => {
+  const server = createServer()
+  // Drive connection admission in memory without running the HTTP parser.
+  server.removeAllListeners('connection')
+  const controller = startLocalSignalingServer((options, listening) => {
+    options.createWebSocketServer!({ server })
+    listening(server)
+    return server
+  }, { onReady: vi.fn(), onError: vi.fn(), keyForRoom: () => invitationKey, registrationKey })
+  const accept = (address: string) => {
+    const socket = new Socket()
+    Object.defineProperty(socket, 'remoteAddress', { value: address })
+    server.emit('connection', socket)
+    return socket
+  }
+  try {
+    for (let i = 0; i < 127; i++) expect(accept(`2001:db8::${i.toString(16)}`).destroyed).toBe(false)
+    expect(accept('192.0.2.10').destroyed).toBe(true)
+    expect(accept('::ffff:127.0.0.1').destroyed).toBe(false)
+    expect(accept('::1').destroyed).toBe(true)
+  } finally {
+    controller.close()
   }
 })
 
@@ -136,7 +177,6 @@ it('limits pending TCP connections and closes incomplete handshakes while keepin
       pending.push(once(socket, 'close'))
       await accepted
     }
-    expect(f.server.maxConnections).toBe(128)
     await pending[15]
     vi.advanceTimersByTime(5_000)
     await Promise.all(pending)

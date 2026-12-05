@@ -5,6 +5,27 @@ import { vi } from 'vitest'
 
 const { getLanAddresses, startLocalSignalingServer } = signaling
 
+it('gives an untracked address a bounded attempt window when the IP table is full', () => {
+  const limit = signaling.createAdmissionLimiter()
+  for (let index = 0; index < 1024; index++) {
+    expect(limit(`2001:db8::${index.toString(16)}`, 0)).toBe(0)
+  }
+
+  const newAddress = '192.0.2.10'
+  for (let attempt = 0; attempt < 10; attempt++) expect(limit(newAddress, 30_000)).toBe(0)
+  expect(limit(newAddress, 30_000)).toBe(60_000)
+  expect(limit(newAddress, 60_000)).toBe(30_000)
+  expect(limit(newAddress, 90_000)).toBe(0)
+})
+
+it('shares attempt windows across excess addresses instead of allocating a window per address', () => {
+  const limit = signaling.createAdmissionLimiter()
+  for (let index = 0; index < 1024; index++) limit(`2001:db8:1::${index.toString(16)}`, 0)
+
+  const excessAddresses = Array.from({ length: 10 * 1024 + 1 }, (_, index) => `2001:db8:2::${index.toString(16)}`)
+  expect(excessAddresses.some(address => limit(address, 0) === 60_000)).toBe(true)
+})
+
 it('admits LAN guests with the invitation key and reserves host registration for loopback', () => {
   const key = 'a'.repeat(64)
   const localKey = 'f'.repeat(64)
