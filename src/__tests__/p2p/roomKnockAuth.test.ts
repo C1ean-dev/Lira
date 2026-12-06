@@ -357,4 +357,162 @@ describe('ROOM_KNOCK_REQUEST / ROOM_KNOCK_RESPONSE authentication & abuse loggin
     expect(useMapStore.getState().mapData.zones[0].knockGrants).toEqual([aliceFp])
     expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ type: 'MAP_SYNC' }))
   })
+
+  it('records malformed roomControlProof packets on knock messages instead of dropping silently', async () => {
+    const hostEvil = await linkSessions(HOST, GUEST_EVIL)
+    const manager = new (PeerManager as any)()
+    const evilConn = { peer: GUEST_EVIL, open: true, send: vi.fn() }
+    Object.assign(manager, {
+      isHost: true,
+      peer: { id: HOST },
+      roomCode: 'ROOM42',
+      localIdentity: hostEvil.aIdentity,
+      connections: new Map([[GUEST_EVIL, evilConn]]),
+    })
+    manager.bindRoomControl(evilConn, hostEvil.aSession)
+
+    // Malformed proof on ROOM_KNOCK_REQUEST (fails envelopeSchema in parseNetworkMessage)
+    manager.handleNetworkMessage(
+      {
+        type: 'ROOM_KNOCK_REQUEST',
+        senderId: GUEST_EVIL,
+        timestamp: Date.now(),
+        payload: {
+          id: 'malformed-req-1',
+          zoneId: ZONE_ID,
+          zoneName: 'Sala Segura',
+          requesterId: GUEST_EVIL,
+          requesterName: 'Evil',
+          timestamp: Date.now(),
+        },
+        roomControlProof: { sequence: 0, signature: 'not-valid' },
+      },
+      GUEST_EVIL
+    )
+
+    // Malformed proof on ROOM_KNOCK_RESPONSE
+    manager.handleNetworkMessage(
+      {
+        type: 'ROOM_KNOCK_RESPONSE',
+        senderId: GUEST_EVIL,
+        timestamp: Date.now(),
+        payload: {
+          requestId: 'malformed-req-1',
+          zoneId: ZONE_ID,
+          requesterId: GUEST_EVIL,
+          approved: true,
+        },
+        roomControlProof: 'corrupt-proof',
+      },
+      GUEST_EVIL
+    )
+
+    const rejections = useSecurityStore.getState().knockRejections
+    expect(rejections).toHaveLength(2)
+    expect(rejections.map((r) => ({ type: r.messageType, reason: r.reason }))).toEqual([
+      { type: 'ROOM_KNOCK_REQUEST', reason: 'invalid_signature' },
+      { type: 'ROOM_KNOCK_RESPONSE', reason: 'invalid_signature' },
+    ])
+    expect(useSecurityStore.getState().alerts.some((a) => a.reason === 'knock_auth_rejected')).toBe(true)
+  })
+
+  it('does not raise a host security alert on a late-joining peer when receiving a host-relayed ROOM_KNOCK_RESPONSE', () => {
+    const lateJoinerId = 'lira-ROOM42-peer-late'
+    const hostFp = 'f'.repeat(64)
+    const lateKnocks = new RoomKnocks()
+    useGameStore.setState({
+      isHost: false,
+      connectionHostId: HOST,
+      localPlayer: { ...originalGame.localPlayer, id: lateJoinerId, name: 'LateJoiner', currentZoneId: null },
+    })
+
+    // Host relays an authenticated ROOM_KNOCK_RESPONSE for Alice's knock (which happened before LateJoiner joined)
+    processNetworkMessage(
+      {
+        type: 'ROOM_KNOCK_RESPONSE',
+        senderId: HOST,
+        timestamp: Date.now(),
+        payload: { requestId: 'pre-join-knock', zoneId: ZONE_ID, requesterId: GUEST_A, approved: true },
+      },
+      HOST,
+      false,
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      lateJoinerId,
+      undefined,
+      undefined,
+      { knocks: lateKnocks, fingerprint: hostFp }
+    )
+
+    expect(useSecurityStore.getState().knockRejections).toHaveLength(0)
+    expect(useSecurityStore.getState().alerts).toHaveLength(0)
+
+    // However, an unsolicited ROOM_KNOCK_RESPONSE targeting the local peer itself IS still recorded
+    processNetworkMessage(
+      {
+        type: 'ROOM_KNOCK_RESPONSE',
+        senderId: HOST,
+        timestamp: Date.now(),
+        payload: { requestId: 'unsolicited-for-me', zoneId: ZONE_ID, requesterId: lateJoinerId, approved: true },
+      },
+      HOST,
+      false,
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      lateJoinerId,
+      undefined,
+      undefined,
+      { knocks: lateKnocks, fingerprint: hostFp }
+    )
+    expect(useSecurityStore.getState().knockRejections.at(-1)?.reason).toBe('unbound_knock_response')
+
+    // And a replayed/already-answered ROOM_KNOCK_RESPONSE on a guest who DID see the request IS still recorded
+    lateKnocks.add({
+      id: 'seen-knock',
+      zoneId: ZONE_ID,
+      zoneName: 'Sala Segura',
+      requesterId: GUEST_A,
+      requesterName: 'Alice',
+      timestamp: Date.now(),
+    })
+    processNetworkMessage(
+      {
+        type: 'ROOM_KNOCK_RESPONSE',
+        senderId: HOST,
+        timestamp: Date.now(),
+        payload: { requestId: 'seen-knock', zoneId: ZONE_ID, requesterId: GUEST_A, approved: true },
+      },
+      HOST,
+      false,
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      lateJoinerId,
+      undefined,
+      undefined,
+      { knocks: lateKnocks, fingerprint: hostFp }
+    )
+    const countBeforeReplay = useSecurityStore.getState().knockRejections.length
+    processNetworkMessage(
+      {
+        type: 'ROOM_KNOCK_RESPONSE',
+        senderId: HOST,
+        timestamp: Date.now(),
+        payload: { requestId: 'seen-knock', zoneId: ZONE_ID, requesterId: GUEST_A, approved: true },
+      },
+      HOST,
+      false,
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      lateJoinerId,
+      undefined,
+      undefined,
+      { knocks: lateKnocks, fingerprint: hostFp }
+    )
+    expect(useSecurityStore.getState().knockRejections).toHaveLength(countBeforeReplay + 1)
+    expect(useSecurityStore.getState().knockRejections.at(-1)?.reason).toBe('unbound_knock_response')
+  })
 })

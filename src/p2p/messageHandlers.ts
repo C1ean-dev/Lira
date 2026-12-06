@@ -1149,16 +1149,21 @@ export function processNetworkMessage(
           return
         }
       }
-      if (!roomControl.knocks.answer(msg.payload, fingerprint)) {
-        recordRejectedKnockAttempt({
-          peerId,
-          messageType: 'ROOM_KNOCK_RESPONSE',
-          reason: 'unbound_knock_response',
-          detail: `Resposta de knock não corresponde a pedido pendente válido (${requestId}).`,
-          zoneId,
-          requesterId,
-          requestId,
-        })
+      const answerStatus = roomControl.knocks.answerStatus(msg.payload, fingerprint)
+      if (answerStatus !== 'ok') {
+        const isLocalRequester = state.localPlayer.id === requesterId || (Boolean(myPeerId) && myPeerId === requesterId)
+        // Late-joining peers receive host-relayed responses for knocks sent before they joined.
+        if (isHost || isLocalRequester || answerStatus !== 'not_found') {
+          recordRejectedKnockAttempt({
+            peerId,
+            messageType: 'ROOM_KNOCK_RESPONSE',
+            reason: 'unbound_knock_response',
+            detail: `Resposta de knock não corresponde a pedido pendente válido (${requestId}: ${answerStatus}).`,
+            zoneId,
+            requesterId,
+            requestId,
+          })
+        }
         return
       }
       if (approved && fingerprint) {

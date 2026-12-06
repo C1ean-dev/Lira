@@ -20,6 +20,7 @@ import {
   isKnockMessage,
   isRoomControl,
   KNOCK_LIFETIME_MS,
+  recordMalformedKnockAttempt,
   recordRejectedKnockAttempt,
   RoomControlChannel,
   RoomKnocks,
@@ -2986,7 +2987,10 @@ export class PeerManager {
       const descriptor = raw && typeof raw === 'object' ? Object.getOwnPropertyDescriptor(raw, 'type') : undefined
       if (typeof descriptor?.value === 'string') type = descriptor.value.slice(0, 40)
       const msg = parseNetworkMessage(raw)
-      if (!msg) throw new Error('Invalid network message')
+      if (!msg) {
+        recordMalformedKnockAttempt(raw, peerId)
+        throw new Error('Invalid network message')
+      }
       if (isRoomControl(msg.type) && !msg.roomControlProof) {
         if (isKnockMessage(msg)) {
           recordRejectedKnockAttempt({

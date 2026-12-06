@@ -3,6 +3,7 @@ import type { EstablishedE2EESession } from '../crypto/sessionManager'
 import { useSecurityStore } from '../store/useSecurityStore'
 import type { RoomKnockRequest } from '../types/game'
 import type { NetworkMessage, NetworkMessageType } from '../types/p2p'
+import { roomControlProofSchema } from '../validation/schemas'
 import { diagLog } from '../utils/diagnosticLogger'
 import { omitUndefinedFields } from './wireData'
 
@@ -56,6 +57,8 @@ export class RoomControlChannel {
 
 export const KNOCK_LIFETIME_MS = 120_000
 
+export type KnockAnswerStatus = 'ok' | 'not_found' | 'already_answered' | 'expired' | 'mismatch'
+
 export class RoomKnocks {
   private requests = new Map<string, { request: RoomKnockRequest; fingerprint?: string; expiresAt: number; answered: boolean }>()
 
@@ -70,12 +73,23 @@ export class RoomKnocks {
     return true
   }
 
-  answer({ requestId, zoneId, requesterId }: NetworkMessage<'ROOM_KNOCK_RESPONSE'>['payload'], fingerprint?: string): boolean {
+  answerStatus(
+    { requestId, zoneId, requesterId }: NetworkMessage<'ROOM_KNOCK_RESPONSE'>['payload'],
+    fingerprint?: string
+  ): KnockAnswerStatus {
     const entry = this.requests.get(requestId)
-    if (!entry || entry.answered || entry.expiresAt <= Date.now() ||
-      entry.request.zoneId !== zoneId || entry.request.requesterId !== requesterId || entry.fingerprint !== fingerprint) return false
+    if (!entry) return 'not_found'
+    if (entry.answered) return 'already_answered'
+    if (entry.expiresAt <= Date.now()) return 'expired'
+    if (entry.request.zoneId !== zoneId || entry.request.requesterId !== requesterId || entry.fingerprint !== fingerprint) {
+      return 'mismatch'
+    }
     entry.answered = true
-    return true
+    return 'ok'
+  }
+
+  answer(payload: NetworkMessage<'ROOM_KNOCK_RESPONSE'>['payload'], fingerprint?: string): boolean {
+    return this.answerStatus(payload, fingerprint) === 'ok'
   }
 
   cancelZone(zoneId: string) {
@@ -146,5 +160,46 @@ export function recordRejectedKnockAttempt(params: {
     peerId,
     reason: 'knock_auth_rejected',
     message: `Mensagem ${params.messageType} rejeitada de ${peerId}: ${params.detail}`,
+  })
+}
+
+export function recordMalformedKnockAttempt(raw: unknown, peerId: string) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
+  const record = raw as Record<string, unknown>
+  const messageType = record.type
+  if (messageType !== 'ROOM_KNOCK_REQUEST' && messageType !== 'ROOM_KNOCK_RESPONSE') return
+
+  const payload =
+    record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
+      ? (record.payload as Record<string, unknown>)
+      : undefined
+  const zoneId = typeof payload?.zoneId === 'string' ? payload.zoneId : undefined
+  const requesterId = typeof payload?.requesterId === 'string' ? payload.requesterId : undefined
+  const requestId =
+    messageType === 'ROOM_KNOCK_REQUEST'
+      ? (typeof payload?.id === 'string' ? payload.id : undefined)
+      : (typeof payload?.requestId === 'string' ? payload.requestId : undefined)
+
+  const hasProof = 'roomControlProof' in record && record.roomControlProof !== undefined
+  const proofValid = hasProof && roomControlProofSchema.safeParse(record.roomControlProof).success
+  const reason: KnockRejectReason = !hasProof
+    ? 'missing_signature'
+    : !proofValid
+      ? 'invalid_signature'
+      : 'unverified_context'
+  const detail = !hasProof
+    ? 'Mensagem de knock malformada e sem assinatura E2EE (roomControlProof).'
+    : !proofValid
+      ? 'Prova criptográfica (roomControlProof) malformada na mensagem de knock.'
+      : 'Envelope ou payload de knock malformado.'
+
+  recordRejectedKnockAttempt({
+    peerId,
+    messageType,
+    reason,
+    detail,
+    zoneId,
+    requesterId,
+    requestId,
   })
 }
