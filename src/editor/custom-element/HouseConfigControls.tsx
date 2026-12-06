@@ -180,7 +180,8 @@ export const HouseConfigControls: React.FC<Props> = ({
                   )
                 }
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+                    e.preventDefault()
                     commitDimension(
                       widthText,
                       width,
@@ -225,7 +226,8 @@ export const HouseConfigControls: React.FC<Props> = ({
                   )
                 }
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+                    e.preventDefault()
                     commitDimension(
                       heightText,
                       height,

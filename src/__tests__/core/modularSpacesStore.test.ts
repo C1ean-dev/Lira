@@ -118,6 +118,91 @@ describe('modular spaces store (lazy load, per-space save, export/import)', () =
     expect(setItem).not.toHaveBeenCalledWith('lira_saved_spaces', expect.anything())
   })
 
+  it('reopens created, edited, and duplicated spaces after a restart', async () => {
+    const legacy: SpaceSummary = {
+      id: 'space-legacy', roomCode: 'LEGACY', name: 'Sala antiga', createdAt: 1, updatedAt: 1,
+      zonesCount: 1, furnitureCount: 0,
+    }
+    const workspace = createEmptyWorkspace()
+    const legacyZone = { id: 'z-legacy', name: 'Diretoria', color: '#fff', x: 2, y: 2, width: 4, height: 4 }
+    const summaries = new Map([[legacy.id, legacy]])
+    const files = new Map([[legacy.id, JSON.stringify({
+      ...workspace, id: undefined, zones: [{ ...legacyZone, welcomeMessage: null }],
+    })]])
+    vi.stubGlobal('window', {
+      localStorage: { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() },
+      addEventListener: vi.fn(),
+      electronAPI: {
+        spacesList: vi.fn(async () => ({ version: 1, spaces: [...summaries.values()] })),
+        spacesLoadMap: vi.fn(async (id: string) => files.has(id) ? JSON.parse(files.get(id)!) : null),
+        spacesSave: vi.fn(async (summary: SpaceSummary, map: StoredMapData) => {
+          summaries.set(summary.id, summary)
+          files.set(summary.id, JSON.stringify(map))
+          return summary
+        }),
+        spacesUpdateMeta: vi.fn(),
+        spacesDelete: vi.fn(),
+      },
+    })
+
+    const { initializeSavedSpaces, useSavedSpacesStore, flushPendingSpaceSaves } = await import('../../store/useSavedSpacesStore')
+    await initializeSavedSpaces()
+    const store = useSavedSpacesStore.getState()
+    const furniture = { id: 'chair', defId: 'chair_office', x: 2, y: 3, tintColor: undefined }
+    const input = { ...workspace, furniture: [furniture] }
+    const created = store.createSavedSpace('Sala nova', input)
+    const currentCopy = store.duplicateSavedSpace(created.id)!
+    input.furniture[0].x = 5
+    expect(created.mapData.furniture[0].x).toBe(2)
+    expect(currentCopy.mapData.furniture[0]).not.toBe(created.mapData.furniture[0])
+
+    store.saveCurrentMapToSpace(created.id, input)
+    input.furniture[0].x = 9
+    await flushPendingSpaceSaves()
+    expect(JSON.parse(files.get(created.id)!).furniture).toStrictEqual([{ id: 'chair', defId: 'chair_office', x: 5, y: 3 }])
+
+    expect(useSavedSpacesStore.getState().getSpaceById(legacy.id)?.mapLoaded).toBe(false)
+    const legacyCopy = store.duplicateSavedSpace(legacy.id)!
+    await vi.waitFor(() => expect(files.has(legacyCopy.id)).toBe(true))
+
+    vi.resetModules()
+    const reopened = await import('../../store/useSavedSpacesStore')
+    await reopened.initializeSavedSpaces()
+    const { loadSpaceMap } = reopened.useSavedSpacesStore.getState()
+    for (const [id, x] of [[created.id, 5], [currentCopy.id, 2]] as const) {
+      expect((await loadSpaceMap(id))?.furniture[0]).toMatchObject({ id: 'chair', x, y: 3 })
+    }
+    for (const id of [legacy.id, legacyCopy.id]) {
+      const map = await loadSpaceMap(id)
+      expect(map?.id).toBe('custom_map')
+      expect(map?.zones[0]).toMatchObject(legacyZone)
+      expect(map?.zones[0].welcomeMessage).toBeUndefined()
+    }
+  })
+
+  it('omits undefined furniture fields in the uncompressed IndexedDB record', async () => {
+    await import('fake-indexeddb/auto')
+    const { IDBFactory } = await import('fake-indexeddb')
+    vi.stubGlobal('indexedDB', new IDBFactory())
+    vi.stubGlobal('CompressionStream', undefined)
+    vi.stubGlobal('window', {
+      localStorage: { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() },
+      addEventListener: vi.fn(),
+    })
+
+    const { createIndexedDbSpacesAdapter } = await import('../../services/spacesStorage')
+    const adapter = createIndexedDbSpacesAdapter()!
+    const { initializeSavedSpaces, useSavedSpacesStore } = await import('../../store/useSavedSpacesStore')
+    await initializeSavedSpaces()
+
+    const furniture = { id: 'chair', defId: 'chair_office', x: 2, y: 3 }
+    const created = useSavedSpacesStore.getState().createSavedSpace('Sala IndexedDB', {
+      ...createEmptyWorkspace(), furniture: [{ ...furniture, tintColor: undefined }],
+    })
+    await vi.waitFor(async () => expect(await adapter.loadMap(created.id)).not.toBeNull())
+    expect((await adapter.loadMap(created.id))?.furniture).toStrictEqual([furniture])
+  })
+
   it('exports a single space bundle and imports both single bundles and legacy nativeSpaces.json arrays', async () => {
     vi.resetModules()
     const summary: SpaceSummary = {

@@ -140,8 +140,12 @@ export const FurnitureTab: React.FC<Props> = ({
               autoFocus
               className="px-2 py-0.5 bg-transparent text-xs font-mono text-lira-ink focus:outline-none w-24"
               onKeyDown={(e) => {
-                if (e.key === 'Enter') handleSaveCategory()
-                else if (e.key === 'Escape') setIsAddingCategory(false)
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+                  e.preventDefault()
+                  handleSaveCategory()
+                } else if (e.key === 'Escape') {
+                  setIsAddingCategory(false)
+                }
               }}
             />
             <button

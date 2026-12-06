@@ -4,6 +4,12 @@ import { generateUUID } from '../../utils/uuid'
 import type { CustomAsset, PreservedDrawingRaster } from '../../types/customAsset'
 import type { Direction } from '../../types/game'
 export interface PixelLayerEdit { dataUrl: string; width: number; height: number; bounds?: TrimBounds; preservedRaster?: PreservedDrawingRaster }
+
+export function cloneCompositeLayers(layers: CompositeLayer[]): CompositeLayer[] {
+  if (typeof structuredClone === 'function') return structuredClone(layers)
+  return JSON.parse(JSON.stringify(layers))
+}
+
 export function applyPixelLayer(layers: CompositeLayer[], selectedId: string | null, edit: PixelLayerEdit, boardWidth: number, boardHeight: number): CompositeLayer[] {
   const selected = layers.find(layer => layer.id === selectedId)
   if (!selected) return [...layers, { id: selectedId || generateUUID(), clipId: generateUUID(), name: 'Desenho', dataUrl: edit.dataUrl,

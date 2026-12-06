@@ -1,6 +1,6 @@
 import { resizeDrawingLayer } from './custom-element/resizeDrawingLayer'
 import { AssetDrawingStudio } from './custom-element/AssetDrawingStudio'
-import { applyPixelLayer, frameLayersWithActiveEdits, hydrateStudioFrames, type PixelLayerEdit } from './custom-element/assetStudioDraft'
+import { applyPixelLayer, cloneCompositeLayers, frameLayersWithActiveEdits, hydrateStudioFrames, type PixelLayerEdit } from './custom-element/assetStudioDraft'
 import { generateUUID } from '../utils/uuid'
 import { setRasterImageSource } from '../utils/rasterImageSource'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/Dialog'
@@ -180,7 +180,7 @@ export const CustomElementModal: React.FC = () => {
     if (newDir === activeDirection) return
     drawRevision.current++
 
-    const currentBoardLayers = JSON.parse(JSON.stringify(compositeLayers))
+    const currentBoardLayers = cloneCompositeLayers(compositeLayers)
     let currentFrameList = [...frames]
     const currentFrameLayers = frameLayersWithActiveEdits(frameLayerStates, selectedFrameIdx, compositeLayers)
 
@@ -270,7 +270,7 @@ export const CustomElementModal: React.FC = () => {
     setSelectedFrameIdx(nextFrames.length > 0 ? 0 : null)
 
     if (nextLayers.length > 0 && nextLayers[0]?.length > 0) {
-      setCompositeLayers(JSON.parse(JSON.stringify(nextLayers[0])))
+      setCompositeLayers(cloneCompositeLayers(nextLayers[0]))
       setSelectedLayerId(nextLayers[0][0]?.id || null)
     } else {
       setCompositeLayers([])
@@ -1558,7 +1558,7 @@ export const CustomElementModal: React.FC = () => {
     })
 
     const dataUrl = offscreen.toDataURL('image/png')
-    const layersClone = JSON.parse(JSON.stringify(compositeLayers))
+    const layersClone = cloneCompositeLayers(compositeLayers)
 
     setFrames((prev) => [...prev, dataUrl])
     setFrameLayerStates((prev) => [...prev, layersClone])
@@ -1762,7 +1762,7 @@ export const CustomElementModal: React.FC = () => {
     if (elementType === 'furniture') {
       const directions: Direction[] = ['down', 'left', 'up', 'right']
 
-      const currentActiveBoardLayers = JSON.parse(JSON.stringify(compositeLayers))
+      const currentActiveBoardLayers = cloneCompositeLayers(compositeLayers)
       const currentActiveFrameLayers = frameLayersWithActiveEdits(frameLayerStates, selectedFrameIdx, compositeLayers)
       const currentActiveFrames = [...frames]
 
@@ -1875,7 +1875,7 @@ export const CustomElementModal: React.FC = () => {
         )
         if (baked) {
           finalFrames = [baked]
-          finalFrameLayers = [JSON.parse(JSON.stringify(compositeLayers))]
+          finalFrameLayers = [cloneCompositeLayers(compositeLayers)]
         }
       } else {
         const processed = getProcessedSelectionCanvas()

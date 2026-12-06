@@ -2011,7 +2011,8 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
                     }}
                     onBlur={handleDimensionsBlur}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+                        e.preventDefault()
                         handleApplyDimensions()
                         e.currentTarget.blur()
                       }
@@ -2031,7 +2032,8 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
                     }}
                     onBlur={handleDimensionsBlur}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+                        e.preventDefault()
                         handleApplyDimensions()
                         e.currentTarget.blur()
                       }
@@ -2054,7 +2056,8 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
                     onChange={(event) => handleTamanhoInput('width', event.target.value)}
                     onBlur={handleApplyTamanho}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+                        e.preventDefault()
                         handleApplyTamanho()
                         e.currentTarget.blur()
                       }
@@ -2071,7 +2074,8 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
                     onChange={(event) => handleTamanhoInput('height', event.target.value)}
                     onBlur={handleApplyTamanho}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+                        e.preventDefault()
                         handleApplyTamanho()
                         e.currentTarget.blur()
                       }

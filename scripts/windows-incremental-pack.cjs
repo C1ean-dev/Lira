@@ -541,7 +541,7 @@ async function buildIncrementalReleaseArtifacts({
     headerRecord = await appendPreparedToPack(packState, `asar-header:${asarLayout.headerHash}`, preparedHeader)
     codeTierPackBytes += headerRecord.PackLength
 
-    const orderedBlocks = [...asarLayout.blocks].sort((a, b) => a.tier - b.tier || a.offset - b.offset)
+    const orderedBlocks = asarLayout.blocks.toSorted((a, b) => a.tier - b.tier || a.offset - b.offset)
     const blockLocations = new Map()
     const asarHandle = await fsp.open(asarPath, 'r')
     const blockBatchSize = Math.max(8, concurrency * 2)
