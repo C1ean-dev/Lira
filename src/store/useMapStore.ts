@@ -1104,6 +1104,10 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
 
     if (zone.authorizedPeers && zone.authorizedPeers.includes(peerId)) return true
     if (playerName && zone.authorizedPeers && zone.authorizedPeers.includes(playerName)) return true
+    if (zone.knockGrants?.length) {
+      const fingerprint = PeerManager.getInstance().getRoomControlFingerprint?.(peerId)
+      if (fingerprint && zone.knockGrants.includes(fingerprint)) return true
+    }
 
     if (playerName) {
       if (zone.admins && zone.admins.includes(playerName)) return true
@@ -1126,7 +1130,8 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
 
   checkAndUnlockEmptyZones: () => {
     const { mapData } = get()
-    const { localPlayer, remotePlayers } = useGameStore.getState()
+    const { localPlayer, remotePlayers, connectionHostId, roomId, isHost } = useGameStore.getState()
+    if ((connectionHostId || roomId) && !isHost) return
     const allPlayers = [localPlayer, ...Object.values(remotePlayers)]
 
     let changed = false
@@ -1153,7 +1158,7 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
           if (occupants.length === 0) {
             changed = true
             intChanged = true
-            PeerManager.getInstance().sendRoomLockToggle(zone.id, false)
+            PeerManager.getInstance().sendRoomLockToggle(zone.id, false, houseId)
             return { ...zone, isLocked: false }
           }
           return zone

@@ -13,7 +13,12 @@ const { TestPeer } = vi.hoisted(() => {
   class Conn extends Events {
     open = false
     sent: any[] = []
-    constructor(readonly provider: any, readonly peer: string, readonly connectionId: string, readonly metadata: any) { super() }
+    peerConnection = new EventTarget()
+    constructor(readonly provider: any, readonly peer: string, readonly connectionId: string, readonly metadata: any) {
+      super()
+      const description = (id: string) => ({ sdp: `a=fingerprint:sha-256 ${id.endsWith('-host') ? 'AA:AA' : 'BB:BB'}` })
+      Object.assign(this.peerConnection, { localDescription: description(provider.id), remoteDescription: description(peer) })
+    }
     send(value: any) {
       this.sent.push(value)
       queueMicrotask(() => peers.get(this.peer)?.links.get(this.connectionId)?.emit('data', value))
@@ -66,6 +71,8 @@ import { PeerManager } from '../../p2p/PeerManager'
 import { useGameStore } from '../../store/useGameStore'
 import { decodeAllInvite, decodeDirectInvite, encodeDirectInvite, type DirectInvite } from '../../p2p/directInvite'
 import { loadCloudflareIceServers } from '../../p2p/cloudflareTurn'
+import { createEphemeralIdentityForTests } from '../../crypto/identityStore'
+import { E2EESessionManager } from '../../crypto/sessionManager'
 
 class Channel extends EventTarget {
   readyState = 'connecting'
@@ -122,6 +129,11 @@ afterEach(() => {
 })
 
 it('connects two room managers by offer/answer, synchronizes room data and uses no signaling server', async () => {
+  for (const manager of [host, guest]) {
+    const identity = await createEphemeralIdentityForTests()
+    ;(manager as any).localIdentity = identity
+    ;(manager as any).e2eeSessions = new E2EESessionManager(async () => identity)
+  }
   await host.createRoom('ROOM', { ...original.localPlayer, name: 'Host' }, { connectionMode: 'direct' })
   const offer = await host.createDirectInvite()
   const result = await guest.prepareDirectJoin(offer, { ...original.localPlayer, name: 'Guest' })
@@ -132,7 +144,8 @@ it('connects two room managers by offer/answer, synchronizes room data and uses 
   const guestId = decodeDirectInvite(offer).guest
   expect((host as any).connections.get(guestId).open).toBe(true)
   expect((guest as any).connections.get('lira-ROOM-host').open).toBe(true)
-  expect((host as any).connections.get(guestId).sent).toContainEqual(expect.objectContaining({ type: 'MAP_SYNC' }))
+  await vi.waitFor(() => expect((host as any).connections.get(guestId).sent).toContainEqual(
+    expect.objectContaining({ type: 'MAP_SYNC', roomControlProof: expect.any(Object) })))
   expect(TestPeer.networkAttempts).toBe(0)
 })
 

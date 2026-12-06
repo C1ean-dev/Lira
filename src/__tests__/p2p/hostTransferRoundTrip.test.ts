@@ -172,6 +172,7 @@ function renderer(id: string, isHost: boolean) {
       peer: new Peer(id), roomCode: 'TEST', isHost, isIntentionalDisconnect: false,
       manualConnections: new Set(), manualGeneration: 0,
       connections: new Map(), mediaCalls: new Map(), peerLastSeen: new Map(), pendingHeartbeats: new Map(),
+      roomControlChannels: new WeakMap(),
       liveVoiceCalls: new Map(), incomingLiveVoiceCalls: new Map(), liveVoiceRetryTimers: new Map(),
       liveVoiceReadyTimers: new Map(), liveVoiceRetryCounts: new Map(), pendingZoneCalls: new Map(),
       zoneCallTimer: null, heartbeatInterval: null, staleCheckInterval: null, hostRecovery: null,
@@ -182,6 +183,16 @@ function renderer(id: string, isHost: boolean) {
     })
     vi.spyOn(actor.manager, 'checkZoneCallEligibility').mockImplementation(() => {})
     vi.spyOn(actor.manager, 'endMediaCallWithPeer').mockImplementation(() => {})
+    // This simulator tests signaling and handoff timing. Cryptographic checks are covered in roomControl.test.ts.
+    vi.spyOn(actor.manager, 'sendRoomControl').mockImplementation((conn: any, msg: any) => {
+      if (msg.type === 'HOST_TRANSFER') conn.send(msg)
+      return true
+    })
+    const receive = actor.manager.handleNetworkMessage.bind(actor.manager)
+    vi.spyOn(actor.manager, 'handleNetworkMessage').mockImplementation((msg: any, peerId: any) => {
+      if (msg.type === 'HOST_TRANSFER') actor.manager.handleHostTransfer(msg, peerId)
+      else receive(msg, peerId)
+    })
     actor.manager.setupPeerListeners()
     actor.manager.startHeartbeat()
   })

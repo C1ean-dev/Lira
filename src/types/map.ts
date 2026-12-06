@@ -68,8 +68,10 @@ export interface PrivateZone {
   wallType?: WallType | string
 
   admins?: string[]
+  moderatorIdentities?: Record<string, string>
   members?: string[]
   authorizedPeers?: string[]
+  knockGrants?: string[]
   isLocked?: boolean
   allowKnock?: boolean
   welcomeMessage?: string
