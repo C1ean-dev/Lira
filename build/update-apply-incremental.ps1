@@ -10,7 +10,8 @@ param(
   [switch]$SilentBoot,
   [switch]$ForceKill,
   [switch]$RestoreBackup,
-  [string]$TargetVersion = ''
+  [string]$TargetVersion = '',
+  [string]$ExpectedManifestHash = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -99,13 +100,15 @@ function Update-UninstallDisplayVersion([string]$InstallRoot, [string]$Version) 
   }
 }
 
-function Invoke-RecoveryAction([string]$ActionName, [string]$Payload = '') {
+function Invoke-RecoveryAction([string]$ActionName, [string]$Payload = '', [string]$ManifestHash = '', [string]$ExpectedVersion = '') {
   $recoveryParams = @{
     Action = $ActionName
     InstallDir = $installPath
     UserDataDir = $userDataPath
   }
   if ($Payload) { $recoveryParams.PayloadDir = $Payload }
+  if ($ManifestHash) { $recoveryParams.ExpectedManifestHash = $ManifestHash }
+  if ($ExpectedVersion) { $recoveryParams.TargetVersion = $ExpectedVersion }
   & $recoveryScript @recoveryParams
 }
 
@@ -130,6 +133,9 @@ try {
 
   if (-not $RestoreBackup -and -not (Test-Path -LiteralPath $payloadPath -PathType Container)) {
     throw "Staged payload directory not found: $payloadPath"
+  }
+  if (-not $RestoreBackup -and $ExpectedManifestHash -notmatch '^[a-fA-F0-9]{64}$') {
+    throw 'Missing or invalid expected manifest hash for incremental update.'
   }
 
   # Publish active applier lock so a concurrent user click can request launch-after-update instead of racing.
@@ -190,7 +196,7 @@ try {
     Invoke-RecoveryAction 'Restore'
   }
 
-  Invoke-RecoveryAction 'SparseDeltaUpdate' $payloadPath
+  Invoke-RecoveryAction 'SparseDeltaUpdate' $payloadPath $ExpectedManifestHash $TargetVersion
   Invoke-RecoveryAction 'Commit'
   $applied = $true
 

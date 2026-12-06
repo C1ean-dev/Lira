@@ -121,7 +121,7 @@ describe('reconnecting a room after an internet outage', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(create).toHaveBeenCalledExactlyOnceWith('ROOM', useGameStore.getState().localPlayer, {
       roomName: 'Minha sala', roomDescription: 'Descrição', isPublic: true, maxPlayers: 12, color: '#123456',
-    }, 0)
+    }, 0, 0, true)
   })
 
   it('rejoins as a client when the signaling peer is open but the host connection is gone', async () => {

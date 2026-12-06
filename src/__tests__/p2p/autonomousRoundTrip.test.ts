@@ -72,6 +72,7 @@ import { useGameStore } from '../../store/useGameStore'
 import { decodeAllInvite, decodeDirectInvite, encodeDirectInvite, type DirectInvite } from '../../p2p/directInvite'
 import { loadCloudflareIceServers } from '../../p2p/cloudflareTurn'
 import { createEphemeralIdentityForTests } from '../../crypto/identityStore'
+import { createRoomOwnerProof } from '../../p2p/hostTransferAuth'
 import { E2EESessionManager } from '../../crypto/sessionManager'
 
 class Channel extends EventTarget {
@@ -155,15 +156,41 @@ it('automatically creates a direct room when constructing every server transport
   expect(TestPeer.networkAttempts).toBe(3)
 })
 
+it('preserves the creator identity when a successor host recreates its signaling connection', async () => {
+  const creator = await createEphemeralIdentityForTests()
+  const proof = await createRoomOwnerProof('ROOM', creator)
+  await host.createRoom('ROOM', original.localPlayer, { connectionMode: 'direct' })
+  const manager = host as any
+  const oldPeer = manager.peer
+  manager.roomOwnerProof = proof
+  manager.roomOwnerProofPending = null
+  manager.currentSignalingTier = 'render'
+  useGameStore.setState(state => ({ isOwner: false, localPlayer: { ...state.localPlayer, isOwner: false } }))
+
+  oldPeer.destroy()
+  host.reconnect()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(manager.peer).not.toBe(oldPeer)
+  expect(useGameStore.getState()).toMatchObject({ isConnected: true, isHost: true, isOwner: false })
+  const invite = decodeAllInvite(await host.createAllInvite())
+  expect(invite.ownerKeyFp).toBe(creator.fingerprint)
+  expect(invite.hostKeyFp).toBe(host.getRoomHostKeyFp())
+  expect(invite.hostKeyFp).not.toBe(invite.ownerKeyFp)
+})
+
 it('keeps a copied complete invitation usable after opening and closing the manual invitation panel', async () => {
   await host.createRoom('ROOM', original.localPlayer, { connectionMode: 'direct' })
   const first = decodeAllInvite(await host.createAllInvite())
   const second = decodeAllInvite(await host.createAllInvite())
+  expect(first.ownerKeyFp).toBe(host.getRoomHostKeyFp())
+  expect(first.direct?.ownerKeyFp).toBe(first.ownerKeyFp)
   expect(first.direct?.session).not.toBe(second.direct?.session)
   await host.createDirectInvite()
   host.cancelDirectInvite()
   const offer = await guest.joinAllInvite(first, original.localPlayer)
+  expect(decodeDirectInvite(offer!).ownerKeyFp).toBe(first.ownerKeyFp)
   const result = await guest.prepareDirectJoin(offer!, original.localPlayer)
+  expect((guest as any).expectedOwnerKeyFp).toBe(first.ownerKeyFp)
   await host.acceptDirectAnswer(result.answer)
   await vi.advanceTimersByTimeAsync(0)
   await expect(result.connected).resolves.toBeUndefined()
