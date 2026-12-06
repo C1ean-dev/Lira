@@ -41,9 +41,8 @@ function Assert-DeltaFiles($Files) {
   }
 }
 
-function Read-DeltaManifest([string]$Root) {
-  $file = Get-DeltaPath $Root $deltaManifestName
-  $manifest = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+function ConvertFrom-DeltaManifestJson([string]$JsonText) {
+  $manifest = $JsonText | ConvertFrom-Json
   if ($manifest.FormatVersion -ne 1 -or [string]::IsNullOrWhiteSpace($manifest.Version) -or @($manifest.Files).Count -eq 0) { throw 'Invalid application manifest.' }
   Assert-DeltaFiles $manifest.Files
   foreach ($name in $deltaMetadataNames) {
@@ -53,6 +52,11 @@ function Read-DeltaManifest([string]$Root) {
     if (@($manifest.Files | Where-Object { $_.Name -eq $required }).Count -ne 1) { throw 'Missing application entry point.' }
   }
   return $manifest
+}
+
+function Read-DeltaManifest([string]$Root) {
+  $file = Get-DeltaPath $Root $deltaManifestName
+  return ConvertFrom-DeltaManifestJson (Get-Content -LiteralPath $file -Raw -Encoding UTF8)
 }
 
 function Get-DeltaDescriptor([string]$Root, [string]$Name) {
@@ -344,7 +348,7 @@ function Invoke-DeltaUpdate([string]$PayloadRoot) {
   Apply-Delta $PayloadRoot -VerifiedPayload $prepared.Incoming -SkipBackupHash
 }
 
-function Invoke-SparseDeltaUpdate([string]$PayloadRoot) {
+function Invoke-SparseDeltaUpdate([string]$PayloadRoot, [string]$ExpectedManifestHash = '', [string]$TargetVersion = '') {
   if (Test-Path -LiteralPath $pendingPath) { throw 'An unfinished update must be recovered first.' }
   $PayloadRoot = Get-ManagedPath $PayloadRoot
   foreach ($managed in $managedTrees) {
@@ -356,7 +360,26 @@ function Invoke-SparseDeltaUpdate([string]$PayloadRoot) {
   if (Test-Path -LiteralPath $progressPath) { Remove-Item -LiteralPath $progressPath -Force }
   Report-Progress 'Preparando atualizacao incremental' $true
 
-  $incomingManifest = Read-DeltaManifest $PayloadRoot
+  $manifestPath = Get-DeltaPath $PayloadRoot $deltaManifestName
+  $manifestBytes = [IO.File]::ReadAllBytes($manifestPath)
+  $sha256 = [Security.Cryptography.SHA256]::Create()
+  try {
+    $manifestHash = [BitConverter]::ToString($sha256.ComputeHash($manifestBytes)).Replace('-', '')
+  } finally { $sha256.Dispose() }
+  if ($ExpectedManifestHash) {
+    if ($ExpectedManifestHash -notmatch '^[a-fA-F0-9]{64}$' -or
+        -not [string]::Equals($manifestHash, $ExpectedManifestHash, [StringComparison]::OrdinalIgnoreCase)) {
+      throw 'Staged update manifest does not match the signed expected hash.'
+    }
+  }
+  $incomingManifest = ConvertFrom-DeltaManifestJson ([Text.UTF8Encoding]::new($false, $true).GetString($manifestBytes))
+  if ($TargetVersion) {
+    $cleanTarget = $TargetVersion.Trim().TrimStart('v', 'V')
+    $cleanManifestVer = ([string]$incomingManifest.Version).Trim().TrimStart('v', 'V')
+    if ($cleanTarget -and $cleanManifestVer -ne $cleanTarget) {
+      throw "Staged update version mismatch (expected $cleanTarget, got $cleanManifestVer)."
+    }
+  }
   $previous = Read-DeltaManifest $installPath
   $old = @{}; foreach ($file in $previous.Files) { $old[$file.Name] = $file }
   foreach ($name in $deltaMetadataNames) {
@@ -379,7 +402,7 @@ function Invoke-SparseDeltaUpdate([string]$PayloadRoot) {
 
   # Verify SHA-256 of ONLY the newly staged files (e.g., app.asar), not unchanged runtimes.
   Assert-DeltaFilesOnDisk $PayloadRoot $stagedNonManifest
-  $stagedManifestDescriptor = Get-DeltaDescriptor $PayloadRoot $deltaManifestName
+  $stagedManifestDescriptor = [pscustomobject]@{ Name = $deltaManifestName; Length = $manifestBytes.Length; Hash = $manifestHash }
   $stagedMap[$deltaManifestName] = $stagedManifestDescriptor
 
   $incomingFiles = @($incomingManifest.Files) + @($stagedManifestDescriptor)

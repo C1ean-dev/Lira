@@ -57,6 +57,7 @@ import { resolveSpotifyDjIconPath } from './spotifyDjIcon'
 import { createThrottledProgressEmitter, createUpdateDownloadGate, singleFlightDownload } from './updateDownload'
 import { checkCachedUpdate } from '../src/services/updateCheck'
 import { downloadUpdateFile, updateDownloadErrorMessage } from './updateFileDownload'
+import { pinnedUpdateFetch } from './updateTlsPinning'
 import { authenticateWindowsInstaller } from './windowsUpdateSignature'
 import {
   fetchWindowsUpdateMetadata,
@@ -1046,7 +1047,7 @@ let verifiedWindowsRelease: VerifiedWindowsRelease | null = null
 
 async function checkWindowsUpdate(timeout?: number): Promise<WindowsRelease> {
   const currentVersion = app.getVersion() || '1.0.0'
-  const info = await checkCachedUpdate(currentVersion, 'windows', fetch, {
+  const info = await checkCachedUpdate(currentVersion, 'windows', pinnedUpdateFetch, {
     verifiedGitHubAsset: true, githubTimeoutMs: timeout,
   })
   if (info.checkFailed) return info
@@ -1300,6 +1301,7 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
           resourcesPath: process.resourcesPath,
           stageDir,
           targetVersion: stagedPlan.TargetVersion,
+          expectedManifestHash: release.manifestHash,
           waitPid: process.pid,
           launchAfter: true,
           silentBoot: false,
@@ -1313,6 +1315,8 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
         incrementalApplyFailedThisSession = true
         fs.promises.rm(stageDir, { recursive: true, force: true }).catch(() => {})
         console.warn('[Updater] Could not launch incremental applier; falling back to full installer if present.')
+      } else {
+        fs.promises.rm(stageDir, { recursive: true, force: true }).catch(() => {})
       }
     }
 

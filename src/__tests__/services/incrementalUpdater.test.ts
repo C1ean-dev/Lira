@@ -1,4 +1,5 @@
 import http from 'node:http'
+import type https from 'node:https'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -31,6 +32,7 @@ import {
   WINDOWS_UPDATE_SIGNATURE_NAME,
   verifyWindowsUpdateSignature,
 } from '../../../electron/windowsUpdateSignature'
+import { makeTestTlsChain, startTestHttpsServer } from '../helpers/testTlsCerts'
 import { testWindowsUpdatePublicKey, trustTestWindowsUpdateKey, writeTestWindowsUpdateSignature } from '../helpers/windowsUpdateSigning'
 
 const require = createRequire(import.meta.url)
@@ -39,7 +41,7 @@ const { buildIncrementalReleaseArtifacts, parseAsarLayout } = require('../../../
 const { createWindowsUpdateMetadata, signWindowsUpdateMetadata } = require('../../../scripts/windows-update-signing.mjs')
 
 const tempRoots: string[] = []
-const servers: http.Server[] = []
+const servers: Array<http.Server | https.Server> = []
 
 beforeEach(trustTestWindowsUpdateKey)
 
@@ -47,7 +49,10 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   await Promise.all(
     servers.splice(0).map(
-      server => new Promise<void>(resolve => server.close(() => resolve())),
+      server => new Promise<void>(resolve => {
+        server.closeAllConnections?.()
+        server.close(() => resolve())
+      }),
     ),
   )
   await Promise.all(
@@ -103,7 +108,7 @@ async function createSyntheticAppInstall(
     await fsp.writeFile(path.join(srcTree, 'dist/assets/library/sprites/chair/lamp.png'), deterministicBytes(opts.extraSprite, 4096))
   }
 
-  await createPackage(srcTree, path.join(appDir, ASAR_RELATIVE_NAME))
+  await createPackage(srcTree, path.join(appDir, 'resources', 'app.asar'))
 
   // Heavy external runtimes (identical between versions)
   await fsp.writeFile(path.join(appDir, 'Lira.exe'), deterministicBytes('electron-exe', 384 * 1024))
@@ -537,6 +542,11 @@ describe('incremental ASAR + file pack updater', () => {
     const stageDir = path.join(installParent, 'lira.update-stage')
     const staged = await prepareIncrementalUpdate({ installDir: liveInstall, stageDir, targetVersion: '1.0.1', releaseBaseUrl: server.baseUrl })
     expect(staged.ok).toBe(true)
+    if (!staged.ok) throw new Error(staged.reason)
+    const stagedManifestEntry = staged.plan.StagedFiles.find(
+      f => f.Name.toLowerCase() === UPDATE_MANIFEST_RELATIVE_NAME.toLowerCase(),
+    )
+    expect(stagedManifestEntry).toBeDefined()
 
     const scriptsDir = path.join(stageDir, 'scripts')
     await fsp.mkdir(scriptsDir, { recursive: true })
@@ -553,6 +563,7 @@ describe('incremental ASAR + file pack updater', () => {
         '-UserDataDir', userDataDir,
         '-StageDir', stageDir,
         '-TargetVersion', '1.0.1',
+        '-ExpectedManifestHash', stagedManifestEntry!.Hash,
         '-SilentBoot',
       ],
       { windowsHide: true, stdio: 'pipe' },
@@ -907,5 +918,221 @@ describe('incremental ASAR + file pack updater', () => {
       nowMs: issuedMs + 60_000,
     })
     expect(mismatchRes).toMatchObject({ ok: false, fallbackToFull: false, reason: expect.stringContaining('nonce mismatch') })
+  }, 60_000)
+
+  it('enforces TLS certificate pinning on incremental manifest and pack downloads', async () => {
+    const trusted = makeTestTlsChain()
+    const rogue = makeTestTlsChain()
+    const root = makeTempDir('lira-inc-tls-')
+    const liveInstall = path.join(root, 'live')
+    const releaseDir = path.join(root, 'release')
+
+    const v1 = await createSyntheticAppInstall(root, '1.0.0', { mainCode: 'console.log("v1");\n' })
+    const v2 = await createSyntheticAppInstall(root, '1.0.1', { mainCode: 'console.log("v2-pinned");\n' })
+    await fsp.cp(v1.appDir, liveInstall, { recursive: true })
+    await buildIncrementalReleaseArtifacts({
+      appOutDir: v2.appDir,
+      outputDir: releaseDir,
+      version: '1.0.1',
+      manifest: v2.manifest,
+    })
+    await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
+
+    const serveRelease = async (req: http.IncomingMessage, res: http.ServerResponse) => {
+      const cleanPath = path.basename((req.url || '/').split('?')[0])
+      try {
+        const bytes = await fsp.readFile(path.join(releaseDir, cleanPath))
+        const range = req.headers.range
+        if (typeof range === 'string') {
+          const m = /^bytes=(\d+)-(\d+)$/.exec(range)
+          if (m) {
+            const start = Number(m[1])
+            const end = Number(m[2])
+            const slice = bytes.subarray(start, end + 1)
+            res.writeHead(206, { 'Content-Length': String(slice.length) })
+            res.end(slice)
+            return
+          }
+        }
+        res.writeHead(200, { 'Content-Length': String(bytes.length) })
+        res.end(bytes)
+      } catch {
+        res.writeHead(404)
+        res.end()
+      }
+    }
+
+    const okServer = await startTestHttpsServer(trusted, servers as https.Server[], serveRelease)
+    const rogueServer = await startTestHttpsServer(rogue, servers as https.Server[], serveRelease)
+    const tlsPinning = { ca: [trusted.caPem, rogue.caPem], pinsByHost: { '127.0.0.1': [trusted.caPin] } }
+
+    const rejected = await prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir: path.join(root, 'stage-rogue'),
+      targetVersion: '1.0.1',
+      releaseBaseUrl: rogueServer.baseUrl,
+      attempts: 1,
+      tlsPinning,
+    })
+    expect(rejected.ok).toBe(false)
+    if (!rejected.ok) {
+      expect(rejected.reason).toMatch(/TLS certificate pin mismatch/i)
+    }
+
+    const staged = await prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir: path.join(root, 'stage-ok'),
+      targetVersion: '1.0.1',
+      releaseBaseUrl: okServer.baseUrl,
+      tlsPinning,
+    })
+    expect(staged.ok).toBe(true)
+    if (!staged.ok) throw new Error(staged.reason)
+    expect(staged.plan.TargetVersion).toBe('1.0.1')
+  }, 60_000)
+
+  it('rejects same-size payload tampering, plan tampering, extra payload files, and symlinks on apply', async () => {
+    const root = makeTempDir('lira-inc-toctou-stage-')
+    const releaseDir = path.join(root, 'release')
+    const installParent = path.join(root, 'installed')
+    const liveInstall = path.join(installParent, 'lira')
+
+    const v1 = await createSyntheticAppInstall(root, '1.0.0', { mainCode: 'console.log("v1");\n' })
+    const v2 = await createSyntheticAppInstall(root, '1.0.1', { mainCode: 'console.log("v2");\n' })
+    await fsp.cp(v1.appDir, liveInstall, { recursive: true })
+    await buildIncrementalReleaseArtifacts({ appOutDir: v2.appDir, outputDir: releaseDir, version: '1.0.1', manifest: v2.manifest })
+    await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
+
+    const server = await startRangeServer(releaseDir)
+    const stageDir = path.join(installParent, 'lira.update-stage')
+    const staged = await prepareIncrementalUpdate({ installDir: liveInstall, stageDir, targetVersion: '1.0.1', releaseBaseUrl: server.baseUrl })
+    expect(staged.ok).toBe(true)
+    if (!staged.ok) throw new Error(staged.reason)
+
+    // 1. Same-size payload tampering of app.asar must fail SHA-256 revalidation
+    const stagedAsarPath = path.join(stageDir, 'payload', ASAR_RELATIVE_NAME)
+    const validAsar = await fsp.readFile(stagedAsarPath)
+    const tamperedAsar = Buffer.from(validAsar)
+    tamperedAsar[tamperedAsar.length - 1] ^= 0xff
+    expect(tamperedAsar.length).toBe(validAsar.length)
+    await fsp.writeFile(stagedAsarPath, tamperedAsar)
+    expect(await readStagedIncrementalPlan(stageDir, '1.0.1', staged.manifestHash)).toBeNull()
+
+    // Re-running prepareIncrementalUpdate must NOT reuse the tampered stage; it re-downloads valid bytes
+    const requestsBefore = server.stats().rangeRequests
+    const restaged = await prepareIncrementalUpdate({ installDir: liveInstall, stageDir, targetVersion: '1.0.1', releaseBaseUrl: server.baseUrl })
+    expect(restaged.ok).toBe(true)
+    expect(server.stats().rangeRequests).toBeGreaterThan(requestsBefore)
+    expect((await fsp.readFile(stagedAsarPath)).equals(validAsar)).toBe(true)
+
+    // 2. Unexpected extra file in payload/ must be rejected
+    const strayFile = path.join(stageDir, 'payload', 'evil.dll')
+    await fsp.writeFile(strayFile, 'payload')
+    expect(await readStagedIncrementalPlan(stageDir, '1.0.1', staged.manifestHash)).toBeNull()
+    await fsp.unlink(strayFile)
+    expect(await readStagedIncrementalPlan(stageDir, '1.0.1', staged.manifestHash)).not.toBeNull()
+
+    // 3. Tampering plan.RemovedFiles with a file present in target manifest must be rejected
+    const planPath = path.join(stageDir, INCREMENTAL_PLAN_FILE_NAME)
+    const originalPlanRaw = await fsp.readFile(planPath, 'utf8')
+    const badPlan = JSON.parse(originalPlanRaw)
+    badPlan.RemovedFiles = ['Lira.exe']
+    await fsp.writeFile(planPath, JSON.stringify(badPlan, null, 2))
+    expect(await readStagedIncrementalPlan(stageDir, '1.0.1', staged.manifestHash)).toBeNull()
+    await fsp.writeFile(planPath, originalPlanRaw)
+
+    // 4. Replacing stageDir with a junction/symlink must be rejected
+    if (process.platform === 'win32') {
+      const aclOutput = execFileSync('icacls', [stageDir], { encoding: 'utf8', windowsHide: true })
+      expect(aclOutput).not.toMatch(/Everyone|BUILTIN\\Users|Authenticated Users/i)
+
+      const decoyDir = path.join(root, 'decoy-stage')
+      await fsp.cp(stageDir, decoyDir, { recursive: true })
+      await fsp.rm(stageDir, { recursive: true, force: true })
+      fs.symlinkSync(decoyDir, stageDir, 'junction')
+      expect(await readStagedIncrementalPlan(stageDir, '1.0.1', staged.manifestHash)).toBeNull()
+    }
+  }, 60_000)
+
+  it.skipIf(process.platform !== 'win32')('rejects TOCTOU-forged manifest + payload in update-apply-incremental.ps1 via ExpectedManifestHash', async () => {
+    const root = makeTempDir('lira-inc-ps-toctou-')
+    const releaseDir = path.join(root, 'release')
+    const installParent = path.join(root, 'installed')
+    const liveInstall = path.join(installParent, 'lira')
+    const userDataDir = path.join(root, 'profile', 'lira')
+    await fsp.mkdir(path.join(userDataDir, 'data'), { recursive: true })
+
+    const v1 = await createSyntheticAppInstall(root, '1.0.0', { mainCode: 'console.log("v1");\n' })
+    const v2 = await createSyntheticAppInstall(root, '1.0.1', { mainCode: 'console.log("v2");\n' })
+    await fsp.cp(v1.appDir, liveInstall, { recursive: true })
+    await buildIncrementalReleaseArtifacts({ appOutDir: v2.appDir, outputDir: releaseDir, version: '1.0.1', manifest: v2.manifest })
+    await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
+
+    const server = await startRangeServer(releaseDir)
+    const stageDir = path.join(installParent, 'lira.update-stage')
+    const staged = await prepareIncrementalUpdate({ installDir: liveInstall, stageDir, targetVersion: '1.0.1', releaseBaseUrl: server.baseUrl })
+    expect(staged.ok).toBe(true)
+    if (!staged.ok) throw new Error(staged.reason)
+    const manifestEntry = staged.plan.StagedFiles.find(
+      f => f.Name.toLowerCase() === UPDATE_MANIFEST_RELATIVE_NAME.toLowerCase(),
+    )!
+
+    const scriptsDir = path.join(stageDir, 'scripts')
+    await fsp.mkdir(scriptsDir, { recursive: true })
+    for (const file of ['update-recovery.ps1', 'update-io.ps1', 'update-delta.ps1', 'update-apply-incremental.ps1']) {
+      await fsp.copyFile(path.resolve('build', file), path.join(scriptsDir, file))
+    }
+
+    // Missing ExpectedManifestHash must fail closed
+    expect(() =>
+      execFileSync(
+        'powershell.exe',
+        [
+          '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+          '-File', path.join(scriptsDir, 'update-apply-incremental.ps1'),
+          '-InstallDir', liveInstall,
+          '-UserDataDir', userDataDir,
+          '-StageDir', stageDir,
+          '-TargetVersion', '1.0.1',
+          '-SilentBoot',
+        ],
+        { windowsHide: true, stdio: 'pipe' },
+      ),
+    ).toThrow()
+
+    // Forge BOTH payload/resources/app.asar AND payload/resources/update-manifest.json consistently
+    const evilAsar = Buffer.from('evil-asar-payload-contents')
+    const evilHash = crypto.createHash('sha256').update(evilAsar).digest('hex').toUpperCase()
+    await fsp.writeFile(path.join(stageDir, 'payload', ASAR_RELATIVE_NAME), evilAsar)
+    const stagedManifestPath = path.join(stageDir, 'payload', UPDATE_MANIFEST_RELATIVE_NAME)
+    const forgedManifest = JSON.parse(await fsp.readFile(stagedManifestPath, 'utf8'))
+    for (const entry of forgedManifest.Files) {
+      if (entry.Name === ASAR_RELATIVE_NAME) {
+        entry.Length = evilAsar.length
+        entry.Hash = evilHash
+      }
+    }
+    await fsp.writeFile(stagedManifestPath, JSON.stringify(forgedManifest, null, 2) + '\n')
+
+    expect(() =>
+      execFileSync(
+        'powershell.exe',
+        [
+          '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+          '-File', path.join(scriptsDir, 'update-apply-incremental.ps1'),
+          '-InstallDir', liveInstall,
+          '-UserDataDir', userDataDir,
+          '-StageDir', stageDir,
+          '-TargetVersion', '1.0.1',
+          '-ExpectedManifestHash', manifestEntry.Hash,
+          '-SilentBoot',
+        ],
+        { windowsHide: true, stdio: 'pipe' },
+      ),
+    ).toThrow()
+
+    // Live installation must remain cleanly on v1.0.0
+    expect(JSON.parse(fs.readFileSync(path.join(liveInstall, UPDATE_MANIFEST_RELATIVE_NAME), 'utf8')).Version).toBe('1.0.0')
+    expect(fs.readFileSync(path.join(liveInstall, ASAR_RELATIVE_NAME)).equals(fs.readFileSync(path.join(v1.appDir, ASAR_RELATIVE_NAME)))).toBe(true)
   }, 60_000)
 })

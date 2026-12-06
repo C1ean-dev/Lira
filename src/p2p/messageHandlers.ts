@@ -80,6 +80,14 @@ function isDmStatusPayload(payload: any): boolean {
   return Boolean(payload?.recipientId) || Boolean(payload?.channelId?.startsWith('dm-'))
 }
 
+function resolveNonHostPlayerRole(previous?: Partial<Player>, isOwner?: boolean): Player['role'] {
+  if (isOwner) return 'owner'
+  if (previous?.role && previous.role !== 'owner' && previous.role !== 'host') {
+    return previous.role
+  }
+  return 'member'
+}
+
 function isPeerIdentityMatch(candidateId: unknown, peerId: string, remote?: Partial<Player>): boolean {
   if (typeof candidateId !== 'string' || !candidateId) return false
   return (
@@ -222,7 +230,8 @@ export function processNetworkMessage(
   myPeerId?: string | null,
   onDjCallRequest?: (listenerId: string) => void,
   sendToTargetPeer?: (targetPeerId: string, msg: NetworkMessage) => boolean,
-  roomControl?: VerifiedRoomControl
+  roomControl?: VerifiedRoomControl,
+  isVerifiedRoomOwner: (peerId: string) => boolean = () => false
 ) {
   const msg = parseNetworkMessage(raw)
   if (!msg) return
@@ -286,7 +295,8 @@ export function processNetworkMessage(
     case 'PLAYER_JOIN': {
       if (!fromHost && msg.senderId !== peerId) return
       const remotePeerId = msg.senderId || msg.payload.player?.id || peerId
-      const isPeerHost = fromHost && remotePeerId === peerId
+      // Treat fromHost as host-relayed transport; only messages originated by the host itself (senderId === peerId) are host-asserted.
+      const isPeerHost = fromHost && msg.senderId === peerId
       const previous = useGameStore.getState().remotePlayers[remotePeerId]
       const incomingGameId: string | undefined =
         previous?.gameId ?? msg.payload.player?.gameId ?? msg.payload.player?.id ?? remotePeerId
@@ -301,6 +311,7 @@ export function processNetworkMessage(
         for (const [key, p] of Object.entries(st.remotePlayers)) {
           if (key !== remotePeerId && (p.gameId ?? p.id) === incomingGameId) {
             if (!fromHost) return
+            if (!isPeerHost && (key === st.connectionHostId || p.isHost || p.isOwner)) return
             st.removeRemotePlayer(key)
           }
         }
@@ -397,6 +408,7 @@ export function processNetworkMessage(
         }
       }
 
+      const isOwner = isVerifiedRoomOwner(remotePeerId)
       const player: Player = {
         x: 0, y: 0, direction: 'down', isMoving: false, avatar: { ...DEFAULT_AVATAR }, status: 'available', lastUpdated: Date.now(),
         ...incomingPlayer,
@@ -408,12 +420,13 @@ export function processNetworkMessage(
         appVersion: incomingVersion,
         minCompatibleVersion: isPeerHost ? incomingPlayer.minCompatibleVersion : undefined,
         isOutdated,
-        isOwner: fromHost ? incomingPlayer.isOwner === true : previous?.isOwner === true,
-        role: isPeerHost ? 'host' : fromHost ? (incomingPlayer.role || 'member') : (previous?.role || 'member'),
-        permissions: fromHost ? incomingPlayer.permissions : previous?.permissions,
-        isMutedByAdmin: fromHost ? incomingPlayer.isMutedByAdmin : previous?.isMutedByAdmin,
+        isOwner,
+        role: isPeerHost ? 'host' : resolveNonHostPlayerRole(previous, isOwner),
+        permissions: isPeerHost ? incomingPlayer.permissions : previous?.permissions,
+        isMutedByAdmin: isPeerHost
+          ? incomingPlayer.isMutedByAdmin
+          : (fromHost && incomingPlayer.isMutedByAdmin === true ? true : previous?.isMutedByAdmin),
       }
-      msg.payload.player = player
       useGameStore.getState().setRemotePlayer(player)
       PeerManager.getInstance().handlePeerZoneChange(remotePeerId, player.currentZoneId)
       if (!isHost) {
@@ -473,6 +486,7 @@ export function processNetworkMessage(
       if (isPlayerInCorridor(useGameStore.getState().localPlayer) || useGameStore.getState().proximityPeerIds.length > 0) {
         PeerManager.getInstance().syncProximityCalls?.()
       }
+      if (isHost) broadcast({ ...msg, senderId: remotePeerId, payload: { player } }, peerId)
       break
     }
 
@@ -520,21 +534,26 @@ export function processNetworkMessage(
         return
       }
       const remotePlayers = useGameStore.getState().remotePlayers
-      const updated = msg.payload.player
+      let updated = { ...msg.payload.player }
       if (!fromHost) {
         const sender = remotePlayers[peerId]
         if (!sender) return
-        updated.id = peerId
-        updated.gameId = sender.gameId
-        updated.role = sender.role
-        updated.isOwner = sender.isOwner
-        updated.permissions = sender.permissions
-        updated.isMutedByAdmin = sender.isMutedByAdmin
-        updated.isDjBot = sender.isDjBot
-        updated.identityKey = sender.identityKey
-        updated.isOutdated = sender.isOutdated
-        updated.isHost = false
-        updated.minCompatibleVersion = undefined
+        const senderIsOwner = isVerifiedRoomOwner(peerId)
+        updated = {
+          ...updated,
+          id: peerId,
+          gameId: sender.gameId,
+          role: resolveNonHostPlayerRole(sender, senderIsOwner),
+          isOwner: senderIsOwner,
+          permissions: sender.permissions,
+          isMutedByAdmin: sender.isMutedByAdmin,
+          isMuted: sender.isMutedByAdmin ? true : updated.isMuted,
+          isDjBot: sender.isDjBot,
+          identityKey: sender.identityKey,
+          isOutdated: sender.isOutdated,
+          isHost: false,
+          minCompatibleVersion: undefined,
+        }
       }
       const targetSender = msg.senderId || updated?.id
       let existingKey = targetSender && remotePlayers[targetSender] ? targetSender : undefined
@@ -542,30 +561,43 @@ export function processNetworkMessage(
         existingKey = Object.keys(remotePlayers).find(
           (k) =>
             (targetSender && (k === targetSender || remotePlayers[k].id === targetSender || remotePlayers[k].gameId === targetSender)) ||
-            (updated?.id && (remotePlayers[k].id === updated.id || remotePlayers[k].gameId === updated.id)) ||
-            (updated?.gameId && (remotePlayers[k].id === updated.gameId || remotePlayers[k].gameId === updated.gameId)) ||
+            (!fromHost && updated?.id && (remotePlayers[k].id === updated.id || remotePlayers[k].gameId === updated.id)) ||
+            (!fromHost && updated?.gameId && (remotePlayers[k].id === updated.gameId || remotePlayers[k].gameId === updated.gameId)) ||
             (!msg.senderId && k === peerId)
         )
       }
       const existing = existingKey ? remotePlayers[existingKey] : undefined
       if (existing && existingKey) {
-        const isPeerHost = fromHost && existingKey === peerId
-        const nextMutedByAdmin =
-          updated?.isMuted === false
-            ? false
-            : updated?.isMutedByAdmin !== undefined
-            ? updated.isMutedByAdmin
-            : existing.isMutedByAdmin
+        const isPeerHost = fromHost && existingKey === peerId && msg.senderId === peerId
+        const isOwner = isVerifiedRoomOwner(existingKey)
+        const nextMutedByAdmin = isPeerHost
+          ? (updated.isMutedByAdmin ?? existing.isMutedByAdmin)
+          : existing.isMutedByAdmin === true
+          ? true
+          : fromHost && updated.isMutedByAdmin === true
+          ? true
+          : existing.isMutedByAdmin
         const nextPlayer: Player = {
           ...existing,
           ...updated,
+          isMuted: existing.isMutedByAdmin && !isPeerHost ? true : updated.isMuted ?? existing.isMuted,
           isMutedByAdmin: nextMutedByAdmin,
           isCameraOff: updated?.isCameraOff !== undefined ? updated.isCameraOff : (existing.isCameraOff ?? true),
           id: existingKey,
+          gameId: existing.gameId,
           isHost: isPeerHost,
-          role: isPeerHost ? 'host' : updated?.role || existing.role || 'member',
+          isOwner,
+          role: isPeerHost ? 'host' : resolveNonHostPlayerRole(existing, isOwner),
+          permissions: isPeerHost ? (updated.permissions ?? existing.permissions) : existing.permissions,
+          isDjBot: existing.isDjBot,
+          identityKey: existing.identityKey,
+          isOutdated: existing.isOutdated,
+          minCompatibleVersion: isPeerHost
+            ? (updated.minCompatibleVersion ?? existing.minCompatibleVersion)
+            : existing.minCompatibleVersion,
         }
         useGameStore.getState().setRemotePlayer(nextPlayer)
+        if (isHost) broadcast({ ...msg, senderId: existingKey, payload: { player: nextPlayer } }, peerId)
         checkZoneCallEligibility(nextPlayer)
         PeerManager.getInstance().handlePeerZoneChange(existingKey, nextPlayer.currentZoneId)
         if (!isHost) {
@@ -580,10 +612,12 @@ export function processNetworkMessage(
       } else if (updated) {
         const fallbackKey = targetSender || peerId
         if (fallbackKey) {
-          const isPeerHost = fromHost && fallbackKey === peerId
-          const isDj = !!updated.isDjBot || fallbackKey.startsWith('dj-')
+          const isPeerHost = fromHost && fallbackKey === peerId && msg.senderId === peerId
+          const isDj = isPeerHost ? !!updated.isDjBot : fallbackKey.startsWith('dj-')
           const fallbackOutdated = !isDj && (!updated.appVersion || !normalizeVersion(updated.appVersion) || isNewerVersion(MIN_COMPATIBLE_VERSION, updated.appVersion))
+          const isOwner = isVerifiedRoomOwner(fallbackKey)
           const nextPlayer: Player = {
+            ...updated,
             id: fallbackKey,
             gameId: updated.gameId || fallbackKey,
             name: updated.name || (isPeerHost ? 'Host' : 'Guest'),
@@ -594,12 +628,20 @@ export function processNetworkMessage(
             avatar: updated.avatar ? { ...DEFAULT_AVATAR, ...updated.avatar } : { ...DEFAULT_AVATAR },
             status: updated.status || 'available',
             lastUpdated: Date.now(),
-            role: isPeerHost ? 'host' : updated.role || 'member',
-            ...updated,
-            isOutdated: updated.isOutdated !== undefined ? updated.isOutdated : fallbackOutdated,
-            isMutedByAdmin: updated.isMuted === false ? false : updated.isMutedByAdmin,
+            isOutdated: isPeerHost && updated.isOutdated !== undefined ? updated.isOutdated : fallbackOutdated,
+            isMutedByAdmin: isPeerHost
+              ? updated.isMutedByAdmin
+              : fromHost && updated.isMutedByAdmin === true
+              ? true
+              : undefined,
             isCameraOff: updated.isCameraOff !== undefined ? updated.isCameraOff : true,
             isHost: isPeerHost,
+            isOwner,
+            role: isPeerHost ? 'host' : isOwner ? 'owner' : 'member',
+            permissions: isPeerHost ? updated.permissions : undefined,
+            minCompatibleVersion: isPeerHost ? updated.minCompatibleVersion : undefined,
+            identityKey: isPeerHost ? updated.identityKey : undefined,
+            isDjBot: isDj,
           }
           useGameStore.getState().setRemotePlayer(nextPlayer)
           checkZoneCallEligibility(nextPlayer)
@@ -1223,6 +1265,8 @@ export function processNetworkMessage(
 
   if (
     isHost &&
+    msg.type !== 'PLAYER_JOIN' &&
+    msg.type !== 'PLAYER_UPDATE' &&
     msg.type !== 'MAP_SYNC' &&
     msg.type !== 'CHANNELS_SYNC'
   ) {
