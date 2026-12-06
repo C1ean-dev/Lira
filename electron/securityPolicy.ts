@@ -29,11 +29,26 @@ export function externalAppLink(value: unknown): string | null {
   return externalWebUrl(value)
 }
 
-export function allowWindowsReleaseUrl(url: URL, isRedirect: boolean): boolean {
+function allowGitHubReleaseAssetUrl(url: URL, isRedirect: boolean, assetPattern: RegExp): boolean {
   if (url.protocol !== 'https:' || url.port || url.username || url.password || url.hash) return false
   if (isRedirect && ['release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(url.hostname)) {
     return url.pathname.startsWith('/github-production-release-asset')
   }
-  return url.hostname === 'github.com' && !url.search &&
-    /^\/C1ean-dev\/Lira\/releases\/download\/v?\d+\.\d+\.\d+\/[^/]+\.exe$/i.test(url.pathname)
+  return url.hostname === 'github.com' && !url.search && assetPattern.test(url.pathname)
+}
+
+export function allowWindowsReleaseUrl(url: URL, isRedirect: boolean): boolean {
+  return allowGitHubReleaseAssetUrl(
+    url,
+    isRedirect,
+    /^\/C1ean-dev\/Lira\/releases\/download\/v?\d+\.\d+\.\d+\/[^/]+\.exe$/i,
+  )
+}
+
+export function allowIncrementalReleaseUrl(url: URL, isRedirect: boolean): boolean {
+  return allowGitHubReleaseAssetUrl(
+    url,
+    isRedirect,
+    /^\/C1ean-dev\/Lira\/releases\/download\/v?\d+\.\d+\.\d+\/(?:lira-win-x64-release\.json|lira-win-x64-incremental\.json\.gz|lira-win-x64-payload\.pack)$/,
+  )
 }
