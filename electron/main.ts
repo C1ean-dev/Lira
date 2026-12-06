@@ -77,6 +77,8 @@ import {
 } from './startupAutoUpdate'
 import { runtimeAssetPath } from './assetPaths'
 import { getLanAddresses, startLocalSignalingServer } from './lanSignaling'
+import { connectLanSignaling, createLanTls } from './lanTls'
+import { RANDOM_HOST_PEER_ID, type LanRegistration, type LanSocketCommand, type LanSocketEvent } from '../src/p2p/lanProtocol'
 import { configureParsecEcho, restartParsecProcess } from './parsecEcho'
 import { createParsecEchoHandler } from './parsecEchoIpc'
 
@@ -2230,13 +2232,14 @@ function initNetworkTriggerAndLanDiscovery() {
   }
 }
 
-let localPeerServer: any = null
+let localPeerServer: ReturnType<typeof startLocalSignalingServer> | undefined
 let localPeerPort = 9000
 let localPeerReady = false
 let localPeerIPv6 = false
 const lanAdmissionSecret = randomBytes(32)
-const lanKeyForRoom = (room: string) => createHmac('sha256', lanAdmissionSecret).update(room).digest('hex')
+const lanKeyForTarget = (target: string) => createHmac('sha256', lanAdmissionSecret).update(target).digest('hex')
 const lanRegistrationKey = randomBytes(32).toString('hex')
+let lanCertificate: string | undefined
 
 async function initLocalPeerServer() {
   try {
@@ -2247,10 +2250,13 @@ async function initLocalPeerServer() {
       return
     }
 
+    const { ssl, certificate } = await createLanTls()
     localPeerServer = startLocalSignalingServer(PeerServer, {
-      keyForRoom: lanKeyForRoom,
+      ssl,
+      keyForTarget: lanKeyForTarget,
       registrationKey: lanRegistrationKey,
       onReady: ({ port, ipv6 }) => {
+        lanCertificate = certificate
         localPeerReady = true
         localPeerPort = port
         localPeerIPv6 = ipv6
@@ -2267,18 +2273,59 @@ ipcMain.on('get-signaling-port-sync', (event) => {
   event.returnValue = localPeerPort
 })
 
-ipcMain.on('get-signaling-registration-sync', (event) => {
-  event.returnValue = isTrustedAppFrame(event) ? { port: localPeerPort, key: lanRegistrationKey } : null
-})
+function getLocalLanRegistration(): LanRegistration | null {
+  return localPeerReady && lanCertificate ? { port: localPeerPort, certificate: lanCertificate, key: lanRegistrationKey } : null
+}
 
-ipcMain.handle('get-signaling-config', (event, room?: string) => {
+ipcMain.handle('get-signaling-config', (event, target?: string) => {
   if (!isTrustedAppFrame(event)) return { port: localPeerPort, addresses: [] }
   return {
     port: localPeerPort,
     addresses: localPeerReady ? getLanAddresses(undefined, localPeerIPv6) : [],
-    admissionKey: localPeerReady && typeof room === 'string' && /^[A-Z0-9][A-Z0-9_-]{0,99}$/.test(room)
-      ? lanKeyForRoom(room) : undefined,
+    certificate: lanCertificate,
+    admissionKey: localPeerReady && typeof target === 'string' && RANDOM_HOST_PEER_ID.test(target) ? lanKeyForTarget(target) : undefined,
   }
+})
+
+const lanSockets = new Map<string, { socket: ReturnType<typeof connectLanSignaling>; close: () => void }>()
+ipcMain.on('lan-signaling:command', (event, socketId: string, command: LanSocketCommand) => {
+  if (!isTrustedAppFrame(event) || typeof socketId !== 'string' || !/^[a-f0-9-]{36}$/.test(socketId) || !command) return
+  const key = `${event.sender.id}:${event.frameId}:${socketId}`
+  const current = lanSockets.get(key)
+  if (command.type === 'close') { current?.close(); return }
+  if (command.type === 'send') {
+    if (current?.socket.readyState === 1 && typeof command.data === 'string' && Buffer.byteLength(command.data) <= 128000 &&
+      current.socket.bufferedAmount < 1024 * 1024) current.socket.send(command.data)
+    return
+  }
+  if (command.type !== 'open' || current) return
+  const reply = (data: LanSocketEvent) => {
+    if (!event.sender.isDestroyed() && isTrustedAppFrame(event)) event.reply('lan-signaling:event', socketId, data)
+  }
+  if (lanSockets.size >= 64) { reply({ type: 'error' }); return }
+  try {
+    const socket = connectLanSignaling(command, getLocalLanRegistration())
+    let heartbeat: ReturnType<typeof setInterval> | undefined
+    const close = () => { socket.terminate() }
+    lanSockets.set(key, { socket, close })
+    event.sender.once('destroyed', close)
+    event.sender.once('render-process-gone', close)
+    socket.on('open', () => {
+      heartbeat = setInterval(() => {
+        if (!isTrustedAppFrame(event)) close()
+        else if (socket.readyState === 1) socket.send('{"type":"HEARTBEAT"}')
+      }, 5000)
+    })
+    socket.on('message', (data, binary) => { if (!binary) reply({ type: 'message', data: data.toString() }) })
+    socket.on('error', () => reply({ type: 'error' }))
+    socket.on('close', () => {
+      clearInterval(heartbeat)
+      lanSockets.delete(key)
+      event.sender.removeListener('destroyed', close)
+      event.sender.removeListener('render-process-gone', close)
+      reply({ type: 'close' })
+    })
+  } catch { reply({ type: 'error' }) }
 })
 
 function firewallExecutableLiteral(): string {
@@ -2625,7 +2672,7 @@ app.on('window-all-closed', () => {
     try {
       localPeerServer.close()
     } catch (e) {}
-    localPeerServer = null
+    localPeerServer = undefined
   }
   if (trayManager) {
     trayManager.destroy()

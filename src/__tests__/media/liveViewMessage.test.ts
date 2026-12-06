@@ -163,7 +163,7 @@ describe('saying that this app waits for a click before a live', () => {
     const conn = new FakeConn('lira-CODE-AAA-peer-abcde')
     pm().setupDataConnection(conn)
     conn.emit('open')
-    expect(joins(conn)[0]).toMatchObject({ senderId: HOST_ID, payload: { player: { liveOptIn: true } } })
+    expect(joins(conn)[0]).toMatchObject({ senderId: pm().getPeerId(), payload: { player: { liveOptIn: true } } })
   })
 
   it('keeps an explicit live opt-in and leaves an omitted flag unset for compatible players', async () => {
@@ -319,7 +319,7 @@ describe('the message of a viewer to who is live', () => {
     await host()
     const viewer = new FakeConn('lira-CODE-AAA-peer-view1')
     pm().connections.set(viewer.peer, viewer)
-    pm().handleNetworkMessage(liveView(viewer.peer, HOST_ID, true, 630), viewer.peer)
+    pm().handleNetworkMessage(liveView(viewer.peer, pm().getPeerId(), true, 630), viewer.peer)
     expect(apply).toHaveBeenCalledWith(pm().mediaCalls, viewer.peer, true, 630)
   })
 })

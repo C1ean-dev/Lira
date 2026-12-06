@@ -204,9 +204,16 @@ export const TopNavBar: React.FC<Props> = ({
     setLinkStatus('copying')
     setLinkError('')
     try {
-      const link = isHost
-        ? PeerManager.getInstance().createAllInvite().then(createSpaceInviteLink)
-        : Promise.resolve(createSpaceInviteLink(roomId))
+      const manager = PeerManager.getInstance()
+      let invite: Promise<string>
+      if (isHost) {
+        invite = manager.createAllInvite()
+      } else {
+        const onlineInvite = manager.getOnlineRoomInvite()
+        if (!onlineInvite) throw new Error('Peça ao anfitrião um convite para compartilhar este espaço.')
+        invite = Promise.resolve(onlineInvite)
+      }
+      const link = invite.then(createSpaceInviteLink)
       if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
         await navigator.clipboard.write([
           new ClipboardItem({

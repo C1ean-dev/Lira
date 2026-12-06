@@ -1199,7 +1199,7 @@ const ChatDrawerInner: React.FC = () => {
                         state={getRoomInviteState({ invite, isMine: !!isMine, currentRoomId: roomId, inviterPresence })}
                         senderName={msg.senderName}
                         recipientName={msg.recipientName}
-                        onJoin={() => setRoomToJoin({ code: invite.roomCode, name: invite.roomName })}
+                        onJoin={() => setRoomToJoin({ code: invite.connectionInvite ?? invite.roomCode, name: invite.roomName })}
                       />
                     </div>
                   )

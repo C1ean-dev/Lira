@@ -1,4 +1,5 @@
-import { PeerManager, setActiveSignalingTier, markSignalingTierFailed } from '../../src/p2p/PeerManager'
+import { PeerManager, setActiveSignalingTier } from '../../src/p2p/PeerManager'
+import { decodeAllInvite } from '../../src/p2p/directInvite'
 import { MediaManager } from '../../src/media/MediaManager'
 import { SHARED_RTC_CONFIG } from '../../src/p2p/mediaCalls'
 import { useGameStore } from '../../src/store/useGameStore'
@@ -55,11 +56,18 @@ const api = {
       if (encodedProbe) throw new Error('Use one encoded-stream instrumentation at a time')
       stalls = installReceiverStalls()
     }
-    Object.assign(window, { __LIRA_LOCAL_SIGNALING_PORT__: signalingPort })
+    const NativeWebSocket = window.WebSocket
+    window.WebSocket = class extends NativeWebSocket {
+      constructor(address: string | URL, protocols?: string | string[]) {
+        const url = new URL(address)
+        if (url.pathname === '/peerjs') {
+          url.protocol = 'ws:'; url.hostname = '127.0.0.1'; url.port = String(signalingPort)
+        }
+        super(url, protocols)
+      }
+    }
     SHARED_RTC_CONFIG.iceServers = []
-    setActiveSignalingTier('local')
-    markSignalingTierFailed('render', 3600000)
-    markSignalingTierFailed('public', 3600000)
+    setActiveSignalingTier('render')
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { configurable: true, value: async () => input })
     Object.defineProperty(navigator.mediaDevices, 'enumerateDevices', { configurable: true, value: async () => [] })
     const identity = crypto.randomUUID()
@@ -105,8 +113,14 @@ const api = {
     if (mode === 'rnnoise-rust' && state.rnnoiseRustStatus !== 'ready') throw new Error('RNNoise Rust unavailable/fallback: ' + state.rnnoiseRustError)
     if (mode === 'rnnoise' && state.rnnoiseStatus !== 'ready') throw new Error('RNNoise unavailable/fallback: ' + state.rnnoiseError)
   },
-  async create(room: string) { await peer.createRoom(room, useGameStore.getState().localPlayer, { isPublic: false }, 2) },
-  async join(room: string) { await peer.joinRoom(room, useGameStore.getState().localPlayer, 2) },
+  async create(room: string) {
+    await peer.createRoom(room, useGameStore.getState().localPlayer, { isPublic: false })
+    await peer.ensureLocalIdentity()
+    const invite = peer.getOnlineRoomInvite()
+    if (!invite) throw new Error('No authenticated room invitation')
+    return decodeAllInvite(invite)
+  },
+  async join(invite: ReturnType<typeof decodeAllInvite>) { await peer.joinAllInvite(invite, useGameStore.getState().localPlayer) },
   async connected() {
     return peer.mediaCalls.size === 1 && Object.values(useGameStore.getState().callStates).includes('connected') && (await stats()).bytesReceived > 0
   },

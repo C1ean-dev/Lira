@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { SpotifyPlaybackCommand, SpotifyPlaybackResult } from '../src/types/spotifyPlayback'
 import type { GStreamerCaptureAPI, GStreamerSignal } from '../src/media/gstreamerProtocol'
+import type { LanSignalingConfig, LanSocketCommand, LanSocketEvent } from '../src/p2p/lanProtocol'
 
 export interface UpdateInfo {
   hasUpdate: boolean
@@ -155,8 +156,10 @@ export interface IElectronAPI extends GStreamerCaptureAPI {
     callback: (event: { tag?: string; action: 'click' | 'button'; buttonIndex?: number }) => void
   ) => () => void
   getSystemIdleTime: () => Promise<number>
-  getSignalingConfig?: (room?: string) => Promise<{ port: number; addresses: string[]; admissionKey?: string }>
-  getLocalSignalingRegistration?: () => { port: number; key: string } | null
+  getSignalingConfig?: (target?: string) => Promise<LanSignalingConfig>
+  openLanSignaling?: (request: Extract<LanSocketCommand, { type: 'open' }>, onEvent: (event: LanSocketEvent) => void) => {
+    send: (data: string) => void; close: () => void
+  }
   localSignalingPort?: number
 }
 
@@ -328,8 +331,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('notification-action', handler)
   },
   getSystemIdleTime: () => ipcRenderer.invoke('get-system-idle-time'),
-  getSignalingConfig: (room?: string) => ipcRenderer.invoke('get-signaling-config', room),
-  getLocalSignalingRegistration: () => ipcRenderer.sendSync('get-signaling-registration-sync'),
+  getSignalingConfig: (target?: string) => ipcRenderer.invoke('get-signaling-config', target),
+  openLanSignaling: (request: Extract<LanSocketCommand, { type: 'open' }>, onEvent: (event: LanSocketEvent) => void) => {
+    const socketId = crypto.randomUUID()
+    const send = (command: LanSocketCommand) => ipcRenderer.send('lan-signaling:command', socketId, command)
+    const listener = (_event: unknown, id: string, data: LanSocketEvent) => { if (id === socketId) onEvent(data) }
+    ipcRenderer.on('lan-signaling:event', listener)
+    send({ ...request, type: 'open' })
+    return { send: (data: string) => send({ type: 'send', data }), close: () => {
+      ipcRenderer.removeListener('lan-signaling:event', listener)
+      send({ type: 'close' })
+    } }
+  },
   localSignalingPort: (() => {
     try {
       return ipcRenderer.sendSync('get-signaling-port-sync') || 9000

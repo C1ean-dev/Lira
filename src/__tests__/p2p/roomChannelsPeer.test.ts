@@ -133,7 +133,7 @@ describe('the channels of a space, when hosting it', () => {
 
     expect(channelSyncs(conn)).toHaveLength(1)
     expect(channelSyncs(conn)[0]).toMatchObject({
-      senderId: 'lira-CODE-AAA-host',
+      senderId: PeerManager.getInstance().getPeerId(),
       payload: {
         channels: [
           { id: 'general', name: 'avisos' },
@@ -158,7 +158,7 @@ describe('the channels of a space, when hosting it', () => {
       expect(channelSyncs(conn)).toEqual([
         expect.objectContaining({
           type: 'CHANNELS_SYNC',
-          senderId: 'lira-CODE-AAA-host',
+          senderId: PeerManager.getInstance().getPeerId(),
           payload: { channels: [{ id: 'general', name: 'novo-nome' }] },
         }),
       ])

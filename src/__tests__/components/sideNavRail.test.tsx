@@ -14,6 +14,7 @@ beforeAll(() => {
 })
 import { TopNavBar } from '../../components/TopNavBar'
 import { CurrentLocationPill } from '../../components/CurrentLocationPill'
+import { PeerManager } from '../../p2p/PeerManager'
 import { useGameStore } from '../../store/useGameStore'
 import { useMediaStore } from '../../store/useMediaStore'
 import { useChatStore } from '../../store/useChatStore'
@@ -151,6 +152,18 @@ describe('side navigation icon rail', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('region', { name: 'Sala e convites' })).toBeNull()
     expect(document.activeElement).toBe(trigger)
+  })
+
+  it('asks visitors to request an invitation when they have no shareable route', async () => {
+    useGameStore.setState({ isHost: false })
+    vi.spyOn(PeerManager.getInstance(), 'getOnlineRoomInvite').mockReturnValue(undefined)
+
+    render(<TopNavBar onOpenAvatarModal={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Sala e convites' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar link do convite' }))
+
+    expect(await screen.findByText('Peça ao anfitrião um convite para compartilhar este espaço.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Link do convite copiado' })).toBeNull()
   })
 
   it('displays the current zone or Corredor Geral in CurrentLocationPill', () => {

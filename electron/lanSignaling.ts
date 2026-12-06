@@ -1,9 +1,11 @@
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
+import type { ServerOptions as TlsOptions } from 'node:https'
 import type { Socket } from 'node:net'
-import { WebSocketServer, type ServerOptions, type VerifyClientCallbackAsync } from 'ws'
+import WebSocket, { WebSocketServer, type RawData, type ServerOptions, type VerifyClientCallbackAsync } from 'ws'
 import { isLiraLanAddress } from '../src/p2p/directInvite'
+import { RANDOM_HOST_PEER_ID, SIGNALING_PEER_ID } from '../src/p2p/lanProtocol'
 
 const ATTEMPT_WINDOW_MS = 60_000
 const MAX_ATTEMPTS_PER_IP = 10
@@ -27,36 +29,32 @@ export function getLanAddresses(interfaces: Record<string, NetworkInterfaceInfo[
   })))]
 }
 
-function isLoopbackAddress(address: string | undefined): boolean {
-  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1'
-}
-
-type LanAdmission = 'registration' | 'guest'
+type GuestAdmission = { kind: 'guest'; id: string; token: string; target: string; room: string }
+type LanAdmission = { kind: 'registration'; id: string; token: string } | GuestAdmission
 
 function classifyLanClient(
-  remoteAddress: string | undefined, request: string | undefined, keyForRoom: (room: string) => string,
-  registrationKey?: string,
+  loopback: boolean, request: string | undefined, keyForTarget: (target: string) => string, registrationKey: string,
 ): LanAdmission | undefined {
   if (!request || request.length > 1024 || !request.startsWith('/peerjs?')) return
   try {
-    const { searchParams } = new URL(request, 'http://localhost')
-    if (searchParams.getAll('id').length !== 1 || searchParams.getAll('token').length !== 1 ||
-        searchParams.getAll('key').length > 1) return
+    const { searchParams } = new URL(request, 'https://localhost')
+    if (['id', 'token', 'key'].some(key => searchParams.getAll(key).length !== 1) ||
+        searchParams.getAll('target').length > 1 || searchParams.get('key') !== 'peerjs') return
+    const id = searchParams.get('id') ?? ''
+    if (!SIGNALING_PEER_ID.test(id)) return
     const token = /^([a-f0-9]{64})\.[a-zA-Z0-9_-]{1,80}$/.exec(searchParams.get('token') ?? '')
     if (!token) return
     const supplied = Buffer.from(token[1], 'hex')
-    if (isLoopbackAddress(remoteAddress) && registrationKey &&
-        timingSafeEqual(supplied, Buffer.from(registrationKey, 'hex'))) return 'registration'
-    const guest = /^lira-([A-Z0-9][A-Z0-9_-]{0,99})-peer-[a-zA-Z0-9_-]{1,80}$/.exec(searchParams.get('id') ?? '')
-    if (guest && timingSafeEqual(supplied, Buffer.from(keyForRoom(guest[1]), 'hex'))) return 'guest'
+    const target = searchParams.get('target')
+    if (target === null && loopback && timingSafeEqual(supplied, Buffer.from(registrationKey, 'hex'))) {
+      return { kind: 'registration', id, token: token[0] }
+    }
+    const room = target && RANDOM_HOST_PEER_ID.exec(target)?.[1]
+    const prefix = `lira-${room}-peer-`
+    if (!target || !room || !id.startsWith(prefix) || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id.slice(prefix.length)) ||
+        !timingSafeEqual(supplied, Buffer.from(keyForTarget(target), 'hex'))) return
+    return { kind: 'guest', id, token: token[0], target, room }
   } catch { /* Invalid request or key. */ }
-}
-
-export function allowLanClient(
-  remoteAddress: string | undefined, request: string | undefined, keyForRoom: (room: string) => string,
-  registrationKey?: string,
-): boolean {
-  return classifyLanClient(remoteAddress, request, keyForRoom, registrationKey) !== undefined
 }
 
 type AttemptWindow = {
@@ -118,30 +116,55 @@ export function createAdmissionLimiter() {
   }
 }
 
-function createLimitedWebSocketServer(
-  options: ServerOptions, keyForRoom: (room: string) => string, registrationKey?: string,
-) {
+// Node exposes different socket objects at TCP accept and at the HTTPS upgrade.
+function socketKey(socket: Socket): string {
+  return JSON.stringify([socket.localAddress, socket.localPort, socket.remoteAddress, socket.remotePort])
+}
+
+function createLimitedWebSocketServer(options: ServerOptions, keyForTarget: (target: string) => string, registrationKey: string) {
   const httpServer = options.server
-  if (!httpServer) throw new Error('LAN signaling requires an HTTP server')
+  if (!httpServer) throw new Error('LAN signaling requires an HTTPS server')
 
   const limitAdmission = createAdmissionLimiter()
   const limitLoopbackAdmission = createAdmissionLimiter()
-  const reservedSlots = registrationKey ? 1 : 0
-  const connections = new Map<Socket, {
-    ip: string; loopback: boolean; counts: ConnectionCounts; deadline: NodeJS.Timeout; admission?: LanAdmission
+  const reservedSlots = 1
+  const connections = new Map<string, {
+    socket: Socket; ip: string; loopback: boolean; counts: ConnectionCounts; deadline: NodeJS.Timeout; admission?: LanAdmission
   }>()
   const activeByIp = new Map<string, ConnectionCounts>()
+  const localPeers = new Map<string, { socket: WebSocket; token: string }>()
+  const socketsByTarget = new Map<string, Set<WebSocket>>()
+
+  class ScopedSocket extends WebSocket {
+    guest?: GuestAdmission
+
+    emit(event: string | symbol, ...args: any[]): boolean {
+      if (event === 'message' && this.guest) {
+        try {
+          const message = JSON.parse((args[0] as RawData).toString())
+          if (message.type !== 'HEARTBEAT') {
+            if (typeof message.dst !== 'string' || !['OFFER', 'ANSWER', 'CANDIDATE'].includes(message.type)) return false
+            const djPrefix = `dj-${this.guest.room}-`
+            const roomDj = message.dst.startsWith(djPrefix) && /^[a-zA-Z0-9_-]{1,8}-[a-z0-9]{5,8}$/.test(message.dst.slice(djPrefix.length))
+            if ((message.dst !== this.guest.target && !roomDj) || localPeers.get(message.dst)?.socket.readyState !== WebSocket.OPEN) return false
+          }
+        } catch { return false }
+      }
+      return super.emit(event, ...args)
+    }
+  }
+
   let remoteTcpConnections = 0
   let guestWebSockets = 0
   let nextWarning = 0
   let rejections = 0
   const verifyClient: VerifyClientCallbackAsync<IncomingMessage> = ({ req }, done) => {
-    const connection = connections.get(req.socket)
+    const connection = connections.get(socketKey(req.socket))
     if (!connection) { done(false, 503); return }
     const { ip, loopback, counts } = connection
     const now = performance.now()
     const retryAfter = (loopback ? limitLoopbackAdmission : limitAdmission)(ip, now)
-    const admission = retryAfter === 0 ? classifyLanClient(ip, req.url, keyForRoom, registrationKey) : undefined
+    const admission = retryAfter === 0 ? classifyLanClient(loopback, req.url, keyForTarget, registrationKey) : undefined
     if (!admission) {
       rejections++
       if (now >= nextWarning) {
@@ -154,8 +177,9 @@ function createLimitedWebSocketServer(
       return
     }
 
-    if (server.clients.size >= MAX_WEBSOCKETS ||
-        (admission === 'guest' && guestWebSockets >= MAX_WEBSOCKETS - reservedSlots)) {
+    if (server.clients.size >= MAX_WEBSOCKETS || (admission.kind === 'guest' && (
+      guestWebSockets >= MAX_WEBSOCKETS - reservedSlots || localPeers.get(admission.target)?.socket.readyState !== WebSocket.OPEN
+    ))) {
       done(false, 503)
       return
     }
@@ -163,13 +187,13 @@ function createLimitedWebSocketServer(
     connection.admission = admission
     done(true)
   }
-  const server = new WebSocketServer({ ...options, clientTracking: true, maxPayload: 128_000, verifyClient })
+  const server = new WebSocketServer({ ...options, WebSocket: ScopedSocket, clientTracking: true, maxPayload: 128_000, verifyClient })
 
   // Apply the TCP cap after identifying loopback so remote peers cannot take its reserved slot.
   httpServer.on('connection', socket => {
     const ip = socket.remoteAddress?.split('%', 1)[0].replace(/^::ffff:/, '')
     if (!ip) { socket.destroy(); return }
-    const loopback = isLoopbackAddress(ip)
+    const loopback = ip === '127.0.0.1' || ip === '::1'
     if (connections.size >= MAX_TCP_CONNECTIONS ||
         (!loopback && remoteTcpConnections >= MAX_TCP_CONNECTIONS - reservedSlots)) {
       socket.destroy()
@@ -183,43 +207,66 @@ function createLimitedWebSocketServer(
     counts.tcp++
     if (!loopback) remoteTcpConnections++
     activeByIp.set(ip, counts)
-    connections.set(socket, { ip, loopback, counts, deadline })
+    const key = socketKey(socket)
+    connections.set(key, { socket, ip, loopback, counts, deadline })
     socket.once('close', () => {
       clearTimeout(deadline)
-      connections.delete(socket)
+      if (connections.get(key)?.socket === socket) connections.delete(key)
       if (!loopback) remoteTcpConnections--
       if (--counts.tcp === 0) activeByIp.delete(ip)
     })
   })
-  server.on('connection', (socket, req) => {
-    const { counts, deadline, admission } = connections.get(req.socket)!
+  server.on('connection', (socket: ScopedSocket, req) => {
+    const { counts, deadline, admission } = connections.get(socketKey(req.socket))!
     clearTimeout(deadline)
     counts.webSockets++
-    if (admission === 'guest') guestWebSockets++
-    socket.once('close', () => {
-      counts.webSockets--
-      if (admission === 'guest') guestWebSockets--
-    })
+    socket.once('close', () => { counts.webSockets-- })
+    if (admission?.kind === 'guest') {
+      const { target } = admission
+      socket.guest = admission
+      guestWebSockets++
+      const guests = socketsByTarget.get(target) ?? new Set<WebSocket>()
+      guests.add(socket)
+      socketsByTarget.set(target, guests)
+      socket.once('close', () => {
+        guestWebSockets--
+        guests.delete(socket)
+        if (!guests.size && socketsByTarget.get(target) === guests) socketsByTarget.delete(target)
+      })
+    } else if (admission && (RANDOM_HOST_PEER_ID.test(admission.id) || admission.id.startsWith('dj-'))) {
+      const { id, token } = admission
+      const previous = localPeers.get(id)
+      if (previous && previous.token !== token) return
+      localPeers.set(id, { socket, token })
+      socket.once('close', () => {
+        if (localPeers.get(id)?.socket !== socket) return
+        localPeers.delete(id)
+        for (const guest of socketsByTarget.get(id) ?? []) guest.close()
+      })
+    }
   })
 
   const close = () => {
     server.close()
-    for (const socket of connections.keys()) socket.destroy()
+    for (const { socket } of connections.values()) socket.destroy()
   }
   return { server, close }
 }
 
 type BoundServer = { close: () => unknown }
-type CreateServer = (options: { host: string; port: number; path: string; allow_discovery: boolean;
-  createWebSocketServer?: (options: ServerOptions) => WebSocketServer },
+type LanTlsOptions = TlsOptions & { cert: string; key: string }
+type CreateServer = (options: { host: string; port: number; path: string; allow_discovery: boolean; concurrent_limit: number;
+  ssl: LanTlsOptions; createWebSocketServer: (options: ServerOptions) => WebSocketServer },
   listening: (server: BoundServer) => void) => { on: (event: 'error', listener: (error: NodeJS.ErrnoException) => void) => unknown }
 
 export function startLocalSignalingServer(create: CreateServer, callbacks: {
   onReady: (state: { port: number; ipv6: boolean }) => void
   onError: (error: unknown) => void
-  keyForRoom?: (room: string) => string
-  registrationKey?: string
+  ssl: LanTlsOptions
+  keyForTarget: (target: string) => string
+  registrationKey: string
 }, initialPort = 9000) {
+  if (!callbacks.ssl?.cert || !callbacks.ssl.key) throw new Error('O servidor LAN requer certificado e chave TLS.')
   let stopped = false, generation = 0
   let bound: BoundServer | undefined
   const closeBound = () => { try { bound?.close() } catch { } bound = undefined }
@@ -236,15 +283,13 @@ export function startLocalSignalingServer(create: CreateServer, callbacks: {
       else callbacks.onError(error)
     }
     try {
-      const keyForRoom = callbacks.keyForRoom
-      const server = create({ host, port, path: '/', allow_discovery: false,
-        ...(keyForRoom ? {
-          createWebSocketServer: (options: ServerOptions) => {
-            const limited = createLimitedWebSocketServer(options, keyForRoom, callbacks.registrationKey)
-            closeWebSockets = limited.close
-            return limited.server
-          },
-        } : {}),
+      const server = create({ host, port, path: '/', allow_discovery: false, concurrent_limit: MAX_WEBSOCKETS, ssl: callbacks.ssl,
+        createWebSocketServer: options => {
+          const limited = createLimitedWebSocketServer(options, callbacks.keyForTarget, callbacks.registrationKey)
+          closeWebSockets = limited.close
+          limited.server.on('error', error => { if (!listening) onError(error) })
+          return limited.server
+        },
       }, httpServer => {
         const close = () => { closeWebSockets?.(); httpServer.close() }
         if (stopped || ticket !== generation) { close(); return }

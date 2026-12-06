@@ -3,6 +3,7 @@ import { encodeAllInvite, encodeDirectInvite, encodeLanInvite } from '../../p2p/
 import { createNativeSpaceInviteLink, createSpaceInviteLink, MAX_SPACE_INVITE_LINK_LENGTH, normalizeSpaceInvite, readSpaceInviteLink, readSpaceInviteWebLink, spaceInviteRoom } from '../../utils/spaceInviteLink'
 import { createSpaceInviteInbox } from '../../../electron/spaceInviteInbox'
 import { useRoomJoinStore } from '../../store/useRoomJoinStore'
+import { lanProof } from '../p2p/lanFixture'
 
 const offer = () => ({ version: 1 as const, kind: 'offer' as const, session: 'session-Test123', room: 'ROOM',
   host: 'lira-ROOM-host', guest: 'lira-ROOM-peer-Test', expiresAt: Date.now() + 600000,
@@ -31,7 +32,7 @@ describe('space invitation links', () => {
   })
   it('round trips complete invites with all routes without changing their case', () => {
     const invite = encodeAllInvite({ version: 1, room: 'ROOM', signaling: 'render',
-      ipv6: { addresses: ['[2001:db8::20]'], port: 9000 }, direct: offer() })
+      ipv6: { ...lanProof, addresses: ['[2001:db8::20]'] }, direct: offer() })
     expect(readSpaceInviteWebLink(createSpaceInviteLink(invite))).toBe(invite)
     expect(readSpaceInviteLink(createNativeSpaceInviteLink(invite))).toBe(invite)
     expect(normalizeSpaceInvite(`  ${createSpaceInviteLink(invite)}  `)).toBe(invite)
@@ -39,7 +40,7 @@ describe('space invitation links', () => {
     expect(spaceInviteRoom(createSpaceInviteLink(invite))).toBe('ROOM')
   })
 
-  it.each([() => 'room-42', () => encodeLanInvite({ room: 'ROOM', host: '192.168.1.20', port: 9000 }),
+  it.each([() => 'room-42', () => encodeLanInvite({ ...lanProof, room: 'ROOM', host: '192.168.1.20' }),
     () => encodeDirectInvite(offer())])('also supports ordinary codes, LAN and direct offers', make => {
     const invite = make()
     expect(readSpaceInviteWebLink(createSpaceInviteLink(invite))).toBe(normalizeSpaceInvite(invite))

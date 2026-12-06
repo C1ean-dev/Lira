@@ -31,7 +31,7 @@ import { useUpdateStore, versionBadgeLabel } from '../store/useUpdateStore'
 import { CURRENT_APP_VERSION } from '../services/updateService'
 import { isAndroid } from '../utils/platform'
 import { isSameParticipant } from '../utils/userId'
-import { generateRoomCode, isGeneratedRoomCode } from '../utils/roomCode'
+import { generateRoomCode, isGeneratedRoomCode, sanitizeRoomCode } from '../utils/roomCode'
 
 interface Props {
   onJoined: () => void
@@ -252,6 +252,10 @@ export const LobbyModal: React.FC<Props> = ({
       setActiveTab('connect')
       return
     }
+    if (!room.hostKeyFp) {
+      setError('A sala não publicou a chave do anfitrião. Peça a ele um convite atualizado.')
+      return
+    }
     if (!tryBeginRoomEntry()) return
 
     setLoading(true)
@@ -287,7 +291,7 @@ export const LobbyModal: React.FC<Props> = ({
 
       await Promise.all([
         MediaManager.getInstance().startMedia(false, true),
-        PeerManager.getInstance().joinRoom(room.code, playerPayload, 0, undefined, false, room.hostKeyFp),
+        PeerManager.getInstance().joinRoom(room.code, playerPayload, 0, undefined, false, room.hostKeyFp, room.hostId),
       ])
       onJoined()
     } catch (err: any) {
@@ -351,9 +355,15 @@ export const LobbyModal: React.FC<Props> = ({
         }
         await MediaManager.getInstance().startMedia(false, true)
       } else {
+        const listedRoom = publicRooms.find(room => room.code === sanitizeRoomCode(code) && room.hostKeyFp)
+        if (!listedRoom && !code.startsWith('LIRA-LAN:')) {
+          throw new Error('Cole um convite do anfitrião ou entre por uma sala autenticada no Hub.')
+        }
         await Promise.all([
           MediaManager.getInstance().startMedia(false, true),
-          manager.joinRoom(code.trim(), playerPayload),
+          listedRoom
+            ? manager.joinRoom(code.trim(), playerPayload, 0, undefined, false, listedRoom.hostKeyFp, listedRoom.hostId)
+            : manager.joinRoom(code.trim(), playerPayload),
         ])
       }
       onJoined()

@@ -23,8 +23,6 @@ export class DirectSignaling {
   private lanPeer?: Peer
   private lanRoutes = new Map<string, number>()
   constructor(private peer: Peer, readonly id: string) {
-    const match = id.match(/^(lira-.+)-(?:peer-[a-zA-Z0-9_-]+)$/)
-    this.host = match ? `${match[1]}-host` : undefined
     const socket = peer.socket
     const send = socket.send.bind(socket)
     socket.send = (message: any) => {
@@ -60,14 +58,15 @@ export class DirectSignaling {
     }
   }
   hasLinks() { return this.links.size > 0 }
+  setHost(host: string) { this.host = host }
   queueUntilLinked() { this.buffering = true }
-  getLanPort() { return this.lanPeer?.open ? this.lanPeer.options.port : undefined }
+  getLanPeerId() { return this.lanPeer?.open ? this.lanPeer.id : undefined }
 
-  attachLanPeer(lanPeer: Peer) {
+  attachLanPeer(lanPeer: Peer, room: string) {
     this.lanPeer?.destroy()
     this.lanRoutes.clear()
     this.lanPeer = lanPeer
-    const guestPrefix = this.id.replace(/-host$/, '-peer-')
+    const guestPrefix = `lira-${room}-peer-`
     const socket = lanPeer.socket
     socket.removeAllListeners(SocketEventType.Message)
     socket.on(SocketEventType.Message, (message: Signal) => {
@@ -76,13 +75,13 @@ export class DirectSignaling {
         ;(lanPeer as any)._handleMessage({ type: 'OPEN' })
         return
       }
-      if (!valid(message) || message.dst !== this.id || !message.src.startsWith(guestPrefix)) return
+      if (!valid(message) || message.dst !== lanPeer.id || !message.src.startsWith(guestPrefix)) return
       const now = Date.now()
       for (const [id, expiresAt] of this.lanRoutes) if (expiresAt <= now) this.lanRoutes.delete(id)
       if (!this.lanRoutes.has(message.src) && (message.type !== 'OFFER' || message.payload.type !== 'data')) return
       if (this.lanRoutes.size >= 128 && !this.lanRoutes.has(message.src)) return
       this.lanRoutes.set(message.src, now + 45000)
-      try { (this.peer as any)._handleMessage(message) } catch { /* Isolate malformed negotiation. */ }
+      try { (this.peer as any)._handleMessage({ ...message, dst: this.id }) } catch { /* Isolate malformed negotiation. */ }
     })
   }
 

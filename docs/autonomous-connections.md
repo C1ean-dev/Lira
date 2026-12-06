@@ -32,8 +32,14 @@ O link gerado pelo anfitrião leva o convite completo, com as mesmas rotas e pra
 da oferta direta. Se somente a rota direta estiver disponível, a troca de resposta
 manual continua necessária. Convites acima do limite de tamanho de links do
 aplicativo devem ser compartilhados com **Copiar convite completo**, que continua
-disponível. Visitantes podem copiar um link com o ID do espaço, dependente da
-sinalização online.
+disponível. Visitantes conectados por um serviço online podem copiar um link com
+o identificador e a chave do anfitrião autenticado. Salas novas usam um
+identificador de peer aleatório. Para entrar nessas salas pelo Hub, por sinalização
+online, por LAN, por IPv6 ou por troca de convite e resposta, anfitrião e visitante
+precisam usar uma versão atualizada do Lira. Depois de atualizar, peça ao anfitrião
+um novo convite para entrar em uma sala privada. Salas públicas também podem ser
+encontradas no Hub. Visitantes conectados somente por LAN, IPv6 ou troca de convite
+e resposta devem pedir ao anfitrião um convite para compartilhar o espaço.
 
 O instalador Windows registra `lira://`, e o aplicativo instalado renova esse
 registro ao abrir. Uma build de desenvolvimento registra seu próprio caminho
@@ -76,8 +82,9 @@ convite. Os textos preservam maiúsculas e minúsculas; não os edite.
 A troca cria um canal WebRTC para transportar a negociação do PeerJS. Mapa, chat,
 chamadas e compartilhamento continuam usando os protocolos existentes do Lira.
 Conexões de dados entre versões compatíveis também transportam a negociação de
-novas chamadas; uma queda do servidor de sinalização não exige fechar esses
-canais. Clientes antigos continuam usando a sinalização normal.
+novas chamadas. Os canais existentes podem continuar em uso se o servidor de
+sinalização cair. Quando o convite direto contém a identidade do anfitrião, a
+entrada aguarda a confirmação assinada dessa identidade no canal WebRTC.
 
 ## Na mesma rede
 
@@ -88,8 +95,13 @@ convites diretos** antes de ativar. Isso também expira a oferta direta dos
 convites completos já copiados. A ativação retira o espaço do Hub. O outro jogador
 cola o convite em **Conectar → Código da sala** e clica em **Entrar na sala**.
 
-O convite contém o IP do adaptador e a porta do servidor embutido. Quando existem
-vários adaptadores, há um convite por endereço. Use o da rede compartilhada pelos
+O convite contém o IP do adaptador, a porta, o certificado TLS do servidor
+embutido e o identificador aleatório do anfitrião naquela sinalização. A chave
+E2EE do anfitrião assina o certificado, os identificadores, a porta e a
+credencial de admissão. O desktop valida o certificado antes de enviar a
+credencial e confirma a identidade do anfitrião com um desafio assinado
+vinculado à conexão WebRTC antes de concluir a entrada.
+Quando existem vários adaptadores, há um convite por endereço. Use o da rede compartilhada pelos
 dois computadores. A conexão depende das permissões de firewall e do isolamento
 entre dispositivos da rede. O aplicativo não altera essas permissões nesse fluxo.
 O anfitrião LAN requer o aplicativo desktop; a troca manual de convite e resposta
@@ -119,9 +131,11 @@ não geram convites portáveis, pois exigem identificar a interface de rede no
 computador de destino. Um IPv6 global pode mudar quando a conexão ou o endereço
 temporário do sistema for renovado; nesse caso, copie um novo convite.
 
-O anfitrião desse modo usa o desktop. Navegadores em páginas HTTPS podem bloquear
-a conexão WebSocket sem TLS ao endereço do anfitrião; nesses casos, utilize o
-fluxo manual de convite e resposta ou o aplicativo desktop.
+Anfitrião e visitantes usam o desktop nessa rota. Após atualizar o Lira ou
+reiniciar o desktop do anfitrião, copie um novo convite LAN ou IPv6. No navegador
+ou no Android, use uma rota online do convite completo ou a troca de convite e
+resposta. Para mudar o anfitrião de uma sala pela rede local, gere um convite no
+novo computador.
 
 ## STUN, TURN e limites da conexão direta
 

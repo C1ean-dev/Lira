@@ -42,6 +42,7 @@ export interface RoomInviteData {
   roomCode: string
   roomName: string
   hostKeyFp?: string
+  connectionInvite?: string
 }
 
 export type MessageDeliveryStatus = 'sent' | 'delivered' | 'read'

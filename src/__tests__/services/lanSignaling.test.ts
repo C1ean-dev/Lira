@@ -1,9 +1,54 @@
 import { describe, expect, it } from 'vitest'
 import * as signaling from '../../../electron/lanSignaling'
 import { EventEmitter } from 'node:events'
+import { once } from 'node:events'
+import { Agent } from 'node:https'
+import { X509Certificate } from 'node:crypto'
+import WebSocket from 'ws'
+import { PeerServer } from 'peer'
 import { vi } from 'vitest'
+import { connectLanSignaling, createLanTls } from '../../../electron/lanTls'
+import { createHostPeerId } from '../../p2p/lanProtocol'
 
 const { getLanAddresses, startLocalSignalingServer } = signaling
+
+it('pins TLS before the upgrade and scopes negotiation to the admitted destination', async () => {
+  const { ssl, certificate } = await createLanTls()
+  const unrelatedCertificate = (await createLanTls()).certificate
+  const key = 'a'.repeat(64), registrationKey = 'f'.repeat(64)
+  const id = createHostPeerId('ROOM')
+  const guest = `lira-ROOM-peer-${crypto.randomUUID()}`
+  const observed = vi.fn()
+  let registry!: ReturnType<typeof startLocalSignalingServer>
+  const port = await new Promise<number>((resolve, reject) => {
+    registry = startLocalSignalingServer((options, listening) => {
+      const server = (PeerServer as Parameters<typeof startLocalSignalingServer>[0])(options, listening)
+      ;(server as unknown as EventEmitter).on('message', observed)
+      return server
+    }, { ssl, keyForTarget: () => key, registrationKey, onReady: ready => resolve(ready.port), onError: reject }, 9025)
+  })
+  try {
+    const openHost = (pin: string) => connectLanSignaling({ type: 'open', id, token: 'host' }, { port, certificate: pin, key: registrationKey })
+    await expect(once(openHost(unrelatedCertificate), 'open')).rejects.toThrow()
+    const host = openHost(certificate)
+    expect(JSON.parse((await once(host, 'message'))[0])).toEqual({ type: 'OPEN' })
+
+    const agent = new Agent({
+      ca: new X509Certificate(Buffer.from(certificate, 'base64url')).toString(),
+      checkServerIdentity: () => undefined,
+    })
+    const openGuest = (token: string, peerId = guest) => new WebSocket(`wss://127.0.0.1:${port}/peerjs?` +
+      new URLSearchParams({ key: 'peerjs', id: peerId, token, target: id }), { agent })
+    const visitor = openGuest(`${key}.guest`)
+    expect(JSON.parse((await once(visitor, 'message'))[0])).toEqual({ type: 'OPEN' })
+    visitor.send(JSON.stringify({ type: 'CANDIDATE', dst: 'another-peer' }))
+    visitor.send(JSON.stringify({ type: 'CANDIDATE', dst: id }))
+    await vi.waitFor(() => expect(observed).toHaveBeenCalledTimes(1))
+    expect(observed.mock.calls[0][1]).toMatchObject({ src: guest, dst: id })
+    await expect(once(openGuest(`${key}.guest`, id), 'open')).rejects.toThrow('401')
+    agent.destroy()
+  } finally { registry.close() }
+})
 
 it('gives an untracked address a bounded attempt window when the IP table is full', () => {
   const limit = signaling.createAdmissionLimiter()
@@ -24,21 +69,6 @@ it('shares attempt windows across excess addresses instead of allocating a windo
 
   const excessAddresses = Array.from({ length: 10 * 1024 + 1 }, (_, index) => `2001:db8:2::${index.toString(16)}`)
   expect(excessAddresses.some(address => limit(address, 0) === 60_000)).toBe(true)
-})
-
-it('admits LAN guests with the invitation key and reserves host registration for loopback', () => {
-  const key = 'a'.repeat(64)
-  const localKey = 'f'.repeat(64)
-  const keyForRoom = (room: string) => room === 'ROOM' ? key : 'b'.repeat(64)
-  const guest = '/peerjs?id=lira-ROOM-peer-guest'
-  const host = '/peerjs?id=lira-ROOM-host'
-  expect(signaling.allowLanClient('192.168.1.2', guest, keyForRoom)).toBe(false)
-  expect(signaling.allowLanClient('192.168.1.2', `${guest}&token=${key}.random`, keyForRoom)).toBe(true)
-  expect(signaling.allowLanClient('192.168.1.2', `${guest}&id=lira-ROOM-peer-other&token=${key}.random`, keyForRoom)).toBe(false)
-  expect(signaling.allowLanClient('192.168.1.2', `${guest.replace('ROOM', 'OTHER')}&token=${key}.random`, keyForRoom)).toBe(false)
-  expect(signaling.allowLanClient('192.168.1.2', `${host}&token=${key}.random`, keyForRoom)).toBe(false)
-  expect(signaling.allowLanClient('::ffff:127.0.0.1', host, keyForRoom, localKey)).toBe(false)
-  expect(signaling.allowLanClient('::ffff:127.0.0.1', `${host}&token=${localKey}.random`, keyForRoom, localKey)).toBe(true)
 })
 
 describe('local signaling addresses', () => {
@@ -68,7 +98,8 @@ describe('embedded dual stack signaling', () => {
       attempts.push({ options, server, close, listening: () => listening({ close }) })
       return server
     })
-    const controller = startLocalSignalingServer(create, { onReady: ready, onError: error })
+    const controller = startLocalSignalingServer(create, { onReady: ready, onError: error,
+      ssl: { cert: 'cert', key: 'key' }, keyForTarget: () => 'a'.repeat(64), registrationKey: 'b'.repeat(64) })
     return { attempts, ready, error, controller }
   }
   it('listens on IPv6 with IPv4 compatibility and only advertises readiness after listening', () => {
