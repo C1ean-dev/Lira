@@ -899,4 +899,40 @@ describe('manual Direct / TURN transport switching', () => {
     expect(observedConfigs[1]).toBe(baseConfig)
     expect(getConnectionTransportInfo(nextCall)?.manualOverride).toBeUndefined()
   })
+
+  it('loads Metered credentials dynamically only when Cloudflare is unavailable and supports async legacy fallback', async () => {
+    const loadCloudflare = vi.fn(async () => cloudflare)
+    const loadMetered = vi.fn(async () => metered)
+    const makePeer = () => {
+      const pc = new Connection()
+      const conn: any = { peer: 'remote', connectionId: 'dc_async', type: 'data', peerConnection: pc, close: vi.fn(), options: {}, on: vi.fn() }
+      const peer: any = { socket: { send: vi.fn() }, getConnection: () => conn, _handleMessage: vi.fn(), _addConnection: vi.fn(), on: vi.fn() }
+      installRtcTransportPriority(peer, { cloudflare: loadCloudflare, metered: loadMetered, discovery: stun })
+      peer._addConnection('remote', conn)
+      return { pc, conn, peer }
+    }
+
+    const working = makePeer()
+    await vi.advanceTimersByTimeAsync(DIRECT_ATTEMPT_MS)
+    expect(loadCloudflare).toHaveBeenCalledTimes(1)
+    expect(loadMetered).not.toHaveBeenCalled()
+    working.pc.change('connected')
+    await vi.advanceTimersByTimeAsync(RELAY_ATTEMPT_MS)
+    expect(loadMetered).not.toHaveBeenCalled()
+
+    loadCloudflare.mockResolvedValueOnce([])
+    const fallback = makePeer()
+    await vi.advanceTimersByTimeAsync(DIRECT_ATTEMPT_MS)
+    expect(loadMetered).toHaveBeenCalledTimes(1)
+    expect(fallback.pc.setConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({ iceServers: [...stun, ...metered] }))
+
+    const legacyPc = new Connection()
+    const legacyConn: any = { peer: 'legacy', connectionId: 'dc_legacy', type: 'data', peerConnection: legacyPc, close: vi.fn(), options: { _payload: {} }, on: vi.fn() }
+    const legacyPeer: any = { socket: { send: vi.fn() }, getConnection: () => legacyConn, _handleMessage: vi.fn(), _addConnection: vi.fn(), on: vi.fn() }
+    installRtcTransportPriority(legacyPeer, { cloudflare: loadCloudflare, metered: loadMetered, discovery: stun })
+    legacyPeer._addConnection('legacy', legacyConn)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(loadMetered).toHaveBeenCalledTimes(2)
+    expect(legacyPc.setConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({ iceServers: [...stun, ...metered] }))
+  })
 })

@@ -94,6 +94,7 @@ import {
 import { useSecurityStore } from '../store/useSecurityStore'
 import { buildIceServers } from './rtcIceServers'
 import { loadCloudflareIceServers } from './cloudflareTurn'
+import { loadMeteredIceServers } from './meteredTurn'
 import {
   installRtcTransportPriority,
   forceDegradedUpgrade,
@@ -180,7 +181,7 @@ export function createPeerInstance(
     return installRtcTransportPriority(peer, {
       discovery: SHARED_RTC_CONFIG.iceServers || [],
       cloudflare: loadCloudflareIceServers,
-      metered: buildIceServers(import.meta.env).slice(2),
+      metered: loadMeteredIceServers,
     })
   }
   const localPort =
@@ -471,9 +472,11 @@ export class PeerManager {
       if (this.peer) this.broadcast({ type: 'LIVE_ALM', senderId: this.peer.id, payload: { to, ...payload }, timestamp: Date.now() })
     },
     ice: async () => {
-      let cloudflare: RTCIceServer[] = []
-      try { cloudflare = await loadCloudflareIceServers() } catch {}
-      return { ...SHARED_RTC_CONFIG, iceServers: [...(SHARED_RTC_CONFIG.iceServers || []), ...cloudflare, ...buildIceServers(import.meta.env).slice(2)] }
+      const [cloudflare, metered] = await Promise.all([
+        loadCloudflareIceServers().catch(() => []),
+        loadMeteredIceServers().catch(() => []),
+      ])
+      return { ...SHARED_RTC_CONFIG, iceServers: [...(SHARED_RTC_CONFIG.iceServers || []), ...cloudflare, ...metered] }
     },
     stream: (root, stream) => {
       if (stream) {
@@ -1192,7 +1195,11 @@ export class PeerManager {
   private async newManualConnection(onEnd?: () => void): Promise<ManualConnection> {
     const owner = this.peer
     if (!owner) throw new Error('Entre em um espaço antes de gerar um convite.')
-    const iceServers = [...buildIceServers(import.meta.env), ...await loadCloudflareIceServers()]
+    const [cloudflare, metered] = await Promise.all([
+      loadCloudflareIceServers().catch(() => []),
+      loadMeteredIceServers().catch(() => []),
+    ])
+    const iceServers = [...buildIceServers(), ...cloudflare, ...metered]
     if (this.peer !== owner || owner.destroyed) throw new Error('A sala foi encerrada.')
     const session = new ManualConnection(() => new RTCPeerConnection({ ...SHARED_RTC_CONFIG, iceServers, iceTransportPolicy: 'all' }),
       (remote, channel, pc) => {
