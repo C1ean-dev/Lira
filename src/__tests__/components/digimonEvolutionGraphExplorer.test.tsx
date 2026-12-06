@@ -72,11 +72,13 @@ describe('DigimonEvolutionGraphExplorer & personal panel integration', () => {
     expect(within(inspector).getByRole('heading', { name: 'Greymon' })).toBeTruthy()
     expect(within(inspector).getByRole('button', { name: /Focar linhagem de Greymon/i })).toBeTruthy()
 
-    // Switching to "Grupo Completo" shows full 79-node interconnected web
+    // Switching to "Grupo Completo" shows the full interconnected web: with the
+    // routes that unlock the 18 previously unreachable species, the whole catalog
+    // is a single connected component.
     await user.click(within(dialog).getByRole('button', { name: 'Grupo Completo' }))
-    expect(within(dialog).getByText(/79 nós/)).toBeTruthy()
+    expect(within(dialog).getByText(new RegExp(`${DIGIMON_SPECIES.length} nós`))).toBeTruthy()
 
-    // Switch to "Todos os Digimons" tab and search for an isolated Digimon (Gammamon)
+    // Switch to "Todos os Digimons" tab and search for Gammamon (formerly isolated)
     await user.click(within(dialog).getByRole('tab', { name: /Todos os Digimons/i }))
     const searchInput = within(dialog).getByLabelText('Buscar Digimon')
     await user.type(searchInput, 'Gammamon')
@@ -85,13 +87,16 @@ describe('DigimonEvolutionGraphExplorer & personal panel integration', () => {
     expect(within(catalogGrid).getByTestId('catalog-card-125')).toBeTruthy()
     expect(within(catalogGrid).queryByTestId('catalog-card-2')).toBeNull()
 
-    await user.click(within(catalogGrid).getByRole('button', { name: /Inspecionar espécie/i }))
+    // Gammamon is no longer isolated, so its card offers the evolution graph
+    await user.click(within(catalogGrid).getByRole('button', { name: /Ver grafo de evolução/i }))
     expect(within(dialog).getByTestId('digimon-evolution-graph-canvas')).toBeTruthy()
+    // Gammamon now has an evolution graph: the universal dark route to Sukamon
+    const gammamonInspector = within(dialog).getByTestId('digimon-graph-inspector')
+    expect(within(gammamonInspector).getByText(/Próximas Evoluções \(1\)/)).toBeTruthy()
+    expect(within(gammamonInspector).getByText('Sukamon')).toBeTruthy()
     expect(
-      within(within(dialog).getByTestId('digimon-graph-inspector')).getByText(
-        /ainda não possui grafo de evolução cadastrado/i
-      )
-    ).toBeTruthy()
+      within(gammamonInspector).queryByText(/ainda não possui grafo de evolução cadastrado/i)
+    ).toBeNull()
 
     await user.keyboard('{Escape}')
     expect(onClose).toHaveBeenCalledTimes(1)

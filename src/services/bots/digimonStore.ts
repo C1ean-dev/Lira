@@ -69,6 +69,12 @@ export interface CaughtDigimon {
   recoveryReason?: 'rest' | 'defeat'
 }
 
+export interface PendingCapture {
+  speciesId: number
+  level: number
+  rareData: boolean
+}
+
 export interface TamerProfile {
   id: string
   name: string
@@ -86,6 +92,10 @@ export interface TamerProfile {
   battleCooldownUntil?: number
   pendingEvent?: PendingMicroEvent
   activeBattle?: ActiveAnomalyBattle
+  /** Espaços extras de parceiro comprados com Expansão de Digivice (0..3). */
+  extraPartnerSlots?: number
+  /** Selvagem derrotado aguardando decisão de captura com a Rede de Captura. */
+  pendingCapture?: PendingCapture
 }
 
 export interface DigibotProfileState {
@@ -101,6 +111,12 @@ export interface DigibotProfileState {
 const LEGACY_STORAGE_KEY = 'lira_digibot_state_v1'
 const PROFILE_STORAGE_PREFIX = 'lira_digibot_profile_v1:'
 export const MAX_TAMER_DIGIMONS = 5
+/** Espaços extras de parceiro que podem ser comprados (Expansão de Digivice): teto total de 8. */
+export const MAX_EXTRA_PARTNER_SLOTS = 3
+
+export function getMaxPartnerSlots(tamer: Pick<TamerProfile, 'extraPartnerSlots'>): number {
+  return MAX_TAMER_DIGIMONS + clampNumber(tamer.extraPartnerSlots ?? 0, 0, MAX_EXTRA_PARTNER_SLOTS)
+}
 
 const memoryProfiles = new Map<string, DigibotProfileState>()
 
@@ -377,6 +393,19 @@ function normalizeTamerProfile(id: string, raw: Partial<TamerProfile>): TamerPro
       : {}),
     ...(pendingEvent ? { pendingEvent } : {}),
     ...(activeBattle ? { activeBattle } : {}),
+    ...(typeof raw.extraPartnerSlots === 'number' && raw.extraPartnerSlots > 0
+      ? { extraPartnerSlots: clampNumber(raw.extraPartnerSlots, 0, MAX_EXTRA_PARTNER_SLOTS) }
+      : {}),
+    ...(raw.pendingCapture && typeof raw.pendingCapture.speciesId === 'number' &&
+    getDigimonSpeciesById(raw.pendingCapture.speciesId)
+      ? {
+          pendingCapture: {
+            speciesId: raw.pendingCapture.speciesId,
+            level: clampNumber(raw.pendingCapture.level ?? 5, 1, 100),
+            rareData: Boolean(raw.pendingCapture.rareData),
+          },
+        }
+      : {}),
   }
 }
 
@@ -552,7 +581,7 @@ export function getOrCreateTamer(state: DigibotProfileState, tamerId: string, ta
 }
 
 export function canAddPartner(tamer: TamerProfile): boolean {
-  return tamer.digimons.length < MAX_TAMER_DIGIMONS
+  return tamer.digimons.length < getMaxPartnerSlots(tamer)
 }
 
 export function registerDigimonCatch(tamer: TamerProfile, digimon: CaughtDigimon): { isNewDex: boolean } {

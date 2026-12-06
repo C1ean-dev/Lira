@@ -229,7 +229,26 @@ const RAW_DIGIMON_SPECIES: readonly CompactDigimon[] = [
   [146, 588, 'UlforceVeedramon', ['Ulforce V-dramon', 'UlforceVdramon'], 'Mega', 'Vaccine', 'mega', 2, null, null, 'Ulforce_V-dramon', [118, 132, 104, 112, 104, 140]],
   [147, 441, 'Megidramon', [], 'Mega', 'Virus', 'mega', 2, null, null, 'Megidramon', [126, 142, 110, 128, 102, 108]],
   [148, 552, 'Lilithmon', [], 'Mega', 'Virus', 'mega', 2, null, null, 'Lilithmon', [112, 104, 96, 140, 128, 118]],
+
+  // Linha Diaboromon (Adventure 02: O Contra-Ataque de Diaboromon)
+  [149, 410, 'Keramon', [], 'Rookie', 'Virus', 'uncommon', 20, 150, 16, 'Keramon', [52, 58, 50, 62, 54, 64]],
+  [150, 292, 'Chrysalimon', [], 'Champion', 'Virus', 'uncommon', 12, 151, 30, 'Chrysalimon', [80, 88, 78, 84, 76, 82]],
+  [151, 406, 'Infermon', [], 'Ultimate', 'Virus', 'rare', 5, 95, 45, 'Infermon', [98, 104, 92, 108, 96, 100]],
 ]
+
+/**
+ * Rota dark universal de punição (Digimon World 1): qualquer Rookie com 4 ou mais
+ * erros de cuidado (ou com o Chip Sombrio equipado) pode virar Sukamon em vez da
+ * evolução normal. Vai sempre por último nas listas para as rotas próprias da
+ * espécie vencerem empates de pontuação.
+ */
+const SUKAMON_ROUTE: EvolutionRoute = {
+  targetId: 102,
+  minLevel: 16,
+  preferredEmotion: 'shadow',
+  requiresCareMistakesMin: 4,
+  isDark: true,
+}
 
 const BRANCHING_EVOLUTIONS: Record<number, EvolutionRoute[]> = {
   // Teia completa do Patamon (como no diagrama clássico + Dark Devimon)
@@ -239,6 +258,8 @@ const BRANCHING_EVOLUTIONS: Record<number, EvolutionRoute[]> = {
     { targetId: 127, minLevel: 16, preferredEmotion: 'harmony', preferredStat: 'atk' },
     { targetId: 128, minLevel: 16, preferredEmotion: 'fury', preferredStat: 'def' },
     { targetId: 86, minLevel: 16, preferredEmotion: 'shadow', requiresCareMistakesMin: 2, isDark: true },
+    { targetId: 113, minLevel: 16, preferredEmotion: 'light', preferredStat: 'def' },
+    SUKAMON_ROUTE,
   ],
   14: [
     { targetId: 15, minLevel: 30, preferredEmotion: 'light', requiresMaxCareMistakes: 2 },
@@ -298,6 +319,7 @@ const BRANCHING_EVOLUTIONS: Record<number, EvolutionRoute[]> = {
     { targetId: 104, minLevel: 16, preferredEmotion: 'light', preferredStat: 'spa' },
     { targetId: 112, minLevel: 16, preferredEmotion: 'shadow', requiresCareMistakesMin: 2, isDark: true },
     { targetId: 101, minLevel: 16, preferredEmotion: 'shadow', requiresCareMistakesMin: 4, isDark: true },
+    SUKAMON_ROUTE,
   ],
   3: [
     { targetId: 4, minLevel: 30, preferredEmotion: 'fury', preferredStat: 'atk' },
@@ -331,6 +353,7 @@ const BRANCHING_EVOLUTIONS: Record<number, EvolutionRoute[]> = {
     { targetId: 114, minLevel: 16, preferredEmotion: 'light', preferredStat: 'def' },
     { targetId: 118, minLevel: 16, preferredEmotion: 'fury', preferredStat: 'atk' },
     { targetId: 97, minLevel: 16, preferredEmotion: 'shadow', requiresCareMistakesMin: 2, isDark: true },
+    SUKAMON_ROUTE,
   ],
   8: [
     { targetId: 9, minLevel: 30, preferredEmotion: 'fury', preferredStat: 'spe' },
@@ -351,6 +374,7 @@ const BRANCHING_EVOLUTIONS: Record<number, EvolutionRoute[]> = {
     { targetId: 48, minLevel: 16, preferredEmotion: 'fury', requiresCatalyst: 'digi_egg_courage' },
     { targetId: 49, minLevel: 16, preferredEmotion: 'harmony', requiresCatalyst: 'digi_egg_friendship' },
     { targetId: 86, minLevel: 16, preferredEmotion: 'shadow', requiresCareMistakesMin: 3, isDark: true },
+    SUKAMON_ROUTE,
   ],
   45: [
     { targetId: 46, minLevel: 30, preferredEmotion: 'fury' },
@@ -404,6 +428,131 @@ const BRANCHING_EVOLUTIONS: Record<number, EvolutionRoute[]> = {
     { targetId: 87, minLevel: 30, preferredEmotion: 'shadow' },
     { targetId: 142, minLevel: 30, preferredEmotion: 'harmony' },
     { targetId: 129, minLevel: 30, preferredEmotion: 'light' },
+  ],
+
+  // Rotas que desbloqueiam as espécies antes inalcançáveis (ver relatório de evoluções)
+  // Biyomon: Birdramon continua o padrão (Luz/SPA); Airdramon é o ramo veloz (Luz/SPE)
+  18: [
+    { targetId: 19, minLevel: 16, preferredEmotion: 'light', preferredStat: 'spa' },
+    { targetId: 99, minLevel: 16, preferredEmotion: 'light', preferredStat: 'spe' },
+    SUKAMON_ROUTE,
+  ],
+  // Tentomon: Kabuterimon continua o padrão (Harmonia/DEF); Kuwagamon é o ramo agressivo (Fúria/ATK)
+  23: [
+    { targetId: 24, minLevel: 16, preferredEmotion: 'harmony', preferredStat: 'def' },
+    { targetId: 98, minLevel: 16, preferredEmotion: 'fury', preferredStat: 'atk' },
+    SUKAMON_ROUTE,
+  ],
+  // Palmon: Togemon continua o padrão (Harmonia/HP); Vegiemon é o ramo agressivo (Fúria/ATK)
+  28: [
+    { targetId: 29, minLevel: 16, preferredEmotion: 'harmony', preferredStat: 'hp' },
+    { targetId: 120, minLevel: 16, preferredEmotion: 'fury', preferredStat: 'atk' },
+    SUKAMON_ROUTE,
+  ],
+  // Lillymon: Rosemon continua o padrão (Luz/SPA); Puppetmon é o ramo sombrio (Sombra/DEF)
+  30: [
+    { targetId: 31, minLevel: 45, preferredEmotion: 'light', preferredStat: 'spa' },
+    { targetId: 93, minLevel: 45, preferredEmotion: 'shadow', preferredStat: 'def' },
+  ],
+  // Gomamon vira a teia aquática: Ikkakumon (Fúria/ATK), Frigimon (Luz/DEF),
+  // Whamon (Harmonia/HP) e Mojyamon (Luz/HP)
+  33: [
+    { targetId: 34, minLevel: 16, preferredEmotion: 'fury', preferredStat: 'atk' },
+    { targetId: 115, minLevel: 16, preferredEmotion: 'light', preferredStat: 'def' },
+    { targetId: 116, minLevel: 16, preferredEmotion: 'harmony', preferredStat: 'hp' },
+    { targetId: 119, minLevel: 16, preferredEmotion: 'light', preferredStat: 'hp' },
+    SUKAMON_ROUTE,
+  ],
+  // Salamon: Gatomon continua o padrão (Nv. 14, sem condição)
+  38: [
+    { targetId: 39, minLevel: 14 },
+    SUKAMON_ROUTE,
+  ],
+  // Wormmon, Hawkmon, Armadillomon, Guilmon, Terriermon, Renamon, Lopmon, Elecmon:
+  // rota linear original preservada como primeira entrada + Sukamon
+  51: [
+    { targetId: 52, minLevel: 16 },
+    SUKAMON_ROUTE,
+  ],
+  53: [
+    { targetId: 54, minLevel: 16 },
+    SUKAMON_ROUTE,
+  ],
+  57: [
+    { targetId: 58, minLevel: 16 },
+    SUKAMON_ROUTE,
+  ],
+  60: [
+    { targetId: 61, minLevel: 16 },
+    SUKAMON_ROUTE,
+  ],
+  64: [
+    { targetId: 65, minLevel: 16 },
+    SUKAMON_ROUTE,
+  ],
+  68: [
+    { targetId: 69, minLevel: 16 },
+    SUKAMON_ROUTE,
+  ],
+  72: [
+    { targetId: 73, minLevel: 42 },
+    SUKAMON_ROUTE,
+  ],
+  74: [
+    { targetId: 75, minLevel: 16 },
+    SUKAMON_ROUTE,
+  ],
+  78: [
+    { targetId: 79, minLevel: 16 },
+    SUKAMON_ROUTE,
+  ],
+  // Betamon: Seadramon continua o padrão (Harmonia/SPA); Shellmon é o ramo defensivo (Fúria/DEF)
+  81: [
+    { targetId: 82, minLevel: 16, preferredEmotion: 'harmony', preferredStat: 'spa' },
+    { targetId: 117, minLevel: 16, preferredEmotion: 'fury', preferredStat: 'def' },
+    SUKAMON_ROUTE,
+  ],
+  // DemiDevimon: Devimon (Sombra/ATK), Wizardmon (Sombra/SPA) e Bakemon (dark, 2+ erros)
+  85: [
+    { targetId: 86, minLevel: 16, preferredEmotion: 'shadow', preferredStat: 'atk' },
+    { targetId: 105, minLevel: 16, preferredEmotion: 'shadow', preferredStat: 'spa' },
+    { targetId: 109, minLevel: 16, preferredEmotion: 'shadow', requiresCareMistakesMin: 2, isDark: true },
+    SUKAMON_ROUTE,
+  ],
+  // Piedmon -> Apocalymon (Mega dark, Nv. 55, mesmo patamar do Omnimon)
+  89: [
+    { targetId: 94, minLevel: 55, preferredEmotion: 'shadow', requiresCareMistakesMin: 2, isDark: true },
+  ],
+  // Sukamon -> Etemon (a cadeia do Etemon; MetalEtemon já existia em Etemon)
+  102: [
+    { targetId: 90, minLevel: 30, preferredEmotion: 'fury' },
+  ],
+  // Gotsumon, Gazimon e Gammamon não tinham nenhuma evolução: Sukamon dá a eles uma saída
+  106: [SUKAMON_ROUTE],
+  107: [SUKAMON_ROUTE],
+  // Candlemon: Wizardmon é a primeira evolução do Rookie (Sombra/SPA)
+  108: [
+    { targetId: 105, minLevel: 16, preferredEmotion: 'shadow', preferredStat: 'spa' },
+    SUKAMON_ROUTE,
+  ],
+  // Phantomon -> Piedmon (a cadeia do Piedmon; Bakemon -> Phantomon já existia)
+  110: [
+    { targetId: 89, minLevel: 45, preferredEmotion: 'shadow', preferredStat: 'spa' },
+  ],
+  // Dorumon e Hackmon: rota linear original (Nv. 42) preservada + Sukamon
+  121: [
+    { targetId: 122, minLevel: 42 },
+    SUKAMON_ROUTE,
+  ],
+  123: [
+    { targetId: 124, minLevel: 42 },
+    SUKAMON_ROUTE,
+  ],
+  125: [SUKAMON_ROUTE],
+  // Keramon: Chrysalimon continua o padrão (Nv. 16, sem condição)
+  149: [
+    { targetId: 150, minLevel: 16 },
+    SUKAMON_ROUTE,
   ],
 }
 
@@ -476,6 +625,9 @@ export const IN_TRAINING_SPECIES_IDS: readonly number[] = DIGIMON_SPECIES
   .map((s) => s.id)
 export const ROOKIE_SPECIES_IDS: readonly number[] = DIGIMON_SPECIES
   .filter((s) => s.stage === 'Rookie')
+  .map((s) => s.id)
+export const CHAMPION_SPECIES_IDS: readonly number[] = DIGIMON_SPECIES
+  .filter((s) => s.stage === 'Champion')
   .map((s) => s.id)
 
 export function getDigimonSpeciesById(id: number): DigimonSpecies | undefined {
@@ -680,6 +832,9 @@ const VOXEL_ARTWORK_BY_SLUG: Record<string, string> = {
   Pinochimon: 'Pinochimon.png',
   Apocalymon: 'Apocalymon.png',
   Diablomon: 'Diablomon.png',
+  Keramon: 'Keramon.png',
+  Chrysalimon: 'Chrysalimon.png',
+  Infermon: 'Infermon.png',
   DORUmon: 'DORUmon.png',
   Alphamon: 'Alphamon.png',
   Hackmon: 'Hackmon.png',

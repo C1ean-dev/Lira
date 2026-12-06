@@ -142,10 +142,10 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
       'Whamon', 'Shellmon', 'Kuwagamon', 'Airdramon', 'Sukamon', 'Wizarmon', 'Gottsumon', 'Gazimon',
       'Candmon', 'Bakemon', 'Fantomon', 'Unimon', 'Yukidarumon', 'Mojyamon', 'Vegimon',
       'Pico_Devimon', 'Devimon', 'Vamdemon', 'Venom_Vamdemon', 'Piemon', 'Etemon', 'Metal_Etemon',
-      'Pinochimon', 'Apocalymon', 'Diablomon',
+      'Pinochimon', 'Apocalymon', 'Diablomon', 'Keramon', 'Chrysalimon', 'Infermon',
       'DORUmon', 'Alphamon', 'Hackmon', 'JESmon', 'Gammamon',
     ]))
-    expect(slugs).toHaveLength(148)
+    expect(slugs).toHaveLength(151)
 
     for (const slug of slugs) {
       expect(hasInteractiveVoxelModel({ imageSlug: slug })).toBe(true)

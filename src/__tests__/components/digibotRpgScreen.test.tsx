@@ -274,7 +274,7 @@ describe('DigibotRpgScreen & personal panel integration', () => {
 
     fireEvent.mouseDown(shop.getByRole('tab', { name: 'Comidas' }))
     expect(shop.getByRole('tabpanel', { name: 'Comidas' })).toBeTruthy()
-    // Buy Fruta Solar (30 Bits) & Fruta Digital Serena (45 Bits) -> appear in Mochila
+    // Buy Fruta Solar (30 Bits) & Fruta Digital Serena (70 Bits) -> appear in Mochila
     fireEvent.click(shop.getByRole('button', { name: 'Comprar Fruta Solar' }))
     await flushMicrotasks()
     const solarInventoryRow = bag.getByText('Fruta Solar').parentElement!.parentElement!
@@ -287,6 +287,24 @@ describe('DigibotRpgScreen & personal panel integration', () => {
     expect(inventoryAfter.calm_berry).toBe((inventoryBefore.calm_berry ?? 0) + 1)
     const calmBerryInventoryRow = bag.getByText('Fruta Digital Serena').parentElement!.parentElement!
     expect(within(calmBerryInventoryRow).getByRole('button', { name: 'Usar' })).toBeTruthy()
+
+    // Ferramentas: nova aba com os itens de uso (Rede de Captura, Expansão, ...)
+    const toolsTamer = getDigibotProfileState('u-host-rpg').tamers['u-host-rpg']
+    toolsTamer.bits = 500
+    saveDigibotProfileState('u-host-rpg', getDigibotProfileState('u-host-rpg'))
+    await flushMicrotasks()
+    fireEvent.mouseDown(shop.getByRole('tab', { name: 'Ferramentas' }))
+    expect(shop.getByRole('tabpanel', { name: 'Ferramentas' })).toBeTruthy()
+    expect(shop.getByRole('button', { name: 'Comprar Rede de Captura' })).toBeTruthy()
+    expect(shop.getByRole('button', { name: 'Comprar Expansão de Digivice' })).toBeTruthy()
+    expect(shop.queryByRole('button', { name: 'Comprar DigiTama Campeão' })).toBeNull()
+    expect(shop.queryByRole('button', { name: 'Comprar DigiTama Clássico' })).toBeNull()
+    // Buy Rede de Captura (150 Bits) -> aparece na Mochila com ação Usar
+    fireEvent.click(shop.getByRole('button', { name: 'Comprar Rede de Captura' }))
+    await flushMicrotasks()
+    expect(getDigibotProfileState('u-host-rpg').tamers['u-host-rpg'].inventory.capture_net).toBe(1)
+    const netInventoryRow = bag.getByText('Rede de Captura').parentElement!.parentElement!
+    expect(within(netInventoryRow).getByRole('button', { name: 'Usar' })).toBeTruthy()
 
     expect(mockSendChatMessage).not.toHaveBeenCalled()
     expect(useChatStore.getState().channels.some(channel => channel.id === DIGIBOT_CHANNEL_ID)).toBe(false)

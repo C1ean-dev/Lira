@@ -235,12 +235,13 @@ describe('digimon catalog & DigiBot engine', () => {
     }
 
     const catalog = await openShop('/shop')
-    expect(catalog.fields?.map((field) => field.name)).toEqual(['DigiTama', 'Catalisadores', 'Comidas'])
+    expect(catalog.fields?.map((field) => field.name)).toEqual(['DigiTama', 'Catalisadores', 'Comidas', 'Ferramentas'])
     expect(catalog.fields?.[0].value).toContain('digitama_classic')
     expect(catalog.fields?.[1].value).toContain('digi_egg_hope')
     expect(catalog.fields?.[2].value).toContain('calm_berry')
+    expect(catalog.fields?.[3].value).toContain('capture_net')
     expect(catalog.actions?.map((action) => action.command)).toEqual([
-      '/shop digitama', '/shop catalisadores', '/shop comidas',
+      '/shop digitama', '/shop catalisadores', '/shop comidas', '/shop ferramentas',
     ])
 
     const food = await openShop('/loja Comidas')
@@ -250,9 +251,202 @@ describe('digimon catalog & DigiBot engine', () => {
       '/buy calm_berry', '/buy food_light', '/buy food_fury', '/buy food_harmony', '/buy food_shadow', '/shop',
     ])
 
+    const tools = await openShop('/shop Ferramentas')
+    expect(tools.fields?.map((field) => field.name)).toEqual(['Ferramentas'])
+    expect(tools.fields?.[0].value).toContain('capture_net')
+    expect(tools.fields?.[0].value).toContain('repair_kit')
+    expect(tools.fields?.[0].value).toContain('xp_dice')
+    expect(tools.fields?.[0].value).toContain('toy_digital')
+    expect(tools.fields?.[0].value).toContain('training_supplement')
+    expect(tools.fields?.[0].value).toContain('digivice_expansion')
+    expect(tools.fields?.[0].value).toContain('iv_dice')
+    expect(tools.actions?.map((action) => action.command)).toEqual([
+      '/buy capture_net', '/buy repair_kit', '/buy xp_dice', '/buy toy_digital', '/buy training_supplement', '/buy digivice_expansion', '/buy iv_dice', '/shop',
+    ])
+
     const unknownCategory = await openShop('/shop outros')
     expect(unknownCategory.description).toContain('Categoria desconhecida')
     expect(unknownCategory.fields).toEqual(catalog.fields)
+  })
+
+  it('supports new shop tools, champion eggs and digivice expansion', async () => {
+    resetDigibotProfileState('u-tools')
+    const msg = async (messageId: string, content: string, now: number, rng?: () => number) =>
+      processDigibotMessage({
+        channelId: DIGIBOT_CHANNEL_ID,
+        messageId,
+        senderId: 'u-tools',
+        senderName: 'Tai',
+        content,
+        now,
+        rng,
+        skipDescriptionFetch: true,
+      })
+
+    await msg('tools-pick', '/pick agumon', 1000, () => 0.5)
+    const state = getDigibotProfileState('u-tools')
+    const tamer = state.tamers['u-tools']
+    const agumon = tamer.digimons[0]
+    tamer.bits = 3000
+
+    // Preços novos: Fruta Serena 70, Chip Sombrio 60
+    await msg('tools-buy-calm', '/buy calm_berry', 2000)
+    expect(tamer.bits).toBe(2930)
+    await msg('tools-buy-dark', '/buy dark_chip', 2100)
+    expect(tamer.bits).toBe(2870)
+
+    // Fruta Serena continua funcionando via /catalyst
+    agumon.stress = 80
+    agumon.bond = 40
+    agumon.careMistakes = 2
+    const calmReply = await msg('tools-use-calm', '/catalyst calm_berry', 2200)
+    expect(calmReply[0].content).toContain('Estresse zerado')
+    expect(agumon.stress).toBe(0)
+    expect(agumon.bond).toBe(50)
+    expect(agumon.careMistakes).toBe(1)
+    expect(tamer.inventory['calm_berry'] ?? 0).toBe(0)
+
+    // Dados de Experiência: +50 XP sem subir de nível (Lv. 5 precisa de 150)
+    await msg('tools-buy-xp', '/buy xp_dice', 2300)
+    agumon.level = 5
+    agumon.xp = 0
+    const xpReply = await msg('tools-use-xp', '/catalyst xp_dice', 2400)
+    expect(xpReply[0].content).toContain('+50 XP')
+    expect(agumon.xp).toBe(50)
+    expect(agumon.level).toBe(5)
+
+    // Brinquedo Digital: +15 Vínculo sem estresse
+    await msg('tools-buy-toy', '/buy toy_digital', 2500)
+    agumon.bond = 30
+    agumon.stress = 10
+    await msg('tools-use-toy', '/catalyst toy_digital', 2600)
+    expect(agumon.bond).toBe(45)
+    expect(agumon.stress).toBe(10)
+
+    // Suplemento de Treino: +1 carga
+    await msg('tools-buy-supp', '/buy training_supplement', 2700)
+    const chargesBefore = agumon.trainingCharges
+    await msg('tools-use-supp', '/catalyst training_supplement', 2800)
+    expect(agumon.trainingCharges).toBe(chargesBefore + 1)
+
+    // Dados de IV: reroll
+    await msg('tools-buy-iv', '/buy iv_dice', 2900)
+    const ivsBefore = { ...agumon.ivs }
+    const ivReply = await msg('tools-use-iv', '/catalyst iv_dice', 3000)
+    expect(ivReply[0].content).toContain('novos IVs')
+    expect(agumon.ivs).not.toEqual(ivsBefore)
+
+    // Kit de Reparo: limpa a trava de recuperação mesmo com o Digimon travado
+    await msg('tools-buy-repair', '/buy repair_kit', 3100)
+    agumon.stress = 60
+    agumon.restingUntil = 3100 + 5 * 60_000
+    agumon.recoveryReason = 'rest'
+    const repairReply = await msg('tools-use-repair', '/catalyst repair_kit', 3200)
+    expect(repairReply[0].content).toContain('recuperação limpa')
+    expect(agumon.restingUntil).toBeUndefined()
+    expect(agumon.recoveryReason).toBeUndefined()
+    expect(agumon.stress).toBe(30)
+
+    // DigiTama Campeão: choca Champion Lv. 30
+    await msg('tools-buy-champ', '/buy digitama_champion', 3300)
+    const champHatch = await msg('tools-hatch-champ', '/hatch digitama_champion', 3400, () => 0.1)
+    expect(champHatch[0].botEmbed?.title).toContain('DigiTama chocou')
+    expect(tamer.digimons).toHaveLength(2)
+    const champ = tamer.digimons[1]
+    expect(getDigimonSpeciesById(champ.speciesId)?.stage).toBe('Champion')
+    expect(champ.level).toBe(30)
+
+    // Expansão de Digivice: +1 espaço por uso, teto de 8 (3 expansões)
+    await msg('tools-buy-exp1', '/buy digivice_expansion', 3500)
+    await msg('tools-use-exp1', '/catalyst digivice_expansion', 3600)
+    expect(tamer.extraPartnerSlots).toBe(1)
+    await msg('tools-buy-exp2', '/buy digivice_expansion', 3700)
+    await msg('tools-use-exp2', '/catalyst digivice_expansion', 3800)
+    await msg('tools-buy-exp3', '/buy digivice_expansion', 3900)
+    await msg('tools-use-exp3', '/catalyst digivice_expansion', 4000)
+    expect(tamer.extraPartnerSlots).toBe(3)
+    // 4ª expansão: comprada, mas o uso é bloqueado e NÃO consome
+    tamer.bits += 500
+    await msg('tools-buy-exp4', '/buy digivice_expansion', 4100)
+    const exp4Reply = await msg('tools-use-exp4', '/catalyst digivice_expansion', 4200)
+    expect(exp4Reply[0].content).toContain('máximo de **8 espaços**')
+    expect(tamer.extraPartnerSlots).toBe(3)
+    expect(tamer.inventory['digivice_expansion']).toBe(1)
+
+    // Com 8 espaços, dá para chocar até 8 parceiros
+    tamer.inventory['digitama_rookie'] = 6
+    for (let i = 0; i < 6; i++) {
+      await msg(`tools-hatch-fill-${i}`, '/hatch digitama_rookie', 4300 + i, () => 0.2)
+    }
+    expect(tamer.digimons).toHaveLength(8)
+
+    // /capture sem captura pendente
+    const noCapture = await msg('tools-capture-none', '/capture', 5000)
+    expect(noCapture[0].content).toContain('Não há nenhum Digimon selvagem aguardando captura')
+
+    // /capture com Digivice cheio: bloqueia e não consome a rede
+    tamer.inventory['capture_net'] = 1
+    tamer.pendingCapture = { speciesId: 2, level: 5, rareData: false }
+    const fullCapture = await msg('tools-capture-full', '/capture', 5100)
+    expect(fullCapture[0].content).toContain('Digivice está cheio')
+    expect(tamer.inventory['capture_net']).toBe(1)
+    expect(tamer.pendingCapture).toBeDefined()
+    tamer.pendingCapture = undefined
+  })
+
+  it('offers /capture after winning an anomaly with a capture net', async () => {
+    resetDigibotProfileState('u-cap')
+    const msg = async (messageId: string, content: string, now: number, rng?: () => number) =>
+      processDigibotMessage({
+        channelId: DIGIBOT_CHANNEL_ID,
+        messageId,
+        senderId: 'u-cap',
+        senderName: 'Tai',
+        content,
+        now,
+        rng,
+        skipDescriptionFetch: true,
+      })
+
+    await msg('cap-pick', '/pick agumon', 1000, () => 0.5)
+    const state = getDigibotProfileState('u-cap')
+    const tamer = state.tamers['u-cap']
+    tamer.bits = 500
+    await msg('cap-buy-net', '/buy capture_net', 2000)
+    expect(tamer.inventory['capture_net']).toBe(1)
+
+    await msg('cap-anomaly', '/anomaly', 12_000, () => 0.25)
+    const wildSpecies = getDigimonSpeciesById(state.activeSpawn!.speciesId)!
+    const wildLevel = state.activeSpawn!.level
+    const wildRare = state.activeSpawn!.rareData
+    await msg('cap-battle', '/battle', 14_000)
+    const battle = tamer.activeBattle!
+    battle.enemy.hp = 1
+    battle.party[0].spe = 999
+    const victory = await msg('cap-win', '/battle attack', 15_000, () => 0.1)
+    expect(victory[0].botEmbed?.title).toContain('Anomalia Derrotada')
+    expect(victory[0].botEmbed?.description).toContain('Rede de Captura')
+    expect(victory[0].botEmbed?.actions?.some((a) => a.id === 'capture-net' && a.command === '/capture')).toBe(true)
+    expect(tamer.pendingCapture).toEqual({ speciesId: wildSpecies.id, level: wildLevel, rareData: wildRare })
+
+    const capture = await msg('cap-capture', '/capture', 16_000)
+    expect(capture[0].botEmbed?.title).toContain('Captura concluída')
+    expect(tamer.digimons).toHaveLength(2)
+    expect(tamer.digimons[1].speciesId).toBe(wildSpecies.id)
+    expect(tamer.digimons[1].level).toBe(wildLevel)
+    expect(tamer.inventory['capture_net'] ?? 0).toBe(0)
+    expect(tamer.pendingCapture).toBeUndefined()
+
+    // Segunda anomalia sem rede: sem oferta de captura e sem parceiro novo
+    await msg('cap-anomaly2', '/anomaly', 32_000, () => 0.25)
+    await msg('cap-battle2', '/battle', 34_000)
+    const battle2 = tamer.activeBattle!
+    battle2.enemy.hp = 1
+    battle2.party[0].spe = 999
+    const victory2 = await msg('cap-win2', '/battle attack', 35_000, () => 0.1)
+    expect(victory2[0].botEmbed?.actions?.some((a) => a.id === 'capture-net')).toBe(false)
+    expect(tamer.pendingCapture).toBeUndefined()
+    expect(tamer.digimons).toHaveLength(2)
   })
 
   it('supports anomalies (Bits/XP/drops without catching), DigiTama /hatch (max 5), and full Digivice commands', async () => {
