@@ -1,6 +1,67 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { Capacitor } from '@capacitor/core'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { isNewerVersion, UpdateService, CURRENT_APP_VERSION } from '../../services/updateService'
 import * as platform from '../../utils/platform'
+
+const nativeUpdater = vi.hoisted(() => ({
+  getAppVersion: vi.fn(),
+  fetchUpdateMetadata: vi.fn(),
+}))
+
+vi.mock('@capacitor/core', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@capacitor/core')>(),
+  registerPlugin: () => nativeUpdater,
+}))
+
+describe('Android native update metadata', () => {
+  const cacheUrl = 'https://p01--lira--tj9yvq5j5cgs.code.run/updates/lira/latest'
+  const githubUrl = 'https://api.github.com/repos/C1ean-dev/Lira/releases/latest'
+  const apkUrl = 'https://github.com/C1ean-dev/Lira/releases/download/v2.0.0/Lira-v2.0.0.apk'
+  const githubRelease = { body: JSON.stringify({
+    tag_name: 'v2.0.0',
+    assets: [{ name: 'Lira-v2.0.0.apk', browser_download_url: apkUrl }],
+  }) }
+
+  beforeEach(() => {
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true)
+    vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('android')
+    vi.spyOn(platform, 'isAndroid').mockReturnValue(true)
+    nativeUpdater.getAppVersion.mockResolvedValue({ versionName: '1.0.0' })
+    nativeUpdater.fetchUpdateMetadata.mockReset()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('uses the native client for both sources and selects the GitHub APK after a cache failure', async () => {
+    const browserFetch = vi.spyOn(globalThis, 'fetch')
+    nativeUpdater.fetchUpdateMetadata
+      .mockRejectedValueOnce(new Error('cache TLS failed'))
+      .mockResolvedValueOnce(githubRelease)
+
+    await expect(UpdateService.checkForUpdates()).resolves.toMatchObject({
+      hasUpdate: true, latestVersion: 'v2.0.0', downloadUrl: apkUrl,
+    })
+    expect(nativeUpdater.fetchUpdateMetadata.mock.calls).toEqual([[{ url: cacheUrl }], [{ url: githubUrl }]])
+    expect(browserFetch).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed check after the native requests time out', async () => {
+    vi.useFakeTimers()
+    const browserFetch = vi.spyOn(globalThis, 'fetch')
+    nativeUpdater.fetchUpdateMetadata.mockImplementation(() => new Promise(() => {}))
+
+    const result = UpdateService.checkForUpdates()
+    await vi.advanceTimersByTimeAsync(65000)
+    expect(nativeUpdater.fetchUpdateMetadata).toHaveBeenLastCalledWith({ url: githubUrl })
+    await vi.advanceTimersByTimeAsync(15000)
+
+    await expect(result).resolves.toMatchObject({ checkFailed: true, hasUpdate: false })
+    expect(browserFetch).not.toHaveBeenCalled()
+  })
+})
 
 describe('Update Service & Version Checker', () => {
   it('preserves the download reason without showing Electron transport details', async () => {

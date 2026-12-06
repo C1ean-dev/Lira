@@ -1,4 +1,4 @@
-import { registerPlugin } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { isAndroid } from '../utils/platform'
 import { CURRENT_APP_VERSION } from '../utils/appVersion'
 
@@ -15,6 +15,7 @@ export interface UpdateProgress {
 
 export interface AppUpdatePluginInterface {
   getAppVersion(): Promise<{ versionName?: string; versionCode?: number }>
+  fetchUpdateMetadata(options: { url: string }): Promise<{ body: string }>
   canRequestPackageInstalls(): Promise<{ canInstall: boolean }>
   openInstallPermissionSettings(): Promise<{ success: boolean }>
   downloadAndInstallApk(options: { downloadUrl: string; targetVersion?: string }): Promise<{ success: boolean; path?: string }>
@@ -26,6 +27,22 @@ export interface AppUpdatePluginInterface {
 }
 
 export const AppUpdate = registerPlugin<AppUpdatePluginInterface>('AppUpdatePlugin')
+
+function fetchAndroidUpdateMetadata(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const signal = init?.signal
+    const abort = () => reject(new DOMException('A consulta da atualização foi cancelada.', 'AbortError'))
+    if (signal?.aborted) {
+      abort()
+      return
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+    void AppUpdate.fetchUpdateMetadata({ url: String(input) })
+      .then(({ body }) => new Response(body))
+      .then(resolve, reject)
+      .finally(() => signal?.removeEventListener('abort', abort))
+  })
+}
 
 export { CURRENT_APP_VERSION } from '../utils/appVersion'
 
@@ -54,7 +71,12 @@ export class UpdateService {
 
     const currentVersion = await UpdateService.getCurrentVersion()
 
-    const { assetSize: _assetSize, ...info } = await checkCachedUpdate(currentVersion, isAndroid() ? 'android' : 'windows')
+    const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
+    const { assetSize: _assetSize, ...info } = await checkCachedUpdate(
+      currentVersion,
+      isAndroid() ? 'android' : 'windows',
+      nativeAndroid ? fetchAndroidUpdateMetadata : undefined,
+    )
     return info
   }
 

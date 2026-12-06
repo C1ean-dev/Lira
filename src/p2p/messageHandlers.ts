@@ -9,7 +9,7 @@ import { NetworkMessage, PlayerMovePayload, MIN_COMPATIBLE_VERSION } from '../ty
 import { isNewerVersion, normalizeVersion } from '../utils/versionUtils'
 import { Player } from '../types/game'
 import { useGameStore } from '../store/useGameStore'
-import { useMapStore } from '../store/useMapStore'
+import { autoSaveCurrentSpace, houseZoneIdForFurniture, useMapStore } from '../store/useMapStore'
 import { useChatStore } from '../store/useChatStore'
 import { useCustomAssetsStore } from '../store/useCustomAssetsStore'
 import { useMediaStore } from '../store/useMediaStore'
@@ -38,7 +38,8 @@ import {
   type PlayerIdentityLike,
 } from '../engine/houseOwnership'
 import { resolveFurnitureDimensions } from '../engine/rendering/furnitureRenderer'
-import type { PlacedFurniture, PrivateZone } from '../types/map'
+import type { MapData, PlacedFurniture, PrivateZone } from '../types/map'
+import { recordRejectedKnockAttempt, type VerifiedRoomControl } from './roomControl'
 
 const receivedAtlases = new Map<string, AtlasDocument>()
 const atlasChunks = new AtlasChunkReceiver()
@@ -79,6 +80,14 @@ function isDmStatusPayload(payload: any): boolean {
   return Boolean(payload?.recipientId) || Boolean(payload?.channelId?.startsWith('dm-'))
 }
 
+function resolveNonHostPlayerRole(previous?: Partial<Player>, isOwner?: boolean): Player['role'] {
+  if (isOwner) return 'owner'
+  if (previous?.role && previous.role !== 'owner' && previous.role !== 'host') {
+    return previous.role
+  }
+  return 'member'
+}
+
 function isPeerIdentityMatch(candidateId: unknown, peerId: string, remote?: Partial<Player>): boolean {
   if (typeof candidateId !== 'string' || !candidateId) return false
   return (
@@ -88,15 +97,49 @@ function isPeerIdentityMatch(candidateId: unknown, peerId: string, remote?: Part
   )
 }
 
-function canModerateZone(peerId: string, zoneId: string | null | undefined): boolean {
-  const sender = useGameStore.getState().remotePlayers[peerId]
-  if (!sender || !zoneId) return false
-  const zone = useMapStore.getState().mapData.zones.find(item => item.id === zoneId)
-  return !!zone && (zone.admins?.includes(peerId) === true || sender.permissions?.canManageRoles === true)
+function canModerateZone(control: VerifiedRoomControl, zone?: PrivateZone): boolean {
+  return !!(control.local || control.roomOwner || Object.values(zone?.moderatorIdentities ?? {}).includes(control.fingerprint))
+}
+
+function resolveModerationTarget(control: VerifiedRoomControl, peerId: string,
+  { targetUserId, targetGameId }: { targetUserId?: string; targetGameId?: string }) {
+  const state = useGameStore.getState()
+  const sender = control.local ? state.localPlayer : state.remotePlayers[peerId]
+  if (!sender) return
+  const map = useMapStore.getState().mapData
+  const area = sender.currentHouseId ? map.houseInteriors?.[sender.currentHouseId] : map
+  const zone = area?.zones.find(item => item.id === sender.currentZoneId)
+  if (!canModerateZone(control, zone)) return
+
+  const target = [state.localPlayer, ...Object.values(state.remotePlayers)].find(player =>
+    targetUserId ? player.id === targetUserId : !!targetGameId && player.gameId === targetGameId)
+  if (!target || target.id === sender.id || (target.currentZoneId ?? null) !== (sender.currentZoneId ?? null) ||
+    (target.currentHouseId ?? null) !== (sender.currentHouseId ?? null)) return
+  return { targetUserId: target.id, adminName: sender.name }
 }
 
 function zoneAccess(zone?: Partial<PrivateZone>): string {
-  return JSON.stringify([zone?.isLocked === true, zone?.admins ?? [], zone?.members ?? [], zone?.authorizedPeers ?? []])
+  return JSON.stringify([zone?.isLocked === true, zone?.allowKnock !== false, zone?.admins ?? [],
+    Object.entries(zone?.moderatorIdentities ?? {}).sort(), zone?.members ?? [], zone?.authorizedPeers ?? [], zone?.knockGrants ?? []])
+}
+
+function sameZoneAccess(previous: MapData, next: MapData): boolean {
+  const sameZones = (before: PrivateZone[] = [], after: PrivateZone[] = []) => {
+    const current = new Map(before.map(zone => [zone.id, zone]))
+    const proposed = new Map(after.map(zone => [zone.id, zone]))
+    return proposed.size === after.length && [...new Set([...current.keys(), ...proposed.keys()])]
+      .every(id => zoneAccess(current.get(id)) === zoneAccess(proposed.get(id)))
+  }
+  const houses = new Set([...Object.keys(previous.houseInteriors ?? {}), ...Object.keys(next.houseInteriors ?? {})])
+  return sameZones(previous.zones, next.zones) && [...houses].every(houseId =>
+    sameZones(previous.houseInteriors?.[houseId]?.zones, next.houseInteriors?.[houseId]?.zones))
+}
+
+function removesZoneAccess(map: MapData, houseId: string | null, furnitureId: string): boolean {
+  const zones = houseId ? map.houseInteriors?.[houseId]?.zones : map.zones
+  const linkedZone = zones?.find(zone => zone.id === houseZoneIdForFurniture(furnitureId))
+  return zoneAccess(linkedZone) !== zoneAccess() || (!houseId &&
+    !!map.houseInteriors?.[furnitureId]?.zones.some(zone => zoneAccess(zone) !== zoneAccess()))
 }
 
 function resolveSenderIdentity(peerId: string, msgSenderId: string | undefined, isHost: boolean): PlayerIdentityLike {
@@ -186,7 +229,9 @@ export function processNetworkMessage(
   checkZoneCallEligibility: (remotePlayer: Player) => void,
   myPeerId?: string | null,
   onDjCallRequest?: (listenerId: string) => void,
-  sendToTargetPeer?: (targetPeerId: string, msg: NetworkMessage) => boolean
+  sendToTargetPeer?: (targetPeerId: string, msg: NetworkMessage) => boolean,
+  roomControl?: VerifiedRoomControl,
+  isVerifiedRoomOwner: (peerId: string) => boolean = () => false
 ) {
   const msg = parseNetworkMessage(raw)
   if (!msg) return
@@ -250,7 +295,8 @@ export function processNetworkMessage(
     case 'PLAYER_JOIN': {
       if (!fromHost && msg.senderId !== peerId) return
       const remotePeerId = msg.senderId || msg.payload.player?.id || peerId
-      const isPeerHost = fromHost && remotePeerId === peerId
+      // Treat fromHost as host-relayed transport; only messages originated by the host itself (senderId === peerId) are host-asserted.
+      const isPeerHost = fromHost && msg.senderId === peerId
       const previous = useGameStore.getState().remotePlayers[remotePeerId]
       const incomingGameId: string | undefined =
         previous?.gameId ?? msg.payload.player?.gameId ?? msg.payload.player?.id ?? remotePeerId
@@ -265,6 +311,7 @@ export function processNetworkMessage(
         for (const [key, p] of Object.entries(st.remotePlayers)) {
           if (key !== remotePeerId && (p.gameId ?? p.id) === incomingGameId) {
             if (!fromHost) return
+            if (!isPeerHost && (key === st.connectionHostId || p.isHost || p.isOwner)) return
             st.removeRemotePlayer(key)
           }
         }
@@ -361,6 +408,7 @@ export function processNetworkMessage(
         }
       }
 
+      const isOwner = isVerifiedRoomOwner(remotePeerId)
       const player: Player = {
         x: 0, y: 0, direction: 'down', isMoving: false, avatar: { ...DEFAULT_AVATAR }, status: 'available', lastUpdated: Date.now(),
         ...incomingPlayer,
@@ -372,12 +420,13 @@ export function processNetworkMessage(
         appVersion: incomingVersion,
         minCompatibleVersion: isPeerHost ? incomingPlayer.minCompatibleVersion : undefined,
         isOutdated,
-        isOwner: fromHost ? incomingPlayer.isOwner === true : previous?.isOwner === true,
-        role: isPeerHost ? 'host' : fromHost ? (incomingPlayer.role || 'member') : (previous?.role || 'member'),
-        permissions: fromHost ? incomingPlayer.permissions : previous?.permissions,
-        isMutedByAdmin: fromHost ? incomingPlayer.isMutedByAdmin : previous?.isMutedByAdmin,
+        isOwner,
+        role: isPeerHost ? 'host' : resolveNonHostPlayerRole(previous, isOwner),
+        permissions: isPeerHost ? incomingPlayer.permissions : previous?.permissions,
+        isMutedByAdmin: isPeerHost
+          ? incomingPlayer.isMutedByAdmin
+          : (fromHost && incomingPlayer.isMutedByAdmin === true ? true : previous?.isMutedByAdmin),
       }
-      msg.payload.player = player
       useGameStore.getState().setRemotePlayer(player)
       PeerManager.getInstance().handlePeerZoneChange(remotePeerId, player.currentZoneId)
       if (!isHost) {
@@ -437,6 +486,7 @@ export function processNetworkMessage(
       if (isPlayerInCorridor(useGameStore.getState().localPlayer) || useGameStore.getState().proximityPeerIds.length > 0) {
         PeerManager.getInstance().syncProximityCalls?.()
       }
+      if (isHost) broadcast({ ...msg, senderId: remotePeerId, payload: { player } }, peerId)
       break
     }
 
@@ -484,21 +534,26 @@ export function processNetworkMessage(
         return
       }
       const remotePlayers = useGameStore.getState().remotePlayers
-      const updated = msg.payload.player
+      let updated = { ...msg.payload.player }
       if (!fromHost) {
         const sender = remotePlayers[peerId]
         if (!sender) return
-        updated.id = peerId
-        updated.gameId = sender.gameId
-        updated.role = sender.role
-        updated.isOwner = sender.isOwner
-        updated.permissions = sender.permissions
-        updated.isMutedByAdmin = sender.isMutedByAdmin
-        updated.isDjBot = sender.isDjBot
-        updated.identityKey = sender.identityKey
-        updated.isOutdated = sender.isOutdated
-        updated.isHost = false
-        updated.minCompatibleVersion = undefined
+        const senderIsOwner = isVerifiedRoomOwner(peerId)
+        updated = {
+          ...updated,
+          id: peerId,
+          gameId: sender.gameId,
+          role: resolveNonHostPlayerRole(sender, senderIsOwner),
+          isOwner: senderIsOwner,
+          permissions: sender.permissions,
+          isMutedByAdmin: sender.isMutedByAdmin,
+          isMuted: sender.isMutedByAdmin ? true : updated.isMuted,
+          isDjBot: sender.isDjBot,
+          identityKey: sender.identityKey,
+          isOutdated: sender.isOutdated,
+          isHost: false,
+          minCompatibleVersion: undefined,
+        }
       }
       const targetSender = msg.senderId || updated?.id
       let existingKey = targetSender && remotePlayers[targetSender] ? targetSender : undefined
@@ -506,30 +561,43 @@ export function processNetworkMessage(
         existingKey = Object.keys(remotePlayers).find(
           (k) =>
             (targetSender && (k === targetSender || remotePlayers[k].id === targetSender || remotePlayers[k].gameId === targetSender)) ||
-            (updated?.id && (remotePlayers[k].id === updated.id || remotePlayers[k].gameId === updated.id)) ||
-            (updated?.gameId && (remotePlayers[k].id === updated.gameId || remotePlayers[k].gameId === updated.gameId)) ||
+            (!fromHost && updated?.id && (remotePlayers[k].id === updated.id || remotePlayers[k].gameId === updated.id)) ||
+            (!fromHost && updated?.gameId && (remotePlayers[k].id === updated.gameId || remotePlayers[k].gameId === updated.gameId)) ||
             (!msg.senderId && k === peerId)
         )
       }
       const existing = existingKey ? remotePlayers[existingKey] : undefined
       if (existing && existingKey) {
-        const isPeerHost = fromHost && existingKey === peerId
-        const nextMutedByAdmin =
-          updated?.isMuted === false
-            ? false
-            : updated?.isMutedByAdmin !== undefined
-            ? updated.isMutedByAdmin
-            : existing.isMutedByAdmin
+        const isPeerHost = fromHost && existingKey === peerId && msg.senderId === peerId
+        const isOwner = isVerifiedRoomOwner(existingKey)
+        const nextMutedByAdmin = isPeerHost
+          ? (updated.isMutedByAdmin ?? existing.isMutedByAdmin)
+          : existing.isMutedByAdmin === true
+          ? true
+          : fromHost && updated.isMutedByAdmin === true
+          ? true
+          : existing.isMutedByAdmin
         const nextPlayer: Player = {
           ...existing,
           ...updated,
+          isMuted: existing.isMutedByAdmin && !isPeerHost ? true : updated.isMuted ?? existing.isMuted,
           isMutedByAdmin: nextMutedByAdmin,
           isCameraOff: updated?.isCameraOff !== undefined ? updated.isCameraOff : (existing.isCameraOff ?? true),
           id: existingKey,
+          gameId: existing.gameId,
           isHost: isPeerHost,
-          role: isPeerHost ? 'host' : updated?.role || existing.role || 'member',
+          isOwner,
+          role: isPeerHost ? 'host' : resolveNonHostPlayerRole(existing, isOwner),
+          permissions: isPeerHost ? (updated.permissions ?? existing.permissions) : existing.permissions,
+          isDjBot: existing.isDjBot,
+          identityKey: existing.identityKey,
+          isOutdated: existing.isOutdated,
+          minCompatibleVersion: isPeerHost
+            ? (updated.minCompatibleVersion ?? existing.minCompatibleVersion)
+            : existing.minCompatibleVersion,
         }
         useGameStore.getState().setRemotePlayer(nextPlayer)
+        if (isHost) broadcast({ ...msg, senderId: existingKey, payload: { player: nextPlayer } }, peerId)
         checkZoneCallEligibility(nextPlayer)
         PeerManager.getInstance().handlePeerZoneChange(existingKey, nextPlayer.currentZoneId)
         if (!isHost) {
@@ -544,10 +612,12 @@ export function processNetworkMessage(
       } else if (updated) {
         const fallbackKey = targetSender || peerId
         if (fallbackKey) {
-          const isPeerHost = fromHost && fallbackKey === peerId
-          const isDj = !!updated.isDjBot || fallbackKey.startsWith('dj-')
+          const isPeerHost = fromHost && fallbackKey === peerId && msg.senderId === peerId
+          const isDj = isPeerHost ? !!updated.isDjBot : fallbackKey.startsWith('dj-')
           const fallbackOutdated = !isDj && (!updated.appVersion || !normalizeVersion(updated.appVersion) || isNewerVersion(MIN_COMPATIBLE_VERSION, updated.appVersion))
+          const isOwner = isVerifiedRoomOwner(fallbackKey)
           const nextPlayer: Player = {
+            ...updated,
             id: fallbackKey,
             gameId: updated.gameId || fallbackKey,
             name: updated.name || (isPeerHost ? 'Host' : 'Guest'),
@@ -558,12 +628,20 @@ export function processNetworkMessage(
             avatar: updated.avatar ? { ...DEFAULT_AVATAR, ...updated.avatar } : { ...DEFAULT_AVATAR },
             status: updated.status || 'available',
             lastUpdated: Date.now(),
-            role: isPeerHost ? 'host' : updated.role || 'member',
-            ...updated,
-            isOutdated: updated.isOutdated !== undefined ? updated.isOutdated : fallbackOutdated,
-            isMutedByAdmin: updated.isMuted === false ? false : updated.isMutedByAdmin,
+            isOutdated: isPeerHost && updated.isOutdated !== undefined ? updated.isOutdated : fallbackOutdated,
+            isMutedByAdmin: isPeerHost
+              ? updated.isMutedByAdmin
+              : fromHost && updated.isMutedByAdmin === true
+              ? true
+              : undefined,
             isCameraOff: updated.isCameraOff !== undefined ? updated.isCameraOff : true,
             isHost: isPeerHost,
+            isOwner,
+            role: isPeerHost ? 'host' : isOwner ? 'owner' : 'member',
+            permissions: isPeerHost ? updated.permissions : undefined,
+            minCompatibleVersion: isPeerHost ? updated.minCompatibleVersion : undefined,
+            identityKey: isPeerHost ? updated.identityKey : undefined,
+            isDjBot: isDj,
           }
           useGameStore.getState().setRemotePlayer(nextPlayer)
           checkZoneCallEligibility(nextPlayer)
@@ -596,16 +674,10 @@ export function processNetworkMessage(
         let { mapData: nextMap, rejectedUnauthorizedChange } = isHost
           ? enforceHouseOwnershipOnMapSync(currentMap, msg.payload.mapData, sender)
           : { mapData: sanitizeHouseOwnerships(msg.payload.mapData), rejectedUnauthorizedChange: false }
-        if (isHost || !fromHost) {
-          const currentZones = new Map(currentMap.zones.map(zone => [zone.id, zone]))
-          const nextZones = new Map(nextMap.zones.map(zone => [zone.id, zone]))
-          const zoneIds = new Set([...currentZones.keys(), ...nextZones.keys()])
-          if (nextZones.size !== nextMap.zones.length ||
-              [...zoneIds].some(id => zoneAccess(currentZones.get(id)) !== zoneAccess(nextZones.get(id)))) {
-            if (!isHost) return
-            nextMap = { ...nextMap, zones: currentMap.zones }
-            rejectedUnauthorizedChange = true
-          }
+        if ((!fromHost || !roomControl) && !sameZoneAccess(currentMap, nextMap)) {
+          if (isHost) broadcast({ ...msg, senderId: myPeerId || useGameStore.getState().localPlayer.id,
+            payload: { mapData: currentMap } })
+          return
         }
 
         useMapStore.getState().setMapData(nextMap)
@@ -746,11 +818,12 @@ export function processNetworkMessage(
       } else {
         const sender = resolveSenderIdentity(peerId, msg.senderId, isHost)
         const currentMap = useMapStore.getState().mapData
-        if (!fromHost && !targetHouseId) {
-          if (action === 'add_zone' && zoneAccess(currentMap.zones.find(zone => zone.id === data.zone.id)) !== zoneAccess(data.zone)) return
-          if (action === 'remove_zone' && zoneAccess(currentMap.zones.find(zone => zone.id === data.id)) !== zoneAccess()) return
+        if (!fromHost || !roomControl) {
+          const zones = targetHouseId ? currentMap.houseInteriors?.[targetHouseId]?.zones : currentMap.zones
+          if (action === 'add_zone' && zoneAccess(zones?.find(zone => zone.id === data.zone.id)) !== zoneAccess(data.zone)) return
+          if (action === 'remove_zone' && zoneAccess(zones?.find(zone => zone.id === data.id)) !== zoneAccess()) return
           if (action === 'update_zone') {
-            const previous = currentMap.zones.find(zone => zone.id === data.id)
+            const previous = zones?.find(zone => zone.id === data.id)
             const update = data.partial || data.zone
             if (update && (update.id && update.id !== data.id || zoneAccess(previous) !== zoneAccess({ ...previous, ...update }))) return
           }
@@ -763,9 +836,11 @@ export function processNetworkMessage(
             const existingOwned = findOwnedHouseId(currentMap, data.furniture.houseOwnerId)
             if (existingOwned && existingOwned !== data.furniture.id) return
           }
-        } else if (action === 'remove_furniture') {
+        }
+        if (action === 'remove_furniture') {
           if (typeof data.id === 'string') {
-            if (!canPlayerEditHouse(currentMap, data.id, sender)) return
+            if ((!targetHouseId && !canPlayerEditHouse(currentMap, data.id, sender)) ||
+              ((!fromHost || !roomControl) && removesZoneAccess(currentMap, targetHouseId, data.id))) return
           } else if (data.x !== undefined && data.y !== undefined) {
             const tileX = data.x
             const tileY = data.y
@@ -786,9 +861,10 @@ export function processNetworkMessage(
                 Math.floor(tileY) + 1 > f.y
               return isPointInside || isTileOverlap
             }
-            const matched = currentMap.furniture.filter(matchesTile)
-            const hasEditableMatch = matched.some((f) => canPlayerEditHouse(currentMap, f.id, sender))
-            if (matched.length > 0 && !hasEditableMatch) return
+            const targetMap = targetHouseId ? currentMap.houseInteriors?.[targetHouseId] : currentMap
+            const matched = targetMap?.furniture.filter(matchesTile) ?? []
+            if (matched.some(f => (!targetHouseId && !canPlayerEditHouse(currentMap, f.id, sender)) ||
+              ((!fromHost || !roomControl) && removesZoneAccess(currentMap, targetHouseId, f.id)))) return
           }
         }
         useMapStore.getState().applyRemoteChange(() => {
@@ -923,21 +999,21 @@ export function processNetworkMessage(
     }
 
     case 'ROOM_LOCK_TOGGLE': {
-      const { zoneId, isLocked } = msg.payload
-      if (!fromHost) {
-        if (!isHost || msg.senderId !== peerId || !canModerateZone(peerId, zoneId)) return
-        const zone = useMapStore.getState().mapData.zones.find(item => item.id === zoneId)
-        if (!zone) return
-        msg.payload.admins = zone.admins
-      }
-      const { authorizedPeers, members, admins } = msg.payload
+      if (!roomControl || (!fromHost && (!isHost || msg.senderId !== peerId))) return
+      const { zoneId, isLocked, houseId } = msg.payload
+      const { mapData, activeHouseId } = useMapStore.getState()
+      const zoneMap = houseId ? mapData.houseInteriors?.[houseId] : mapData
+      const zone = zoneMap?.zones.find(item => item.id === zoneId)
+      if (!zone || (!fromHost && !canModerateZone(roomControl, zone))) return
       PeerManager.getInstance().handleZoneLockToggled(zoneId)
-      useMapStore.getState().updateZone(zoneId, {
-        isLocked,
-        ...(Array.isArray(authorizedPeers) ? { authorizedPeers } : {}),
-        ...(Array.isArray(members) ? { members } : {}),
-        ...(Array.isArray(admins) ? { admins } : {}),
-      })
+      useMapStore.getState().updateZone(zoneId, { isLocked }, houseId ?? null)
+      if (!isLocked && !houseId) {
+        roomControl.knocks.cancelZone(zoneId)
+        const state = useGameStore.getState()
+        state.setMyKnockStatus(zoneId, 'idle')
+        for (const request of state.pendingKnocks) if (request.zoneId === zoneId) state.removeKnockRequest(request.id)
+      }
+      if ((houseId ?? null) !== activeHouseId) break
 
       const local = useGameStore.getState().localPlayer
       const isAuth = useMapStore.getState().isPeerAuthorizedForZone(zoneId, local.id, local.name)
@@ -984,32 +1060,164 @@ export function processNetworkMessage(
 
     case 'ROOM_KNOCK_REQUEST': {
       const knockReq = msg.payload
-      if (!fromHost && (msg.senderId !== peerId || !isPeerIdentityMatch(knockReq.requesterId, peerId, useGameStore.getState().remotePlayers[peerId]))) return
-      const local = useGameStore.getState().localPlayer
-      if (local.currentZoneId === knockReq.zoneId) {
-        useGameStore.getState().addKnockRequest(knockReq)
+      if (!roomControl || (!fromHost && (!isHost || msg.senderId !== peerId))) {
+        recordRejectedKnockAttempt({
+          peerId,
+          messageType: 'ROOM_KNOCK_REQUEST',
+          reason: !roomControl ? 'unverified_context' : 'untrusted_transport',
+          detail: !roomControl
+            ? 'Pedido de knock sem contexto criptográfico verificado rejeitado.'
+            : 'Pedido de knock rejeitado por remetente/transporte não autorizado.',
+          zoneId: knockReq.zoneId,
+          requesterId: knockReq.requesterId,
+          requestId: knockReq.id,
+        })
+        return
       }
+      const state = useGameStore.getState()
+      const zone = useMapStore.getState().mapData.zones.find(item => item.id === knockReq.zoneId)
+      if (!zone?.isLocked || zone.allowKnock === false) {
+        recordRejectedKnockAttempt({
+          peerId,
+          messageType: 'ROOM_KNOCK_REQUEST',
+          reason: 'invalid_zone_state',
+          detail: 'Pedido de knock rejeitado para zona inexistente, destrancada ou que não aceita batidas.',
+          zoneId: knockReq.zoneId,
+          requesterId: knockReq.requesterId,
+          requestId: knockReq.id,
+        })
+        return
+      }
+      if (isHost) {
+        const requester = roomControl.local ? state.localPlayer : state.remotePlayers[peerId]
+        if (!requester) {
+          recordRejectedKnockAttempt({
+            peerId,
+            messageType: 'ROOM_KNOCK_REQUEST',
+            reason: 'requester_mismatch',
+            detail: 'Pedido de knock rejeitado: solicitante não encontrado no estado da sala.',
+            zoneId: knockReq.zoneId,
+            requesterId: knockReq.requesterId,
+            requestId: knockReq.id,
+          })
+          return
+        }
+        if (!roomControl.local && knockReq.requesterId !== requester.id && knockReq.requesterId !== peerId) {
+          recordRejectedKnockAttempt({
+            peerId,
+            messageType: 'ROOM_KNOCK_REQUEST',
+            reason: 'requester_mismatch',
+            detail: 'Pedido de knock com requesterId divergente do peer autenticado.',
+            zoneId: knockReq.zoneId,
+            requesterId: knockReq.requesterId,
+            requestId: knockReq.id,
+          })
+          return
+        }
+        msg.payload = { id: knockReq.id, zoneId: zone.id, zoneName: zone.name, requesterId: requester.id,
+          requesterName: requester.name, requesterProfilePicture: requester.profilePicture,
+          requesterAvatar: requester.avatar, timestamp: Date.now() }
+      }
+      if (!roomControl.knocks.add(msg.payload, isHost ? roomControl.fingerprint : undefined)) {
+        recordRejectedKnockAttempt({
+          peerId,
+          messageType: 'ROOM_KNOCK_REQUEST',
+          reason: 'replay_detected',
+          detail: 'Pedido de knock duplicado ou expirado rejeitado.',
+          zoneId: msg.payload.zoneId,
+          requesterId: msg.payload.requesterId,
+          requestId: msg.payload.id,
+        })
+        return
+      }
+      if (state.localPlayer.currentZoneId === zone.id) state.addKnockRequest(msg.payload)
       break
     }
 
     case 'ROOM_KNOCK_RESPONSE': {
-      const { zoneId, requesterId, approved } = msg.payload
-      if (!fromHost && (!isHost || msg.senderId !== peerId || !canModerateZone(peerId, zoneId))) return
+      const { requestId, zoneId, requesterId, approved } = msg.payload
+      if (!roomControl || (!fromHost && (!isHost || msg.senderId !== peerId))) {
+        recordRejectedKnockAttempt({
+          peerId,
+          messageType: 'ROOM_KNOCK_RESPONSE',
+          reason: !roomControl ? 'unverified_context' : 'untrusted_transport',
+          detail: !roomControl
+            ? 'Resposta de knock sem contexto criptográfico verificado rejeitada.'
+            : 'Resposta de knock rejeitada por remetente/transporte não autorizado.',
+          zoneId,
+          requesterId,
+          requestId,
+        })
+        return
+      }
+      const zone = useMapStore.getState().mapData.zones.find(item => item.id === zoneId)
+      if (!zone?.isLocked || zone.allowKnock === false) {
+        recordRejectedKnockAttempt({
+          peerId,
+          messageType: 'ROOM_KNOCK_RESPONSE',
+          reason: 'invalid_zone_state',
+          detail: 'Resposta de knock rejeitada para zona inválida ou destrancada.',
+          zoneId,
+          requesterId,
+          requestId,
+        })
+        return
+      }
+      const state = useGameStore.getState()
+      const fingerprint = isHost ? roomControl.requesterFingerprint?.(requesterId) : undefined
       if (isHost) {
-        const state = useGameStore.getState()
-        const requester = requesterId === state.localPlayer.id ? state.localPlayer : state.remotePlayers[requesterId]
-        if (!requester) return
-        msg.payload.requesterName = requester.name
+        if (!fingerprint) {
+          recordRejectedKnockAttempt({
+            peerId,
+            messageType: 'ROOM_KNOCK_RESPONSE',
+            reason: 'missing_e2ee_session',
+            detail: `Sessão E2EE ausente para o solicitante ${requesterId}.`,
+            zoneId,
+            requesterId,
+            requestId,
+          })
+          return
+        }
+        if (!canModerateZone(roomControl, zone)) {
+          recordRejectedKnockAttempt({
+            peerId,
+            messageType: 'ROOM_KNOCK_RESPONSE',
+            reason: 'unauthorized_moderator',
+            detail: `Remetente ${peerId} sem autoridade criptográfica de moderação na zona ${zoneId}.`,
+            zoneId,
+            requesterId,
+            requestId,
+          })
+          return
+        }
       }
-      const { requesterName } = msg.payload
-      if (approved) {
-        useMapStore.getState().authorizePeerInZone(zoneId, requesterId, requesterName)
+      const answerStatus = roomControl.knocks.answerStatus(msg.payload, fingerprint)
+      if (answerStatus !== 'ok') {
+        const isLocalRequester = state.localPlayer.id === requesterId || (Boolean(myPeerId) && myPeerId === requesterId)
+        // Late-joining peers receive host-relayed responses for knocks sent before they joined.
+        if (isHost || isLocalRequester || answerStatus !== 'not_found') {
+          recordRejectedKnockAttempt({
+            peerId,
+            messageType: 'ROOM_KNOCK_RESPONSE',
+            reason: 'unbound_knock_response',
+            detail: `Resposta de knock não corresponde a pedido pendente válido (${requestId}: ${answerStatus}).`,
+            zoneId,
+            requesterId,
+            requestId,
+          })
+        }
+        return
       }
-      const local = useGameStore.getState().localPlayer
-      if (local.id === requesterId) {
-        useGameStore.getState().setMyKnockStatus(zoneId, approved ? 'approved' : 'denied')
+      if (approved && fingerprint) {
+        useMapStore.getState().updateZone(zoneId, { knockGrants: [...new Set([...(zone.knockGrants ?? []), fingerprint])] }, null)
+        autoSaveCurrentSpace()
+        broadcast({ type: 'MAP_SYNC', senderId: myPeerId || state.localPlayer.id, timestamp: Date.now(),
+          payload: { mapData: useMapStore.getState().mapData } })
       }
-      useGameStore.getState().removeKnockRequest(requesterId)
+      if (state.localPlayer.id === requesterId || myPeerId === requesterId) {
+        state.setMyKnockStatus(zoneId, approved ? 'approved' : 'denied')
+      }
+      state.removeKnockRequest(requestId)
       break
     }
 
@@ -1030,23 +1238,14 @@ export function processNetworkMessage(
     }
 
     case 'ADMIN_MUTE_PARTICIPANT': {
-      if (!fromHost && (!isHost || msg.senderId !== peerId ||
-          !canModerateZone(peerId, useGameStore.getState().remotePlayers[peerId]?.currentZoneId))) return
-      const { targetUserId, targetGameId, mute } = msg.payload
+      if (!roomControl || (!fromHost && (!isHost || msg.senderId !== peerId))) return
       if (isHost) {
-        const state = useGameStore.getState()
-        const sender = state.remotePlayers[peerId]
-        const target = [state.localPlayer, ...Object.values(state.remotePlayers)].find(player =>
-          targetUserId ? player.id === targetUserId : !!targetGameId && player.gameId === targetGameId)
-        if (!target || target.currentZoneId !== sender?.currentZoneId) return
-        msg.payload.adminName = sender.name
+        const target = resolveModerationTarget(roomControl, peerId, msg.payload)
+        if (!target) return
+        Object.assign(msg.payload, target)
       }
-      const { adminName } = msg.payload
+      const { targetUserId, targetGameId, mute, adminName } = msg.payload
       const local = useGameStore.getState().localPlayer
-
-      if (msg.senderId === local.id || (myPeerId && msg.senderId === myPeerId)) {
-        break
-      }
 
       const isTarget =
         (myPeerId && myPeerId === targetUserId) ||
@@ -1083,23 +1282,14 @@ export function processNetworkMessage(
     }
 
     case 'ADMIN_DEAFEN_PARTICIPANT': {
-      if (!fromHost && (!isHost || msg.senderId !== peerId ||
-          !canModerateZone(peerId, useGameStore.getState().remotePlayers[peerId]?.currentZoneId))) return
-      const { targetUserId, targetGameId, deafen } = msg.payload
+      if (!roomControl || (!fromHost && (!isHost || msg.senderId !== peerId))) return
       if (isHost) {
-        const state = useGameStore.getState()
-        const sender = state.remotePlayers[peerId]
-        const target = [state.localPlayer, ...Object.values(state.remotePlayers)].find(player =>
-          targetUserId ? player.id === targetUserId : !!targetGameId && player.gameId === targetGameId)
-        if (!target || target.currentZoneId !== sender?.currentZoneId) return
-        msg.payload.adminName = sender.name
+        const target = resolveModerationTarget(roomControl, peerId, msg.payload)
+        if (!target) return
+        Object.assign(msg.payload, target)
       }
-      const { adminName } = msg.payload
+      const { targetUserId, targetGameId, deafen, adminName } = msg.payload
       const local = useGameStore.getState().localPlayer
-
-      if (msg.senderId === local.id || (myPeerId && msg.senderId === myPeerId)) {
-        break
-      }
 
       const isTarget =
         (myPeerId && myPeerId === targetUserId) ||
@@ -1197,6 +1387,8 @@ export function processNetworkMessage(
 
   if (
     isHost &&
+    msg.type !== 'PLAYER_JOIN' &&
+    msg.type !== 'PLAYER_UPDATE' &&
     msg.type !== 'MAP_SYNC' &&
     msg.type !== 'CHANNELS_SYNC'
   ) {
@@ -1221,7 +1413,9 @@ export function processNetworkMessage(
         sendToTargetPeer?.(targetPeerId, msg)
       }
     } else {
-      broadcast(msg, peerId)
+      const echo = msg.type === 'ROOM_LOCK_TOGGLE' || msg.type === 'ROOM_KNOCK_REQUEST' ||
+        msg.type === 'ROOM_KNOCK_RESPONSE' || msg.type === 'ADMIN_MUTE_PARTICIPANT' || msg.type === 'ADMIN_DEAFEN_PARTICIPANT'
+      broadcast(msg, echo ? undefined : peerId)
     }
   }
 }

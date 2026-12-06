@@ -130,6 +130,8 @@ beforeEach(() => {
     signalingReconnectAttempts: 0,
     hostTransfer: null,
     preparedHostTransfer: null,
+    roomControlChannels: new WeakMap(),
+    ownerReadyConnections: new WeakMap(),
     currentSignalingTier: 'render',
     manualConnections: new Set(), manualGeneration: 0,
     djPeer: null,

@@ -15,7 +15,7 @@ import {
   Palette,
   BellRing,
 } from 'lucide-react'
-import { PrivateZone, WallType } from '../types/map'
+import { PrivateZone } from '../types/map'
 import { useMapStore, autoSaveCurrentSpace } from '../store/useMapStore'
 import { useGameStore } from '../store/useGameStore'
 import { PeerManager } from '../p2p/PeerManager'
@@ -30,8 +30,9 @@ interface Props {
 }
 
 export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, initialTab }) => {
-  const { localPlayer, remotePlayers } = useGameStore()
-  const { updateZone, toggleZoneLock } = useMapStore()
+  const { localPlayer, remotePlayers, connectionHostId, roomId, isHost } = useGameStore()
+  const { updateZone, activeHouseId } = useMapStore()
+  const canSave = !(roomId || connectionHostId) || isHost
 
   const [activeTab, setActiveTab] = useState<'general' | 'permissions'>(initialTab || 'general')
 
@@ -42,6 +43,8 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
   const [isLocked, setIsLocked] = useState(!!zone.isLocked)
   const [allowKnock, setAllowKnock] = useState(zone.allowKnock !== false)
   const [admins, setAdmins] = useState<string[]>(zone.admins || [localPlayer.name])
+  const [moderatorIdentities, setModeratorIdentities] = useState(zone.moderatorIdentities ?? {})
+  const [knockGrants, setKnockGrants] = useState(zone.knockGrants ?? [])
   const [members, setMembers] = useState<string[]>(zone.members || [])
 
   useEffect(() => {
@@ -65,6 +68,8 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
         cleanedAdmins.unshift(localPlayer.name)
       }
       setAdmins(cleanedAdmins)
+      setModeratorIdentities(zone.moderatorIdentities ?? {})
+      setKnockGrants(zone.knockGrants ?? [])
       setMembers(Array.from(new Set(zone.members || [])).filter((m) => !cleanedAdmins.includes(m)))
     }
   }, [zone, isOpen, initialTab])
@@ -86,6 +91,9 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
       setAdmins([...admins, trimmed])
       setMembers(members.filter((m) => m !== trimmed))
     }
+    const player = onlinePlayers.find((candidate) => candidate.name === trimmed)
+    const fingerprint = player && PeerManager.getInstance().getRoomControlFingerprint(player.id)
+    if (fingerprint) setModeratorIdentities((current) => ({ ...current, [trimmed]: fingerprint }))
     setNewAdminInput('')
   }
 
@@ -98,6 +106,7 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
       return
     }
     setAdmins(admins.filter((a) => a !== adminName))
+    setModeratorIdentities((current) => Object.fromEntries(Object.entries(current).filter(([name]) => name !== adminName)))
   }
 
   const handleAddMember = (userNameToAdd: string) => {
@@ -114,7 +123,10 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
   }
 
   const handleSave = () => {
-    const liveZone = useMapStore.getState().mapData.zones.find((z) => z.id === zone.id)
+    if (!canSave) return
+    const { mapData } = useMapStore.getState()
+    const target = activeHouseId ? mapData.houseInteriors?.[activeHouseId] : mapData
+    const liveZone = target?.zones.find((z) => z.id === zone.id)
 
     const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean)))
 
@@ -151,8 +163,10 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
       isLocked,
       allowKnock,
       admins: effectiveAdmins,
+      moderatorIdentities: Object.fromEntries(Object.entries(moderatorIdentities).filter(([name]) => effectiveAdmins.includes(name))),
       members: effectiveMembers,
       authorizedPeers: updatedAuthorized,
+      knockGrants,
     }
 
     updateZone(zone.id, updatedZone)
@@ -165,18 +179,7 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
       timestamp: Date.now(),
     })
 
-    PeerManager.getInstance().broadcast({
-      type: 'ROOM_LOCK_TOGGLE',
-      senderId: localPlayer.id,
-      payload: {
-        zoneId: zone.id,
-        isLocked,
-        authorizedPeers: updatedAuthorized,
-        members: effectiveMembers,
-        admins: effectiveAdmins,
-      },
-      timestamp: Date.now(),
-    })
+    PeerManager.getInstance().sendRoomLockToggle(zone.id, isLocked, activeHouseId ?? undefined)
 
     onClose()
   }
@@ -401,7 +404,7 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
                 <div className="flex flex-wrap gap-1.5 items-center">
                   <span className="text-[10px] text-lira-muted">Atalhos online:</span>
                   {onlinePlayers
-                    .filter((p) => !admins.includes(p.name))
+                    .filter((p) => !admins.includes(p.name) || (!moderatorIdentities[p.name] && p.id !== localPlayer.id))
                     .map((p) => (
                       <button
                         key={p.id}
@@ -535,6 +538,26 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
                   )}
                 </div>
               </div>
+              {knockGrants.length > 0 && (
+                <div className="space-y-2 pt-4 border-t border-dashed border-lira-rule/60">
+                  <div className="font-semibold text-xs text-lira-ink">Acessos por batida</div>
+                  {knockGrants.map(fingerprint => {
+                    const player = onlinePlayers.find(candidate =>
+                      PeerManager.getInstance().getRoomControlFingerprint?.(candidate.id) === fingerprint)
+                    const label = player?.name ?? fingerprint.slice(0, 12)
+                    return (
+                      <div key={fingerprint} className="flex items-center justify-between p-2 rounded-lg bg-lira-surface border border-lira-quiet">
+                        <span className="text-xs text-lira-ink">{label}</span>
+                        <button type="button" aria-label={`Revogar acesso de ${label}`} disabled={!canSave}
+                          className="p-1 text-lira-muted hover:text-lira-error transition-colors"
+                          onClick={() => setKnockGrants(current => current.filter(grant => grant !== fingerprint))}>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
             </TabsContent>
           </div>
         </Tabs>
@@ -550,6 +573,7 @@ export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, init
           <button
             type="button"
             onClick={handleSave}
+            disabled={!canSave}
             className="px-5 py-2 rounded-lg text-xs font-bold bg-lira-accent hover:bg-lira-ink text-lira-ground border-2 border-lira-accent hover:border-lira-ink flex items-center gap-1.5 transition-colors"
           >
             <Check className="w-4 h-4" />

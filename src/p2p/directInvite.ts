@@ -8,8 +8,9 @@ export interface DirectInvite {
   expiresAt: number
   description: RTCSessionDescriptionInit
   hostKeyFp?: string
+  ownerKeyFp?: string
 }
-export interface LanInvite { room: string; host: string; port: number; hostKeyFp?: string; admissionKey?: string }
+export interface LanInvite { room: string; host: string; port: number; hostKeyFp?: string; ownerKeyFp?: string; admissionKey?: string }
 export interface AllInvite {
   version: 1
   room: string
@@ -17,11 +18,14 @@ export interface AllInvite {
   ipv6?: { addresses: string[]; port: number; admissionKey?: string }
   direct?: DirectInvite
   hostKeyFp?: string
+  ownerKeyFp?: string
 }
 export const ALL_INVITE_PREFIX = 'LIRA-ALL:'
 const MAX_LENGTH = 160000
 const ROOM = /^[A-Z0-9][A-Z0-9_-]{0,99}$/
 const HOST_KEY_FP = /^[a-f0-9]{64}$/
+const validKeyFingerprint = (value: unknown): value is string | undefined =>
+  value === undefined || (typeof value === 'string' && HOST_KEY_FP.test(value))
 const error = () => new Error('Convite inválido ou expirado. Peça um novo convite ao anfitrião.')
 
 function encode(prefix: string, data: unknown): string {
@@ -48,7 +52,7 @@ function validateDirectInvite(value: any): DirectInvite {
     || !Number.isFinite(value.expiresAt) || value.expiresAt <= Date.now() || value.expiresAt > Date.now() + 15 * 60000
     || value.description?.type !== value.kind || typeof value.description.sdp !== 'string'
     || !value.description.sdp.startsWith('v=0') || value.description.sdp.length > 100000
-    || (value.hostKeyFp !== undefined && (typeof value.hostKeyFp !== 'string' || !HOST_KEY_FP.test(value.hostKeyFp)))) throw error()
+    || !validKeyFingerprint(value.hostKeyFp) || !validKeyFingerprint(value.ownerKeyFp)) throw error()
   return value
 }
 export const decodeDirectInvite = (text: string) => validateDirectInvite(decode('LIRA-DIRECT:', text))
@@ -78,13 +82,14 @@ export function decodeLanInvite(text: string): LanInvite {
   const value = decode('LIRA-LAN:', text)
   if (typeof value?.room !== 'string' || !ROOM.test(value.room) || !isLiraLanAddress(value.host)
     || !validLanPort(value.port) || !validAdmissionKey(value.admissionKey)
-    || (value.hostKeyFp !== undefined && (typeof value.hostKeyFp !== 'string' || !HOST_KEY_FP.test(value.hostKeyFp)))) throw error()
+    || !validKeyFingerprint(value.hostKeyFp) || !validKeyFingerprint(value.ownerKeyFp)) throw error()
   return {
     room: value.room,
     host: value.host,
     port: value.port,
     ...(value.admissionKey ? { admissionKey: value.admissionKey } : {}),
     ...(value.hostKeyFp ? { hostKeyFp: value.hostKeyFp } : {}),
+    ...(value.ownerKeyFp ? { ownerKeyFp: value.ownerKeyFp } : {}),
   }
 }
 
@@ -101,8 +106,8 @@ export function encodeAllInvite(invite: AllInvite): string {
 export function decodeAllInvite(text: string): AllInvite {
   const value = decode(ALL_INVITE_PREFIX, text)
   if (value?.version !== 1 || typeof value.room !== 'string' || !ROOM.test(value.room)) throw error()
-  const { room, signaling, ipv6, direct, hostKeyFp } = value
-  if (hostKeyFp !== undefined && (typeof hostKeyFp !== 'string' || !HOST_KEY_FP.test(hostKeyFp))) throw error()
+  const { room, signaling, ipv6, direct, hostKeyFp, ownerKeyFp } = value
+  if (!validKeyFingerprint(hostKeyFp) || !validKeyFingerprint(ownerKeyFp)) throw error()
   if (signaling !== undefined && signaling !== 'render' && signaling !== 'public') throw error()
   if (ipv6 !== undefined && (!Array.isArray(ipv6?.addresses) || ipv6.addresses.length < 1 || ipv6.addresses.length > 4
     || !ipv6.addresses.every(isGlobalIpv6InviteAddress) || !validLanPort(ipv6.port) || !validAdmissionKey(ipv6.admissionKey))) throw error()
@@ -112,6 +117,7 @@ export function decodeAllInvite(text: string): AllInvite {
     if (direct?.kind !== 'offer' || direct.room !== room || !Number.isFinite(direct.expiresAt)) throw error()
     if (direct.expiresAt > Date.now()) offer = validateDirectInvite(direct)
   }
+  if (ownerKeyFp && offer?.ownerKeyFp && ownerKeyFp !== offer.ownerKeyFp) throw error()
   if (!signaling && !ipv6 && !offer) throw error()
   return {
     version: 1,
@@ -121,5 +127,6 @@ export function decodeAllInvite(text: string): AllInvite {
       ...(ipv6.admissionKey ? { admissionKey: ipv6.admissionKey } : {}) } : undefined,
     direct: offer,
     ...(hostKeyFp ? { hostKeyFp } : {}),
+    ...(ownerKeyFp ? { ownerKeyFp } : {}),
   }
 }

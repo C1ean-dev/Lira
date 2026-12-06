@@ -169,7 +169,8 @@ const furnitureLightSchema = z.object({
 }).passthrough()
 const furnitureWireSchema = z.object({ id, defId: id, x: finite, y: finite, rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional(), direction: directionSchema.optional(), tintColor: text.optional(), houseName: text.optional(), houseOwnerId: id.optional(), houseOwnerName: text.optional(), consumptionStage: finite.int().min(0).max(3).optional(), light: furnitureLightSchema.optional() }).passthrough()
 const furniture = domain<PlacedFurniture>(furnitureWireSchema)
-const zoneWireSchema = z.object({ id, name: text, color: text.optional(), x: finite, y: finite, width: finite.positive(), height: finite.positive(), description: text.optional(), maxCapacity: optionalFinite, hasWalls: optionalBool, wallType: text.optional(), admins: z.array(id).optional(), members: z.array(id).optional(), authorizedPeers: z.array(id).optional(), isLocked: optionalBool, allowKnock: optionalBool, welcomeMessage: text.optional() }).passthrough()
+const identityFingerprint = z.string().regex(/^[a-f0-9]{64}$/)
+const zoneWireSchema = z.object({ id, name: text, color: text.optional(), x: finite, y: finite, width: finite.positive(), height: finite.positive(), description: text.optional(), maxCapacity: optionalFinite, hasWalls: optionalBool, wallType: text.optional(), admins: z.array(id).optional(), moderatorIdentities: z.record(id, identityFingerprint).optional(), members: z.array(id).optional(), authorizedPeers: z.array(id).optional(), knockGrants: z.array(identityFingerprint).optional(), isLocked: optionalBool, allowKnock: optionalBool, welcomeMessage: text.optional() }).passthrough()
 const zone = domain<PrivateZone>(zoneWireSchema)
 const innerMapWireSchema = z.object({
   id, name: text, width: finite.positive(), height: finite.positive(),
@@ -299,6 +300,15 @@ export const almLiveKeyDistributionSchema = z.object({
   signature: z.string().min(32).max(256),
 })
 
+const hostTransferDetails = z.object({
+  id, targetPeerId: id, targetGameId: id,
+  hostFingerprint: z.string().regex(/^[a-f0-9]{64}$/), targetFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  expiresAt: finite.int(),
+  room: z.object({ roomName: z.string().max(256), roomDescription: z.string().max(2000), isPublic: z.boolean(),
+    maxPlayers: finite.int().min(1).max(1000), color: z.string().max(32) }),
+})
+const p256Signature = z.string().regex(/^[A-Za-z0-9_-]{86}$/)
+
 export const networkPayloadSchemas = {
   PLAYER_JOIN: z.object({ player: playerSchema }),
   PLAYER_UPDATE: z.object({ player: playerSchema }),
@@ -315,14 +325,19 @@ export const networkPayloadSchemas = {
   CHANNELS_SYNC: z.object({ channels: z.array(channel).max(100) }),
   REACTION: z.object({ reaction: domain<ReactionItem>(z.object({ id, playerId: id, emoji: text, x: finite, y: finite, createdAt: finite }).passthrough()) }), REQUEST_MAP: object,
   HEARTBEAT: object, HEARTBEAT_ACK: z.object({ clientTimestamp: finite }),
-  HOST_TRANSFER: z.object({ kind: z.enum(['request', 'prepare', 'release', 'reject', 'confirm', 'ready', 'cancel', 'rejected']), id, targetPeerId: id.optional(),
-    targetGameId: text.optional(), targetFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
-    message: text.optional(), room: z.object({ roomName: text, roomDescription: text, isPublic: z.boolean(), maxPlayers: finite, color: text }).optional(),
-  }).passthrough(),
+  HOST_TRANSFER: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('owner'), id, publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/), signature: p256Signature }),
+    z.object({ kind: z.literal('owner-ready'), id, publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/) }),
+    z.object({ kind: z.literal('availability'), id, available: z.boolean() }),
+    z.object({ kind: z.literal('request'), id, targetPeerId: id }),
+    hostTransferDetails.extend({ kind: z.literal('proposal') }),
+    hostTransferDetails.extend({ kind: z.enum(['authorized', 'prepare']), signature: p256Signature }),
+    z.object({ kind: z.enum(['release', 'reject', 'confirm', 'ready', 'cancel', 'rejected']), id, message: text.optional() }),
+  ]),
   PEER_UNREACHABLE_REPORT: z.object({ peerId: id }),
-  ROOM_LOCK_TOGGLE: z.object({ zoneId: id, isLocked: z.boolean(), authorizedPeers: z.array(text).optional(), members: z.array(text).optional(), admins: z.array(text).optional() }),
+  ROOM_LOCK_TOGGLE: z.object({ zoneId: id, isLocked: z.boolean(), houseId: id.optional() }),
   ROOM_KNOCK_REQUEST: domain<RoomKnockRequest>(z.object({ id, zoneId: id, requesterId: id, timestamp: finite }).passthrough()),
-  ROOM_KNOCK_RESPONSE: z.object({ zoneId: id, requesterId: id, approved: z.boolean(), requesterName: text.optional(), approverName: text.optional() }),
+  ROOM_KNOCK_RESPONSE: z.object({ requestId: id, zoneId: id, requesterId: id, approved: z.boolean() }),
   USER_AUDIO_ISOLATION: z.object({ targetUserId: text, sourceUserId: text, sourceUserName: text.optional(), isSilenced: z.boolean() }),
   ADMIN_MUTE_PARTICIPANT: z.object({ targetUserId: text.optional(), targetGameId: text.optional(), targetUserName: text.optional(), mute: z.boolean(), adminName: text.optional() }),
   ADMIN_DEAFEN_PARTICIPANT: z.object({ targetUserId: text.optional(), targetGameId: text.optional(), targetUserName: text.optional(), deafen: z.boolean(), adminName: text.optional() }),
@@ -366,11 +381,14 @@ export const networkPayloadSchemas = {
   }).passthrough(),
 } as const
 
+export const roomControlProofSchema = z.object({ sequence: finite.int().positive(), signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/) })
+
 export type ValidatedNetworkMessage = { [K in keyof typeof networkPayloadSchemas]: {
   type: K; senderId: string; timestamp: number; payload: z.output<(typeof networkPayloadSchemas)[K]>
+  roomControlProof?: z.output<typeof roomControlProofSchema>
 } }[keyof typeof networkPayloadSchemas]
 
-const envelopeSchema = z.object({ type: text, senderId: id, timestamp: finite, payload: z.unknown() })
+const envelopeSchema = z.object({ type: text, senderId: id, timestamp: finite, payload: z.unknown(), roomControlProof: roomControlProofSchema.optional() })
 export function parseNetworkMessage(raw: unknown): ValidatedNetworkMessage | null {
   const envelope = envelopeSchema.safeParse(raw)
   if (!envelope.success || !Object.prototype.hasOwnProperty.call(networkPayloadSchemas, envelope.data.type)) return null

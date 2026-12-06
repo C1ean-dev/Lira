@@ -29,7 +29,7 @@ import {
 } from './digimonBattle'
 import {
   DIGIBOT_FOOD_ITEMS,
-  DIGIBOT_SHOP_ITEMS,
+  DIGIBOT_SHOP_CATEGORIES,
   EMOTION_META,
   STAT_KEYS,
   STAT_LABELS,
@@ -2239,26 +2239,47 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
     }
 
     if (command === 'shop') {
-      const lines = DIGIBOT_SHOP_ITEMS.map(
-        (item) => `• **${item.name}** (\`${item.id}\`) — **${item.price} Bits**\n  ↳ ${item.description}`
-      )
-      const quickIds = ['digitama_classic', 'digitama_rookie', 'digi_egg_hope', 'calm_berry']
+      const categoryId = normalizeDigimonName(args)
+      const category = DIGIBOT_SHOP_CATEGORIES.find((entry) => entry.id === categoryId)
+      const visibleCategories = category ? [category] : DIGIBOT_SHOP_CATEGORIES
+      const fields = visibleCategories.map((entry) => {
+        const products = entry.items.map((item) => {
+          const summary = `• **${item.name}** (\`${item.id}\`) — **${item.price} Bits**`
+          return category ? `${summary}\n${item.description}` : summary
+        })
+        return { name: entry.name, value: `${entry.description}\n\n${products.join(category ? '\n\n' : '\n')}`, inline: false }
+      })
+      const actions: ChatBotEmbed['actions'] = category
+        ? [
+            ...category.items.map((item) => ({
+              id: `buy-${item.id}`,
+              label: `${item.name} (${item.price} Bits)`,
+              command: `/buy ${item.id}`,
+              autoSubmit: true,
+            })),
+            { id: 'shop-all', label: 'Todas as categorias', command: '/shop', autoSubmit: true },
+          ]
+        : DIGIBOT_SHOP_CATEGORIES.map((entry) => ({
+            id: `shop-${entry.id}`,
+            label: entry.name,
+            command: `/shop ${entry.id}`,
+            autoSubmit: true,
+          }))
       replies.push(
         makeBotReply(
           input.channelId,
           '',
           {
             title: `Loja Digital — Saldo: ${tamer.bits} Bits`,
-            description: lines.join('\n\n'),
+            description: categoryId && !category
+              ? 'Categoria desconhecida. Escolha DigiTama, Catalisadores ou Comidas.'
+              : undefined,
+            fields,
             color: BOT_ACCENT_COLOR,
-            footer: 'Use /buy <id> para comprar, /hatch para chocar DigiTamas e /catalyst <id> para equipar',
-            actions: DIGIBOT_SHOP_ITEMS.filter((item) => quickIds.includes(item.id)).map((item) => ({
-              id: `buy-${item.id}`,
-              label: `${item.name} (${item.price} Bits)`,
-              command: `/buy ${item.id}`,
-              variant: 'secondary',
-              autoSubmit: true,
-            })),
+            footer: category
+              ? 'Use /buy <id> para comprar.'
+              : 'Abra uma categoria para ver os efeitos dos itens ou use /buy <id> para comprar.',
+            actions,
           },
           now + 1,
           replyTarget

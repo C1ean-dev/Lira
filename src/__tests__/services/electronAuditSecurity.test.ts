@@ -20,6 +20,18 @@ describe('privileged desktop inputs', () => {
     expect(policy.isAppDocument('https://localhost:5174/', 'https://localhost:5173/')).toBe(false)
   })
 
+  it('pins TLS certificates and restricts update URLs across Electron release checks and downloads', () => {
+    expect(policy.allowIncrementalReleaseUrl(new URL('https://github.com/C1ean-dev/Lira/releases/download/v1.2.3/lira-win-x64-release.json'), false)).toBe(true)
+    expect(policy.allowIncrementalReleaseUrl(new URL('https://release-assets.githubusercontent.com/github-production-release-asset/123'), true)).toBe(true)
+    expect(policy.allowIncrementalReleaseUrl(new URL('http://github.com/C1ean-dev/Lira/releases/download/v1.2.3/lira-win-x64-release.json'), false)).toBe(false)
+    expect(policy.allowIncrementalReleaseUrl(new URL('https://evil.example/github-production-release-asset/123'), true)).toBe(false)
+
+    const checkWin = main.slice(main.indexOf('async function checkWindowsUpdate'), main.indexOf('function matchesUpdateVersion'))
+    expect(checkWin).toContain('pinnedUpdateFetch')
+    expect(checkWin).toContain('verifiedGitHubAsset: true')
+    expect(checkWin).toContain('authenticateWindowsInstaller')
+  })
+
   it('requires the application main frame on the sensitive IPC entry points', () => {
     for (const channel of ['open-external', 'broadcast-presence', 'remove-presence', 'save-native-spaces',
       'download-update', 'download-and-install-update', 'apply-update', 'send-cross-message', 'fetch-cross-messages',

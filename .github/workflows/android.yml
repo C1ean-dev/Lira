@@ -188,6 +188,8 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$LIRA_KEYSTORE_PATH"
           unset KEYSTORE_BASE64
 
+          java ../scripts/VerifyAndroidKeystore.java "$LIRA_KEYSTORE_PATH" "$EXPECTED_CERT_SHA256"
+
           chmod +x gradlew
           ./gradlew :app:assembleRelease --no-configuration-cache
           unset LIRA_STORE_PASSWORD LIRA_KEY_ALIAS LIRA_KEY_PASSWORD
