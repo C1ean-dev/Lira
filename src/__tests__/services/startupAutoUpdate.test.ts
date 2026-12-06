@@ -477,4 +477,67 @@ describe('launchIncrementalApplier detached launch & handshake', () => {
 
     expect(ok).toBe(false)
   }, 20_000)
+
+  it.skipIf(process.platform !== 'win32')('refuses to launch incremental applier when staged payload is tampered with same byte length', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lira-applier-tamper-'))
+    tempDirs.push(root)
+    const parent = path.join(root, 'Programs')
+    const installDir = path.join(parent, 'Lira')
+    const stageDir = path.join(parent, 'lira.update-stage')
+    const payloadDir = path.join(stageDir, 'payload')
+    const updaterDir = path.join(installDir, 'resources', 'updater')
+
+    await fsp.mkdir(updaterDir, { recursive: true })
+    await fsp.mkdir(path.join(payloadDir, 'resources'), { recursive: true })
+    for (const file of ['update-recovery.ps1', 'update-io.ps1', 'update-delta.ps1', 'update-apply-incremental.ps1']) {
+      await fsp.copyFile(path.resolve('build', file), path.join(updaterDir, file))
+    }
+
+    const appOutDir = path.join(root, 'app')
+    const sourceDir = path.join(root, 'app-source')
+    await fsp.mkdir(path.join(appOutDir, 'resources'), { recursive: true })
+    await fsp.mkdir(sourceDir)
+    await fsp.writeFile(path.join(appOutDir, 'Lira.exe'), 'synthetic binary')
+    await fsp.writeFile(path.join(sourceDir, 'main.js'), 'console.log(1)')
+    await createPackage(sourceDir, path.join(appOutDir, ASAR_RELATIVE_NAME))
+    await writeAuthenticatedStageMetadata(appOutDir, stageDir, '1.0.1')
+
+    const asarBytes = await fsp.readFile(path.join(appOutDir, ASAR_RELATIVE_NAME))
+    const manifestBytes = await fsp.readFile(path.join(appOutDir, UPDATE_MANIFEST_RELATIVE_NAME))
+    const tamperedAsar = Buffer.from(asarBytes)
+    tamperedAsar[tamperedAsar.length - 1] ^= 0xff
+    await fsp.writeFile(path.join(payloadDir, ASAR_RELATIVE_NAME), tamperedAsar)
+    await fsp.writeFile(path.join(payloadDir, UPDATE_MANIFEST_RELATIVE_NAME), manifestBytes)
+    await fsp.writeFile(
+      path.join(stageDir, INCREMENTAL_PLAN_FILE_NAME),
+      JSON.stringify({
+        FormatVersion: 1,
+        TargetVersion: '1.0.1',
+        InstallDir: installDir,
+        StagedFiles: [
+          { Name: ASAR_RELATIVE_NAME, Length: asarBytes.length, Hash: sha256Hex(asarBytes) },
+          { Name: UPDATE_MANIFEST_RELATIVE_NAME, Length: manifestBytes.length, Hash: sha256Hex(manifestBytes) },
+        ],
+        RemovedFiles: [],
+        Stats: { DownloadBytes: asarBytes.length, AsarBlocksReused: 0, AsarBlocksDownloaded: 1, ExternalFilesKept: 0, ExternalFilesDownloaded: 0 },
+      }),
+    )
+    await fsp.writeFile(path.join(stageDir, INCREMENTAL_READY_FILE_NAME), JSON.stringify({ FormatVersion: 1, TargetVersion: '1.0.1' }))
+
+    const ok = await launchIncrementalApplier({
+      installDir,
+      userDataDir: path.join(root, 'profile'),
+      resourcesPath: path.join(installDir, 'resources'),
+      stageDir,
+      targetVersion: '1.0.1',
+      waitPid: process.pid,
+      launchAfter: true,
+      silentBoot: false,
+      forceKill: true,
+      startupTimeoutMs: 5_000,
+    })
+
+    expect(ok).toBe(false)
+    expect(fs.existsSync(path.join(parent, APPLYING_LOCK_FILE_NAME))).toBe(false)
+  }, 20_000)
 })
