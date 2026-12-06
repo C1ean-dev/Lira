@@ -4,7 +4,17 @@ import { DOMParser, onWarningStopParsing, type Element } from '@xmldom/xmldom'
 import { describe, expect, it } from 'vitest'
 
 const ANDROID_NS = 'http://schemas.android.com/apk/res/android'
-const ALL_BACKUP_DOMAINS = ['root', 'file', 'database', 'sharedpref', 'external'] as const
+const ALL_BACKUP_DOMAINS = [
+  'root',
+  'file',
+  'database',
+  'sharedpref',
+  'external',
+  'device_root',
+  'device_file',
+  'device_database',
+  'device_sharedpref',
+] as const
 
 const readAndroidMain = (file: string) => readFileSync(resolve('android/app/src/main', file), 'utf8')
 
@@ -43,11 +53,17 @@ describe('Android manifest backup and transport hardening', () => {
       const section = sections[0]
       expect(Array.from(section.getElementsByTagName('include'))).toHaveLength(0)
 
-      const excludedDomains = Array.from(section.getElementsByTagName('exclude')).map((el) => ({
+      const excludedRules = Array.from(section.getElementsByTagName('exclude')).map((el) => ({
         domain: el.getAttribute('domain'),
         path: el.getAttribute('path'),
       }))
-      expect(excludedDomains).toEqual(ALL_BACKUP_DOMAINS.map((domain) => ({ domain, path: '.' })))
+      for (const rule of excludedRules) {
+        expect(rule.path, `${sectionTag} exclude path for ${rule.domain}`).toBe('.')
+      }
+
+      const domains = excludedRules.map((rule) => rule.domain)
+      expect(new Set(domains).size, `${sectionTag} duplicate exclude domains`).toBe(domains.length)
+      expect(new Set(domains), `${sectionTag} excluded domains`).toEqual(new Set(ALL_BACKUP_DOMAINS))
     }
   })
 })
