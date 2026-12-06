@@ -7,7 +7,9 @@ param(
   [Parameter(Mandatory = $true)]
   [string]$UserDataDir,
   [long]$ProgressWindow = 0,
-  [string]$PayloadDir = ''
+  [string]$PayloadDir = '',
+  [string]$ExpectedManifestHash = '',
+  [string]$TargetVersion = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -591,7 +593,7 @@ switch ($Action) {
   }
   'SparseDeltaUpdate' {
     if (-not $PayloadDir) { throw 'Missing incoming application directory.' }
-    Invoke-SparseDeltaUpdate $PayloadDir
+    Invoke-SparseDeltaUpdate $PayloadDir $ExpectedManifestHash $TargetVersion
   }
   'Verify' {
     $manifest = Read-DeltaManifest $installPath
