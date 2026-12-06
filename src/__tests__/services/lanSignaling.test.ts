@@ -12,7 +12,7 @@ import { createHostPeerId } from '../../p2p/lanProtocol'
 
 const { getLanAddresses, startLocalSignalingServer } = signaling
 
-it('pins TLS before the upgrade, scopes authenticated negotiation and temporarily limits failed admission', async () => {
+it('pins TLS before the upgrade and scopes negotiation to the admitted destination', async () => {
   const { ssl, certificate } = await createLanTls()
   const unrelatedCertificate = (await createLanTls()).certificate
   const key = 'a'.repeat(64), registrationKey = 'f'.repeat(64)
@@ -45,16 +45,30 @@ it('pins TLS before the upgrade, scopes authenticated negotiation and temporaril
     visitor.send(JSON.stringify({ type: 'CANDIDATE', dst: id }))
     await vi.waitFor(() => expect(observed).toHaveBeenCalledTimes(1))
     expect(observed.mock.calls[0][1]).toMatchObject({ src: guest, dst: id })
-    await expect(once(openGuest(`${key}.guest`, id), 'open')).rejects.toThrow('403')
-    for (let i = 0; i < 7; i++) await expect(once(openGuest('invalid'), 'open')).rejects.toThrow('403')
-    await expect(once(openGuest(`${key}.guest`), 'open')).rejects.toThrow('429')
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_001)
-    try {
-      const returning = openGuest(`${key}.returning`, `lira-ROOM-peer-${crypto.randomUUID()}`)
-      expect(JSON.parse((await once(returning, 'message'))[0])).toEqual({ type: 'OPEN' })
-    } finally { clock.mockRestore() }
+    await expect(once(openGuest(`${key}.guest`, id), 'open')).rejects.toThrow('401')
     agent.destroy()
   } finally { registry.close() }
+})
+
+it('gives an untracked address a bounded attempt window when the IP table is full', () => {
+  const limit = signaling.createAdmissionLimiter()
+  for (let index = 0; index < 1024; index++) {
+    expect(limit(`2001:db8::${index.toString(16)}`, 0)).toBe(0)
+  }
+
+  const newAddress = '192.0.2.10'
+  for (let attempt = 0; attempt < 10; attempt++) expect(limit(newAddress, 30_000)).toBe(0)
+  expect(limit(newAddress, 30_000)).toBe(60_000)
+  expect(limit(newAddress, 60_000)).toBe(30_000)
+  expect(limit(newAddress, 90_000)).toBe(0)
+})
+
+it('shares attempt windows across excess addresses instead of allocating a window per address', () => {
+  const limit = signaling.createAdmissionLimiter()
+  for (let index = 0; index < 1024; index++) limit(`2001:db8:1::${index.toString(16)}`, 0)
+
+  const excessAddresses = Array.from({ length: 10 * 1024 + 1 }, (_, index) => `2001:db8:2::${index.toString(16)}`)
+  expect(excessAddresses.some(address => limit(address, 0) === 60_000)).toBe(true)
 })
 
 describe('local signaling addresses', () => {

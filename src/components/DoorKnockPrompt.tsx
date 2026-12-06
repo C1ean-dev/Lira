@@ -17,7 +17,7 @@ export const DoorKnockPrompt: React.FC = () => {
     const py = localPlayer.y
 
     for (const zone of zones) {
-      if (!zone.isLocked) continue
+      if (!zone.isLocked || zone.allowKnock === false) continue
 
       if (localPlayer.currentZoneId === zone.id) continue
 
@@ -75,7 +75,7 @@ export const DoorKnockPrompt: React.FC = () => {
 
   const handleKnock = () => {
     const req: RoomKnockRequest = {
-      id: `knock-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+      id: crypto.randomUUID(),
       zoneId: lockedZone.id,
       zoneName: lockedZone.name,
       requesterId: localPlayer.id,

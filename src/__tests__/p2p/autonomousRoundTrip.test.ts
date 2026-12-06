@@ -73,6 +73,8 @@ import { PeerManager } from '../../p2p/PeerManager'
 import { useGameStore } from '../../store/useGameStore'
 import { decodeAllInvite, decodeDirectInvite, encodeDirectInvite, type DirectInvite } from '../../p2p/directInvite'
 import { loadCloudflareIceServers } from '../../p2p/cloudflareTurn'
+import { createEphemeralIdentityForTests } from '../../crypto/identityStore'
+import { E2EESessionManager } from '../../crypto/sessionManager'
 
 class Channel extends EventTarget {
   readyState = 'connecting'
@@ -129,9 +131,15 @@ afterEach(() => {
 })
 
 it('connects two room managers by offer/answer, synchronizes room data and uses no signaling server', async () => {
+  for (const manager of [host, guest]) {
+    const identity = await createEphemeralIdentityForTests()
+    ;(manager as any).localIdentity = identity
+    ;(manager as any).e2eeSessions = new E2EESessionManager(async () => identity)
+  }
   await host.createRoom('ROOM', { ...original.localPlayer, name: 'Host' }, { connectionMode: 'direct' })
   const offer = await host.createDirectInvite()
   expect(decodeDirectInvite(offer).hostKeyFp).toBeDefined()
+  const applyRoomControl = vi.spyOn(guest as any, 'applyRoomControl')
   const sessions = host.getE2EESessionManager()
   const handleHandshake = sessions.handleHandshake.bind(sessions)
   let releaseProof!: () => void
@@ -150,10 +158,11 @@ it('connects two room managers by offer/answer, synchronizes room data and uses 
   expect(finished).not.toHaveBeenCalled()
   releaseProof()
   await expect(result.connected).resolves.toBeUndefined()
-  const guestId = decodeDirectInvite(offer).guest
+  const { guest: guestId, host: hostId } = decodeDirectInvite(offer)
   expect((host as any).connections.get(guestId).open).toBe(true)
-  expect((guest as any).connections.get(decodeDirectInvite(offer).host).open).toBe(true)
-  expect((host as any).connections.get(guestId).sent).toContainEqual(expect.objectContaining({ type: 'MAP_SYNC' }))
+  expect((guest as any).connections.get(hostId).open).toBe(true)
+  await vi.waitFor(() => expect(applyRoomControl).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'MAP_SYNC', roomControlProof: expect.any(Object) }), hostId, expect.any(Object)))
   expect(TestPeer.networkAttempts).toBe(0)
 })
 

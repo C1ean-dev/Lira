@@ -259,19 +259,28 @@ describe('DigibotRpgScreen & personal panel integration', () => {
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Loja/i }))
     fireEvent.click(screen.getByRole('tab', { name: /Loja/i }))
-    const shop = within(screen.getByText('Loja Digital').parentElement!.parentElement!)
+    const shop = within(screen.getByRole('region', { name: 'Loja Digital' }))
     const bag = within(screen.getByText('Mochila', { exact: true }).parentElement!)
     const inventoryBefore = { ...getDigibotProfileState('u-host-rpg').tamers['u-host-rpg'].inventory }
 
+    expect(shop.getByRole('tabpanel', { name: 'DigiTama' })).toBeTruthy()
+    expect(shop.getByRole('button', { name: 'Comprar DigiTama Clássico' })).toBeTruthy()
+    expect(shop.queryByRole('button', { name: 'Comprar Fruta Solar' })).toBeNull()
+
+    fireEvent.mouseDown(shop.getByRole('tab', { name: 'Catalisadores' }))
+    expect(shop.getByRole('tabpanel', { name: 'Catalisadores' })).toBeTruthy()
+    expect(shop.getByRole('button', { name: 'Comprar Digi-Ovo da Esperança' })).toBeTruthy()
+    expect(shop.queryByRole('button', { name: 'Comprar DigiTama Clássico' })).toBeNull()
+
+    fireEvent.mouseDown(shop.getByRole('tab', { name: 'Comidas' }))
+    expect(shop.getByRole('tabpanel', { name: 'Comidas' })).toBeTruthy()
     // Buy Fruta Solar (30 Bits) & Fruta Digital Serena (45 Bits) -> appear in Mochila
-    const solarCard = shop.getByText('Fruta Solar').closest('div')!.parentElement!.parentElement!
-    fireEvent.click(within(solarCard).getByRole('button', { name: 'Comprar' }))
+    fireEvent.click(shop.getByRole('button', { name: 'Comprar Fruta Solar' }))
     await flushMicrotasks()
     const solarInventoryRow = bag.getByText('Fruta Solar').parentElement!.parentElement!
     expect(within(solarInventoryRow).getByRole('button', { name: 'Alimentar' })).toBeTruthy()
 
-    const calmBerryCard = shop.getByText('Fruta Digital Serena').closest('div')!.parentElement!.parentElement!
-    fireEvent.click(within(calmBerryCard).getByRole('button', { name: 'Comprar' }))
+    fireEvent.click(shop.getByRole('button', { name: 'Comprar Fruta Digital Serena' }))
     await flushMicrotasks()
     const inventoryAfter = getDigibotProfileState('u-host-rpg').tamers['u-host-rpg'].inventory
     expect(inventoryAfter.food_light).toBe((inventoryBefore.food_light ?? 0) + 1)

@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createEphemeralIdentityForTests } from '../../crypto/identityStore'
+import { E2EESessionManager } from '../../crypto/sessionManager'
+import { PeerManager } from '../../p2p/PeerManager'
+import { RoomControlChannel } from '../../p2p/roomControl'
+import { useGameStore } from '../../store/useGameStore'
+import { useMapStore } from '../../store/useMapStore'
+import { useMediaStore } from '../../store/useMediaStore'
+import type { NetworkMessage } from '../../types/p2p'
+
+vi.mock('../../data/nativeAssets.json', () => ({ default: { categories: [], assets: [] } }))
+
+const hostId = 'lira-ROOM-host'
+const guestId = 'guest'
+const zone = { id: 'zone', name: 'Privada', color: '#000', x: 2, y: 2, width: 4, height: 4, isLocked: true, admins: ['Original'] }
+const originalGame = useGameStore.getState()
+const originalMap = useMapStore.getState()
+const originalMedia = useMediaStore.getState()
+
+beforeEach(() => {
+  useGameStore.setState({ connectionHostId: hostId, remotePlayers: {}, pendingKnocks: [], myKnockStatus: {},
+    localPlayer: { ...originalGame.localPlayer, id: guestId, currentZoneId: zone.id } })
+  useMapStore.setState({ mapData: { ...originalMap.mapData, zones: [zone] }, activeHouseId: null })
+  useMediaStore.setState({ isMuted: false, isDeafened: false })
+})
+
+afterEach(() => {
+  useGameStore.setState(originalGame, true)
+  useMapStore.setState(originalMap, true)
+  useMediaStore.setState(originalMedia, true)
+  vi.restoreAllMocks()
+})
+
+async function linked(roomHostId = hostId, roomGuestId = guestId) {
+  const hostIdentity = await createEphemeralIdentityForTests()
+  const guestIdentity = await createEphemeralIdentityForTests()
+  const host = new E2EESessionManager(async () => hostIdentity)
+  const guest = new E2EESessionManager(async () => guestIdentity)
+  const hostDtls = { local: 'host-dtls', remote: 'guest-dtls' }
+  const guestDtls = { local: 'guest-dtls', remote: 'host-dtls' }
+  const init = await host.startHandshake(roomGuestId, roomHostId, hostDtls)
+  const guestResult = await guest.handleHandshake(init, { localId: roomGuestId, remotePeerId: roomHostId, dtls: guestDtls })
+  if (!guestResult.ok || !guestResult.reply) throw new Error('Expected signed handshake acknowledgement')
+  const hostResult = await host.handleHandshake(guestResult.reply, { localId: roomHostId, remotePeerId: roomGuestId, dtls: hostDtls })
+  if (!hostResult.ok) throw new Error(hostResult.message)
+  return { hostIdentity, guestIdentity, hostSession: hostResult.session, guestSession: guestResult.session }
+}
+
+const toggle: NetworkMessage = { type: 'ROOM_LOCK_TOGGLE', senderId: hostId, timestamp: 1,
+  payload: { zoneId: zone.id, isLocked: false } }
+
+it('accepts host controls only after identity verification and rejects duplicate or modified packets', async () => {
+  const keys = await linked()
+  const manager = new (PeerManager as any)()
+  const outgoing = new RoomControlChannel()
+  outgoing.session = keys.hostSession
+  const connection = { peer: hostId, open: true, send: vi.fn() }
+  Object.assign(manager, { peer: { id: guestId }, roomCode: 'ROOM', connections: new Map([[hostId, connection]]) })
+  manager.bindRoomControl(connection, keys.guestSession, keys.hostIdentity.fingerprint)
+
+  async function deliver(message: NetworkMessage) {
+    manager.handleNetworkMessage(message, hostId)
+    await manager.e2eeInboundQueues.get(hostId)
+  }
+
+  await deliver(toggle)
+  expect(useMapStore.getState().mapData.zones[0].isLocked).toBe(true)
+  const valid = await outgoing.sign('ROOM', hostId, guestId, keys.hostIdentity.privateKey, toggle)
+  await deliver({ ...valid, payload: { ...toggle.payload, zoneId: 'different-zone' } })
+  expect(useMapStore.getState().mapData.zones[0].isLocked).toBe(true)
+
+  const wrongChannel = new RoomControlChannel('another-connection')
+  wrongChannel.session = keys.hostSession
+  await deliver(await wrongChannel.sign('ROOM', hostId, guestId, keys.hostIdentity.privateKey, toggle))
+  expect(useMapStore.getState().mapData.zones[0].isLocked).toBe(true)
+  await deliver(valid)
+  expect(useMapStore.getState().mapData.zones[0].isLocked).toBe(false)
+  useMapStore.getState().updateZone(zone.id, { isLocked: true })
+  await deliver(valid)
+  expect(useMapStore.getState().mapData.zones[0].isLocked).toBe(true)
+
+  const replacement = await linked()
+  const nextConnection = { ...connection }
+  manager.connections.set(hostId, nextConnection)
+  manager.bindRoomControl(nextConnection, replacement.guestSession)
+  const nextSender = new RoomControlChannel()
+  nextSender.session = replacement.hostSession
+  await deliver(await nextSender.sign('ROOM', hostId, guestId, replacement.hostIdentity.privateKey, toggle))
+  expect(useMapStore.getState().mapData.zones[0].isLocked).toBe(true)
+})
+
+it('rejects guest ACL changes and derives lock authority from the assigned fingerprint', async () => {
+  const keys = await linked()
+  const manager = new (PeerManager as any)()
+  const outgoing = new RoomControlChannel()
+  outgoing.session = keys.guestSession
+  const connection = { peer: guestId, open: true, send: vi.fn() }
+  Object.assign(manager, { isHost: true, peer: { id: hostId }, roomCode: 'ROOM',
+    connections: new Map([[guestId, connection]]), localIdentity: keys.hostIdentity })
+  manager.bindRoomControl(connection, keys.hostSession)
+  useMapStore.getState().updateZone(zone.id, { admins: [guestId] })
+
+  async function deliver(message: NetworkMessage) {
+    manager.handleNetworkMessage(await outgoing.sign('ROOM', guestId, hostId, keys.guestIdentity.privateKey, message), guestId)
+    await manager.e2eeInboundQueues.get(guestId)
+  }
+
+  await deliver({ ...toggle, senderId: guestId })
+  expect(useMapStore.getState().mapData.zones[0].isLocked).toBe(true)
+  await deliver({ type: 'MAP_EDIT', senderId: guestId, timestamp: 2, payload: { action: 'update_zone',
+    data: { id: zone.id, partial: { moderatorIdentities: { [guestId]: keys.guestIdentity.fingerprint } } } } })
+  expect(useMapStore.getState().mapData.zones[0].moderatorIdentities).toBeUndefined()
+
+  useMapStore.getState().updateZone(zone.id, { moderatorIdentities: { [guestId]: keys.guestIdentity.fingerprint } })
+  await deliver({ ...toggle, senderId: guestId })
+  expect(useMapStore.getState().mapData.zones[0].isLocked).toBe(false)
+  expect(useMapStore.getState().mapData.zones[0].admins).toEqual([guestId])
+  await manager.roomControlChannels.get(connection).outbound
+  expect(connection.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'ROOM_LOCK_TOGGLE', roomControlProof: expect.any(Object) }))
+})
+
+it('accepts a transfer plan only when the current host signs it', async () => {
+  const keys = await linked()
+  const manager = new (PeerManager as any)()
+  const connection = { peer: hostId, open: true, send: vi.fn() }
+  Object.assign(manager, { peer: { id: guestId }, roomCode: 'ROOM', connections: new Map([[hostId, connection]]) })
+  const sender = new RoomControlChannel()
+  sender.session = keys.hostSession
+  manager.bindRoomControl(connection, keys.guestSession, keys.hostIdentity.fingerprint)
+  const transfer: NetworkMessage = { type: 'HOST_TRANSFER', senderId: hostId, timestamp: 1,
+    payload: { kind: 'prepare', id: 'handoff', targetPeerId: 'next-host', targetGameId: 'next-host-game',
+      targetFingerprint: keys.guestIdentity.fingerprint } }
+
+  manager.handleNetworkMessage(transfer, hostId)
+  expect(manager.preparedHostTransfer).toBeNull()
+  manager.handleNetworkMessage(await sender.sign('ROOM', hostId, guestId, keys.hostIdentity.privateKey, transfer), hostId)
+  await manager.e2eeInboundQueues.get(hostId)
+  expect(manager.preparedHostTransfer).toMatchObject({ id: 'handoff', targetFingerprint: keys.guestIdentity.fingerprint })
+})

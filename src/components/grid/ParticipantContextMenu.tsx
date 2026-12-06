@@ -84,16 +84,16 @@ export const ParticipantContextMenu: React.FC<Props> = ({ user, x, y, onClose })
   const [switchError, setSwitchError] = useState<string | null>(null)
 
   const localPlayer = useGameStore((s) => s.localPlayer)
+  const isHost = useGameStore((s) => s.isHost)
+  const isOwner = useGameStore((s) => s.isOwner)
+  const peerManager = typeof PeerManager?.getInstance === 'function' ? PeerManager.getInstance() : null
   const mapData = useMapStore((s) => s.mapData)
-  const currentZone = mapData.zones.find((z) => z.id === localPlayer.currentZoneId)
+  const area = localPlayer.currentHouseId ? mapData.houseInteriors?.[localPlayer.currentHouseId] : mapData
+  const currentZone = area?.zones.find((z) => z.id === localPlayer.currentZoneId)
+  const fingerprint = peerManager?.getRoomControlFingerprint?.()
 
   const isLocalAdmin = Boolean(
-    localPlayer.isOwner ||
-    localPlayer.role === 'owner' ||
-    localPlayer.role === 'admin' ||
-    localPlayer.role === 'host' ||
-    (currentZone?.admins &&
-      (currentZone.admins.includes(localPlayer.name) || currentZone.admins.includes(localPlayer.id)))
+    isHost || isOwner || (fingerprint && Object.values(currentZone?.moderatorIdentities ?? {}).includes(fingerprint))
   )
 
   const isSilencedForMe = useMediaStore((s) => s.isUserSilenced(user.id, user.name))
@@ -121,7 +121,6 @@ export const ParticipantContextMenu: React.FC<Props> = ({ user, x, y, onClose })
   const isDjBot = Boolean(user.isDjBot || remotePlayer?.isDjBot || user.id.startsWith('dj-'))
   const showConnectionControls = !user.isLocal && !isDjBot
   const networkQuality = useUserNetworkQuality(targetPeerId, user.isLocal)
-  const peerManager = typeof PeerManager?.getInstance === 'function' ? PeerManager.getInstance() : null
   const hasActiveCall = Boolean(
     peerManager?.hasActiveMediaCall?.(targetPeerId) ||
     user.stream ||

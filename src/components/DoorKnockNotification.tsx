@@ -10,14 +10,16 @@ import { PlayerAvatar } from './common/PlayerAvatar'
 export const DoorKnockNotification: React.FC = () => {
   const pendingKnocks = useGameStore((s) => s.pendingKnocks)
   const currentZoneId = useGameStore((s) => s.localPlayer.currentZoneId)
-  const localPlayerName = useGameStore((s) => s.localPlayer.name)
-  const removeKnockRequest = useGameStore((s) => s.removeKnockRequest)
-  const authorizePeerInZone = useMapStore((s) => s.authorizePeerInZone)
+  const isHost = useGameStore((s) => s.isHost)
+  const isOwner = useGameStore((s) => s.isOwner)
+  const zone = useMapStore((s) => s.mapData.zones.find((item) => item.id === currentZoneId))
+  const fingerprint = PeerManager.getInstance().getRoomControlFingerprint()
+  const canAnswer = isHost || isOwner || !!fingerprint && Object.values(zone?.moderatorIdentities ?? {}).includes(fingerprint)
 
   const lastSeenKnockId = useRef<string | null>(null)
 
   const activeKnocks = pendingKnocks.filter(
-    (k) => k.zoneId === currentZoneId
+    (k) => canAnswer && k.zoneId === currentZoneId
   )
 
   useEffect(() => {
@@ -44,25 +46,11 @@ export const DoorKnockNotification: React.FC = () => {
   if (activeKnocks.length === 0) return null
 
   const handleApprove = (knock: RoomKnockRequest) => {
-    PeerManager.getInstance().sendRoomKnockResponse(
-      knock.zoneId,
-      knock.requesterId,
-      true,
-      localPlayerName,
-      knock.requesterName
-    )
-    authorizePeerInZone(knock.zoneId, knock.requesterId, knock.requesterName)
-    removeKnockRequest(knock.id)
+    PeerManager.getInstance().sendRoomKnockResponse(knock, true)
   }
 
   const handleDeny = (knock: RoomKnockRequest) => {
-    PeerManager.getInstance().sendRoomKnockResponse(
-      knock.zoneId,
-      knock.requesterId,
-      false,
-      localPlayerName
-    )
-    removeKnockRequest(knock.id)
+    PeerManager.getInstance().sendRoomKnockResponse(knock, false)
   }
 
   return (

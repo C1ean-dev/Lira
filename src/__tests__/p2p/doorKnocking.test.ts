@@ -6,6 +6,8 @@ import { processNetworkMessage } from '../../p2p/messageHandlers'
 import { PrivateZone, MapData } from '../../types/map'
 import { RoomKnockRequest } from '../../types/game'
 import { NetworkMessage } from '../../types/p2p'
+import { RoomKnocks } from '../../p2p/roomControl'
+import { PeerManager } from '../../p2p/PeerManager'
 import { knockOnLockedDoor } from '../../utils/doorKnockHelper'
 
 describe('Door Knocking & Room Locking System', () => {
@@ -55,6 +57,7 @@ describe('Door Knocking & Room Locking System', () => {
       pendingKnocks: [],
       myKnockStatus: {},
       connectionHostId: 'host-1',
+      isHost: false,
     })
   })
 
@@ -149,6 +152,7 @@ describe('Door Knocking & Room Locking System', () => {
     })
 
     it('checkAndUnlockEmptyZones unlocks room when no occupants are left inside', () => {
+      useGameStore.setState({ isHost: true })
       useGameStore.setState({
         localPlayer: { ...useGameStore.getState().localPlayer, currentZoneId: 'locked-zone-1' },
       })
@@ -163,6 +167,7 @@ describe('Door Knocking & Room Locking System', () => {
     })
 
     it('checkAndUnlockEmptyZones keeps room locked if remote players are still inside', () => {
+      useGameStore.setState({ isHost: true })
       useGameStore.setState({
         localPlayer: { ...useGameStore.getState().localPlayer, currentZoneId: null },
         remotePlayers: {
@@ -253,96 +258,60 @@ describe('Door Knocking & Room Locking System', () => {
   })
 
   describe('P2P Message Handlers: Lock & Knocking', () => {
-    it('handles ROOM_LOCK_TOGGLE correctly', () => {
-      const msg: NetworkMessage = {
-        type: 'ROOM_LOCK_TOGGLE',
-        senderId: 'host-1',
-        payload: {
-          zoneId: 'locked-zone-1',
-          isLocked: false,
-          authorizedPeers: ['stable-member'],
-          members: ['Alice'],
-          admins: ['RoomAdmin'],
-        },
-        timestamp: Date.now(),
-      }
+    const requesterFingerprint = 'a'.repeat(64)
+    const dispatch = (message: NetworkMessage, knocks = new RoomKnocks(), isHost = false) => {
+      const broadcast = vi.fn()
+      processNetworkMessage(message, 'host-1', isHost, broadcast, vi.fn(), vi.fn(), undefined, undefined, undefined,
+        { knocks, fingerprint: 'host', local: isHost,
+          requesterFingerprint: id => id === request.requesterId ? requesterFingerprint : undefined })
+      return broadcast
+    }
+    const request: RoomKnockRequest = {
+      id: 'knock-abc', zoneId: 'locked-zone-1', zoneName: 'Sala de Diretoria',
+      requesterId: 'outsider-peer-1', requesterName: 'Visitante', timestamp: 1,
+    }
 
-      processNetworkMessage(msg, 'host-1', false, () => {}, () => {}, () => {})
-      expect(useMapStore.getState().mapData.zones[0].isLocked).toBe(false)
-      expect(useMapStore.getState().mapData.zones[0].members).toEqual(['Alice'])
-      expect(useMapStore.getState().mapData.zones[0].admins).toEqual(['RoomAdmin'])
+    it('applies a verified lock toggle without changing access lists', () => {
+      dispatch({ type: 'ROOM_LOCK_TOGGLE', senderId: 'host-1', timestamp: 1,
+        payload: { zoneId: testZone.id, isLocked: false } })
+      expect(useMapStore.getState().mapData.zones[0]).toMatchObject({ isLocked: false, admins: ['admin-user'] })
     })
 
-    it('handles ROOM_KNOCK_REQUEST only when local player is inside the room', () => {
-      const knockReq: RoomKnockRequest = {
-        id: 'knock-abc',
-        zoneId: 'locked-zone-1',
-        zoneName: 'Sala de Diretoria',
-        requesterId: 'peer-requester',
-        requesterName: 'Alice',
-        timestamp: Date.now(),
-      }
-
-      const msg: NetworkMessage = {
-        type: 'ROOM_KNOCK_REQUEST',
-        senderId: 'peer-requester',
-        payload: knockReq,
-        timestamp: Date.now(),
-      }
-
-      useGameStore.setState({
-        localPlayer: { ...useGameStore.getState().localPlayer, currentZoneId: null },
-      })
-      processNetworkMessage(msg, 'peer-requester', false, () => {}, () => {}, () => {})
-      expect(useGameStore.getState().pendingKnocks.length).toBe(0)
-
-      useGameStore.setState({
-        localPlayer: { ...useGameStore.getState().localPlayer, currentZoneId: 'locked-zone-1' },
-      })
-      processNetworkMessage(msg, 'peer-requester', false, () => {}, () => {}, () => {})
-      expect(useGameStore.getState().pendingKnocks.length).toBe(1)
-      expect(useGameStore.getState().pendingKnocks[0].requesterName).toBe('Alice')
+    it('shows a verified knock notification only inside the room', () => {
+      const knocks = new RoomKnocks()
+      const message: NetworkMessage = { type: 'ROOM_KNOCK_REQUEST', senderId: 'outsider-peer-1', payload: request, timestamp: 1 }
+      dispatch(message, knocks)
+      expect(useGameStore.getState().pendingKnocks).toEqual([])
+      useGameStore.getState().setLocalPlayer({ currentZoneId: testZone.id })
+      dispatch({ ...message, payload: { ...request, id: 'knock-new' } }, knocks)
+      expect(useGameStore.getState().pendingKnocks).toMatchObject([{ id: 'knock-new', requesterName: 'Visitante' }])
     })
 
-    it('handles ROOM_KNOCK_RESPONSE when approved', () => {
-      const msg: NetworkMessage = {
-        type: 'ROOM_KNOCK_RESPONSE',
-        senderId: 'occupant-1',
-        payload: {
-          zoneId: 'locked-zone-1',
-          requesterId: 'outsider-peer-1',
-          requesterName: 'Visitante',
-          approved: true,
-          approverName: 'Bob',
-        },
-        timestamp: Date.now(),
-      }
-
-      processNetworkMessage(msg, 'host-1', false, () => {}, () => {}, () => {})
-
-      expect(useMapStore.getState().isPeerAuthorizedForZone('locked-zone-1', 'outsider-peer-1')).toBe(true)
-      expect(useMapStore.getState().isPeerAuthorizedForZone('locked-zone-1', 'diff-id', 'Visitante')).toBe(true)
-      expect(useMapStore.getState().mapData.zones[0].members?.includes('Visitante')).toBe(true)
-      expect(useGameStore.getState().myKnockStatus['locked-zone-1']).toBe('approved')
+    it('grants access through the host only after an exact pending request is approved', () => {
+      const knocks = new RoomKnocks()
+      const message: NetworkMessage = { type: 'ROOM_KNOCK_RESPONSE', senderId: 'host-1', timestamp: 2,
+        payload: { requestId: request.id, zoneId: request.zoneId, requesterId: request.requesterId, approved: true } }
+      expect(dispatch(message, knocks, true)).not.toHaveBeenCalled()
+      knocks.add(request, requesterFingerprint)
+      expect(dispatch({ ...message, payload: { ...message.payload, requesterId: 'other' } }, knocks, true)).not.toHaveBeenCalled()
+      const broadcast = dispatch(message, knocks, true)
+      expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ type: 'MAP_SYNC' }))
+      const identity = vi.spyOn(PeerManager.getInstance(), 'getRoomControlFingerprint').mockImplementation(id =>
+        id === request.requesterId ? requesterFingerprint : undefined)
+      expect(useMapStore.getState().isPeerAuthorizedForZone(request.zoneId, request.requesterId)).toBe(true)
+      expect(useMapStore.getState().isPeerAuthorizedForZone(request.zoneId, 'different-peer', 'Visitante')).toBe(false)
+      identity.mockRestore()
+      expect(useGameStore.getState().myKnockStatus[request.zoneId]).toBe('approved')
+      expect(dispatch(message, knocks, true)).not.toHaveBeenCalled()
     })
 
-    it('handles ROOM_KNOCK_RESPONSE when denied', () => {
-      const msg: NetworkMessage = {
-        type: 'ROOM_KNOCK_RESPONSE',
-        senderId: 'occupant-1',
-        payload: {
-          zoneId: 'locked-zone-1',
-          requesterId: 'outsider-peer-1',
-          approved: false,
-          approverName: 'Bob',
-        },
-        timestamp: Date.now(),
-      }
-
-      processNetworkMessage(msg, 'host-1', false, () => {}, () => {}, () => {})
-
-      expect(useMapStore.getState().isPeerAuthorizedForZone('locked-zone-1', 'outsider-peer-1')).toBe(false)
-      expect(useGameStore.getState().myKnockStatus['locked-zone-1']).toBe('denied')
+    it('marks a matching request denied without granting access', () => {
+      const knocks = new RoomKnocks()
+      knocks.add(request)
+      dispatch({ type: 'ROOM_KNOCK_RESPONSE', senderId: 'host-1', timestamp: 2,
+        payload: { requestId: request.id, zoneId: request.zoneId, requesterId: request.requesterId, approved: false } }, knocks)
+      expect(useMapStore.getState().isPeerAuthorizedForZone(request.zoneId, request.requesterId)).toBe(false)
+      expect(useGameStore.getState().myKnockStatus[request.zoneId]).toBe('denied')
     })
   })
 
