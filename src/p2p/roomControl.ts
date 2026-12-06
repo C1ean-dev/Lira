@@ -1,7 +1,9 @@
 import { importIdentityPublicKey, signData, toBase64Url, utf8Bytes, verifySignature } from '../crypto/primitives'
 import type { EstablishedE2EESession } from '../crypto/sessionManager'
+import { useSecurityStore } from '../store/useSecurityStore'
 import type { RoomKnockRequest } from '../types/game'
 import type { NetworkMessage, NetworkMessageType } from '../types/p2p'
+import { diagLog } from '../utils/diagnosticLogger'
 import { omitUndefinedFields } from './wireData'
 
 const protectedTypes = new Set<NetworkMessageType>([
@@ -91,4 +93,58 @@ export interface VerifiedRoomControl {
   requesterFingerprint?: (peerId: string) => string | undefined
   local?: boolean
   roomOwner?: boolean
+}
+
+export type KnockRejectReason =
+  | 'missing_signature'
+  | 'invalid_signature'
+  | 'missing_e2ee_session'
+  | 'untrusted_transport'
+  | 'sender_mismatch'
+  | 'requester_mismatch'
+  | 'unverified_context'
+  | 'invalid_zone_state'
+  | 'replay_detected'
+  | 'unauthorized_moderator'
+  | 'unbound_knock_response'
+
+export function isKnockMessage(
+  msg: NetworkMessage
+): msg is NetworkMessage<'ROOM_KNOCK_REQUEST' | 'ROOM_KNOCK_RESPONSE'> {
+  return msg.type === 'ROOM_KNOCK_REQUEST' || msg.type === 'ROOM_KNOCK_RESPONSE'
+}
+
+export function recordRejectedKnockAttempt(params: {
+  peerId: string
+  messageType: 'ROOM_KNOCK_REQUEST' | 'ROOM_KNOCK_RESPONSE'
+  reason: KnockRejectReason
+  detail: string
+  zoneId?: string
+  requesterId?: string
+  requestId?: string
+}) {
+  const peerId = params.peerId || 'unknown'
+  diagLog('p2p', 'knock.rejected', {
+    peerId,
+    messageType: params.messageType,
+    reason: params.reason,
+    zoneId: params.zoneId,
+    requesterId: params.requesterId,
+    requestId: params.requestId,
+  })
+  console.warn(`[P2P Knock] Rejeitado ${params.messageType} de ${peerId} (${params.reason}): ${params.detail}`)
+  const security = useSecurityStore.getState()
+  security.recordKnockRejection({
+    peerId,
+    messageType: params.messageType,
+    reason: params.reason,
+    zoneId: params.zoneId,
+    requesterId: params.requesterId,
+    requestId: params.requestId,
+  })
+  security.recordAlert({
+    peerId,
+    reason: 'knock_auth_rejected',
+    message: `Mensagem ${params.messageType} rejeitada de ${peerId}: ${params.detail}`,
+  })
 }

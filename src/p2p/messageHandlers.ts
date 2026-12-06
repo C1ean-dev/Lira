@@ -39,7 +39,7 @@ import {
 } from '../engine/houseOwnership'
 import { resolveFurnitureDimensions } from '../engine/rendering/furnitureRenderer'
 import type { MapData, PlacedFurniture, PrivateZone } from '../types/map'
-import type { VerifiedRoomControl } from './roomControl'
+import { recordRejectedKnockAttempt, type VerifiedRoomControl } from './roomControl'
 
 const receivedAtlases = new Map<string, AtlasDocument>()
 const atlasChunks = new AtlasChunkReceiver()
@@ -1017,33 +1017,150 @@ export function processNetworkMessage(
     }
 
     case 'ROOM_KNOCK_REQUEST': {
-      if (!roomControl || (!fromHost && (!isHost || msg.senderId !== peerId))) return
+      const knockReq = msg.payload
+      if (!roomControl || (!fromHost && (!isHost || msg.senderId !== peerId))) {
+        recordRejectedKnockAttempt({
+          peerId,
+          messageType: 'ROOM_KNOCK_REQUEST',
+          reason: !roomControl ? 'unverified_context' : 'untrusted_transport',
+          detail: !roomControl
+            ? 'Pedido de knock sem contexto criptográfico verificado rejeitado.'
+            : 'Pedido de knock rejeitado por remetente/transporte não autorizado.',
+          zoneId: knockReq.zoneId,
+          requesterId: knockReq.requesterId,
+          requestId: knockReq.id,
+        })
+        return
+      }
       const state = useGameStore.getState()
-      const zone = useMapStore.getState().mapData.zones.find(item => item.id === msg.payload.zoneId)
-      if (!zone?.isLocked || zone.allowKnock === false) return
+      const zone = useMapStore.getState().mapData.zones.find(item => item.id === knockReq.zoneId)
+      if (!zone?.isLocked || zone.allowKnock === false) {
+        recordRejectedKnockAttempt({
+          peerId,
+          messageType: 'ROOM_KNOCK_REQUEST',
+          reason: 'invalid_zone_state',
+          detail: 'Pedido de knock rejeitado para zona inexistente, destrancada ou que não aceita batidas.',
+          zoneId: knockReq.zoneId,
+          requesterId: knockReq.requesterId,
+          requestId: knockReq.id,
+        })
+        return
+      }
       if (isHost) {
         const requester = roomControl.local ? state.localPlayer : state.remotePlayers[peerId]
-        if (!requester) return
-        msg.payload = { id: msg.payload.id, zoneId: zone.id, zoneName: zone.name, requesterId: requester.id,
+        if (!requester) {
+          recordRejectedKnockAttempt({
+            peerId,
+            messageType: 'ROOM_KNOCK_REQUEST',
+            reason: 'requester_mismatch',
+            detail: 'Pedido de knock rejeitado: solicitante não encontrado no estado da sala.',
+            zoneId: knockReq.zoneId,
+            requesterId: knockReq.requesterId,
+            requestId: knockReq.id,
+          })
+          return
+        }
+        if (!roomControl.local && knockReq.requesterId !== requester.id && knockReq.requesterId !== peerId) {
+          recordRejectedKnockAttempt({
+            peerId,
+            messageType: 'ROOM_KNOCK_REQUEST',
+            reason: 'requester_mismatch',
+            detail: 'Pedido de knock com requesterId divergente do peer autenticado.',
+            zoneId: knockReq.zoneId,
+            requesterId: knockReq.requesterId,
+            requestId: knockReq.id,
+          })
+          return
+        }
+        msg.payload = { id: knockReq.id, zoneId: zone.id, zoneName: zone.name, requesterId: requester.id,
           requesterName: requester.name, requesterProfilePicture: requester.profilePicture,
           requesterAvatar: requester.avatar, timestamp: Date.now() }
       }
-      if (!roomControl.knocks.add(msg.payload, isHost ? roomControl.fingerprint : undefined)) return
+      if (!roomControl.knocks.add(msg.payload, isHost ? roomControl.fingerprint : undefined)) {
+        recordRejectedKnockAttempt({
+          peerId,
+          messageType: 'ROOM_KNOCK_REQUEST',
+          reason: 'replay_detected',
+          detail: 'Pedido de knock duplicado ou expirado rejeitado.',
+          zoneId: msg.payload.zoneId,
+          requesterId: msg.payload.requesterId,
+          requestId: msg.payload.id,
+        })
+        return
+      }
       if (state.localPlayer.currentZoneId === zone.id) state.addKnockRequest(msg.payload)
       break
     }
 
     case 'ROOM_KNOCK_RESPONSE': {
-      if (!roomControl || (!fromHost && (!isHost || msg.senderId !== peerId))) return
       const { requestId, zoneId, requesterId, approved } = msg.payload
+      if (!roomControl || (!fromHost && (!isHost || msg.senderId !== peerId))) {
+        recordRejectedKnockAttempt({
+          peerId,
+          messageType: 'ROOM_KNOCK_RESPONSE',
+          reason: !roomControl ? 'unverified_context' : 'untrusted_transport',
+          detail: !roomControl
+            ? 'Resposta de knock sem contexto criptográfico verificado rejeitada.'
+            : 'Resposta de knock rejeitada por remetente/transporte não autorizado.',
+          zoneId,
+          requesterId,
+          requestId,
+        })
+        return
+      }
       const zone = useMapStore.getState().mapData.zones.find(item => item.id === zoneId)
-      if (!zone?.isLocked || zone.allowKnock === false) return
+      if (!zone?.isLocked || zone.allowKnock === false) {
+        recordRejectedKnockAttempt({
+          peerId,
+          messageType: 'ROOM_KNOCK_RESPONSE',
+          reason: 'invalid_zone_state',
+          detail: 'Resposta de knock rejeitada para zona inválida ou destrancada.',
+          zoneId,
+          requesterId,
+          requestId,
+        })
+        return
+      }
       const state = useGameStore.getState()
       const fingerprint = isHost ? roomControl.requesterFingerprint?.(requesterId) : undefined
       if (isHost) {
-        if (!fingerprint || !canModerateZone(roomControl, zone)) return
+        if (!fingerprint) {
+          recordRejectedKnockAttempt({
+            peerId,
+            messageType: 'ROOM_KNOCK_RESPONSE',
+            reason: 'missing_e2ee_session',
+            detail: `Sessão E2EE ausente para o solicitante ${requesterId}.`,
+            zoneId,
+            requesterId,
+            requestId,
+          })
+          return
+        }
+        if (!canModerateZone(roomControl, zone)) {
+          recordRejectedKnockAttempt({
+            peerId,
+            messageType: 'ROOM_KNOCK_RESPONSE',
+            reason: 'unauthorized_moderator',
+            detail: `Remetente ${peerId} sem autoridade criptográfica de moderação na zona ${zoneId}.`,
+            zoneId,
+            requesterId,
+            requestId,
+          })
+          return
+        }
       }
-      if (!roomControl.knocks.answer(msg.payload, fingerprint)) return
+      if (!roomControl.knocks.answer(msg.payload, fingerprint)) {
+        recordRejectedKnockAttempt({
+          peerId,
+          messageType: 'ROOM_KNOCK_RESPONSE',
+          reason: 'unbound_knock_response',
+          detail: `Resposta de knock não corresponde a pedido pendente válido (${requestId}).`,
+          zoneId,
+          requesterId,
+          requestId,
+        })
+        return
+      }
       if (approved && fingerprint) {
         useMapStore.getState().updateZone(zoneId, { knockGrants: [...new Set([...(zone.knockGrants ?? []), fingerprint])] }, null)
         autoSaveCurrentSpace()

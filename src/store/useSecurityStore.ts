@@ -31,6 +31,17 @@ export interface SecurityAlert {
   timestamp: number
 }
 
+export interface RejectedKnockAttempt {
+  id: string
+  peerId: string
+  messageType: 'ROOM_KNOCK_REQUEST' | 'ROOM_KNOCK_RESPONSE'
+  reason: string
+  zoneId?: string
+  requesterId?: string
+  requestId?: string
+  timestamp: number
+}
+
 export interface SecurityInspectionTarget {
   peerId: string
   displayName?: string
@@ -373,6 +384,7 @@ interface SecurityStore {
   localFingerprint: string | null
   peers: Record<string, PeerSecurityState>
   alerts: SecurityAlert[]
+  knockRejections: RejectedKnockAttempt[]
   inspectionTarget: SecurityInspectionTarget | null
 
   setLocalIdentity: (publicKey: string, fingerprint: string) => void
@@ -382,6 +394,7 @@ interface SecurityStore {
     patch: { mediaEncrypted?: boolean; callDtlsVerified?: boolean }
   ) => void
   recordAlert: (alert: Omit<SecurityAlert, 'id' | 'timestamp'>) => void
+  recordKnockRejection: (attempt: Omit<RejectedKnockAttempt, 'id' | 'timestamp'>) => void
   dismissAlert: (id: string) => void
   clearAlertsForPeer: (peerId: string) => void
   openInspection: (target: SecurityInspectionTarget) => void
@@ -396,6 +409,7 @@ export const useSecurityStore = create<SecurityStore>((set) => ({
   localFingerprint: null,
   peers: {},
   alerts: [],
+  knockRejections: [],
   inspectionTarget: null,
 
   setLocalIdentity: (localPublicKey, localFingerprint) =>
@@ -474,6 +488,21 @@ export const useSecurityStore = create<SecurityStore>((set) => ({
       }
     }),
 
+  recordKnockRejection: (attempt) =>
+    set((state) => {
+      const now = Date.now()
+      return {
+        knockRejections: [
+          ...state.knockRejections.slice(-49),
+          {
+            id: `knock-rej-${now}-${Math.random().toString(36).slice(2, 8)}`,
+            ...attempt,
+            timestamp: now,
+          },
+        ],
+      }
+    }),
+
   dismissAlert: (id) =>
     set((state) => ({
       alerts: state.alerts.filter((a) => a.id !== id),
@@ -513,6 +542,7 @@ export const useSecurityStore = create<SecurityStore>((set) => ({
       localFingerprint: null,
       peers: {},
       alerts: [],
+      knockRejections: [],
       inspectionTarget: null,
     }),
 }))
