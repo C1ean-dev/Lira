@@ -15,6 +15,8 @@ import {
   INCREMENTAL_FORMAT_VERSION,
   INCREMENTAL_MANIFEST_NAME,
   INCREMENTAL_PACK_NAME,
+  INCREMENTAL_PLAN_FILE_NAME,
+  INCREMENTAL_READY_FILE_NAME,
   indexLocalAsar,
   planByteRanges,
   prepareIncrementalUpdate,
@@ -23,12 +25,18 @@ import {
   validateIncrementalManifest,
 } from '../../../electron/incrementalUpdater'
 import { createUpdateDownloadGate } from '../../../electron/updateDownload'
-import { authenticateWindowsInstaller, WINDOWS_UPDATE_SIGNATURE_NAME, verifyWindowsUpdateSignature } from '../../../electron/windowsUpdateSignature'
+import {
+  authenticateWindowsInstaller,
+  INCREMENTAL_MANIFEST_MAX_TTL_MS,
+  WINDOWS_UPDATE_SIGNATURE_NAME,
+  verifyWindowsUpdateSignature,
+} from '../../../electron/windowsUpdateSignature'
 import { testWindowsUpdatePublicKey, trustTestWindowsUpdateKey, writeTestWindowsUpdateSignature } from '../helpers/windowsUpdateSigning'
 
 const require = createRequire(import.meta.url)
 const { writeUpdateManifest } = require('../../../scripts/windows-update-package.cjs')
 const { buildIncrementalReleaseArtifacts, parseAsarLayout } = require('../../../scripts/windows-incremental-pack.cjs')
+const { createWindowsUpdateMetadata, signWindowsUpdateMetadata } = require('../../../scripts/windows-update-signing.mjs')
 
 const tempRoots: string[] = []
 const servers: http.Server[] = []
@@ -615,6 +623,9 @@ describe('incremental ASAR + file pack updater', () => {
           Version: '1.0.1',
           Platform: 'win32',
           Arch: 'x64',
+          IssuedAt: new Date().toISOString(),
+          ExpiresAt: new Date(Date.now() + INCREMENTAL_MANIFEST_MAX_TTL_MS).toISOString(),
+          Nonce: 'a'.repeat(32),
           PackFileName: INCREMENTAL_PACK_NAME,
           PackSize: 100,
           Manifest: {
@@ -706,5 +717,135 @@ describe('incremental ASAR + file pack updater', () => {
     if (!staged.ok) throw new Error(staged.reason)
     const verified = await readStagedIncrementalPlan(stageDir, '1.0.1')
     expect(verified?.TargetVersion).toBe('1.0.1')
+  }, 60_000)
+
+  it('enforces IssuedAt, ExpiresAt, Nonce, and anti-downgrade across manifest validation, staging, and reuse', async () => {
+    const root = makeTempDir('lira-inc-replay-')
+    const releaseDir = path.join(root, 'release')
+    const liveInstall = path.join(root, 'live')
+
+    const v1 = await createSyntheticAppInstall(root, '1.0.0', { mainCode: 'console.log("v1");\n' })
+    const v2 = await createSyntheticAppInstall(root, '1.0.1', { mainCode: 'console.log("v2");\n' })
+    const issuedMs = Date.UTC(2026, 11, 1, 12, 0, 0)
+    const nonce = '0123456789abcdef0123456789abcdef'
+    await fsp.cp(v1.appDir, liveInstall, { recursive: true })
+    await buildIncrementalReleaseArtifacts({
+      appOutDir: v2.appDir,
+      outputDir: releaseDir,
+      version: '1.0.1',
+      manifest: v2.manifest,
+      issuedAt: issuedMs,
+      nonce,
+    })
+
+    const envelope = await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
+    const manifestObj = JSON.parse(zlib.gunzipSync(await fsp.readFile(path.join(releaseDir, INCREMENTAL_MANIFEST_NAME))).toString('utf8'))
+    expect(manifestObj.IssuedAt).toBe(new Date(issuedMs).toISOString())
+    expect(manifestObj.ExpiresAt).toBe(new Date(issuedMs + INCREMENTAL_MANIFEST_MAX_TTL_MS).toISOString())
+    expect(manifestObj.Nonce).toBe(nonce)
+
+    // Direct schema checks: missing/invalid nonce, future IssuedAt, expired, over-long TTL, downgrade/same-version
+    expect(() => validateIncrementalManifest(manifestObj, '1.0.1', { nowMs: issuedMs + 1000 })).not.toThrow()
+    expect(() => validateIncrementalManifest({ ...manifestObj, Nonce: 'short' }, '1.0.1', { nowMs: issuedMs })).toThrow(/nonce/i)
+    expect(() => validateIncrementalManifest(manifestObj, '1.0.1', { nowMs: issuedMs, expectedNonce: 'f'.repeat(32) })).toThrow(/nonce mismatch/i)
+    expect(() => validateIncrementalManifest(manifestObj, '1.0.1', { nowMs: issuedMs - 10 * 60_000 })).toThrow(/future/i)
+    expect(() => validateIncrementalManifest(manifestObj, '1.0.1', { nowMs: issuedMs + INCREMENTAL_MANIFEST_MAX_TTL_MS + 1 })).toThrow(/expired/i)
+    expect(() =>
+      validateIncrementalManifest(
+        { ...manifestObj, ExpiresAt: new Date(issuedMs + INCREMENTAL_MANIFEST_MAX_TTL_MS + 60_000).toISOString() },
+        '1.0.1',
+        { nowMs: issuedMs },
+      ),
+    ).toThrow(/maximum allowed lifetime/i)
+    expect(() => validateIncrementalManifest(manifestObj, '1.0.1', { nowMs: issuedMs, installedVersion: '1.0.1' })).toThrow(/not newer/i)
+    expect(() => validateIncrementalManifest(manifestObj, '1.0.1', { nowMs: issuedMs, installedVersion: '1.0.2' })).toThrow(/not newer/i)
+    expect(() => verifyWindowsUpdateSignature(envelope, '1.0.1', { nowMs: issuedMs - 10 * 60_000 })).toThrow(/future/i)
+    expect(() => verifyWindowsUpdateSignature(envelope, '1.0.1', { nowMs: issuedMs, installedVersion: '1.0.1' })).toThrow(/not newer/i)
+
+    const server = await startRangeServer(releaseDir)
+    const stageDir = path.join(root, 'stage-replay')
+
+    // Expired manifest falls back to signed full installer instead of applying stale incremental manifest
+    const expiredRes = await prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir,
+      targetVersion: '1.0.1',
+      releaseBaseUrl: server.baseUrl,
+      nowMs: issuedMs + INCREMENTAL_MANIFEST_MAX_TTL_MS + 1000,
+    })
+    expect(expiredRes).toMatchObject({ ok: false, fallbackToFull: true, reason: expect.stringContaining('expired') })
+    expect(server.stats().packRequests).toBe(0)
+
+    // Future IssuedAt is rejected without fallback
+    const futureRes = await prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir,
+      targetVersion: '1.0.1',
+      releaseBaseUrl: server.baseUrl,
+      nowMs: issuedMs - 10 * 60_000,
+    })
+    expect(futureRes).toMatchObject({ ok: false, fallbackToFull: false, reason: expect.stringContaining('future') })
+
+    // Downgrade or same-version replay is rejected without fallback
+    const downgradeRes = await prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir,
+      targetVersion: '1.0.1',
+      installedVersion: '1.0.2',
+      releaseBaseUrl: server.baseUrl,
+      nowMs: issuedMs + 1000,
+    })
+    expect(downgradeRes).toMatchObject({ ok: false, fallbackToFull: false, reason: expect.stringContaining('not newer') })
+
+    // Valid window stages cleanly and binds nonce into plan + ready files
+    const okRes = await prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir,
+      targetVersion: '1.0.1',
+      releaseBaseUrl: server.baseUrl,
+      nowMs: issuedMs + 60_000,
+    })
+    expect(okRes.ok).toBe(true)
+    if (!okRes.ok) throw new Error(okRes.reason)
+    expect(okRes.plan.ManifestNonce).toBe(nonce)
+    expect(await readStagedIncrementalPlan(stageDir, '1.0.1', undefined, { nowMs: issuedMs + 60_000 })).not.toBeNull()
+
+    // Staged plan becomes invalid once the manifest expires or if its recorded nonce is altered
+    expect(await readStagedIncrementalPlan(stageDir, '1.0.1', undefined, { nowMs: issuedMs + INCREMENTAL_MANIFEST_MAX_TTL_MS + 1000 })).toBeNull()
+    expect(await readStagedIncrementalPlan(stageDir, '1.0.1', undefined, { installedVersion: '1.0.1', nowMs: issuedMs + 60_000 })).toBeNull()
+
+    const planPath = path.join(stageDir, INCREMENTAL_PLAN_FILE_NAME)
+    const savedPlan = JSON.parse(await fsp.readFile(planPath, 'utf8'))
+    await fsp.writeFile(planPath, JSON.stringify({ ...savedPlan, ManifestNonce: 'f'.repeat(32) }))
+    expect(await readStagedIncrementalPlan(stageDir, '1.0.1', undefined, { nowMs: issuedMs + 60_000 })).toBeNull()
+    await fsp.writeFile(planPath, JSON.stringify(savedPlan))
+
+    const readyPath = path.join(stageDir, INCREMENTAL_READY_FILE_NAME)
+    const savedReady = JSON.parse(await fsp.readFile(readyPath, 'utf8'))
+    await fsp.writeFile(readyPath, JSON.stringify({ ...savedReady, ManifestNonce: 'e'.repeat(32) }))
+    expect(await readStagedIncrementalPlan(stageDir, '1.0.1', undefined, { nowMs: issuedMs + 60_000 })).toBeNull()
+
+    // Signing metadata with a different nonce than the incremental manifest fails nonce binding
+    const metadata = await createWindowsUpdateMetadata(releaseDir, '1.0.1')
+    expect(metadata.Nonce).toBe(nonce)
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519')
+    const customPub = publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
+    const customPriv = privateKey.export({ format: 'pem', type: 'pkcs8' })
+    vi.stubGlobal('__LIRA_WINDOWS_UPDATE_PUBLIC_KEYS__', customPub)
+    const mismatchedEnvelope = signWindowsUpdateMetadata(
+      { ...metadata, Nonce: 'a'.repeat(32) },
+      customPriv,
+      customPub,
+      '1.0.1',
+    )
+    const mismatchRes = await prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir: path.join(root, 'stage-mismatch'),
+      targetVersion: '1.0.1',
+      releaseBaseUrl: server.baseUrl,
+      signedRelease: mismatchedEnvelope,
+      nowMs: issuedMs + 60_000,
+    })
+    expect(mismatchRes).toMatchObject({ ok: false, fallbackToFull: false, reason: expect.stringContaining('nonce mismatch') })
   }, 60_000)
 })

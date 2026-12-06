@@ -232,6 +232,24 @@ describe('startup boot auto-update routine', () => {
     expect(fallbackSilentFullUpdate).toHaveBeenCalledWith(expect.objectContaining({ latestVersion: 'v1.1.231' }), false)
   })
 
+  it('does not fall back to the full installer when incremental staging rejects a downgrade or replay', async () => {
+    const fallbackSilentFullUpdate = vi.fn(async () => true)
+    const deps = makeDeps({
+      settings: { ...DEFAULT_APP_SETTINGS, openAtLogin: false, autoUpdateAtLogin: true },
+      checkUpdate: vi.fn(async () => makeUpdateInfo()),
+      prepareIncremental: vi.fn(async () => ({
+        ok: false as const,
+        fallbackToFull: false,
+        reason: 'Incremental manifest version 1.1.231 is not newer than installed version 1.1.231',
+      })),
+      fallbackSilentFullUpdate,
+    })
+
+    const outcome = await runStartupUpdateRoutine(deps)
+    expect(outcome).toEqual({ action: 'exit-silent', reason: 'incremental-rejected' })
+    expect(fallbackSilentFullUpdate).not.toHaveBeenCalled()
+  })
+
   it('respects autoUpdateAtLogin: false without making any network calls', async () => {
     const checkUpdate = vi.fn()
     const silentRes = await runStartupUpdateRoutine(makeDeps({
