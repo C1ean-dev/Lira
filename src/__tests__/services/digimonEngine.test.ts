@@ -222,6 +222,39 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(parseDigibotInvocation('olá pessoal')).toBeNull()
   })
 
+  it('groups the shop catalog and opens categories with item purchase actions', async () => {
+    const openShop = async (content: string) => {
+      const [reply] = await processDigibotMessage({
+        channelId: DIGIBOT_CHANNEL_ID,
+        messageId: content,
+        senderId: 'u-shop-categories',
+        senderName: 'Tai',
+        content,
+      })
+      return reply.botEmbed!
+    }
+
+    const catalog = await openShop('/shop')
+    expect(catalog.fields?.map((field) => field.name)).toEqual(['DigiTama', 'Catalisadores', 'Comidas'])
+    expect(catalog.fields?.[0].value).toContain('digitama_classic')
+    expect(catalog.fields?.[1].value).toContain('digi_egg_hope')
+    expect(catalog.fields?.[2].value).toContain('calm_berry')
+    expect(catalog.actions?.map((action) => action.command)).toEqual([
+      '/shop digitama', '/shop catalisadores', '/shop comidas',
+    ])
+
+    const food = await openShop('/loja Comidas')
+    expect(food.fields?.map((field) => field.name)).toEqual(['Comidas'])
+    expect(food.fields?.[0].value).toContain('+10 Luz')
+    expect(food.actions?.map((action) => action.command)).toEqual([
+      '/buy calm_berry', '/buy food_light', '/buy food_fury', '/buy food_harmony', '/buy food_shadow', '/shop',
+    ])
+
+    const unknownCategory = await openShop('/shop outros')
+    expect(unknownCategory.description).toContain('Categoria desconhecida')
+    expect(unknownCategory.fields).toEqual(catalog.fields)
+  })
+
   it('supports anomalies (Bits/XP/drops without catching), DigiTama /hatch (max 5), and full Digivice commands', async () => {
     resetDigibotProfileState('u-1')
     resetDigibotProfileState('u-2')

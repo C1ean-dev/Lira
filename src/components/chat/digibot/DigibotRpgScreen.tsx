@@ -40,7 +40,7 @@ import {
 } from '../../../services/bots/digimonCooldowns'
 import {
   DIGIBOT_FOOD_ITEMS,
-  DIGIBOT_SHOP_ITEMS,
+  DIGIBOT_SHOP_CATEGORIES,
   EMOTION_META,
   STAT_KEYS,
   STAT_LABELS,
@@ -87,13 +87,6 @@ const EMOTION_TONE: Record<DigimonEmotion, RpgBarTone> = {
   fury: 'fury',
   harmony: 'harmony',
   shadow: 'shadow',
-}
-
-const SHOP_KIND_LABEL: Record<'egg' | 'catalyst' | 'consumable' | 'food', string> = {
-  egg: 'DigiTama',
-  catalyst: 'Catalisador',
-  consumable: 'Consumível',
-  food: 'Comida',
 }
 
 function getStressTone(stress: number): RpgBarTone {
@@ -1229,6 +1222,56 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
 
             {/* Tab 3: Shop & Inventory */}
             <TabsContent value="shop" className="space-y-2.5">
+              <section aria-label="Loja Digital" className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[11px] font-display font-bold text-lira-amber uppercase tracking-wider">
+                    Loja Digital
+                  </h2>
+                  <span className="text-[11px] font-bold text-lira-amber">{tamer.bits} Bits</span>
+                </div>
+                <Tabs defaultValue={DIGIBOT_SHOP_CATEGORIES[0].id}>
+                  <TabsList aria-label="Categorias da loja" className="grid w-full grid-cols-3">
+                    {DIGIBOT_SHOP_CATEGORIES.map((category) => (
+                      <TabsTrigger key={category.id} value={category.id} className="px-1 py-2 text-[11px]">
+                        {category.name}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                  {DIGIBOT_SHOP_CATEGORIES.map((category) => (
+                    <TabsContent key={category.id} value={category.id} className="space-y-2">
+                      <p className="text-[11px] text-lira-muted">{category.description}</p>
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        {category.items.map((item) => (
+                          <div
+                            key={item.id}
+                            className="rounded-lg border border-lira-quiet bg-lira-surface/60 p-2 flex flex-col justify-between gap-1.5"
+                          >
+                            <div>
+                              <div className="text-[11px] font-bold text-lira-ink">{item.name}</div>
+                              <p className="text-[10px] text-lira-muted mt-0.5 leading-snug">
+                                {item.description}
+                              </p>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 pt-1">
+                              <span className="text-[11px] font-bold text-lira-amber">{item.price} Bits</span>
+                              <button
+                                type="button"
+                                aria-label={`Comprar ${item.name}`}
+                                disabled={tamer.bits < item.price || Boolean(pendingCommands[`buy-${item.id}`])}
+                                onClick={() => runCommand(`/buy ${item.id}`, `buy-${item.id}`)}
+                                className="px-2.5 py-1 rounded-md bg-lira-surface border border-lira-rule text-[10px] font-bold text-lira-ink hover:border-lira-amber hover:text-lira-amber disabled:opacity-40 transition-colors"
+                              >
+                                Comprar
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </TabsContent>
+                  ))}
+                </Tabs>
+              </section>
+
               {/* Mochila */}
               <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
                 <div className="text-[11px] font-display font-bold text-lira-online uppercase tracking-wider">
@@ -1236,7 +1279,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                 </div>
                 {ownedInventoryEntries.length === 0 ? (
                   <div className="text-[11px] text-lira-muted py-2">
-                    Mochila vazia. Compre itens abaixo ou derrote Anomalias Digitais!
+                    Mochila vazia. Compre itens na loja ou derrote Anomalias Digitais!
                   </div>
                 ) : (
                   <div className="space-y-1.5">
@@ -1287,54 +1330,6 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     })}
                   </div>
                 )}
-              </div>
-
-              {/* Loja Digital */}
-              <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-display font-bold text-lira-amber uppercase tracking-wider">
-                    Loja Digital
-                  </span>
-                  <span className="text-[11px] font-bold text-lira-amber">{tamer.bits} Bits</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {DIGIBOT_SHOP_ITEMS.map((item) => {
-                    const canAfford = tamer.bits >= item.price
-                    return (
-                      <div
-                        key={item.id}
-                        className="rounded-lg border border-lira-quiet bg-lira-surface/60 p-2 flex flex-col justify-between gap-1.5"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-[11px] font-bold text-lira-ink truncate">
-                              {item.name}
-                            </span>
-                            <span className="text-[9px] px-1 py-0.2 rounded bg-lira-ground border border-lira-quiet text-lira-muted shrink-0">
-                              {SHOP_KIND_LABEL[item.kind]}
-                            </span>
-                          </div>
-                          <p className="text-[10px] text-lira-muted mt-0.5 leading-snug">
-                            {item.description}
-                          </p>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 pt-1">
-                          <span className="text-[11px] font-bold text-lira-amber">
-                            {item.price} Bits
-                          </span>
-                          <button
-                            type="button"
-                            disabled={!canAfford || Boolean(pendingCommands[`buy-${item.id}`])}
-                            onClick={() => runCommand(`/buy ${item.id}`, `buy-${item.id}`)}
-                            className="px-2.5 py-1 rounded-md bg-lira-surface border border-lira-rule text-[10px] font-bold text-lira-ink hover:border-lira-amber hover:text-lira-amber disabled:opacity-40 transition-colors"
-                          >
-                            Comprar
-                          </button>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
               </div>
             </TabsContent>
 
