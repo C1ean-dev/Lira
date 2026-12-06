@@ -144,6 +144,9 @@ export default defineConfig({
       {
         entry: 'electron/main.ts',
         vite: {
+          define: {
+            __LIRA_WINDOWS_UPDATE_PUBLIC_KEYS__: JSON.stringify(process.env.LIRA_WINDOWS_UPDATE_PUBLIC_KEYS || ''),
+          },
           build: {
             outDir: 'out',
             sourcemap: 'hidden',

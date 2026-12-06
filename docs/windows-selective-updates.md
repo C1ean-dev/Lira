@@ -1,14 +1,18 @@
 # Atualização seletiva e incremental no Windows
 
 As releases Windows x64 publicam o instalador completo (`Lira.Setup.<versão>.exe`) e os
-artefatos incrementais (`lira-win-x64-incremental.json.gz` e `lira-win-x64-payload.pack`).
+artefatos incrementais (`lira-win-x64-incremental.json.gz` e `lira-win-x64-payload.pack`),
+acompanhados dos metadados assinados `lira-win-x64-release.json`.
 
 ## Download e aplicação incremental (padrão)
 
 Quando a instalação já possui `resources/update-manifest.json` e `resources/updater/*.ps1`:
 
-1. O Lira baixa apenas `lira-win-x64-incremental.json.gz` (~70–110 KB) do CDN de Releases do
-   GitHub e compara cada arquivo externo (com blocos de 256 KB para binários grandes como
+1. O Lira verifica a assinatura Ed25519 dos metadados da release com as chaves públicas
+   embutidas no aplicativo. Os metadados autenticam a versão, o instalador completo e o
+   SHA-256 dos bytes comprimidos de `lira-win-x64-incremental.json.gz` (~70–110 KB). O Lira
+   valida esse hash antes de descompactar o manifesto ou pedir qualquer bloco do pack.
+   Em seguida, compara cada arquivo externo (com blocos de 256 KB para binários grandes como
    `Lira.exe`, evitando baixar ~100 MB apenas pelo carimbo de versão do `rcedit`) e cada
    bloco individual de `resources/app.asar` (lido via `original-fs` sem interceptação ASAR
    do Electron) por SHA-256 contra a instalação local.
@@ -16,14 +20,17 @@ Quando a instalação já possui `resources/update-manifest.json` e `resources/u
    reaproveitando Electron, GStreamer, DeepFilterNet WASM, fontes, sons e sprites locais)
    são baixados do `lira-win-x64-payload.pack` via requisições HTTP `Range` (206) agrupadas.
 3. O novo `app.asar` é reconstruído bit a bit localmente e validado por SHA-256 por bloco e
-   no arquivo final antes de preparar o staging em `lira.update-stage`.
+   no arquivo final antes de preparar o staging em `lira.update-stage`. O staging guarda uma
+   cópia dos metadados assinados e do manifesto para revalidá-los antes de reutilizar o plano.
 4. `update-apply-incremental.ps1` executa `update-recovery.ps1 -Action SparseDeltaUpdate`
    usando o mesmo formato transacional `FormatVersion 6` (backup apenas dos arquivos
    substituídos/removidos + dados mutáveis do perfil + publicação atômica + rollback
    automático), sem extrair o pacote 7z nem re-hashear os runtimes intactos.
 5. Se o manifesto incremental não estiver disponível (404), o servidor não suportar `Range`,
    o delta ultrapassar 75% do instalador completo ou houver qualquer falha de integridade,
-   o cliente faz fallback automático para o instalador completo `Lira.Setup.<versão>.exe`.
+   o cliente pode usar o instalador completo `Lira.Setup.<versão>.exe` com o hash dos
+   metadados assinados. Metadados ausentes, inválidos ou de outra versão bloqueiam os
+   dois caminhos do updater.
 
 ## Rotina automática ao ligar o PC
 
@@ -69,6 +76,31 @@ O electron-builder pode assinar o instalador externo e os arquivos empacotados,
 mas não assina separadamente esse desinstalador gerado pelo script personalizado.
 O pipeline atual não usa certificado. Uma futura exigência de assinatura separada
 do desinstalador precisará de uma etapa própria de empacotamento/assinatura.
+
+### Chaves Ed25519 das releases Windows
+
+- Configure a variável de repositório `LIRA_WINDOWS_UPDATE_PUBLIC_KEYS` com as chaves
+  públicas Ed25519 em SPKI DER base64, separadas por vírgula. O build incorpora essa lista
+  no processo principal do Electron. Builds locais sem chaves podem ser instalados
+  manualmente e ficam com o updater automático desabilitado.
+- Antes de cadastrar a chave privada, proteja a branch `main` para exigir alterações por pull
+  request. Configure o ambiente `windows-update-signing` no GitHub Actions para aceitar somente
+  a branch `main` em **Deployment branches and tags**. O workflow também limita o job de
+  assinatura à `main`.
+- Cadastre `LIRA_WINDOWS_UPDATE_PRIVATE_KEY` como segredo desse ambiente. O valor é o PEM PKCS#8
+  da chave privada codificado em base64.
+  O job de assinatura recebe os hashes calculados no build pelo armazenamento de artefatos
+  do workflow, assina em um runner hospedado e envia os metadados para a release em rascunho.
+  A publicação exige que a chave privada corresponda a uma das chaves públicas do build.
+- Para assinatura offline a partir de artefatos confiáveis, gere os metadados com
+  `node scripts/windows-update-signing.mjs prepare 1.2.3 release metadata.json`. No ambiente
+  offline, com `LIRA_WINDOWS_UPDATE_PUBLIC_KEYS` configurada, execute
+  `node scripts/windows-update-signing.mjs sign 1.2.3 metadata.json lira-win-x64-release.json caminho-da-chave.pem`.
+- Para rotacionar, publique uma versão com as duas chaves públicas, assinada pela antiga.
+  Depois que os clientes adotarem a versão de transição, troque o segredo para a chave nova.
+  Mantenha as duas chaves públicas durante a transição e retire a antiga em um build posterior.
+  Clientes que ainda confiam somente na chave antiga precisam instalar uma versão de transição
+  ou um instalador confiável para voltar a receber atualizações automáticas.
 
 ## Transação e recuperação
 

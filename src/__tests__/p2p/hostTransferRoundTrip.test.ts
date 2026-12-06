@@ -94,10 +94,8 @@ vi.mock('peerjs', () => {
         recipient.connections.push(inbound)
         outbound.other = inbound
         inbound.other = outbound
-        this.actor.manager.authenticatedRoomConnections.set(outbound, sessionFor(recipient.actor))
-        recipient.actor.manager.authenticatedRoomConnections.set(inbound, sessionFor(this.actor))
-        this.actor.manager.testSessions.set(id, sessionFor(recipient.actor))
-        recipient.actor.manager.testSessions.set(this.id, sessionFor(this.actor))
+        bindTestSession(this.actor, outbound, recipient.actor)
+        bindTestSession(recipient.actor, inbound, this.actor)
         recipient.emit('connection', inbound)
         outbound.open = inbound.open = true
         inbound.emit('open')
@@ -117,6 +115,7 @@ import { PeerManager } from '../../p2p/PeerManager'
 import { useGameStore } from '../../store/useGameStore'
 import { createEphemeralIdentityForTests, type LocalIdentity } from '../../crypto/identityStore'
 import { createRoomOwnerProof, type RoomOwnerProof } from '../../p2p/hostTransferAuth'
+import { RoomControlChannel } from '../../p2p/roomControl'
 
 const HOST = 'lira-TEST-host'
 const CLIENT = 'lira-TEST-peer-selected'
@@ -132,11 +131,13 @@ let selectedIdentity: LocalIdentity
 let guestIdentity: LocalIdentity
 let proof: RoomOwnerProof
 
-function sessionFor(actor: Actor) {
-  return {
-    remoteIdentityPub: actor.manager.localIdentity.publicKeyB64,
-    remoteFingerprint: actor.manager.localIdentity.fingerprint,
-  }
+function bindTestSession(recipient: Actor, connection: { peer: string }, sender: Actor) {
+  const { publicKeyB64, fingerprint } = sender.manager.localIdentity as LocalIdentity
+  const session = { remoteIdentityPub: publicKeyB64, remoteFingerprint: fingerprint, rootKey: new Uint8Array(32) }
+  const channel = new RoomControlChannel()
+  channel.session = session as NonNullable<RoomControlChannel['session']>
+  recipient.manager.roomControlChannels.set(connection, channel)
+  recipient.manager.testSessions.set(connection.peer, session)
 }
 
 beforeAll(async () => {
@@ -209,13 +210,14 @@ function renderer(id: string, isHost: boolean, hasInvite = true) {
       peer: new Peer(id), roomCode: 'TEST', isHost, isIntentionalDisconnect: false,
       manualConnections: new Set(), manualGeneration: 0,
       connections: new Map(), mediaCalls: new Map(), peerLastSeen: new Map(), pendingHeartbeats: new Map(),
+      roomControlChannels: new WeakMap(),
       liveVoiceCalls: new Map(), incomingLiveVoiceCalls: new Map(), liveVoiceRetryTimers: new Map(),
       liveVoiceReadyTimers: new Map(), liveVoiceRetryCounts: new Map(), pendingZoneCalls: new Map(),
       zoneCallTimer: null, heartbeatInterval: null, staleCheckInterval: null, hostRecovery: null,
       hostTransfer: null, preparedHostTransfer: null, signalingReconnectTimer: null, signalingReconnectAttempts: 0,
       roomOwnerProof: isHost ? proof : null, expectedHostKeyFp: isHost ? null : ownerIdentity.fingerprint,
       expectedOwnerKeyFp: !isHost && hasInvite ? ownerIdentity.fingerprint : null,
-      acceptedHostTransfers: new Map(), e2eeInboundQueues: new Map(), authenticatedRoomConnections: new WeakMap(),
+      acceptedHostTransfers: new Map(), e2eeInboundQueues: new Map(),
       ownerReadyConnections: new WeakMap(),
       localIdentity: isHost ? ownerIdentity : id === GUEST ? guestIdentity : selectedIdentity,
       testSessions: sessions, e2eeSessions: { getSession: sessions.get.bind(sessions), removePeer: sessions.delete.bind(sessions), clear: sessions.clear.bind(sessions) },

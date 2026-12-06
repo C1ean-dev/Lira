@@ -181,6 +181,27 @@ export const DIGIBOT_FOOD_ITEMS: readonly DigibotShopItem[] = DIGIBOT_SHOP_ITEMS
   (item) => item.kind === 'food'
 )
 
+export const DIGIBOT_SHOP_CATEGORIES = [
+  {
+    id: 'digitama',
+    name: 'DigiTama',
+    description: 'Choque um DigiTama para adicionar um Digimon à sua equipe.',
+    items: DIGIBOT_SHOP_ITEMS.filter((item) => item.kind === 'egg'),
+  },
+  {
+    id: 'catalisadores',
+    name: 'Catalisadores',
+    description: 'Equipe um catalisador para guiar seu Digimon por uma rota de evolução.',
+    items: DIGIBOT_SHOP_ITEMS.filter((item) => item.kind === 'catalyst'),
+  },
+  {
+    id: 'comidas',
+    name: 'Comidas',
+    description: 'Cuide do seu Digimon com comidas que reduzem o estresse, fortalecem o vínculo ou melhoram atributos.',
+    items: DIGIBOT_SHOP_ITEMS.filter((item) => item.kind === 'food' || item.kind === 'consumable'),
+  },
+] as const
+
 const SHOP_BY_ID = new Map<string, DigibotShopItem>(DIGIBOT_SHOP_ITEMS.map((item) => [item.id, item]))
 
 export function getShopItemById(id: string | undefined): DigibotShopItem | undefined {

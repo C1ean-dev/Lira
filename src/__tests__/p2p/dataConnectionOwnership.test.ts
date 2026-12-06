@@ -43,7 +43,7 @@ afterEach(() => {
 function open(conn: any) { pm.setupDataConnection(conn); conn.emit('open') }
 
 describe('data connection ownership', () => {
-  it('sends the initial player and map when early data arrives before the open event', () => {
+  it('sends the initial player and queues the map for authentication after an early data event', () => {
     pm.isHost = true
     const current = connection()
     current.open = false
@@ -52,7 +52,8 @@ describe('data connection ownership', () => {
     current.open = true
     current.emit('open')
     expect(current.send.mock.calls.map(([packet]: any[]) => packet.type)).toContain('PLAYER_JOIN')
-    expect(current.send.mock.calls.map(([packet]: any[]) => packet.type)).toContain('MAP_SYNC')
+    expect(current.send.mock.calls.map(([packet]: any[]) => packet.type)).not.toContain('MAP_SYNC')
+    expect(pm.roomControlChannels.get(current).pending).toContainEqual(expect.objectContaining({ type: 'MAP_SYNC' }))
   })
   it.each(['close', 'failed', 'ice-failed', 'timer'])('ignores %s from a connection replaced by a healthy one', (event) => {
     const old = connection()

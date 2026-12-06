@@ -25,13 +25,16 @@ import {
 } from '../../../electron/startupAutoUpdate'
 import { DEFAULT_APP_SETTINGS } from '../../../electron/traySettings'
 import type { UpdateInfo } from '../../services/updateCheck'
+import { trustTestWindowsUpdateKey, writeTestWindowsUpdateSignature } from '../helpers/windowsUpdateSigning'
 
 const require = createRequire(import.meta.url)
 const { writeUpdateManifest } = require('../../../scripts/windows-update-package.cjs')
+const { buildIncrementalReleaseArtifacts } = require('../../../scripts/windows-incremental-pack.cjs')
 
 const tempDirs: string[] = []
 const spawnedChildren: ChildProcess[] = []
 afterEach(async () => {
+  vi.unstubAllGlobals()
   for (const child of spawnedChildren.splice(0)) {
     try { child.kill() } catch {}
   }
@@ -40,6 +43,14 @@ afterEach(async () => {
 
 function sha256Hex(buffer: Buffer): string {
   return crypto.createHash('sha256').update(buffer).digest('hex').toUpperCase()
+}
+
+async function writeAuthenticatedStageMetadata(appOutDir: string, stageDir: string, version: string) {
+  const manifest = await writeUpdateManifest(appOutDir, version)
+  await buildIncrementalReleaseArtifacts({ appOutDir, outputDir: stageDir, version, manifest })
+  await writeTestWindowsUpdateSignature(stageDir, version)
+  trustTestWindowsUpdateKey()
+  return manifest
 }
 
 function makeTempInstall(): { parent: string; installDir: string } {
@@ -352,7 +363,7 @@ describe('launchIncrementalApplier detached launch & handshake', () => {
     }
     await createPackage(srcV2, path.join(tempV2App, ASAR_RELATIVE_NAME))
     await fsp.writeFile(path.join(tempV2App, 'Lira.exe'), 'dummy-lira-exe')
-    const v2Manifest = await writeUpdateManifest(tempV2App, '1.0.1')
+    const v2Manifest = await writeAuthenticatedStageMetadata(tempV2App, stageDir, '1.0.1')
 
     const v2AsarBuf = await fsp.readFile(path.join(tempV2App, ASAR_RELATIVE_NAME))
     const v2ManifestBuf = await fsp.readFile(path.join(tempV2App, UPDATE_MANIFEST_RELATIVE_NAME))
@@ -423,15 +434,28 @@ describe('launchIncrementalApplier detached launch & handshake', () => {
     }
     await fsp.writeFile(path.join(updaterDir, 'update-apply-incremental.ps1'), 'exit 1\n')
 
-    const asarBytes = Buffer.from('staged-asar')
+    const appOutDir = path.join(root, 'app')
+    const sourceDir = path.join(root, 'app-source')
+    await fsp.mkdir(path.join(appOutDir, 'resources'), { recursive: true })
+    await fsp.mkdir(sourceDir)
+    await fsp.writeFile(path.join(appOutDir, 'Lira.exe'), 'synthetic binary')
+    await fsp.writeFile(path.join(sourceDir, 'main.js'), 'console.log(1)')
+    await createPackage(sourceDir, path.join(appOutDir, ASAR_RELATIVE_NAME))
+    await writeAuthenticatedStageMetadata(appOutDir, stageDir, '1.0.1')
+    const asarBytes = await fsp.readFile(path.join(appOutDir, ASAR_RELATIVE_NAME))
+    const manifestBytes = await fsp.readFile(path.join(appOutDir, UPDATE_MANIFEST_RELATIVE_NAME))
     await fsp.writeFile(path.join(payloadDir, ASAR_RELATIVE_NAME), asarBytes)
+    await fsp.writeFile(path.join(payloadDir, UPDATE_MANIFEST_RELATIVE_NAME), manifestBytes)
     await fsp.writeFile(
       path.join(stageDir, INCREMENTAL_PLAN_FILE_NAME),
       JSON.stringify({
         FormatVersion: 1,
         TargetVersion: '1.0.1',
         InstallDir: installDir,
-        StagedFiles: [{ Name: ASAR_RELATIVE_NAME, Length: asarBytes.length, Hash: sha256Hex(asarBytes) }],
+        StagedFiles: [
+          { Name: ASAR_RELATIVE_NAME, Length: asarBytes.length, Hash: sha256Hex(asarBytes) },
+          { Name: UPDATE_MANIFEST_RELATIVE_NAME, Length: manifestBytes.length, Hash: sha256Hex(manifestBytes) },
+        ],
         RemovedFiles: [],
         Stats: { DownloadBytes: 11, AsarBlocksReused: 0, AsarBlocksDownloaded: 1, ExternalFilesKept: 0, ExternalFilesDownloaded: 0 },
       }),

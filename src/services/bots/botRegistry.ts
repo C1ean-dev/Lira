@@ -99,14 +99,14 @@ export const DIGIBOT: LiraBotDefinition = {
     {
       name: 'shop',
       aliases: ['loja'],
-      usage: '/shop',
-      description: 'Mostra a loja de Digi-Ovos, comidas elementais, Chips, Brasões e frutas usando seus Bits',
+      usage: '/shop [digitama|catalisadores|comidas]',
+      description: 'Mostra DigiTama, catalisadores de evolução e comidas à venda por Bits',
     },
     {
       name: 'buy',
       aliases: ['comprar'],
       usage: '/buy <item>',
-      description: 'Compra um catalisador ou item na loja do DigiBot',
+      description: 'Compra um item na loja do DigiBot',
       requiresArg: true,
     },
     {
