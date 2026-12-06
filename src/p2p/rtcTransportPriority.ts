@@ -212,6 +212,8 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
   const voiceRetryAt = new Map<string, number>()
   const incomingVoiceRelays = new Map<string, { servers: RTCIceServer[]; tier: RelayTier; expiresAt: number }>()
   const peerManualTransports = new Map<string, PeerManualTransportEntry>()
+  const pendingLegacyOffers = new Map<string, { candidates: any[] }>()
+  const legacyMeteredByConnection = new Map<string, RTCIceServer[]>()
   let voiceRelayUpgradeHandler: ((peerId: string, reason: string) => Promise<boolean>) | null = null
   const tiers: RelayTier[] = ['cloudflare', 'metered']
   let meteredHasServers: boolean | undefined = Array.isArray(options.metered) ? options.metered.length > 0 : undefined
@@ -246,6 +248,28 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
       return { ...base, iceServers: savedRelay.servers, iceTransportPolicy: 'relay' }
     }
     return undefined
+  }
+
+  function legacyConfigForConnection(conn: any): RTCConfiguration | undefined {
+    const base = internal.options?.config
+    const payload = conn.options?._payload
+    if (!base || !payload || payload.liraIcePriorityVersion === 1) return undefined
+    const servers = Array.isArray(options.metered)
+      ? options.metered
+      : (typeof conn.connectionId === 'string' ? legacyMeteredByConnection.get(conn.connectionId) : undefined)
+    if (!servers?.length) return undefined
+    return { ...base, iceServers: [...options.discovery, ...servers] }
+  }
+
+  function runWithPeerConfig(override: RTCConfiguration | undefined, fn: () => any) {
+    if (!override || !internal.options) return fn()
+    const previous = internal.options.config
+    internal.options.config = override
+    try {
+      return fn()
+    } finally {
+      internal.options.config = previous
+    }
   }
 
   if (typeof peer.call === 'function') {
@@ -388,8 +412,12 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
     if (!supportsPriority) {
       tier = 1
       activeRelayTier = 'metered'
-      if (Array.isArray(options.metered)) {
-        configure(options.metered)
+      const resolved = Array.isArray(options.metered)
+        ? options.metered
+        : (typeof conn.connectionId === 'string' ? legacyMeteredByConnection.get(conn.connectionId) : undefined)
+      if (typeof conn.connectionId === 'string') legacyMeteredByConnection.delete(conn.connectionId)
+      if (resolved) {
+        configure(resolved)
       } else {
         void loadMetered()
           .then(servers => { if (alive() && !supportsPriority && servers.length) configure(servers) })
@@ -1037,21 +1065,17 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
     if (typeof conn.answer === 'function') {
       const answer = conn.answer.bind(conn)
       conn.answer = (...args: any[]) => {
-        const override = conn.type === 'media' ? configForPeer(conn.peer) : undefined
-        if (!override || !internal.options) {
+        const override = conn.type === 'media'
+          ? (configForPeer(conn.peer) ?? legacyConfigForConnection(conn))
+          : undefined
+        return runWithPeerConfig(override, () => {
           const result = answer(...args)
           sessions.set(conn, attach(conn))
           return result
-        }
-        const previous = internal.options.config
-        internal.options.config = override
-        try {
-          const result = answer(...args)
-          sessions.set(conn, attach(conn))
-          return result
-        } finally {
-          internal.options.config = previous
-        }
+        })
+      }
+      if (typeof conn.connectionId === 'string' && legacyMeteredByConnection.has(conn.connectionId) && typeof conn.on === 'function') {
+        conn.on('close', () => { legacyMeteredByConnection.delete(conn.connectionId) })
       }
     }
   }
@@ -1097,6 +1121,13 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
       return
     }
     if (message?.type === 'CANDIDATE') {
+      if (typeof payload?.connectionId === 'string') {
+        const pending = pendingLegacyOffers.get(`${String(message.src ?? '')}:${payload.connectionId}`)
+        if (pending) {
+          if (pending.candidates.length < 256) pending.candidates.push(message)
+          return
+        }
+      }
       const conn = peer.getConnection(message.src, payload?.connectionId)
       if (conn && sessions.get(conn)?.queueCandidate(message)) return
     }
@@ -1105,6 +1136,43 @@ export function installRtcTransportPriority(peer: Peer, options: Options): Peer 
       const session = conn && sessions.get(conn)
       if (session) return session.answer(payload)
       // A delayed restart must never recreate a connection already closed.
+      return
+    }
+    if (
+      message?.type === 'OFFER' &&
+      !payload?.liraIceRestart &&
+      payload?.liraIcePriorityVersion !== 1 &&
+      typeof payload?.connectionId === 'string' &&
+      !peer.getConnection(message.src, payload.connectionId)
+    ) {
+      const dispatchLegacyOffer = (servers: RTCIceServer[]) => {
+        const base = internal.options?.config
+        const override = servers.length && base ? { ...base, iceServers: [...options.discovery, ...servers] } : undefined
+        return runWithPeerConfig(override, () => handle(message))
+      }
+      if (Array.isArray(options.metered)) {
+        return dispatchLegacyOffer(options.metered)
+      }
+      const pendingKey = `${String(message.src ?? '')}:${payload.connectionId}`
+      if (pendingLegacyOffers.has(pendingKey) || pendingLegacyOffers.size >= 256) return
+      const pending = { candidates: [] as any[] }
+      pendingLegacyOffers.set(pendingKey, pending)
+      void loadMetered()
+        .catch(() => [] as RTCIceServer[])
+        .then(servers => {
+          const entry = pendingLegacyOffers.get(pendingKey)
+          pendingLegacyOffers.delete(pendingKey)
+          if (!entry || internal.destroyed || peer.getConnection(message.src, payload.connectionId)) return
+          if (servers.length) {
+            if (legacyMeteredByConnection.size >= 256) {
+              const oldest = legacyMeteredByConnection.keys().next().value
+              if (oldest !== undefined) legacyMeteredByConnection.delete(oldest)
+            }
+            legacyMeteredByConnection.set(payload.connectionId, servers)
+          }
+          dispatchLegacyOffer(servers)
+          for (const candidate of entry.candidates) handle(candidate)
+        })
       return
     }
     return handle(message)
