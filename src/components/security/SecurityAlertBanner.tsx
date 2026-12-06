@@ -24,6 +24,8 @@ function alertTitleForReason(reason: string): { title: string; isWarning: boolea
       return { title: 'Downgrade sem criptografia bloqueado', isWarning: false }
     case 'invalid_signature':
       return { title: 'Assinatura criptográfica inválida', isWarning: false }
+    case 'knock_auth_rejected':
+      return { title: 'Tentativa de acesso/knock rejeitada', isWarning: false }
     default:
       return { title: 'Alerta de segurança E2EE', isWarning: false }
   }
