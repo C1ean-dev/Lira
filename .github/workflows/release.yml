@@ -239,10 +239,8 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
           LIRA_WINDOWS_UPDATE_PUBLIC_KEYS: ${{ vars.LIRA_WINDOWS_UPDATE_PUBLIC_KEYS }}
-          VITE_TURN_URLS: ${{ secrets.VITE_TURN_URLS }}
-          VITE_TURN_USERNAME: ${{ secrets.VITE_TURN_USERNAME }}
-          VITE_TURN_CREDENTIAL: ${{ secrets.VITE_TURN_CREDENTIAL }}
           VITE_TURN_CREDENTIALS_URL: ${{ secrets.VITE_TURN_CREDENTIALS_URL }}
+          VITE_METERED_TURN_CREDENTIALS_URL: ${{ secrets.VITE_METERED_TURN_CREDENTIALS_URL }}
         run: |
           $keys = node scripts/windows-update-signing.mjs check-keys
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

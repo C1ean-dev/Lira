@@ -899,4 +899,144 @@ describe('manual Direct / TURN transport switching', () => {
     expect(observedConfigs[1]).toBe(baseConfig)
     expect(getConnectionTransportInfo(nextCall)?.manualOverride).toBeUndefined()
   })
+
+  it('loads Metered credentials dynamically only when Cloudflare is unavailable and supports async legacy fallback', async () => {
+    const loadCloudflare = vi.fn(async () => cloudflare)
+    const loadMetered = vi.fn(async () => metered)
+    const makePeer = () => {
+      const pc = new Connection()
+      const conn: any = { peer: 'remote', connectionId: 'dc_async', type: 'data', peerConnection: pc, close: vi.fn(), options: {}, on: vi.fn() }
+      const peer: any = { socket: { send: vi.fn() }, getConnection: () => conn, _handleMessage: vi.fn(), _addConnection: vi.fn(), on: vi.fn() }
+      installRtcTransportPriority(peer, { cloudflare: loadCloudflare, metered: loadMetered, discovery: stun })
+      peer._addConnection('remote', conn)
+      return { pc, conn, peer }
+    }
+
+    const working = makePeer()
+    await vi.advanceTimersByTimeAsync(DIRECT_ATTEMPT_MS)
+    expect(loadCloudflare).toHaveBeenCalledTimes(1)
+    expect(loadMetered).not.toHaveBeenCalled()
+    working.pc.change('connected')
+    await vi.advanceTimersByTimeAsync(RELAY_ATTEMPT_MS)
+    expect(loadMetered).not.toHaveBeenCalled()
+
+    loadCloudflare.mockResolvedValueOnce([])
+    const fallback = makePeer()
+    await vi.advanceTimersByTimeAsync(DIRECT_ATTEMPT_MS)
+    expect(loadMetered).toHaveBeenCalledTimes(1)
+    expect(fallback.pc.setConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({ iceServers: [...stun, ...metered] }))
+
+    const legacyPc = new Connection()
+    const legacyConn: any = { peer: 'legacy', connectionId: 'dc_legacy', type: 'data', peerConnection: legacyPc, close: vi.fn(), options: { _payload: {} }, on: vi.fn() }
+    const legacyPeer: any = { socket: { send: vi.fn() }, getConnection: () => legacyConn, _handleMessage: vi.fn(), _addConnection: vi.fn(), on: vi.fn() }
+    installRtcTransportPriority(legacyPeer, { cloudflare: loadCloudflare, metered: loadMetered, discovery: stun })
+    legacyPeer._addConnection('legacy', legacyConn)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(loadMetered).toHaveBeenCalledTimes(2)
+    expect(legacyPc.setConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({ iceServers: [...stun, ...metered] }))
+  })
+
+  it('defers incoming legacy PeerJS offers until delayed Metered credentials arrive so the first ICE gathering uses the relay', async () => {
+    const createLegacyPeer = (loadMetered: () => Promise<RTCIceServer[]>) => {
+      const baseConfig = { iceServers: stun, iceTransportPolicy: 'all' }
+      const conns = new Map<string, any>()
+      const createdIceConfigs: RTCIceServer[][] = []
+      const deliveredCandidates: any[] = []
+      const peer: any = {
+        options: { config: baseConfig },
+        socket: { send: vi.fn() },
+        getConnection: (_src: string, cid: string) => conns.get(cid),
+        _addConnection: vi.fn(),
+        _handleMessage: vi.fn((message: any) => {
+          if (message.type === 'CANDIDATE') {
+            deliveredCandidates.push(message)
+            return
+          }
+          if (message.type !== 'OFFER') return
+          const payload = message.payload
+          if (payload.type === 'data') {
+            // PeerJS DataConnection reads provider.options.config when creating RTCPeerConnection
+            // before starting setRemoteDescription/createAnswer/ICE gathering.
+            createdIceConfigs.push([...peer.options.config.iceServers])
+            const pc = new Connection()
+            const conn: any = {
+              peer: message.src,
+              connectionId: payload.connectionId,
+              type: 'data',
+              peerConnection: pc,
+              close: vi.fn(),
+              options: { _payload: payload },
+              on: vi.fn(),
+            }
+            conns.set(payload.connectionId, conn)
+            peer._addConnection(message.src, conn)
+            return
+          }
+          const mediaConn: any = {
+            peer: message.src,
+            connectionId: payload.connectionId,
+            type: 'media',
+            peerConnection: undefined as any,
+            close: vi.fn(),
+            options: { _payload: payload },
+            on: vi.fn(),
+            answer: () => {
+              createdIceConfigs.push([...peer.options.config.iceServers])
+              mediaConn.peerConnection = new Connection()
+            },
+          }
+          conns.set(payload.connectionId, mediaConn)
+          peer._addConnection(message.src, mediaConn)
+          mediaConn.answer()
+        }),
+        on: vi.fn(),
+      }
+      installRtcTransportPriority(peer, { cloudflare: async () => cloudflare, metered: loadMetered, discovery: stun })
+      return { peer, conns, createdIceConfigs, deliveredCandidates, baseConfig }
+    }
+
+    let resolveData!: (servers: RTCIceServer[]) => void
+    const dataLoader = vi.fn(() => new Promise<RTCIceServer[]>(resolve => { resolveData = resolve }))
+    const dataHarness = createLegacyPeer(dataLoader)
+
+    dataHarness.peer._handleMessage({
+      type: 'OFFER',
+      src: 'legacy-peer',
+      payload: { type: 'data', connectionId: 'dc_legacy_delayed', sdp: { type: 'offer', sdp: 'legacy-offer' } },
+    })
+    const earlyCandidate = {
+      type: 'CANDIDATE',
+      src: 'legacy-peer',
+      payload: { connectionId: 'dc_legacy_delayed', candidate: { candidate: 'candidate:1' } },
+    }
+    dataHarness.peer._handleMessage(earlyCandidate)
+
+    // First ICE negotiation must wait for Metered credentials instead of starting with STUN only.
+    expect(dataHarness.createdIceConfigs).toHaveLength(0)
+    expect(dataHarness.deliveredCandidates).toHaveLength(0)
+
+    resolveData(metered)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(dataHarness.createdIceConfigs).toEqual([[...stun, ...metered]])
+    expect(dataHarness.deliveredCandidates).toEqual([earlyCandidate])
+    expect(dataHarness.peer.options.config).toBe(dataHarness.baseConfig)
+
+    let resolveMedia!: (servers: RTCIceServer[]) => void
+    const mediaLoader = vi.fn(() => new Promise<RTCIceServer[]>(resolve => { resolveMedia = resolve }))
+    const mediaHarness = createLegacyPeer(mediaLoader)
+
+    mediaHarness.peer._handleMessage({
+      type: 'OFFER',
+      src: 'legacy-peer',
+      payload: { type: 'media', connectionId: 'mc_legacy_delayed', sdp: { type: 'offer', sdp: 'legacy-media-offer' } },
+    })
+    expect(mediaHarness.createdIceConfigs).toHaveLength(0)
+
+    resolveMedia(metered)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(mediaHarness.createdIceConfigs).toEqual([[...stun, ...metered]])
+    expect(mediaHarness.peer.options.config).toBe(mediaHarness.baseConfig)
+  })
 })
