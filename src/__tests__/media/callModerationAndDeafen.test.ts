@@ -545,7 +545,9 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
     expect(clean.isDeafened).toBe(false)
   })
 
-  it('guarantees that PLAYER_UPDATE with isMuted: false automatically clears isMutedByAdmin on remote players', () => {
+  it('preserves the administrative mute until the host relays an unmute command', () => {
+    const host = 'lira-room-host'
+    useGameStore.setState({ connectionHostId: host })
     useGameStore.getState().setRemotePlayer({
       id: 'alice-peer',
       name: 'Alice',
@@ -582,9 +584,16 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
       'my-client-peer-id'
     )
 
-    const updatedAlice = useGameStore.getState().remotePlayers['alice-peer']
-    expect(updatedAlice.isMuted).toBe(false)
-    expect(updatedAlice.isMutedByAdmin).toBe(false)
+    expect(useGameStore.getState().remotePlayers['alice-peer']).toMatchObject({ isMuted: true, isMutedByAdmin: true })
+
+    processNetworkMessage({
+      type: 'ADMIN_MUTE_PARTICIPANT',
+      senderId: host,
+      payload: { targetUserId: 'alice-peer', mute: false },
+      timestamp: Date.now(),
+    }, host, false, vi.fn(), vi.fn(), vi.fn(), 'my-client-peer-id')
+
+    expect(useGameStore.getState().remotePlayers['alice-peer']).toMatchObject({ isMuted: false, isMutedByAdmin: false })
   })
 
   it('does not mute another remote player who shares gameId on the sender side in sendAdminMuteParticipant', () => {
