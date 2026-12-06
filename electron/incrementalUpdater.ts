@@ -1075,8 +1075,8 @@ export async function readStagedIncrementalPlan(
       expectedNonce: metadata.Nonce,
       nowMs: options.nowMs,
     })
-    if (plan.ManifestNonce !== undefined && plan.ManifestNonce !== manifest.Nonce) return null
-    if (ready.ManifestNonce !== undefined && ready.ManifestNonce !== manifest.Nonce) return null
+    if (typeof plan.ManifestNonce !== 'string' || plan.ManifestNonce !== manifest.Nonce) return null
+    if (typeof ready.ManifestNonce !== 'string' || ready.ManifestNonce !== manifest.Nonce) return null
     const payloadDir = path.join(stageDir, 'payload')
     const manifestBytes = Buffer.from(JSON.stringify(manifest.Manifest, null, 2) + '\n')
     const received = await fsp.readFile(path.join(payloadDir, UPDATE_MANIFEST_RELATIVE_NAME))

@@ -427,11 +427,11 @@ describe('incremental ASAR + file pack updater', () => {
     const { publicKey } = crypto.generateKeyPairSync('ed25519')
     const otherKey = publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
     vi.stubGlobal('__LIRA_WINDOWS_UPDATE_PUBLIC_KEYS__', otherKey)
-    expect(await prepare()).toMatchObject({ ok: false, reason: expect.stringContaining('Invalid Windows update signature') })
+    expect(await prepare()).toMatchObject({ ok: false, fallbackToFull: false, reason: expect.stringContaining('Invalid Windows update signature') })
     vi.stubGlobal('__LIRA_WINDOWS_UPDATE_PUBLIC_KEYS__', '')
-    expect(await prepare()).toMatchObject({ ok: false, reason: expect.stringContaining('No trusted Windows update signing keys') })
+    expect(await prepare()).toMatchObject({ ok: false, fallbackToFull: false, reason: expect.stringContaining('No trusted Windows update signing keys') })
     vi.stubGlobal('__LIRA_WINDOWS_UPDATE_PUBLIC_KEYS__', `${otherKey},${testWindowsUpdatePublicKey}`)
-    expect(await prepare('1.0.2')).toMatchObject({ ok: false, reason: expect.stringContaining('version mismatch') })
+    expect(await prepare('1.0.2')).toMatchObject({ ok: false, fallbackToFull: false, reason: expect.stringContaining('version mismatch') })
 
     const signaturePath = path.join(releaseDir, WINDOWS_UPDATE_SIGNATURE_NAME)
     const alteredEnvelope = JSON.parse(envelope.toString('utf8'))
@@ -439,7 +439,7 @@ describe('incremental ASAR + file pack updater', () => {
     alteredSignature[0] ^= 1
     alteredEnvelope.Signature = alteredSignature.toString('base64')
     await fsp.writeFile(signaturePath, JSON.stringify(alteredEnvelope))
-    expect(await prepare()).toMatchObject({ ok: false, reason: expect.stringContaining('Invalid Windows update signature') })
+    expect(await prepare()).toMatchObject({ ok: false, fallbackToFull: false, reason: expect.stringContaining('Invalid Windows update signature') })
     expect(server.stats().manifestRequests).toBe(0)
 
     await fsp.writeFile(signaturePath, envelope)
@@ -614,6 +614,7 @@ describe('incremental ASAR + file pack updater', () => {
   }, 60_000)
 
   it('rejects malformed, version-mismatched, and path-traversal incremental manifests', () => {
+    const fixedNowMs = Date.UTC(2026, 11, 1, 12, 0, 0)
     expect(() => validateIncrementalManifest(null)).toThrow()
     expect(() => validateIncrementalManifest({ FormatVersion: 99 })).toThrow()
     expect(() =>
@@ -623,8 +624,8 @@ describe('incremental ASAR + file pack updater', () => {
           Version: '1.0.1',
           Platform: 'win32',
           Arch: 'x64',
-          IssuedAt: new Date().toISOString(),
-          ExpiresAt: new Date(Date.now() + INCREMENTAL_MANIFEST_MAX_TTL_MS).toISOString(),
+          IssuedAt: new Date(fixedNowMs).toISOString(),
+          ExpiresAt: new Date(fixedNowMs + INCREMENTAL_MANIFEST_MAX_TTL_MS).toISOString(),
           Nonce: 'a'.repeat(32),
           PackFileName: INCREMENTAL_PACK_NAME,
           PackSize: 100,
@@ -641,6 +642,7 @@ describe('incremental ASAR + file pack updater', () => {
           Asar: {},
         },
         '1.0.1',
+        { nowMs: fixedNowMs },
       ),
     ).toThrow(/Invalid update entry/)
     expect(() => validateIncrementalManifest({ FormatVersion: 4 })).toThrow(/Unsupported incremental manifest format/)
@@ -786,7 +788,7 @@ describe('incremental ASAR + file pack updater', () => {
     })
     expect(futureRes).toMatchObject({ ok: false, fallbackToFull: false, reason: expect.stringContaining('future') })
 
-    // Downgrade or same-version replay is rejected without fallback
+    // Downgrade and same-version replay are both rejected without fallback
     const downgradeRes = await prepareIncrementalUpdate({
       installDir: liveInstall,
       stageDir,
@@ -796,6 +798,15 @@ describe('incremental ASAR + file pack updater', () => {
       nowMs: issuedMs + 1000,
     })
     expect(downgradeRes).toMatchObject({ ok: false, fallbackToFull: false, reason: expect.stringContaining('not newer') })
+    const sameVersionRes = await prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir,
+      targetVersion: '1.0.1',
+      installedVersion: '1.0.1',
+      releaseBaseUrl: server.baseUrl,
+      nowMs: issuedMs + 1000,
+    })
+    expect(sameVersionRes).toMatchObject({ ok: false, fallbackToFull: false, reason: expect.stringContaining('not newer') })
 
     // Valid window stages cleanly and binds nonce into plan + ready files
     const okRes = await prepareIncrementalUpdate({
@@ -810,7 +821,7 @@ describe('incremental ASAR + file pack updater', () => {
     expect(okRes.plan.ManifestNonce).toBe(nonce)
     expect(await readStagedIncrementalPlan(stageDir, '1.0.1', undefined, { nowMs: issuedMs + 60_000 })).not.toBeNull()
 
-    // Staged plan becomes invalid once the manifest expires or if its recorded nonce is altered
+    // Staged plan becomes invalid once the manifest expires or if its recorded nonce is missing or altered
     expect(await readStagedIncrementalPlan(stageDir, '1.0.1', undefined, { nowMs: issuedMs + INCREMENTAL_MANIFEST_MAX_TTL_MS + 1000 })).toBeNull()
     expect(await readStagedIncrementalPlan(stageDir, '1.0.1', undefined, { installedVersion: '1.0.1', nowMs: issuedMs + 60_000 })).toBeNull()
 
@@ -818,12 +829,61 @@ describe('incremental ASAR + file pack updater', () => {
     const savedPlan = JSON.parse(await fsp.readFile(planPath, 'utf8'))
     await fsp.writeFile(planPath, JSON.stringify({ ...savedPlan, ManifestNonce: 'f'.repeat(32) }))
     expect(await readStagedIncrementalPlan(stageDir, '1.0.1', undefined, { nowMs: issuedMs + 60_000 })).toBeNull()
-    await fsp.writeFile(planPath, JSON.stringify(savedPlan))
+
+    // Missing ManifestNonce in incremental-plan.json rejects staging and forces clean re-staging
+    const { ManifestNonce: _omittedPlanNonce, ...planWithoutNonce } = savedPlan
+    await fsp.writeFile(planPath, JSON.stringify(planWithoutNonce))
+    expect(await readStagedIncrementalPlan(stageDir, '1.0.1', undefined, { nowMs: issuedMs + 60_000 })).toBeNull()
+    const requestsBeforePlanRestage = server.stats().rangeRequests
+    const restagedFromMissingPlanNonce = await prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir,
+      targetVersion: '1.0.1',
+      releaseBaseUrl: server.baseUrl,
+      nowMs: issuedMs + 60_000,
+    })
+    expect(restagedFromMissingPlanNonce.ok).toBe(true)
+    expect(server.stats().rangeRequests).toBeGreaterThan(requestsBeforePlanRestage)
+    expect(JSON.parse(await fsp.readFile(planPath, 'utf8')).ManifestNonce).toBe(nonce)
 
     const readyPath = path.join(stageDir, INCREMENTAL_READY_FILE_NAME)
     const savedReady = JSON.parse(await fsp.readFile(readyPath, 'utf8'))
     await fsp.writeFile(readyPath, JSON.stringify({ ...savedReady, ManifestNonce: 'e'.repeat(32) }))
     expect(await readStagedIncrementalPlan(stageDir, '1.0.1', undefined, { nowMs: issuedMs + 60_000 })).toBeNull()
+
+    // Missing ManifestNonce in staged-ready.json rejects staging and forces clean re-staging
+    const { ManifestNonce: _omittedReadyNonce, ...readyWithoutNonce } = savedReady
+    await fsp.writeFile(readyPath, JSON.stringify(readyWithoutNonce))
+    expect(await readStagedIncrementalPlan(stageDir, '1.0.1', undefined, { nowMs: issuedMs + 60_000 })).toBeNull()
+    const requestsBeforeReadyRestage = server.stats().rangeRequests
+    const restagedFromMissingReadyNonce = await prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir,
+      targetVersion: '1.0.1',
+      releaseBaseUrl: server.baseUrl,
+      nowMs: issuedMs + 60_000,
+    })
+    expect(restagedFromMissingReadyNonce.ok).toBe(true)
+    expect(server.stats().rangeRequests).toBeGreaterThan(requestsBeforeReadyRestage)
+    expect(JSON.parse(await fsp.readFile(readyPath, 'utf8')).ManifestNonce).toBe(nonce)
+
+    // Revalidating the freshly re-staged directory succeeds with zero extra requests
+    const requestsBeforeReuse = server.stats().rangeRequests
+    const reusedAgain = await prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir,
+      targetVersion: '1.0.1',
+      releaseBaseUrl: server.baseUrl,
+      nowMs: issuedMs + 60_000,
+    })
+    expect(reusedAgain.ok).toBe(true)
+    expect(server.stats().rangeRequests).toBe(requestsBeforeReuse)
+
+    // Manual flow in electron/main.ts delegates fallback decision directly to incremental.fallbackToFull without Error.message regexes
+    const mainSource = fs.readFileSync('electron/main.ts', 'utf8')
+    const downloadFnSlice = mainSource.slice(mainSource.indexOf('const downloadUpdateOnce ='), mainSource.indexOf('async function performDownloadUpdate('))
+    expect(downloadFnSlice).toContain('!incremental.fallbackToFull')
+    expect(downloadFnSlice).not.toContain('/Incremental manifest unavailable:/')
 
     // Signing metadata with a different nonce than the incremental manifest fails nonce binding
     const metadata = await createWindowsUpdateMetadata(releaseDir, '1.0.1')

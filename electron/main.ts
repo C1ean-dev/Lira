@@ -63,6 +63,7 @@ import {
   getIncrementalStageDir,
   prepareIncrementalUpdate,
   readStagedIncrementalPlan,
+  type IncrementalStageResult,
 } from './incrementalUpdater'
 import {
   checkAndSignalActiveApplier,
@@ -1184,9 +1185,10 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
   }, { minIntervalMs: 150 })
 
   if (canUseIncrementalUpdater()) {
+    let incremental: IncrementalStageResult | null = null
     try {
       const installDir = getCurrentInstallDir()
-      const incremental = await prepareIncrementalUpdate({
+      incremental = await prepareIncrementalUpdate({
         installDir,
         targetVersion: ver,
         installedVersion: app.getVersion() || '1.0.0',
@@ -1195,27 +1197,26 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
         onProgress: sendDownloadProgress,
         pauseGate: updateDownloadGate,
       })
-      if (incremental.ok) {
-        console.log(
-          `[Updater] Incremental update staged for v${incremental.plan.TargetVersion} ` +
-          `(${(incremental.plan.Stats.DownloadBytes / 1048576).toFixed(2)} MB downloaded; ` +
-          `reused ${incremental.plan.Stats.AsarBlocksReused} ASAR blocks, ${incremental.plan.Stats.ExternalFilesKept} external files).`,
-        )
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('update-download-progress', { percent: 100, downloaded: 1, total: 1 })
-          mainWindow.webContents.send('update-download-complete', { installerPath: incremental.stageDir, version: ver })
-        }
-        return true
-      }
-      if (!incremental.fallbackToFull) {
-        throw new Error(incremental.reason)
-      }
-      console.info('[Updater] Incremental update unavailable, falling back to full installer:', incremental.reason)
     } catch (incErr) {
-      if (incErr instanceof Error && /Incremental manifest unavailable:/.test(incErr.message)) {
-        throw incErr
-      }
       console.warn('[Updater] Incremental update threw unexpectedly, falling back to full installer:', incErr)
+    }
+    if (incremental?.ok) {
+      console.log(
+        `[Updater] Incremental update staged for v${incremental.plan.TargetVersion} ` +
+        `(${(incremental.plan.Stats.DownloadBytes / 1048576).toFixed(2)} MB downloaded; ` +
+        `reused ${incremental.plan.Stats.AsarBlocksReused} ASAR blocks, ${incremental.plan.Stats.ExternalFilesKept} external files).`,
+      )
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('update-download-progress', { percent: 100, downloaded: 1, total: 1 })
+        mainWindow.webContents.send('update-download-complete', { installerPath: incremental.stageDir, version: ver })
+      }
+      return true
+    }
+    if (incremental && !incremental.fallbackToFull) {
+      throw new Error(incremental.reason)
+    }
+    if (incremental) {
+      console.info('[Updater] Incremental update unavailable, falling back to full installer:', incremental.reason)
     }
   }
 
