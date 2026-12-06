@@ -20,6 +20,9 @@ const EXTERNAL_CHUNK_SIZE = 256 * 1024
 const MAX_IN_MEMORY_COMPRESS_BYTES = 8 * 1024 * 1024
 const DEFAULT_CACHE_MAX_ENTRIES = 4000
 const DEFAULT_CACHE_PRUNE_TO = 2500
+const DEFAULT_INCREMENTAL_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const MAX_INCREMENTAL_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const NONCE_RE = /^[a-f0-9]{32,64}$/i
 const SHA256_RE = /^[A-F0-9]{64}$/
 
 const ALREADY_COMPRESSED_EXT = new Set([
@@ -457,6 +460,24 @@ async function appendChunkedFileToPack(packState, filePath, totalLength, compres
   return chunks
 }
 
+function resolveTimestampMs(value, label) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new Error(`Invalid incremental manifest ${label}`)
+    return value
+  }
+  if (value instanceof Date) {
+    const ms = value.getTime()
+    if (!Number.isFinite(ms)) throw new Error(`Invalid incremental manifest ${label}`)
+    return ms
+  }
+  if (typeof value === 'string') {
+    const ms = Date.parse(value)
+    if (!Number.isFinite(ms)) throw new Error(`Invalid incremental manifest ${label}`)
+    return ms
+  }
+  throw new Error(`Invalid incremental manifest ${label}`)
+}
+
 async function buildIncrementalReleaseArtifacts({
   appOutDir,
   outputDir,
@@ -468,6 +489,10 @@ async function buildIncrementalReleaseArtifacts({
   cachePruneTo = DEFAULT_CACHE_PRUNE_TO,
   externalChunkThreshold = EXTERNAL_CHUNK_THRESHOLD,
   externalChunkSize = EXTERNAL_CHUNK_SIZE,
+  issuedAt,
+  expiresAt,
+  ttlMs = DEFAULT_INCREMENTAL_TTL_MS,
+  nonce,
 }) {
   if (!manifest || manifest.FormatVersion !== 1 || !Array.isArray(manifest.Files)) {
     throw new Error('Valid update-manifest object is required to build incremental artifacts')
@@ -665,11 +690,26 @@ async function buildIncrementalReleaseArtifacts({
       packStream.end(resolve)
     })
 
+    const issuedAtMs = issuedAt !== undefined ? resolveTimestampMs(issuedAt, 'issuedAt') : Date.now()
+    const resolvedTtlMs = expiresAt !== undefined
+      ? resolveTimestampMs(expiresAt, 'expiresAt') - issuedAtMs
+      : ttlMs
+    if (!Number.isFinite(resolvedTtlMs) || resolvedTtlMs <= 0 || resolvedTtlMs > MAX_INCREMENTAL_TTL_MS) {
+      throw new Error('Invalid incremental manifest validity window')
+    }
+    const resolvedNonce = nonce !== undefined ? String(nonce) : crypto.randomBytes(16).toString('hex')
+    if (!NONCE_RE.test(resolvedNonce)) {
+      throw new Error('Invalid incremental manifest nonce')
+    }
+
     const incrementalManifest = {
       FormatVersion: INCREMENTAL_FORMAT_VERSION,
       Version: version,
       Platform: 'win32',
       Arch: 'x64',
+      IssuedAt: new Date(issuedAtMs).toISOString(),
+      ExpiresAt: new Date(issuedAtMs + resolvedTtlMs).toISOString(),
+      Nonce: resolvedNonce,
       PackFileName: INCREMENTAL_PACK_NAME,
       PackSize: packState.cursor,
       Manifest: manifest,
@@ -722,6 +762,7 @@ module.exports = {
   INCREMENTAL_MANIFEST_NAME,
   INCREMENTAL_PACK_NAME,
   ASAR_RELATIVE_NAME,
+  DEFAULT_INCREMENTAL_TTL_MS,
   EXTERNAL_CHUNK_THRESHOLD,
   EXTERNAL_CHUNK_SIZE,
   parseAsarLayout,

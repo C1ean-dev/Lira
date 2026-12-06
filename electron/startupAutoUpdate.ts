@@ -451,6 +451,11 @@ export async function runStartupUpdateRoutine(deps: StartupUpdateDeps): Promise<
     log('Incremental applier could not be launched.')
   } else {
     log(`Incremental staging skipped/failed: ${stageResult.reason}`)
+    if (!stageResult.fallbackToFull) {
+      return shouldOpen()
+        ? { action: 'open-app', reason: 'incremental-rejected' }
+        : { action: 'exit-silent', reason: 'incremental-rejected' }
+    }
   }
 
   // Fallback when incremental is unavailable or too large (e.g., Electron upgrade).

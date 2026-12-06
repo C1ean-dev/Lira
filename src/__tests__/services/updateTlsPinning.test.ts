@@ -211,7 +211,19 @@ describe('update TLS certificate pinning', () => {
     const releaseDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'lira-tls-meta-'))
     tempDirs.push(releaseDir)
 
-    await fsp.writeFile(path.join(releaseDir, INCREMENTAL_MANIFEST_NAME), zlib.gzipSync('{"stub":true}'))
+    const issuedAtMs = Date.now()
+    await fsp.writeFile(
+      path.join(releaseDir, INCREMENTAL_MANIFEST_NAME),
+      zlib.gzipSync(
+        JSON.stringify({
+          stub: true,
+          Version: '1.0.1',
+          IssuedAt: new Date(issuedAtMs).toISOString(),
+          ExpiresAt: new Date(issuedAtMs + 7 * 24 * 60 * 60 * 1000).toISOString(),
+          Nonce: '0123456789abcdef0123456789abcdef',
+        }),
+      ),
+    )
     await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
 
     const serveRelease = async (req: any, res: any) => {
