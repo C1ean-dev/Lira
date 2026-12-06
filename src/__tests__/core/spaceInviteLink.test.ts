@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { encodeAllInvite, encodeDirectInvite, encodeLanInvite } from '../../p2p/directInvite'
+import { decodeAllInvite, encodeAllInvite, encodeDirectInvite, encodeLanInvite } from '../../p2p/directInvite'
 import { createNativeSpaceInviteLink, createSpaceInviteLink, MAX_SPACE_INVITE_LINK_LENGTH, normalizeSpaceInvite, readSpaceInviteLink, readSpaceInviteWebLink, spaceInviteRoom } from '../../utils/spaceInviteLink'
 import { createSpaceInviteInbox } from '../../../electron/spaceInviteInbox'
 import { useRoomJoinStore } from '../../store/useRoomJoinStore'
@@ -31,13 +31,22 @@ describe('space invitation links', () => {
     expect(() => readSpaceInviteWebLink(link)).toThrow(/inválido/)
   })
   it('round trips complete invites with all routes without changing their case', () => {
+    const ownerKeyFp = 'a'.repeat(64)
+    const hostKeyFp = 'b'.repeat(64)
     const invite = encodeAllInvite({ version: 1, room: 'ROOM', signaling: 'render',
-      ipv6: { ...lanProof, addresses: ['[2001:db8::20]'] }, direct: offer() })
+      ipv6: { ...lanProof, addresses: ['[2001:db8::20]'] }, direct: { ...offer(), ownerKeyFp, hostKeyFp }, ownerKeyFp, hostKeyFp })
     expect(readSpaceInviteWebLink(createSpaceInviteLink(invite))).toBe(invite)
     expect(readSpaceInviteLink(createNativeSpaceInviteLink(invite))).toBe(invite)
     expect(normalizeSpaceInvite(`  ${createSpaceInviteLink(invite)}  `)).toBe(invite)
     expect(spaceInviteRoom(invite)).toBe('ROOM')
     expect(spaceInviteRoom(createSpaceInviteLink(invite))).toBe('ROOM')
+    expect(decodeAllInvite(invite)).toMatchObject({ ownerKeyFp, hostKeyFp, direct: { ownerKeyFp, hostKeyFp } })
+  })
+
+  it('rejects a complete invite with inconsistent creator fingerprints', () => {
+    const invite = encodeAllInvite({ version: 1, room: 'ROOM', signaling: 'render',
+      ownerKeyFp: 'a'.repeat(64), direct: { ...offer(), ownerKeyFp: 'b'.repeat(64) } })
+    expect(() => decodeAllInvite(invite)).toThrow(/inválido/)
   })
 
   it.each([() => 'room-42', () => encodeLanInvite({ ...lanProof, room: 'ROOM', host: '192.168.1.20' }),

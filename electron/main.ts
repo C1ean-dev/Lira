@@ -57,12 +57,14 @@ import { resolveSpotifyDjIconPath } from './spotifyDjIcon'
 import { createThrottledProgressEmitter, createUpdateDownloadGate, singleFlightDownload } from './updateDownload'
 import { checkCachedUpdate } from '../src/services/updateCheck'
 import { downloadUpdateFile, updateDownloadErrorMessage } from './updateFileDownload'
+import { pinnedUpdateFetch } from './updateTlsPinning'
 import { authenticateWindowsInstaller } from './windowsUpdateSignature'
 import {
   fetchWindowsUpdateMetadata,
   getIncrementalStageDir,
   prepareIncrementalUpdate,
   readStagedIncrementalPlan,
+  type IncrementalStageResult,
 } from './incrementalUpdater'
 import {
   checkAndSignalActiveApplier,
@@ -1046,7 +1048,8 @@ type VerifiedWindowsRelease = WindowsRelease & { signedRelease: Buffer; manifest
 let verifiedWindowsRelease: VerifiedWindowsRelease | null = null
 
 async function checkWindowsUpdate(timeout?: number): Promise<WindowsRelease> {
-  const info = await checkCachedUpdate(app.getVersion() || '1.0.0', 'windows', fetch, {
+  const currentVersion = app.getVersion() || '1.0.0'
+  const info = await checkCachedUpdate(currentVersion, 'windows', pinnedUpdateFetch, {
     verifiedGitHubAsset: true, githubTimeoutMs: timeout,
   })
   if (info.checkFailed) return info
@@ -1056,7 +1059,7 @@ async function checkWindowsUpdate(timeout?: number): Promise<WindowsRelease> {
   }
   try {
     const { envelope, metadata } = await fetchWindowsUpdateMetadata({
-      targetVersion: info.latestVersion, timeoutMs: timeout ?? 15_000, attempts: 1,
+      targetVersion: info.latestVersion, installedVersion: currentVersion, timeoutMs: timeout ?? 15_000, attempts: 1,
     })
     const release = { ...info, assetDigest: authenticateWindowsInstaller(metadata.Installer, info) }
     verifiedWindowsRelease = { ...release, signedRelease: envelope, manifestHash: metadata.IncrementalManifestSha256 }
@@ -1140,7 +1143,12 @@ function getCurrentInstallDir(): string {
 async function isIncrementalUpdateStaged(release: VerifiedWindowsRelease): Promise<boolean> {
   if (!canUseIncrementalUpdater()) return false
   const installDir = getCurrentInstallDir()
-  const plan = await readStagedIncrementalPlan(getIncrementalStageDir(installDir), release.latestVersion, release.manifestHash)
+  const plan = await readStagedIncrementalPlan(
+    getIncrementalStageDir(installDir),
+    release.latestVersion,
+    release.manifestHash,
+    { installedVersion: app.getVersion() || '1.0.0' },
+  )
   return !!plan && path.resolve(plan.InstallDir).toLowerCase() === path.resolve(installDir).toLowerCase()
 }
 
@@ -1180,31 +1188,38 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
   }, { minIntervalMs: 150 })
 
   if (canUseIncrementalUpdater()) {
+    let incremental: IncrementalStageResult | null = null
     try {
       const installDir = getCurrentInstallDir()
-      const incremental = await prepareIncrementalUpdate({
+      incremental = await prepareIncrementalUpdate({
         installDir,
         targetVersion: ver,
+        installedVersion: app.getVersion() || '1.0.0',
         fullInstallerSize: release.assetSize,
         signedRelease: release.signedRelease,
         onProgress: sendDownloadProgress,
         pauseGate: updateDownloadGate,
       })
-      if (incremental.ok) {
-        console.log(
-          `[Updater] Incremental update staged for v${incremental.plan.TargetVersion} ` +
-          `(${(incremental.plan.Stats.DownloadBytes / 1048576).toFixed(2)} MB downloaded; ` +
-          `reused ${incremental.plan.Stats.AsarBlocksReused} ASAR blocks, ${incremental.plan.Stats.ExternalFilesKept} external files).`,
-        )
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('update-download-progress', { percent: 100, downloaded: 1, total: 1 })
-          mainWindow.webContents.send('update-download-complete', { installerPath: incremental.stageDir, version: ver })
-        }
-        return true
-      }
-      console.info('[Updater] Incremental update unavailable, falling back to full installer:', incremental.reason)
     } catch (incErr) {
       console.warn('[Updater] Incremental update threw unexpectedly, falling back to full installer:', incErr)
+    }
+    if (incremental?.ok) {
+      console.log(
+        `[Updater] Incremental update staged for v${incremental.plan.TargetVersion} ` +
+        `(${(incremental.plan.Stats.DownloadBytes / 1048576).toFixed(2)} MB downloaded; ` +
+        `reused ${incremental.plan.Stats.AsarBlocksReused} ASAR blocks, ${incremental.plan.Stats.ExternalFilesKept} external files).`,
+      )
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('update-download-progress', { percent: 100, downloaded: 1, total: 1 })
+        mainWindow.webContents.send('update-download-complete', { installerPath: incremental.stageDir, version: ver })
+      }
+      return true
+    }
+    if (incremental && !incremental.fallbackToFull) {
+      throw new Error(incremental.reason)
+    }
+    if (incremental) {
+      console.info('[Updater] Incremental update unavailable, falling back to full installer:', incremental.reason)
     }
   }
 
@@ -1274,7 +1289,12 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
     if (canUseIncrementalUpdater()) {
       const installDir = getCurrentInstallDir()
       const stageDir = getIncrementalStageDir(installDir)
-      const stagedPlan = await readStagedIncrementalPlan(stageDir, targetVersion, release.manifestHash)
+      const stagedPlan = await readStagedIncrementalPlan(
+        stageDir,
+        targetVersion,
+        release.manifestHash,
+        { installedVersion: app.getVersion() || '1.0.0' },
+      )
       if (stagedPlan && path.resolve(stagedPlan.InstallDir).toLowerCase() === path.resolve(installDir).toLowerCase()) {
         console.log('[Updater] Applying staged incremental update for v' + stagedPlan.TargetVersion)
         const launched = await launchIncrementalApplier({
@@ -1283,6 +1303,7 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
           resourcesPath: process.resourcesPath,
           stageDir,
           targetVersion: stagedPlan.TargetVersion,
+          expectedManifestHash: release.manifestHash,
           waitPid: process.pid,
           launchAfter: true,
           silentBoot: false,
@@ -1296,6 +1317,8 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
         incrementalApplyFailedThisSession = true
         fs.promises.rm(stageDir, { recursive: true, force: true }).catch(() => {})
         console.warn('[Updater] Could not launch incremental applier; falling back to full installer if present.')
+      } else {
+        fs.promises.rm(stageDir, { recursive: true, force: true }).catch(() => {})
       }
     }
 
@@ -2585,7 +2608,9 @@ app.whenReady().then(async () => {
       isUserLaunchRequested: () => startupUserLaunchRequested,
       checkUpdate: (interactive) => checkWindowsUpdate(interactive ? 6000 : undefined),
       prepareIncremental: (options) => prepareIncrementalUpdate({
-        ...options, signedRelease: verifiedWindowsRelease?.signedRelease,
+        ...options,
+        installedVersion: app.getVersion() || '1.0.0',
+        signedRelease: verifiedWindowsRelease?.signedRelease,
       }),
       fallbackSilentFullUpdate: async (info, launchAfter) => {
         if (!info.downloadUrl || !info.assetDigest) return false

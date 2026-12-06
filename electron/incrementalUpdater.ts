@@ -1,6 +1,7 @@
 import http, { type IncomingMessage } from 'node:http'
 import https from 'node:https'
 import nodeFs from 'node:fs'
+import { execFile } from 'node:child_process'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -9,16 +10,27 @@ import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { GITHUB_REPO } from '../src/services/updateCheck'
+import { allowIncrementalReleaseUrl } from './securityPolicy'
 import type { UpdateDownloadGate } from './updateDownload'
+import { getPinnedHttpsRequestOptions, isTlsPinningError, type TlsPinningConfig } from './updateTlsPinning'
 import {
+  assertNotDowngrade,
+  assertNotFutureTimestamp,
+  assertValidUpdateNonce,
+  INCREMENTAL_MANIFEST_CLOCK_SKEW_MS,
+  INCREMENTAL_MANIFEST_MAX_TTL_MS,
   MAX_WINDOWS_UPDATE_SIGNATURE_BYTES,
+  parseUtcIsoTimestamp,
   sha256,
   verifyWindowsUpdateSignature,
   WINDOWS_UPDATE_SIGNATURE_NAME,
 } from './windowsUpdateSignature'
 
+const execFileAsync = promisify(execFile)
 const gunzipAsync = promisify(zlib.gunzip)
 const yieldToEventLoop = () => new Promise<void>(resolve => setImmediate(resolve))
+const MAX_STAGE_METADATA_BYTES = 8 * 1024 * 1024
+let cachedWindowsUserSid: string | null = null
 
 async function cooperativeYield(pauseGate?: UpdateDownloadGate): Promise<void> {
   if (pauseGate?.paused) await pauseGate.waitIfPaused()
@@ -106,6 +118,9 @@ export interface IncrementalManifest {
   Version: string
   Platform: 'win32'
   Arch: 'x64'
+  IssuedAt: string
+  ExpiresAt: string
+  Nonce: string
   PackFileName: string
   PackSize: number
   Manifest: UpdateManifest
@@ -128,6 +143,9 @@ export interface IncrementalStagePlan {
   FormatVersion: 1
   TargetVersion: string
   InstallDir: string
+  ManifestNonce?: string
+  ManifestIssuedAt?: string
+  ManifestExpiresAt?: string
   StagedFiles: UpdateManifestEntry[]
   RemovedFiles: string[]
   Stats: {
@@ -168,6 +186,7 @@ export type IncrementalStageResult =
       ok: true
       stageDir: string
       plan: IncrementalStagePlan
+      manifestHash?: string
     }
   | {
       ok: false
@@ -178,6 +197,7 @@ export type IncrementalStageResult =
 export interface IncrementalStageOptions {
   installDir: string
   targetVersion: string
+  installedVersion?: string
   releaseBaseUrl?: string
   stageDir?: string
   fullInstallerSize?: number
@@ -188,6 +208,16 @@ export interface IncrementalStageOptions {
   delay?: (ms: number) => Promise<void>
   pauseGate?: UpdateDownloadGate
   signedRelease?: Buffer
+  nowMs?: number
+  tlsPinning?: TlsPinningConfig
+}
+
+export interface ValidateIncrementalManifestOptions {
+  installedVersion?: string
+  expectedNonce?: string
+  nowMs?: number
+  maxClockSkewMs?: number
+  maxTtlMs?: number
 }
 
 type RequestFailure = Error & { code?: string; status?: number }
@@ -228,7 +258,11 @@ export function assertSafeRelativePath(name: string): void {
   }
 }
 
-export function validateIncrementalManifest(raw: unknown, expectedVersion?: string): IncrementalManifest {
+export function validateIncrementalManifest(
+  raw: unknown,
+  expectedVersion?: string,
+  options: ValidateIncrementalManifestOptions = {},
+): IncrementalManifest {
   if (!raw || typeof raw !== 'object') throw new Error('Invalid incremental manifest')
   const m = raw as IncrementalManifest
   if (m.FormatVersion !== 1 && m.FormatVersion !== 2 && m.FormatVersion !== INCREMENTAL_FORMAT_VERSION) {
@@ -241,6 +275,28 @@ export function validateIncrementalManifest(raw: unknown, expectedVersion?: stri
     if (cleanExpected && m.Version !== cleanExpected) {
       throw new Error(`Incremental manifest version mismatch: expected ${cleanExpected}, got ${m.Version}`)
     }
+  }
+  if (options.installedVersion) {
+    assertNotDowngrade(m.Version, options.installedVersion, 'Incremental manifest')
+  }
+  const nonce = assertValidUpdateNonce(m.Nonce, 'incremental manifest nonce')
+  if (options.expectedNonce !== undefined && nonce !== options.expectedNonce) {
+    throw new Error('Incremental manifest nonce mismatch')
+  }
+  const nowMs = options.nowMs ?? Date.now()
+  const maxClockSkewMs = options.maxClockSkewMs ?? INCREMENTAL_MANIFEST_CLOCK_SKEW_MS
+  const maxTtlMs = options.maxTtlMs ?? INCREMENTAL_MANIFEST_MAX_TTL_MS
+  const issuedAtMs = parseUtcIsoTimestamp(m.IssuedAt, 'incremental manifest IssuedAt')
+  assertNotFutureTimestamp(issuedAtMs, nowMs, maxClockSkewMs, 'Incremental manifest')
+  const expiresAtMs = parseUtcIsoTimestamp(m.ExpiresAt, 'incremental manifest ExpiresAt')
+  if (expiresAtMs <= issuedAtMs) {
+    throw new Error('Incremental manifest ExpiresAt must be after IssuedAt')
+  }
+  if (expiresAtMs - issuedAtMs > maxTtlMs) {
+    throw new Error('Incremental manifest validity window exceeds maximum allowed lifetime')
+  }
+  if (nowMs > expiresAtMs) {
+    throw makeFailure('Incremental manifest has expired', 'MANIFEST_EXPIRED')
   }
   if (m.PackFileName !== INCREMENTAL_PACK_NAME || !Number.isSafeInteger(m.PackSize) || m.PackSize <= 0) {
     throw new Error('Invalid incremental pack metadata')
@@ -451,26 +507,36 @@ export function planByteRanges(
   return windows
 }
 
+type IncrementalNetworkOptions = {
+  allowUrl?: (url: URL, isRedirect: boolean) => boolean
+  tlsPinning?: TlsPinningConfig
+}
+
 async function openHttpResponse(
   url: string,
   headers: Record<string, string>,
   timeoutMs: number,
   redirects = 0,
   pauseGate?: UpdateDownloadGate,
+  netOptions?: IncrementalNetworkOptions,
 ): Promise<IncomingMessage> {
   if (redirects > 10) throw makeFailure('Too many redirects', 'UPDATE_REDIRECTS')
   const target = new URL(url)
   if (target.protocol !== 'http:' && target.protocol !== 'https:') {
     throw makeFailure('Invalid update URL protocol', 'UPDATE_URL')
   }
+  if (netOptions?.allowUrl && !netOptions.allowUrl(target, redirects > 0)) {
+    throw makeFailure('Untrusted incremental update URL', 'UPDATE_URL')
+  }
   let cleanupGate: (() => void) | undefined
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
     let received: IncomingMessage | undefined
     let settled = false
     const client = target.protocol === 'https:' ? https : http
+    const tlsOptions = target.protocol === 'https:' ? getPinnedHttpsRequestOptions(netOptions?.tlsPinning) : {}
     const req = client.get(
       target,
-      { headers: { 'User-Agent': 'lira-incremental-updater', ...headers } },
+      { headers: { 'User-Agent': 'lira-incremental-updater', ...headers }, ...tlsOptions },
       res => {
         received = res
         settled = true
@@ -503,12 +569,20 @@ async function openHttpResponse(
     cleanupGate?.()
     cleanupGate = undefined
     response.resume()
-    return openHttpResponse(new URL(response.headers.location, url).toString(), headers, timeoutMs, redirects + 1, pauseGate)
+    return openHttpResponse(
+      new URL(response.headers.location, url).toString(),
+      headers,
+      timeoutMs,
+      redirects + 1,
+      pauseGate,
+      netOptions,
+    )
   }
   return response
 }
 
 function isTemporaryError(error: RequestFailure): boolean {
+  if (isTlsPinningError(error)) return false
   return (
     [408, 429, 500, 502, 503, 504].includes(error.status || 0) ||
     [
@@ -548,10 +622,11 @@ async function fetchBuffer(
   delay: (ms: number) => Promise<void>,
   maxBytes: number,
   pauseGate?: UpdateDownloadGate,
+  netOptions?: IncrementalNetworkOptions,
 ): Promise<Buffer> {
   return withRetries(async () => {
     await pauseGate?.waitIfPaused()
-    const res = await openHttpResponse(url, { Accept: 'application/octet-stream' }, timeoutMs, 0, pauseGate)
+    const res = await openHttpResponse(url, { Accept: 'application/octet-stream' }, timeoutMs, 0, pauseGate, netOptions)
     const status = res.statusCode || 0
     if (status !== 200) {
       res.resume()
@@ -577,8 +652,12 @@ async function fetchBuffer(
 }
 
 export async function fetchWindowsUpdateMetadata(options: Pick<IncrementalStageOptions,
-  'targetVersion' | 'releaseBaseUrl' | 'timeoutMs' | 'attempts' | 'delay' | 'pauseGate'>) {
+  'targetVersion' | 'installedVersion' | 'releaseBaseUrl' | 'timeoutMs' | 'attempts' | 'delay' | 'pauseGate' | 'nowMs' | 'tlsPinning'>) {
   const baseUrl = (options.releaseBaseUrl || getIncrementalReleaseBaseUrl(options.targetVersion)).replace(/\/+$/, '')
+  const netOptions: IncrementalNetworkOptions = {
+    allowUrl: options.releaseBaseUrl ? undefined : allowIncrementalReleaseUrl,
+    tlsPinning: options.tlsPinning,
+  }
   const envelope = await fetchBuffer(
     `${baseUrl}/${WINDOWS_UPDATE_SIGNATURE_NAME}`,
     options.timeoutMs || 45_000,
@@ -586,16 +665,28 @@ export async function fetchWindowsUpdateMetadata(options: Pick<IncrementalStageO
     options.delay || (ms => new Promise(resolve => setTimeout(resolve, ms))),
     MAX_WINDOWS_UPDATE_SIGNATURE_BYTES,
     options.pauseGate,
+    netOptions,
   )
-  return { envelope, metadata: verifyWindowsUpdateSignature(envelope, options.targetVersion) }
+  return {
+    envelope,
+    metadata: verifyWindowsUpdateSignature(envelope, options.targetVersion, {
+      installedVersion: options.installedVersion,
+      nowMs: options.nowMs,
+    }),
+  }
 }
 
-async function readAuthenticatedManifest(compressed: Buffer, expectedHash: string, version: string): Promise<IncrementalManifest> {
+async function readAuthenticatedManifest(
+  compressed: Buffer,
+  expectedHash: string,
+  version: string,
+  options: ValidateIncrementalManifestOptions = {},
+): Promise<IncrementalManifest> {
   if (compressed.length > MAX_COMPRESSED_MANIFEST_BYTES || sha256(compressed) !== expectedHash) {
     throw new Error('Incremental manifest does not match the signed SHA-256')
   }
   const jsonText = (await gunzipAsync(compressed, { maxOutputLength: MAX_MANIFEST_BYTES })).toString('utf8')
-  return validateIncrementalManifest(JSON.parse(jsonText), version)
+  return validateIncrementalManifest(JSON.parse(jsonText), version, options)
 }
 
 async function writeVerifiedBytes(targetPath: string, bytes: Buffer, expectedLength: number, expectedHash: string): Promise<void> {
@@ -621,6 +712,7 @@ async function downloadWindowRange(
   delay: (ms: number) => Promise<void>,
   onBytes: (delta: number) => void,
   pauseGate?: UpdateDownloadGate,
+  netOptions?: IncrementalNetworkOptions,
 ): Promise<void> {
   const expectedWindowBytes = window.end - window.start + 1
 
@@ -636,6 +728,7 @@ async function downloadWindowRange(
         timeoutMs,
         0,
         pauseGate,
+        netOptions,
       )
       const status = res.statusCode || 0
       if (status !== 206) {
@@ -700,6 +793,7 @@ async function downloadWindowRange(
       timeoutMs,
       0,
       pauseGate,
+      netOptions,
     )
     const status = res.statusCode || 0
     if (status !== 206) {
@@ -988,27 +1082,173 @@ async function isLocalEntryPresentAndSized(installDir: string, entry: UpdateMani
   }
 }
 
+async function getWindowsCurrentUserSid(): Promise<string> {
+  if (cachedWindowsUserSid) return cachedWindowsUserSid
+  const systemRoot = process.env.SystemRoot || 'C:\\Windows'
+  const whoami = path.join(systemRoot, 'System32', 'whoami.exe')
+  const { stdout } = await execFileAsync(whoami, ['/user', '/fo', 'csv', '/nh'], { windowsHide: true, timeout: 5_000 })
+  const match = /"(S-\d+(?:-\d+)+)"\s*$/.exec(String(stdout || '').trim())
+  if (!match) {
+    throw new Error('Could not resolve current Windows user SID')
+  }
+  cachedWindowsUserSid = match[1]
+  return cachedWindowsUserSid
+}
+
+export async function restrictDirectoryPermissions(dirPath: string): Promise<void> {
+  const resolved = path.resolve(dirPath)
+  const stat = await fsp.lstat(resolved)
+  if (!stat.isDirectory() || stat.isSymbolicLink()) {
+    throw new Error(`Refusing to adjust permissions on non-regular directory: ${resolved}`)
+  }
+  if (process.platform !== 'win32') {
+    await fsp.chmod(resolved, 0o700)
+    return
+  }
+  const userSid = await getWindowsCurrentUserSid()
+  const systemRoot = process.env.SystemRoot || 'C:\\Windows'
+  const icacls = path.join(systemRoot, 'System32', 'icacls.exe')
+  await execFileAsync(
+    icacls,
+    [resolved, '/inheritance:r', '/grant:r', `*${userSid}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'],
+    { windowsHide: true, timeout: 10_000 },
+  )
+}
+
+async function readRegularFile(filePath: string, maxBytes: number): Promise<Buffer> {
+  const lstat = await fsp.lstat(filePath)
+  if (!lstat.isFile() || lstat.isSymbolicLink() || lstat.size > maxBytes) {
+    throw new Error(`Invalid regular file: ${filePath}`)
+  }
+  const handle = await fsp.open(filePath, 'r')
+  try {
+    const fstat = await handle.stat()
+    if (!fstat.isFile() || fstat.size > maxBytes) {
+      throw new Error(`Invalid file size: ${filePath}`)
+    }
+    const targetLen = fstat.size
+    const buffer = Buffer.allocUnsafe(targetLen)
+    let offset = 0
+    while (offset < targetLen) {
+      const { bytesRead } = await handle.read(buffer, offset, targetLen - offset, offset)
+      if (bytesRead === 0) throw new Error(`Unexpected EOF reading ${filePath}`)
+      offset += bytesRead
+    }
+    const extra = Buffer.allocUnsafe(1)
+    const { bytesRead: trailing } = await handle.read(extra, 0, 1, offset)
+    if (trailing > 0) throw new Error(`File grew while reading: ${filePath}`)
+    return buffer
+  } finally {
+    await handle.close()
+  }
+}
+
+async function sha256File(filePath: string, expectedLength: number): Promise<string | null> {
+  let handle: nodeFs.promises.FileHandle | undefined
+  try {
+    const lstat = await fsp.lstat(filePath)
+    if (!lstat.isFile() || lstat.isSymbolicLink() || lstat.size !== expectedLength) return null
+    handle = await fsp.open(filePath, 'r')
+    const fstat = await handle.stat()
+    if (!fstat.isFile() || fstat.size !== expectedLength) return null
+    const hash = crypto.createHash('sha256')
+    const buffer = Buffer.allocUnsafe(Math.min(1024 * 1024, Math.max(1, expectedLength)))
+    let totalRead = 0
+    while (totalRead < expectedLength) {
+      const toRead = Math.min(buffer.length, expectedLength - totalRead)
+      const { bytesRead } = await handle.read(buffer, 0, toRead, totalRead)
+      if (bytesRead === 0) return null
+      hash.update(bytesRead === buffer.length ? buffer : buffer.subarray(0, bytesRead))
+      totalRead += bytesRead
+    }
+    const extra = Buffer.allocUnsafe(1)
+    const { bytesRead: trailing } = await handle.read(extra, 0, 1, totalRead)
+    if (trailing > 0) return null
+    return hash.digest('hex').toUpperCase()
+  } catch {
+    return null
+  } finally {
+    await handle?.close().catch(() => {})
+  }
+}
+
+async function collectRegularFiles(rootDir: string): Promise<Set<string> | null> {
+  const rootStat = await fsp.lstat(rootDir)
+  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) return null
+  const files = new Set<string>()
+  const stack: Array<{ dir: string; prefix: string }> = [{ dir: rootDir, prefix: '' }]
+  while (stack.length > 0) {
+    const current = stack.pop()!
+    const entries = await fsp.readdir(current.dir, { withFileTypes: true })
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) return null
+      const fullPath = path.join(current.dir, entry.name)
+      const stat = await fsp.lstat(fullPath)
+      if (stat.isSymbolicLink()) return null
+      const rel = current.prefix ? `${current.prefix}\\${entry.name}` : entry.name
+      if (stat.isDirectory()) {
+        stack.push({ dir: fullPath, prefix: rel })
+      } else if (stat.isFile()) {
+        files.add(rel.toLowerCase())
+      } else {
+        return null
+      }
+    }
+  }
+  return files
+}
+
 export async function readStagedIncrementalPlan(
   stageDir: string,
   expectedVersion?: string,
   expectedManifestHash?: string,
+  options: Pick<ValidateIncrementalManifestOptions, 'installedVersion' | 'nowMs'> = {},
 ): Promise<IncrementalStagePlan | null> {
   try {
-    const readyRaw = await fsp.readFile(path.join(stageDir, INCREMENTAL_READY_FILE_NAME), 'utf8')
+    const stageStat = await fsp.lstat(stageDir)
+    if (!stageStat.isDirectory() || stageStat.isSymbolicLink()) return null
+    const readyRaw = (await readRegularFile(path.join(stageDir, INCREMENTAL_READY_FILE_NAME), MAX_STAGE_METADATA_BYTES)).toString('utf8')
     const ready = JSON.parse(readyRaw)
-    const planRaw = await fsp.readFile(path.join(stageDir, INCREMENTAL_PLAN_FILE_NAME), 'utf8')
+    const planRaw = (await readRegularFile(path.join(stageDir, INCREMENTAL_PLAN_FILE_NAME), MAX_STAGE_METADATA_BYTES)).toString('utf8')
     const plan = JSON.parse(planRaw) as IncrementalStagePlan
-    if (plan?.FormatVersion !== 1 || ready?.TargetVersion !== plan.TargetVersion ||
-        typeof plan.TargetVersion !== 'string' || typeof plan.InstallDir !== 'string' || !Array.isArray(plan.StagedFiles)) return null
-    const envelope = await fsp.readFile(path.join(stageDir, WINDOWS_UPDATE_SIGNATURE_NAME))
-    const metadata = verifyWindowsUpdateSignature(envelope, expectedVersion ?? plan.TargetVersion)
+    if (
+      plan?.FormatVersion !== 1 ||
+      ready?.FormatVersion !== 1 ||
+      ready?.TargetVersion !== plan.TargetVersion ||
+      typeof plan.TargetVersion !== 'string' ||
+      !/^\d+\.\d+\.\d+$/.test(plan.TargetVersion) ||
+      typeof plan.InstallDir !== 'string' ||
+      !path.isAbsolute(plan.InstallDir) ||
+      !Array.isArray(plan.StagedFiles) ||
+      plan.StagedFiles.length === 0 ||
+      !Array.isArray(plan.RemovedFiles) ||
+      !plan.Stats ||
+      typeof plan.Stats !== 'object'
+    ) {
+      return null
+    }
+    const localManifest = options.installedVersion ? null : await readLocalUpdateManifest(plan.InstallDir)
+    const installedVersion = options.installedVersion || localManifest?.Version
+    const envelope = await readRegularFile(path.join(stageDir, WINDOWS_UPDATE_SIGNATURE_NAME), MAX_WINDOWS_UPDATE_SIGNATURE_BYTES)
+    const metadata = verifyWindowsUpdateSignature(envelope, expectedVersion ?? plan.TargetVersion, {
+      installedVersion,
+      nowMs: options.nowMs,
+    })
     if (metadata.Version !== plan.TargetVersion ||
         (expectedManifestHash && metadata.IncrementalManifestSha256 !== expectedManifestHash)) return null
-    const compressed = await fsp.readFile(path.join(stageDir, INCREMENTAL_MANIFEST_NAME))
-    const manifest = await readAuthenticatedManifest(compressed, metadata.IncrementalManifestSha256, metadata.Version)
+    const compressed = await readRegularFile(path.join(stageDir, INCREMENTAL_MANIFEST_NAME), MAX_COMPRESSED_MANIFEST_BYTES)
+    const manifest = await readAuthenticatedManifest(compressed, metadata.IncrementalManifestSha256, metadata.Version, {
+      installedVersion,
+      expectedNonce: metadata.Nonce,
+      nowMs: options.nowMs,
+    })
+    if (typeof plan.ManifestNonce !== 'string' || plan.ManifestNonce !== manifest.Nonce) return null
+    if (typeof ready.ManifestNonce !== 'string' || ready.ManifestNonce !== manifest.Nonce) return null
     const payloadDir = path.join(stageDir, 'payload')
+    const actualPayloadFiles = await collectRegularFiles(payloadDir)
+    if (!actualPayloadFiles) return null
     const manifestBytes = Buffer.from(JSON.stringify(manifest.Manifest, null, 2) + '\n')
-    const received = await fsp.readFile(path.join(payloadDir, UPDATE_MANIFEST_RELATIVE_NAME))
+    const received = await readRegularFile(path.join(payloadDir, UPDATE_MANIFEST_RELATIVE_NAME), MAX_MANIFEST_BYTES)
     if (!received.equals(manifestBytes)) return null
     const manifestName = UPDATE_MANIFEST_RELATIVE_NAME.toLowerCase()
     const expected = new Map(manifest.Manifest.Files.map(file => [file.Name.toLowerCase(), file]))
@@ -1017,16 +1257,24 @@ export async function readStagedIncrementalPlan(
       Length: manifestBytes.length,
       Hash: sha256(manifestBytes).toUpperCase(),
     })
+    const seenRemoved = new Set<string>()
+    for (const removed of plan.RemovedFiles) {
+      assertSafeRelativePath(removed)
+      const lower = removed.toLowerCase()
+      if (seenRemoved.has(lower) || expected.has(lower)) return null
+      seenRemoved.add(lower)
+    }
     const seen = new Set<string>()
     for (const file of plan.StagedFiles) {
+      assertSafeRelativePath(file.Name)
       const name = file.Name.toLowerCase()
       const entry = expected.get(name)
-      if (!entry || seen.has(name) || file.Length !== entry.Length || file.Hash !== entry.Hash) return null
+      if (!entry || seen.has(name) || file.Name !== entry.Name || file.Length !== entry.Length || file.Hash !== entry.Hash) return null
       seen.add(name)
-      const stat = await fsp.lstat(path.join(payloadDir, file.Name))
-      if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== file.Length) return null
+      const actualHash = await sha256File(path.join(payloadDir, file.Name), file.Length)
+      if (!actualHash || actualHash !== entry.Hash) return null
     }
-    if (!seen.has(manifestName)) return null
+    if (!seen.has(manifestName) || seen.size !== actualPayloadFiles.size) return null
     return plan
   } catch {
     return null
@@ -1046,33 +1294,49 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
   if (!localManifest) {
     return { ok: false, fallbackToFull: true, reason: 'Local installation has no update-manifest.json yet' }
   }
+  const installedVersion = options.installedVersion || localManifest.Version
 
   const baseUrl = (options.releaseBaseUrl || getIncrementalReleaseBaseUrl(options.targetVersion)).replace(/\/+$/, '')
   const manifestUrl = `${baseUrl}/${INCREMENTAL_MANIFEST_NAME}`
+  const netOptions: IncrementalNetworkOptions = {
+    allowUrl: options.releaseBaseUrl ? undefined : allowIncrementalReleaseUrl,
+    tlsPinning: options.tlsPinning,
+  }
 
   let manifest: IncrementalManifest
   let envelope: Buffer
   let compressed: Buffer
   let manifestHash: string
+  let releaseAuthenticated = false
   try {
     onProgress(0, 0, 0)
     const signed = options.signedRelease
-      ? { envelope: options.signedRelease, metadata: verifyWindowsUpdateSignature(options.signedRelease, options.targetVersion) }
-      : await fetchWindowsUpdateMetadata(options)
+      ? {
+          envelope: options.signedRelease,
+          metadata: verifyWindowsUpdateSignature(options.signedRelease, options.targetVersion, {
+            installedVersion,
+            nowMs: options.nowMs,
+          }),
+        }
+      : await fetchWindowsUpdateMetadata({ ...options, installedVersion })
+    releaseAuthenticated = true
     envelope = signed.envelope
     manifestHash = signed.metadata.IncrementalManifestSha256
-    compressed = await fetchBuffer(manifestUrl, timeoutMs, attempts, delay, MAX_COMPRESSED_MANIFEST_BYTES, pauseGate)
-    manifest = await readAuthenticatedManifest(compressed, manifestHash, options.targetVersion)
+    compressed = await fetchBuffer(manifestUrl, timeoutMs, attempts, delay, MAX_COMPRESSED_MANIFEST_BYTES, pauseGate, netOptions)
+    manifest = await readAuthenticatedManifest(compressed, manifestHash, options.targetVersion, {
+      installedVersion,
+      expectedNonce: signed.metadata.Nonce,
+      nowMs: options.nowMs,
+    })
   } catch (error) {
     const err = error as RequestFailure
-    return { ok: false, fallbackToFull: true, reason: `Incremental manifest unavailable: ${err.message}` }
-  }
-
-  // If this exact target version is already staged and verified, reuse it immediately.
-  const alreadyStaged = await readStagedIncrementalPlan(stageDir, manifest.Version, manifestHash)
-  if (alreadyStaged && path.resolve(alreadyStaged.InstallDir).toLowerCase() === installDir.toLowerCase()) {
-    onProgress(100, alreadyStaged.Stats.DownloadBytes || 1, alreadyStaged.Stats.DownloadBytes || 1)
-    return { ok: true, stageDir, plan: alreadyStaged }
+    const fallbackToFull = releaseAuthenticated && (
+      err.code === 'MANIFEST_EXPIRED' ||
+      err.code === 'HTTP_404' ||
+      err.code === 'HTTP_ERROR' ||
+      isTemporaryError(err)
+    )
+    return { ok: false, fallbackToFull, reason: `Incremental manifest unavailable: ${err.message}` }
   }
 
   const localByName = new Map<string, UpdateManifestEntry>()
@@ -1117,6 +1381,23 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
         Hash: manifest.Asar.Hash,
       })),
   )
+
+  // If this exact target version is already staged and verified, reuse it immediately.
+  const alreadyStaged = await readStagedIncrementalPlan(stageDir, manifest.Version, manifestHash, {
+    installedVersion,
+    nowMs: options.nowMs,
+  })
+  if (alreadyStaged && path.resolve(alreadyStaged.InstallDir).toLowerCase() === installDir.toLowerCase()) {
+    const stagedSet = new Set(alreadyStaged.StagedFiles.map(f => f.Name.toLowerCase()))
+    const hasAllNeeded =
+      externalToDownload.every(f => stagedSet.has(f.Name.toLowerCase())) &&
+      (asarUnchanged || stagedSet.has(ASAR_RELATIVE_NAME.toLowerCase()))
+    if (hasAllNeeded) {
+      await restrictDirectoryPermissions(stageDir)
+      onProgress(100, alreadyStaged.Stats.DownloadBytes || 1, alreadyStaged.Stats.DownloadBytes || 1)
+      return { ok: true, stageDir, plan: alreadyStaged, manifestHash }
+    }
+  }
 
   const localAsarIndex = asarUnchanged ? null : await indexLocalAsar(localAsarPath)
   const missingAsarBlobs = new Map<string, RangeSliceItem>()
@@ -1250,10 +1531,18 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
       return { ok: false, fallbackToFull: true, reason: 'Unable to inspect staging directory' }
     }
   }
-  // Prepare clean staging directory
-  await fsp.rm(stageDir, { recursive: true, force: true })
-  await fsp.mkdir(payloadDir, { recursive: true })
-  await fsp.mkdir(blobsDir, { recursive: true })
+  // Prepare clean staging directory with restricted permissions before writing payload files
+  try {
+    await fsp.mkdir(path.dirname(stageDir), { recursive: true, mode: 0o700 })
+    await fsp.rm(stageDir, { recursive: true, force: true })
+    await fsp.mkdir(stageDir, { mode: 0o700 })
+    await restrictDirectoryPermissions(stageDir)
+    await fsp.mkdir(payloadDir, { recursive: true, mode: 0o700 })
+    await fsp.mkdir(blobsDir, { recursive: true, mode: 0o700 })
+  } catch (err) {
+    await fsp.rm(stageDir, { recursive: true, force: true }).catch(() => {})
+    return { ok: false, fallbackToFull: true, reason: `Unable to initialize secure staging directory: ${(err as Error).message}` }
+  }
 
   const packUrl = `${baseUrl}/${manifest.PackFileName}`
   let downloadedBytes = 0
@@ -1269,7 +1558,7 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
       await downloadWindowRange(packUrl, window, timeoutMs, attempts, delay, delta => {
         downloadedBytes += delta
         emitDownloadProgress()
-      }, pauseGate)
+      }, pauseGate, netOptions)
     }
 
     for (const emptyFile of zeroByteExternalFiles) {
@@ -1329,6 +1618,9 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
       FormatVersion: 1,
       TargetVersion: manifest.Version,
       InstallDir: installDir,
+      ManifestNonce: manifest.Nonce,
+      ManifestIssuedAt: manifest.IssuedAt,
+      ManifestExpiresAt: manifest.ExpiresAt,
       StagedFiles: stagedFiles,
       RemovedFiles: removedFiles,
       Stats: {
@@ -1350,13 +1642,18 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
     const readyPath = path.join(stageDir, INCREMENTAL_READY_FILE_NAME)
     await fsp.writeFile(
       readyTemp,
-      JSON.stringify({ FormatVersion: 1, TargetVersion: manifest.Version, StagedAt: new Date().toISOString() }, null, 2) + '\n',
+      JSON.stringify({
+        FormatVersion: 1,
+        TargetVersion: manifest.Version,
+        ManifestNonce: manifest.Nonce,
+        StagedAt: new Date().toISOString(),
+      }, null, 2) + '\n',
       'utf8',
     )
     await fsp.rename(readyTemp, readyPath)
 
     onProgress(100, totalDownloadBytes || 1, totalDownloadBytes || 1)
-    return { ok: true, stageDir, plan }
+    return { ok: true, stageDir, plan, manifestHash }
   } catch (error) {
     await fsp.rm(stageDir, { recursive: true, force: true }).catch(() => {})
     const err = error as RequestFailure

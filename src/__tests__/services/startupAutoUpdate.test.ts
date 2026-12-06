@@ -5,10 +5,12 @@ import fsp from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { createPackage } from '@electron/asar'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ASAR_RELATIVE_NAME,
+  INCREMENTAL_MANIFEST_NAME,
   INCREMENTAL_PLAN_FILE_NAME,
   INCREMENTAL_READY_FILE_NAME,
   UPDATE_MANIFEST_RELATIVE_NAME,
@@ -50,7 +52,8 @@ async function writeAuthenticatedStageMetadata(appOutDir: string, stageDir: stri
   await buildIncrementalReleaseArtifacts({ appOutDir, outputDir: stageDir, version, manifest })
   await writeTestWindowsUpdateSignature(stageDir, version)
   trustTestWindowsUpdateKey()
-  return manifest
+  const incremental = JSON.parse(zlib.gunzipSync(await fsp.readFile(path.join(stageDir, INCREMENTAL_MANIFEST_NAME))).toString('utf8'))
+  return { manifest, nonce: incremental.Nonce as string }
 }
 
 function makeTempInstall(): { parent: string; installDir: string } {
@@ -232,6 +235,24 @@ describe('startup boot auto-update routine', () => {
     expect(fallbackSilentFullUpdate).toHaveBeenCalledWith(expect.objectContaining({ latestVersion: 'v1.1.231' }), false)
   })
 
+  it('does not fall back to the full installer when incremental staging rejects a downgrade or replay', async () => {
+    const fallbackSilentFullUpdate = vi.fn(async () => true)
+    const deps = makeDeps({
+      settings: { ...DEFAULT_APP_SETTINGS, openAtLogin: false, autoUpdateAtLogin: true },
+      checkUpdate: vi.fn(async () => makeUpdateInfo()),
+      prepareIncremental: vi.fn(async () => ({
+        ok: false as const,
+        fallbackToFull: false,
+        reason: 'Incremental manifest version 1.1.231 is not newer than installed version 1.1.231',
+      })),
+      fallbackSilentFullUpdate,
+    })
+
+    const outcome = await runStartupUpdateRoutine(deps)
+    expect(outcome).toEqual({ action: 'exit-silent', reason: 'incremental-rejected' })
+    expect(fallbackSilentFullUpdate).not.toHaveBeenCalled()
+  })
+
   it('respects autoUpdateAtLogin: false without making any network calls', async () => {
     const checkUpdate = vi.fn()
     const silentRes = await runStartupUpdateRoutine(makeDeps({
@@ -363,7 +384,7 @@ describe('launchIncrementalApplier detached launch & handshake', () => {
     }
     await createPackage(srcV2, path.join(tempV2App, ASAR_RELATIVE_NAME))
     await fsp.writeFile(path.join(tempV2App, 'Lira.exe'), 'dummy-lira-exe')
-    const v2Manifest = await writeAuthenticatedStageMetadata(tempV2App, stageDir, '1.0.1')
+    const { manifest: v2Manifest, nonce: v2Nonce } = await writeAuthenticatedStageMetadata(tempV2App, stageDir, '1.0.1')
 
     const v2AsarBuf = await fsp.readFile(path.join(tempV2App, ASAR_RELATIVE_NAME))
     const v2ManifestBuf = await fsp.readFile(path.join(tempV2App, UPDATE_MANIFEST_RELATIVE_NAME))
@@ -374,6 +395,7 @@ describe('launchIncrementalApplier detached launch & handshake', () => {
       FormatVersion: 1,
       TargetVersion: v2Manifest.Version,
       InstallDir: installDir,
+      ManifestNonce: v2Nonce,
       StagedFiles: [
         { Name: ASAR_RELATIVE_NAME, Length: v2AsarBuf.length, Hash: sha256Hex(v2AsarBuf) },
         { Name: UPDATE_MANIFEST_RELATIVE_NAME, Length: v2ManifestBuf.length, Hash: sha256Hex(v2ManifestBuf) },
@@ -382,7 +404,10 @@ describe('launchIncrementalApplier detached launch & handshake', () => {
       Stats: { DownloadBytes: v2AsarBuf.length, AsarBlocksReused: 0, AsarBlocksDownloaded: 1, ExternalFilesKept: 5, ExternalFilesDownloaded: 0 },
     }
     await fsp.writeFile(path.join(stageDir, INCREMENTAL_PLAN_FILE_NAME), JSON.stringify(plan, null, 2))
-    await fsp.writeFile(path.join(stageDir, INCREMENTAL_READY_FILE_NAME), JSON.stringify({ FormatVersion: 1, TargetVersion: '1.0.1', StagedAt: new Date().toISOString() }))
+    await fsp.writeFile(
+      path.join(stageDir, INCREMENTAL_READY_FILE_NAME),
+      JSON.stringify({ FormatVersion: 1, TargetVersion: '1.0.1', ManifestNonce: v2Nonce, StagedAt: new Date().toISOString() }),
+    )
 
     // Keep a dummy waitPid alive so we can verify the lock handshake before releasing the applier
     const dummy = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true })
@@ -441,7 +466,7 @@ describe('launchIncrementalApplier detached launch & handshake', () => {
     await fsp.writeFile(path.join(appOutDir, 'Lira.exe'), 'synthetic binary')
     await fsp.writeFile(path.join(sourceDir, 'main.js'), 'console.log(1)')
     await createPackage(sourceDir, path.join(appOutDir, ASAR_RELATIVE_NAME))
-    await writeAuthenticatedStageMetadata(appOutDir, stageDir, '1.0.1')
+    const { nonce: failNonce } = await writeAuthenticatedStageMetadata(appOutDir, stageDir, '1.0.1')
     const asarBytes = await fsp.readFile(path.join(appOutDir, ASAR_RELATIVE_NAME))
     const manifestBytes = await fsp.readFile(path.join(appOutDir, UPDATE_MANIFEST_RELATIVE_NAME))
     await fsp.writeFile(path.join(payloadDir, ASAR_RELATIVE_NAME), asarBytes)
@@ -452,6 +477,7 @@ describe('launchIncrementalApplier detached launch & handshake', () => {
         FormatVersion: 1,
         TargetVersion: '1.0.1',
         InstallDir: installDir,
+        ManifestNonce: failNonce,
         StagedFiles: [
           { Name: ASAR_RELATIVE_NAME, Length: asarBytes.length, Hash: sha256Hex(asarBytes) },
           { Name: UPDATE_MANIFEST_RELATIVE_NAME, Length: manifestBytes.length, Hash: sha256Hex(manifestBytes) },
@@ -460,7 +486,10 @@ describe('launchIncrementalApplier detached launch & handshake', () => {
         Stats: { DownloadBytes: 11, AsarBlocksReused: 0, AsarBlocksDownloaded: 1, ExternalFilesKept: 0, ExternalFilesDownloaded: 0 },
       }),
     )
-    await fsp.writeFile(path.join(stageDir, INCREMENTAL_READY_FILE_NAME), JSON.stringify({ FormatVersion: 1, TargetVersion: '1.0.1' }))
+    await fsp.writeFile(
+      path.join(stageDir, INCREMENTAL_READY_FILE_NAME),
+      JSON.stringify({ FormatVersion: 1, TargetVersion: '1.0.1', ManifestNonce: failNonce }),
+    )
 
     const ok = await launchIncrementalApplier({
       installDir,
@@ -476,5 +505,72 @@ describe('launchIncrementalApplier detached launch & handshake', () => {
     })
 
     expect(ok).toBe(false)
+  }, 20_000)
+
+  it.skipIf(process.platform !== 'win32')('refuses to launch incremental applier when staged payload is tampered with same byte length', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lira-applier-tamper-'))
+    tempDirs.push(root)
+    const parent = path.join(root, 'Programs')
+    const installDir = path.join(parent, 'Lira')
+    const stageDir = path.join(parent, 'lira.update-stage')
+    const payloadDir = path.join(stageDir, 'payload')
+    const updaterDir = path.join(installDir, 'resources', 'updater')
+
+    await fsp.mkdir(updaterDir, { recursive: true })
+    await fsp.mkdir(path.join(payloadDir, 'resources'), { recursive: true })
+    for (const file of ['update-recovery.ps1', 'update-io.ps1', 'update-delta.ps1', 'update-apply-incremental.ps1']) {
+      await fsp.copyFile(path.resolve('build', file), path.join(updaterDir, file))
+    }
+
+    const appOutDir = path.join(root, 'app')
+    const sourceDir = path.join(root, 'app-source')
+    await fsp.mkdir(path.join(appOutDir, 'resources'), { recursive: true })
+    await fsp.mkdir(sourceDir)
+    await fsp.writeFile(path.join(appOutDir, 'Lira.exe'), 'synthetic binary')
+    await fsp.writeFile(path.join(sourceDir, 'main.js'), 'console.log(1)')
+    await createPackage(sourceDir, path.join(appOutDir, ASAR_RELATIVE_NAME))
+    const { nonce: tamperNonce } = await writeAuthenticatedStageMetadata(appOutDir, stageDir, '1.0.1')
+
+    const asarBytes = await fsp.readFile(path.join(appOutDir, ASAR_RELATIVE_NAME))
+    const manifestBytes = await fsp.readFile(path.join(appOutDir, UPDATE_MANIFEST_RELATIVE_NAME))
+    const tamperedAsar = Buffer.from(asarBytes)
+    tamperedAsar[tamperedAsar.length - 1] ^= 0xff
+    await fsp.writeFile(path.join(payloadDir, ASAR_RELATIVE_NAME), tamperedAsar)
+    await fsp.writeFile(path.join(payloadDir, UPDATE_MANIFEST_RELATIVE_NAME), manifestBytes)
+    await fsp.writeFile(
+      path.join(stageDir, INCREMENTAL_PLAN_FILE_NAME),
+      JSON.stringify({
+        FormatVersion: 1,
+        TargetVersion: '1.0.1',
+        InstallDir: installDir,
+        ManifestNonce: tamperNonce,
+        StagedFiles: [
+          { Name: ASAR_RELATIVE_NAME, Length: asarBytes.length, Hash: sha256Hex(asarBytes) },
+          { Name: UPDATE_MANIFEST_RELATIVE_NAME, Length: manifestBytes.length, Hash: sha256Hex(manifestBytes) },
+        ],
+        RemovedFiles: [],
+        Stats: { DownloadBytes: asarBytes.length, AsarBlocksReused: 0, AsarBlocksDownloaded: 1, ExternalFilesKept: 0, ExternalFilesDownloaded: 0 },
+      }),
+    )
+    await fsp.writeFile(
+      path.join(stageDir, INCREMENTAL_READY_FILE_NAME),
+      JSON.stringify({ FormatVersion: 1, TargetVersion: '1.0.1', ManifestNonce: tamperNonce }),
+    )
+
+    const ok = await launchIncrementalApplier({
+      installDir,
+      userDataDir: path.join(root, 'profile'),
+      resourcesPath: path.join(installDir, 'resources'),
+      stageDir,
+      targetVersion: '1.0.1',
+      waitPid: process.pid,
+      launchAfter: true,
+      silentBoot: false,
+      forceKill: true,
+      startupTimeoutMs: 5_000,
+    })
+
+    expect(ok).toBe(false)
+    expect(fs.existsSync(path.join(parent, APPLYING_LOCK_FILE_NAME))).toBe(false)
   }, 20_000)
 })

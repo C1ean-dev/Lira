@@ -69,11 +69,14 @@ const { TestPeer } = vi.hoisted(() => {
 })
 vi.mock('peerjs', () => ({ default: TestPeer }))
 vi.mock('../../p2p/cloudflareTurn', () => ({ loadCloudflareIceServers: vi.fn(async () => []) }))
+vi.mock('../../p2p/meteredTurn', () => ({ loadMeteredIceServers: vi.fn(async () => []) }))
 import { PeerManager } from '../../p2p/PeerManager'
 import { useGameStore } from '../../store/useGameStore'
 import { decodeAllInvite, decodeDirectInvite, encodeDirectInvite, type DirectInvite } from '../../p2p/directInvite'
 import { loadCloudflareIceServers } from '../../p2p/cloudflareTurn'
+import { loadMeteredIceServers } from '../../p2p/meteredTurn'
 import { createEphemeralIdentityForTests } from '../../crypto/identityStore'
+import { createRoomOwnerProof } from '../../p2p/hostTransferAuth'
 import { E2EESessionManager } from '../../crypto/sessionManager'
 
 class Channel extends EventTarget {
@@ -172,17 +175,50 @@ it('automatically creates a direct room when constructing every server transport
   expect(TestPeer.networkAttempts).toBe(2)
 })
 
+it('preserves the creator identity when a successor host recreates its signaling connection', async () => {
+  const creator = await createEphemeralIdentityForTests()
+  const proof = await createRoomOwnerProof('ROOM', creator)
+  await host.createRoom('ROOM', original.localPlayer, { connectionMode: 'direct' })
+  const manager = host as any
+  const oldPeer = manager.peer
+  manager.roomOwnerProof = proof
+  manager.roomOwnerProofPending = null
+  manager.currentSignalingTier = 'render'
+  useGameStore.setState(state => ({ isOwner: false, localPlayer: { ...state.localPlayer, isOwner: false } }))
+
+  vi.spyOn(TestPeer.prototype as any, '_createServerConnection').mockImplementationOnce(function (this: any) {
+    return {
+      start: () => queueMicrotask(() => this._handleMessage({ type: 'OPEN' })),
+      send: vi.fn(),
+      close: vi.fn(),
+    }
+  })
+  oldPeer.destroy()
+  host.reconnect()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(manager.peer).not.toBe(oldPeer)
+  expect(useGameStore.getState()).toMatchObject({ isConnected: true, isHost: true, isOwner: false })
+  const invite = decodeAllInvite(await host.createAllInvite())
+  expect(invite.ownerKeyFp).toBe(creator.fingerprint)
+  expect(invite.hostKeyFp).toBe(host.getRoomHostKeyFp())
+  expect(invite.hostKeyFp).not.toBe(invite.ownerKeyFp)
+})
+
 it('keeps a copied complete invitation usable after opening and closing the manual invitation panel', async () => {
   await host.createRoom('ROOM', original.localPlayer, { connectionMode: 'direct' })
   const first = decodeAllInvite(await host.createAllInvite())
   const second = decodeAllInvite(await host.createAllInvite())
+  expect(first.ownerKeyFp).toBe(host.getRoomHostKeyFp())
+  expect(first.direct?.ownerKeyFp).toBe(first.ownerKeyFp)
   expect(first.direct?.session).not.toBe(second.direct?.session)
   await host.createDirectInvite()
   host.cancelDirectInvite()
   expect(first.hostKeyFp).toBeDefined()
   const offer = await guest.joinAllInvite({ ...first, direct: { ...first.direct!, hostKeyFp: undefined } }, original.localPlayer)
   expect(decodeDirectInvite(offer!).hostKeyFp).toBe(first.hostKeyFp)
+  expect(decodeDirectInvite(offer!).ownerKeyFp).toBe(first.ownerKeyFp)
   const result = await guest.prepareDirectJoin(offer!, original.localPlayer)
+  expect((guest as any).expectedOwnerKeyFp).toBe(first.ownerKeyFp)
   await host.acceptDirectAnswer(result.answer)
   await vi.advanceTimersByTimeAsync(0)
   await expect(result.connected).resolves.toBeUndefined()
@@ -297,4 +333,38 @@ it('does not disconnect a newer room when an older manual join finishes loading 
   await expect(pending).rejects.toThrow()
   expect(guest.getPeerId()).toMatch(/^lira-NEW-s-[a-f0-9]{32}-host$/)
   expect((guest as any).peer.destroyed).toBe(false)
+})
+
+it('does not wait for Metered in manual connections or ALM ICE when Cloudflare responds, and falls back when Cloudflare is empty', async () => {
+  await host.createRoom('ROOM', original.localPlayer, { connectionMode: 'direct' })
+  const cfServer: RTCIceServer = { urls: 'turn:turn.cloudflare.com:3478?transport=udp', username: 'cf', credential: 'pw' }
+  const meteredServer: RTCIceServer = { urls: 'turn:global.relay.metered.ca:80', username: 'mt', credential: 'pw' }
+
+  try {
+    vi.mocked(loadCloudflareIceServers).mockResolvedValue([cfServer])
+    vi.mocked(loadMeteredIceServers).mockImplementation(() => new Promise(() => {}))
+    vi.mocked(loadMeteredIceServers).mockClear()
+
+    await host.createDirectInvite()
+    const invitePc = [...pcs.values()].at(-1)!
+    expect(invitePc.config.iceServers).toContainEqual(cfServer)
+    expect(loadMeteredIceServers).not.toHaveBeenCalled()
+
+    const almConfig = await (host as any).alm.deps.ice()
+    expect(almConfig.iceServers).toContainEqual(cfServer)
+    expect(loadMeteredIceServers).not.toHaveBeenCalled()
+
+    vi.mocked(loadCloudflareIceServers).mockResolvedValue([])
+    vi.mocked(loadMeteredIceServers).mockResolvedValue([meteredServer])
+
+    await host.createDirectInvite()
+    const fallbackInvitePc = [...pcs.values()].at(-1)!
+    expect(fallbackInvitePc.config.iceServers).toContainEqual(meteredServer)
+
+    const fallbackAlmConfig = await (host as any).alm.deps.ice()
+    expect(fallbackAlmConfig.iceServers).toContainEqual(meteredServer)
+  } finally {
+    vi.mocked(loadCloudflareIceServers).mockResolvedValue([])
+    vi.mocked(loadMeteredIceServers).mockResolvedValue([])
+  }
 })

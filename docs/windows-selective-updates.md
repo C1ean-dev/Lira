@@ -8,10 +8,15 @@ acompanhados dos metadados assinados `lira-win-x64-release.json`.
 
 Quando a instalação já possui `resources/update-manifest.json` e `resources/updater/*.ps1`:
 
-1. O Lira verifica a assinatura Ed25519 dos metadados da release com as chaves públicas
-   embutidas no aplicativo. Os metadados autenticam a versão, o instalador completo e o
-   SHA-256 dos bytes comprimidos de `lira-win-x64-incremental.json.gz` (~70–110 KB). O Lira
-   valida esse hash antes de descompactar o manifesto ou pedir qualquer bloco do pack.
+1. O Lira consulta o GitHub via HTTPS com *certificate pinning* (pins SHA-256 SPKI das CAs
+   autorizadas para `api.github.com`, `github.com` e os hosts de assets) e verifica a
+   assinatura Ed25519 dos metadados da release com as chaves públicas
+   embutidas no aplicativo. Os metadados autenticam a versão, o carimbo de emissão
+   (`IssuedAt`), um `Nonce` único por release, o instalador completo e o SHA-256 dos bytes
+   comprimidos de `lira-win-x64-incremental.json.gz` (~70–110 KB). O Lira valida esse hash,
+   o `Nonce`, a janela de validade do manifesto (`IssuedAt` não futuro e `ExpiresAt` de até
+   7 dias) e o anti-downgrade (versão estritamente maior que a instalada) antes de
+   descompactar/baixar qualquer bloco do pack.
    Em seguida, compara cada arquivo externo (com blocos de 256 KB para binários grandes como
    `Lira.exe`, evitando baixar ~100 MB apenas pelo carimbo de versão do `rcedit`) e cada
    bloco individual de `resources/app.asar` (lido via `original-fs` sem interceptação ASAR

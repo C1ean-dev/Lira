@@ -185,6 +185,8 @@ describe('Windows update package cache & FormatVersion 3 invariance', () => {
     const parsed = validateIncrementalManifest(JSON.parse(manifestRaw), '1.0.1')
     expect(parsed.FormatVersion).toBe(INCREMENTAL_FORMAT_VERSION)
     expect(parsed.FormatVersion).toBe(3)
+    expect(parsed.Nonce).toMatch(/^[a-f0-9]{32}$/)
+    expect(Date.parse(parsed.ExpiresAt) - Date.parse(parsed.IssuedAt)).toBe(7 * 24 * 60 * 60 * 1000)
     // ASAR header must start at offset 0 for single-Range Tier 0 incremental downloads.
     expect(parsed.Asar.HeaderPackOffset).toBe(0)
     expect(parsed.Asar.HeaderCompression).toBe('gzip')

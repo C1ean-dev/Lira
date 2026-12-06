@@ -419,11 +419,15 @@ As conexões usam prioridade automática **P2P → Cloudflare → Metered**, com
 
 ICE na mesma conexão quando uma etapa falha. O backend emite credenciais Cloudflare
 
-temporárias; o token administrativo fica somente no servidor. Configure
+e Metered temporárias em runtime; tokens e chaves administrativas ficam somente no servidor.
 
-`CLOUDFLARE_TURN_KEY_ID` e `CLOUDFLARE_TURN_API_TOKEN` no Render. O cliente usa
+Configure `CLOUDFLARE_TURN_KEY_ID`, `CLOUDFLARE_TURN_API_TOKEN`, `METERED_APP_NAME` e
 
-`VITE_TURN_CREDENTIALS_URL` (padrão: `https://p01--lira--tj9yvq5j5cgs.code.run/turn/credentials`).
+`METERED_SECRET_KEY` no backend (`lira-signaling`). O cliente usa apenas as URLs públicas
+
+`VITE_TURN_CREDENTIALS_URL` (padrão: `https://p01--lira--tj9yvq5j5cgs.code.run/turn/credentials`)
+
+e `VITE_METERED_TURN_CREDENTIALS_URL` (padrão: `https://p01--lira--tj9yvq5j5cgs.code.run/turn/metered-credentials`).
 
 Consulte [configuração e fallback TURN](docs/call-relays.md) para implantação.
 
@@ -437,33 +441,13 @@ Consulte [configuração e fallback TURN](docs/call-relays.md) para implantaçã
 
   - O sistema tenta conexões diretas via candidatos locais (`host`) e reflexivos públicos (`srflx`) utilizando servidores STUN do Google e Twilio.
 
-  - Para redes que impedem conexão direta (como certos NATs e firewalls), é necessário configurar um servidor TURN autenticado. Isso vale tanto para entrar no espaço pelo canal de dados quanto para chamadas de áudio, vídeo e compartilhamento de tela. Não há relay anônimo habilitado por padrão.
+  - Para redes que impedem conexão direta (como certos NATs e firewalls), o aplicativo busca credenciais TURN temporárias em runtime nos endpoints configurados (`VITE_TURN_CREDENTIALS_URL` e `VITE_METERED_TURN_CREDENTIALS_URL`). Nenhuma credencial TURN estática é embutida no pacote do cliente e não há relay anônimo habilitado por padrão.
 
   - A entrada aguarda até 30 segundos pela conexão com o anfitrião, a partir do registro no servidor de sinalização. Falhas de transporte não promovem o visitante a anfitrião; a retomada automática continua disponível quando o servidor informa que o anfitrião está indisponível.
 
 
 
-Para habilitar o último fallback, Metered, configure as três variáveis abaixo no ambiente de build (ou em `.env.local` no desenvolvimento). Para os instaladores Windows e Android, cadastre secrets do GitHub Actions com esses mesmos nomes antes de gerar uma nova versão:
-
-
-
-| Variável | Valor |
-
-| --- | --- |
-
-| `VITE_TURN_URLS` | URLs do seu servidor separadas por vírgula, por exemplo `turn:relay.example.com:3478,turns:relay.example.com:443?transport=tcp` |
-
-| `VITE_TURN_USERNAME` | Usuário autorizado pelo servidor TURN |
-
-| `VITE_TURN_CREDENTIAL` | Credencial desse usuário |
-
-
-
-No Metered, use as credenciais TURN da sua conta e copie os endereços de **Get credential → Show ICE Servers Array**, mantendo as opções UDP, TCP e TLS fornecidas pelo painel. O hostname depende do plano e da região; não substitua pelo hostname de um exemplo. O STUN do Google e do Twilio continua disponível na configuração compartilhada do Lira. Essas credenciais TURN de cliente podem ser usadas diretamente pelo aplicativo; a chave administrativa do Metered não faz parte dessa configuração. Veja o [guia do Metered](https://www.metered.ca/docs/turn-server-service/quickstart/).
-
-
-
-O arquivo [`.env.example`](.env.example) contém as quatro rotas TURN do Metered usadas neste projeto, com usuário e senha vazios. Para configurar outro ambiente local:
+O arquivo [`.env.example`](.env.example) contém apenas os endereços públicos dos endpoints de credenciais temporárias. Para apontar para outro backend localmente:
 
 
 
@@ -483,17 +467,13 @@ O arquivo [`.env.example`](.env.example) contém as quatro rotas TURN do Metered
 
 
 
-2. Preencha `VITE_TURN_USERNAME` com o `username` da credencial TURN e `VITE_TURN_CREDENTIAL` com o valor de `credential` fornecido pelo Metered. Confira também os hostnames de `VITE_TURN_URLS` no painel.
+2. Ajuste `VITE_TURN_CREDENTIALS_URL` e `VITE_METERED_TURN_CREDENTIALS_URL` se estiver usando uma instância própria de `lira-signaling`.
 
 3. Reinicie o processo de desenvolvimento para carregar as variáveis. O arquivo `.env.local` já é ignorado pelo Git.
 
 
 
-Para gerar os instaladores pelo GitHub Actions, cadastre `VITE_TURN_URLS`, `VITE_TURN_USERNAME` e `VITE_TURN_CREDENTIAL` como secrets do repositório. Os workflows de Windows e Android recebem os três valores na etapa que gera o aplicativo. O modelo `.env.example` mantém as credenciais vazias para poder ser versionado.
-
-
-
-Sem esses valores, o aplicativo tenta P2P e Cloudflare. Se ambos estiverem indisponíveis, não haverá relay adicional. As configurações Metered são incorporadas ao aplicativo durante o build: use credenciais próprias para clientes, com limites de uso e rotação, e não coloque os valores no repositório. Alterar os secrets Metered exige gerar e distribuir novos instaladores.
+Sem esses endpoints disponíveis, o aplicativo tenta conexões diretas P2P via STUN. As chaves administrativas e segredos de emissão da Cloudflare e do Metered permanecem exclusivamente no servidor.
 
 
 

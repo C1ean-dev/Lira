@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createEphemeralIdentityForTests } from '../../crypto/identityStore'
 import { E2EESessionManager } from '../../crypto/sessionManager'
+import { signData } from '../../crypto/primitives'
 import { PeerManager } from '../../p2p/PeerManager'
+import { createRoomOwnerProof, hostTransferBytes } from '../../p2p/hostTransferAuth'
 import { RoomControlChannel } from '../../p2p/roomControl'
 import { useGameStore } from '../../store/useGameStore'
 import { useMapStore } from '../../store/useMapStore'
@@ -119,21 +121,36 @@ it('rejects guest ACL changes and derives lock authority from the assigned finge
   expect(connection.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'ROOM_LOCK_TOGGLE', roomControlProof: expect.any(Object) }))
 })
 
-it('accepts a transfer plan only when the current host signs it', async () => {
+it('requires creator authorization and an authenticated room-control envelope from the current host', async () => {
   const keys = await linked()
+  const creator = await createEphemeralIdentityForTests()
   const manager = new (PeerManager as any)()
   const connection = { peer: hostId, open: true, send: vi.fn() }
-  Object.assign(manager, { peer: { id: guestId }, roomCode: 'ROOM', connections: new Map([[hostId, connection]]) })
+  Object.assign(manager, { peer: { id: guestId }, roomCode: 'ROOM', connections: new Map([[hostId, connection]]),
+    localIdentity: keys.guestIdentity, expectedOwnerKeyFp: creator.fingerprint })
   const sender = new RoomControlChannel()
   sender.session = keys.hostSession
   manager.bindRoomControl(connection, keys.guestSession, keys.hostIdentity.fingerprint)
+  const proof = await createRoomOwnerProof('ROOM', creator)
+  const ownerAnnouncement: NetworkMessage<'HOST_TRANSFER'> = { type: 'HOST_TRANSFER', senderId: hostId, timestamp: 1,
+    payload: { ...proof, id: 'room-owner' } }
+  manager.handleNetworkMessage(await sender.sign('ROOM', hostId, guestId, keys.hostIdentity.privateKey, ownerAnnouncement), hostId)
+  await manager.e2eeInboundQueues.get(hostId)
+  expect(manager.roomOwnerProof).toEqual(proof)
+
+  const plan = { kind: 'proposal' as const, id: 'handoff', targetPeerId: guestId,
+    targetGameId: useGameStore.getState().localPlayer.gameId || guestId, hostFingerprint: keys.hostIdentity.fingerprint,
+    targetFingerprint: keys.guestIdentity.fingerprint, expiresAt: Date.now() + 15_000,
+    room: { roomName: 'Room', roomDescription: '', isPublic: false, maxPlayers: 12, color: '#000' } }
   const transfer: NetworkMessage = { type: 'HOST_TRANSFER', senderId: hostId, timestamp: 1,
-    payload: { kind: 'prepare', id: 'handoff', targetPeerId: 'next-host', targetGameId: 'next-host-game',
-      targetFingerprint: keys.guestIdentity.fingerprint } }
+    payload: { ...plan, kind: 'prepare', signature: await signData(creator.privateKey, hostTransferBytes('ROOM', plan)) } }
 
   manager.handleNetworkMessage(transfer, hostId)
   expect(manager.preparedHostTransfer).toBeNull()
   manager.handleNetworkMessage(await sender.sign('ROOM', hostId, guestId, keys.hostIdentity.privateKey, transfer), hostId)
   await manager.e2eeInboundQueues.get(hostId)
   expect(manager.preparedHostTransfer).toMatchObject({ id: 'handoff', targetFingerprint: keys.guestIdentity.fingerprint })
+  await manager.roomControlChannels.get(connection).outbound
+  expect(connection.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'HOST_TRANSFER',
+    roomControlProof: expect.any(Object), payload: expect.objectContaining({ kind: 'ready', id: 'handoff' }) }))
 })

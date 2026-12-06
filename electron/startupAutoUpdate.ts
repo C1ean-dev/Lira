@@ -6,6 +6,8 @@ import {
   getIncrementalStageDir,
   prepareIncrementalUpdate,
   readStagedIncrementalPlan,
+  restrictDirectoryPermissions,
+  UPDATE_MANIFEST_RELATIVE_NAME,
   type IncrementalStagePlan,
   type IncrementalStageResult,
 } from './incrementalUpdater'
@@ -103,6 +105,7 @@ export interface LaunchIncrementalApplierOptions {
   resourcesPath: string
   stageDir?: string
   targetVersion?: string
+  expectedManifestHash?: string
   waitPid?: number
   launchAfter: boolean
   silentBoot?: boolean
@@ -214,10 +217,16 @@ export async function launchIncrementalApplier(options: LaunchIncrementalApplier
   }
 
   let targetVersion = ''
+  let expectedPayloadManifestHash = ''
   if (!options.restoreBackup) {
-    const plan = await readStagedIncrementalPlan(stageDir, options.targetVersion)
+    const plan = await readStagedIncrementalPlan(stageDir, options.targetVersion, options.expectedManifestHash)
     if (!plan || path.resolve(plan.InstallDir).toLowerCase() !== installDir.toLowerCase()) return false
+    const manifestEntry = plan.StagedFiles.find(
+      file => file.Name.toLowerCase() === UPDATE_MANIFEST_RELATIVE_NAME.toLowerCase(),
+    )
+    if (!manifestEntry || !/^[A-F0-9]{64}$/i.test(manifestEntry.Hash)) return false
     targetVersion = plan.TargetVersion
+    expectedPayloadManifestHash = manifestEntry.Hash
   }
   if (!hasUpdaterScripts(options.resourcesPath)) return false
 
@@ -226,11 +235,20 @@ export async function launchIncrementalApplier(options: LaunchIncrementalApplier
   let stagedScriptsDir = path.join(stageDir, 'scripts')
   if (options.restoreBackup) {
     if (stageDir !== getIncrementalStageDir(installDir)) return false
-    await fsp.mkdir(stageDir, { recursive: true })
+    await fsp.mkdir(stageDir, { recursive: true, mode: 0o700 })
     if ((await fsp.lstat(stageDir)).isSymbolicLink()) return false
+    await restrictDirectoryPermissions(stageDir)
     stagedScriptsDir = await fsp.mkdtemp(path.join(stageDir, 'restore-'))
   } else {
-    await fsp.mkdir(stagedScriptsDir, { recursive: true })
+    await restrictDirectoryPermissions(stageDir)
+    try {
+      const existingScripts = await fsp.lstat(stagedScriptsDir)
+      if (existingScripts.isSymbolicLink()) return false
+      await fsp.rm(stagedScriptsDir, { recursive: true, force: true })
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') return false
+    }
+    await fsp.mkdir(stagedScriptsDir, { mode: 0o700 })
   }
   for (const name of UPDATER_SCRIPTS) {
     await fsp.copyFile(path.join(srcScriptsDir, name), path.join(stagedScriptsDir, name))
@@ -252,7 +270,7 @@ export async function launchIncrementalApplier(options: LaunchIncrementalApplier
     stageDir,
   ]
   if (options.restoreBackup) psArgs.push('-RestoreBackup')
-  else psArgs.push('-TargetVersion', targetVersion)
+  else psArgs.push('-TargetVersion', targetVersion, '-ExpectedManifestHash', expectedPayloadManifestHash)
   if (options.waitPid && options.waitPid > 0) {
     psArgs.push('-WaitPid', String(options.waitPid))
   }
@@ -412,6 +430,7 @@ export async function runStartupUpdateRoutine(deps: StartupUpdateDeps): Promise<
       resourcesPath: deps.resourcesPath,
       stageDir: stageResult.stageDir,
       targetVersion: stageResult.plan.TargetVersion,
+      ...(stageResult.manifestHash ? { expectedManifestHash: stageResult.manifestHash } : {}),
       waitPid: deps.pid,
       launchAfter,
       silentBoot: !launchAfter,
@@ -432,6 +451,11 @@ export async function runStartupUpdateRoutine(deps: StartupUpdateDeps): Promise<
     log('Incremental applier could not be launched.')
   } else {
     log(`Incremental staging skipped/failed: ${stageResult.reason}`)
+    if (!stageResult.fallbackToFull) {
+      return shouldOpen()
+        ? { action: 'open-app', reason: 'incremental-rejected' }
+        : { action: 'exit-silent', reason: 'incremental-rejected' }
+    }
   }
 
   // Fallback when incremental is unavailable or too large (e.g., Electron upgrade).

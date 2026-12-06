@@ -98,7 +98,7 @@ const shortTrackId = (id: string | undefined): string | null => {
 }
 
 export const SHARED_RTC_CONFIG: RTCConfiguration = {
-  iceServers: buildIceServers({}),
+  iceServers: buildIceServers(),
   iceTransportPolicy: 'all',
   bundlePolicy: 'max-bundle',
   rtcpMuxPolicy: 'require',
