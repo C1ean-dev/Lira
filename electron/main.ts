@@ -57,6 +57,7 @@ import { resolveSpotifyDjIconPath } from './spotifyDjIcon'
 import { createThrottledProgressEmitter, createUpdateDownloadGate, singleFlightDownload } from './updateDownload'
 import { checkCachedUpdate } from '../src/services/updateCheck'
 import { downloadUpdateFile, updateDownloadErrorMessage } from './updateFileDownload'
+import { pinnedUpdateFetch } from './updateTlsPinning'
 import { authenticateWindowsInstaller } from './windowsUpdateSignature'
 import {
   fetchWindowsUpdateMetadata,
@@ -1044,7 +1045,7 @@ type VerifiedWindowsRelease = WindowsRelease & { signedRelease: Buffer; manifest
 let verifiedWindowsRelease: VerifiedWindowsRelease | null = null
 
 async function checkWindowsUpdate(timeout?: number): Promise<WindowsRelease> {
-  const info = await checkCachedUpdate(app.getVersion() || '1.0.0', 'windows', fetch, {
+  const info = await checkCachedUpdate(app.getVersion() || '1.0.0', 'windows', pinnedUpdateFetch, {
     verifiedGitHubAsset: true, githubTimeoutMs: timeout,
   })
   if (info.checkFailed) return info

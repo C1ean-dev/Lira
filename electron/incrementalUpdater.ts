@@ -10,7 +10,9 @@ import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { GITHUB_REPO } from '../src/services/updateCheck'
+import { allowIncrementalReleaseUrl } from './securityPolicy'
 import type { UpdateDownloadGate } from './updateDownload'
+import { getPinnedHttpsRequestOptions, isTlsPinningError, type TlsPinningConfig } from './updateTlsPinning'
 import {
   MAX_WINDOWS_UPDATE_SIGNATURE_BYTES,
   sha256,
@@ -193,6 +195,7 @@ export interface IncrementalStageOptions {
   delay?: (ms: number) => Promise<void>
   pauseGate?: UpdateDownloadGate
   signedRelease?: Buffer
+  tlsPinning?: TlsPinningConfig
 }
 
 type RequestFailure = Error & { code?: string; status?: number }
@@ -456,26 +459,36 @@ export function planByteRanges(
   return windows
 }
 
+type IncrementalNetworkOptions = {
+  allowUrl?: (url: URL, isRedirect: boolean) => boolean
+  tlsPinning?: TlsPinningConfig
+}
+
 async function openHttpResponse(
   url: string,
   headers: Record<string, string>,
   timeoutMs: number,
   redirects = 0,
   pauseGate?: UpdateDownloadGate,
+  netOptions?: IncrementalNetworkOptions,
 ): Promise<IncomingMessage> {
   if (redirects > 10) throw makeFailure('Too many redirects', 'UPDATE_REDIRECTS')
   const target = new URL(url)
   if (target.protocol !== 'http:' && target.protocol !== 'https:') {
     throw makeFailure('Invalid update URL protocol', 'UPDATE_URL')
   }
+  if (netOptions?.allowUrl && !netOptions.allowUrl(target, redirects > 0)) {
+    throw makeFailure('Untrusted incremental update URL', 'UPDATE_URL')
+  }
   let cleanupGate: (() => void) | undefined
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
     let received: IncomingMessage | undefined
     let settled = false
     const client = target.protocol === 'https:' ? https : http
+    const tlsOptions = target.protocol === 'https:' ? getPinnedHttpsRequestOptions(netOptions?.tlsPinning) : {}
     const req = client.get(
       target,
-      { headers: { 'User-Agent': 'lira-incremental-updater', ...headers } },
+      { headers: { 'User-Agent': 'lira-incremental-updater', ...headers }, ...tlsOptions },
       res => {
         received = res
         settled = true
@@ -508,12 +521,20 @@ async function openHttpResponse(
     cleanupGate?.()
     cleanupGate = undefined
     response.resume()
-    return openHttpResponse(new URL(response.headers.location, url).toString(), headers, timeoutMs, redirects + 1, pauseGate)
+    return openHttpResponse(
+      new URL(response.headers.location, url).toString(),
+      headers,
+      timeoutMs,
+      redirects + 1,
+      pauseGate,
+      netOptions,
+    )
   }
   return response
 }
 
 function isTemporaryError(error: RequestFailure): boolean {
+  if (isTlsPinningError(error)) return false
   return (
     [408, 429, 500, 502, 503, 504].includes(error.status || 0) ||
     [
@@ -553,10 +574,11 @@ async function fetchBuffer(
   delay: (ms: number) => Promise<void>,
   maxBytes: number,
   pauseGate?: UpdateDownloadGate,
+  netOptions?: IncrementalNetworkOptions,
 ): Promise<Buffer> {
   return withRetries(async () => {
     await pauseGate?.waitIfPaused()
-    const res = await openHttpResponse(url, { Accept: 'application/octet-stream' }, timeoutMs, 0, pauseGate)
+    const res = await openHttpResponse(url, { Accept: 'application/octet-stream' }, timeoutMs, 0, pauseGate, netOptions)
     const status = res.statusCode || 0
     if (status !== 200) {
       res.resume()
@@ -582,8 +604,12 @@ async function fetchBuffer(
 }
 
 export async function fetchWindowsUpdateMetadata(options: Pick<IncrementalStageOptions,
-  'targetVersion' | 'releaseBaseUrl' | 'timeoutMs' | 'attempts' | 'delay' | 'pauseGate'>) {
+  'targetVersion' | 'releaseBaseUrl' | 'timeoutMs' | 'attempts' | 'delay' | 'pauseGate' | 'tlsPinning'>) {
   const baseUrl = (options.releaseBaseUrl || getIncrementalReleaseBaseUrl(options.targetVersion)).replace(/\/+$/, '')
+  const netOptions: IncrementalNetworkOptions = {
+    allowUrl: options.releaseBaseUrl ? undefined : allowIncrementalReleaseUrl,
+    tlsPinning: options.tlsPinning,
+  }
   const envelope = await fetchBuffer(
     `${baseUrl}/${WINDOWS_UPDATE_SIGNATURE_NAME}`,
     options.timeoutMs || 45_000,
@@ -591,6 +617,7 @@ export async function fetchWindowsUpdateMetadata(options: Pick<IncrementalStageO
     options.delay || (ms => new Promise(resolve => setTimeout(resolve, ms))),
     MAX_WINDOWS_UPDATE_SIGNATURE_BYTES,
     options.pauseGate,
+    netOptions,
   )
   return { envelope, metadata: verifyWindowsUpdateSignature(envelope, options.targetVersion) }
 }
@@ -626,6 +653,7 @@ async function downloadWindowRange(
   delay: (ms: number) => Promise<void>,
   onBytes: (delta: number) => void,
   pauseGate?: UpdateDownloadGate,
+  netOptions?: IncrementalNetworkOptions,
 ): Promise<void> {
   const expectedWindowBytes = window.end - window.start + 1
 
@@ -641,6 +669,7 @@ async function downloadWindowRange(
         timeoutMs,
         0,
         pauseGate,
+        netOptions,
       )
       const status = res.statusCode || 0
       if (status !== 206) {
@@ -705,6 +734,7 @@ async function downloadWindowRange(
       timeoutMs,
       0,
       pauseGate,
+      netOptions,
     )
     const status = res.statusCode || 0
     if (status !== 206) {
@@ -1196,6 +1226,10 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
 
   const baseUrl = (options.releaseBaseUrl || getIncrementalReleaseBaseUrl(options.targetVersion)).replace(/\/+$/, '')
   const manifestUrl = `${baseUrl}/${INCREMENTAL_MANIFEST_NAME}`
+  const netOptions: IncrementalNetworkOptions = {
+    allowUrl: options.releaseBaseUrl ? undefined : allowIncrementalReleaseUrl,
+    tlsPinning: options.tlsPinning,
+  }
 
   let manifest: IncrementalManifest
   let envelope: Buffer
@@ -1208,7 +1242,7 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
       : await fetchWindowsUpdateMetadata(options)
     envelope = signed.envelope
     manifestHash = signed.metadata.IncrementalManifestSha256
-    compressed = await fetchBuffer(manifestUrl, timeoutMs, attempts, delay, MAX_COMPRESSED_MANIFEST_BYTES, pauseGate)
+    compressed = await fetchBuffer(manifestUrl, timeoutMs, attempts, delay, MAX_COMPRESSED_MANIFEST_BYTES, pauseGate, netOptions)
     manifest = await readAuthenticatedManifest(compressed, manifestHash, options.targetVersion)
   } catch (error) {
     const err = error as RequestFailure
@@ -1431,7 +1465,7 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
       await downloadWindowRange(packUrl, window, timeoutMs, attempts, delay, delta => {
         downloadedBytes += delta
         emitDownloadProgress()
-      }, pauseGate)
+      }, pauseGate, netOptions)
     }
 
     for (const emptyFile of zeroByteExternalFiles) {
