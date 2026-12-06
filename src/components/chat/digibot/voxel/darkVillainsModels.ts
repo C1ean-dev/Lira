@@ -635,3 +635,214 @@ export function createDiaboromonVoxelRig() {
     }
   )
 }
+
+export function createKeramonVoxelRig() {
+  const size = 0.095
+  const slate = '#514960'
+  const cyber = '#7C6D88'
+  const dark = '#32283E'
+  const crimson = '#AB465E'
+  const core = '#E8BD60'
+  const torso = ellipsoid(new VoxelGrid(), [0, 1.4, -0.2], [3.3, 3.0, 2.7], slate)
+  ellipsoid(torso, [0, 0.6, 1.3], [2.5, 1.9, 1.8], cyber)
+  const head = ellipsoid(new VoxelGrid(), [0, 1.8, 0.2], [4.1, 3.8, 3.6], '#5B5069')
+  ellipsoid(head, [0, 0.1, 2.0], [2.8, 1.5, 2.0], '#44384D')
+  for (const side of [-1, 1]) {
+    // Chifres longos curvados para trás
+    voxelLine(head, [side * 2.4, 3.2, -0.4], [side * 4.2, 6.2, -2.2], slate, 0.95)
+    voxelLine(head, [side * 4.2, 6.2, -2.2], [side * 4.6, 7.6, -3.4], cyber, 0.7)
+    // Olhos dourados com núcleo vermelho
+    head.box(side, 1.8, 3.2, side * 2, 2.8, 3.8, dark)
+      .set(side * 1.4, 2.4, 4.0, core).set(side * 1.4, 2.4, 4.1, crimson)
+  }
+  // Sorriso largo de dentes pontiagudos
+  head.box(-2, -0.6, 3.6, 2, -0.1, 3.9, '#C8AFA8')
+  for (let tooth = -2; tooth <= 2; tooth++) {
+    head.set(tooth * 0.95, -1.2, 3.8, tooth % 2 === 0 ? '#E9E2D8' : crimson)
+  }
+  const arm = (side: number) => {
+    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 2.2, -4.2, 0.6], cyber, 1.05)
+    voxelLine(grid, [side * 2.2, -4.2, 0.6], [side * 3.2, -7.2, 1.2], slate, 0.9)
+    ellipsoid(grid, [side * 3.2, -7.2, 1.2], [1.9, 1.8, 1.3], crimson)
+    for (let digit = -1; digit <= 1; digit++) {
+      const x = side * 3.2 + digit * 1.2
+      voxelLine(grid, [x, -8.2, 1.8], [x + side * 0.8, -10.2, 2.8], '#9D809F')
+      grid.set(x + side * 0.8, -10.2, 3.6, core)
+    }
+    return grid
+  }
+  const leg = () => voxelLine(new VoxelGrid(), [0, 0, 0], [0, -3.2, 0.2], cyber, 1.1)
+    .box(-1, -4.2, -0.6, 1, -3.2, 1.2, slate).set(0, -4.2, 1.8, '#C8AFA8')
+
+  return createVoxelBipedRig(
+    (body, add) => {
+      const t = add(body, [0, 4.4, 0], torso)
+      const h = add(t, [0, 4.6, 0.2], head)
+      const jaw = add(h, [0, -0.4, 1.2], new VoxelGrid().box(-2, 0, 0, 2, 0, 2.4, crimson))
+      return {
+        torso: t,
+        head: h,
+        jaw,
+        arms: [named(add(t, [3.6, 3.4, 0.2], arm(1)), 'long-arms'), add(t, [-3.6, 3.4, 0.2], arm(-1))],
+        legs: [add(body, [1.9, 4.4, 0], leg()), add(body, [-1.9, 4.4, 0], leg())],
+      }
+    },
+    {
+      voxelSize: size,
+      mouth: [0, 0.1, 6.4],
+      chest: [0, 5.6, 7.4],
+      grip: [0, 2.2, 7.0],
+      special: createVoxelBipedProjectile({
+        grid: new VoxelGrid().box(-1, -1, -2, 1, 1, 2, '#EC4899').set(0, 0, 3, '#FFFFFF'),
+        size,
+        colors: ['#FFFFFF', '#F472B6', '#DC2626'],
+        joint: 'torso',
+        origins: [[0, 0.44, 0.52]],
+        range: 0.9,
+        spin: 4,
+      }),
+    }
+  )
+}
+
+export function createChrysalimonVoxelRig() {
+  const size = 0.082
+  const slate = '#514960'
+  const cyber = '#7C6D88'
+  const dark = '#32283E'
+  const crimson = '#AB465E'
+  const core = '#E8BD60'
+  // Casulo: corpo ovóide com anéis de segmentação e núcleo no peito
+  const torso = ellipsoid(new VoxelGrid(), [0, 4.6, -0.4], [3.9, 5.4, 3.2], slate)
+  ellipsoid(torso, [0, 6.4, 1.0], [3.8, 3.4, 2.8], cyber)
+  for (const ringY of [1.6, 4.0, 6.6, 8.8]) {
+    voxelRing(torso, [0, ringY, 0.2], [4.05 - Math.abs(ringY - 5.2) * 0.12, 3.3 - Math.abs(ringY - 5.2) * 0.1], '#44384D')
+  }
+  voxelRing(torso, [0, 6.2, 3.8], [1.9, 1.9], '#AF935B')
+  torso.box(-1, 5.2, 4.2, 1, 7.2, 4.6, dark).set(0, 6.2, 4.8, crimson).set(0, 6.2, 5.4, core)
+  // Rosto embutido no topo do casulo
+  const head = ellipsoid(new VoxelGrid(), [0, 1.6, 0.4], [3.3, 3.2, 3.2], '#5B5069')
+  ellipsoid(head, [0, 0.2, 2.0], [2.3, 1.3, 1.9], '#44384D')
+  for (const side of [-1, 1]) {
+    voxelLine(head, [side * 2, 2.8, -0.4], [side * 4.4, 5.4, -2.4], cyber, 0.9)
+    head.box(side, 1.4, 3.0, side * 2, 2.4, 3.6, dark)
+      .set(side * 1.4, 2.0, 3.8, core).set(side * 1.4, 2.0, 3.9, crimson)
+      .set(side, 0.2, 3.6, '#C8AFA8')
+  }
+  const arm = (side: number) => {
+    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 2.4, -4.4, 0.6], cyber, 1.25)
+    voxelLine(grid, [side * 2.4, -4.4, 0.6], [side * 4.2, -8.8, 1.6], slate, 1.05)
+    ellipsoid(grid, [side * 4.2, -8.8, 1.6], [2.2, 2.1, 1.5], crimson)
+    for (let digit = -1; digit <= 1; digit++) {
+      const x = side * 4.2 + digit * 1.4
+      voxelLine(grid, [x, -9.8, 2.2], [x + side, -12.6, 3.4], '#9D809F')
+      grid.set(x + side, -12.6, 4.2, core)
+    }
+    return grid
+  }
+  // Cabos nas costas, como os da linha Diaboromon
+  const cable = (side: number) => {
+    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 2.6, 2.8, -3.6], dark, 0.8)
+    voxelLine(grid, [side * 2.6, 2.8, -3.6], [side * 3.4, 5.2, -5.4], cyber, 0.65)
+    grid.set(side * 3.4, 5.6, -5.8, core)
+    return grid
+  }
+  const leg = () => voxelLine(new VoxelGrid(), [0, 0, 0], [0, -4.4, 0.2], cyber, 1.2)
+    .box(-1, -5.4, -0.8, 1, -4.4, 1.2, slate).set(0, -5.4, 1.8, '#AD7894')
+
+  return createVoxelBipedRig(
+    (body, add) => {
+      const t = add(body, [0, 5.6, 0], torso)
+      const h = add(t, [0, 9.4, 0.4], head)
+      const jaw = add(h, [0, 0.1, 1.2], new VoxelGrid().box(-1.4, 0, 0, 1.4, 0, 2.6, crimson))
+      return {
+        torso: t,
+        head: h,
+        jaw,
+        arms: [named(add(t, [4.2, 7.2, 0.2], arm(1)), 'chrysalis-claws'), add(t, [-4.2, 7.2, 0.2], arm(-1))],
+        legs: [add(body, [2.1, 5.6, 0], leg()), add(body, [-2.1, 5.6, 0], leg())],
+        wings: [named(add(t, [2.4, 8.4, -2.2], cable(1)), 'back-cables'), add(t, [-2.4, 8.4, -2.2], cable(-1))],
+      }
+    },
+    {
+      voxelSize: size,
+      mouth: [0, 0.2, 7.2],
+      chest: [0, 11.8, 8.6],
+      grip: [0, 3.6, 8.2],
+      special: createVoxelBipedProjectile({
+        grid: new VoxelGrid().box(-2, -2, -2, 2, 2, 2, '#EC4899').box(-1, -1, 2, 1, 1, 4, '#FFFFFF'),
+        size,
+        colors: ['#FFFFFF', '#F472B6', '#DC2626'],
+        joint: 'torso',
+        origins: [[0, 0.52, 0.56]],
+        range: 0.94,
+        spin: 4,
+      }),
+    }
+  )
+}
+
+export function createInfermonVoxelRig() {
+  const size = 0.078
+  const slate = '#514960'
+  const cyber = '#7C6D88'
+  const dark = '#32283E'
+  const crimson = '#AB465E'
+  const core = '#E8BD60'
+  // Abdômen de aranha com núcleo no dorso
+  const torso = ellipsoid(new VoxelGrid(), [0, 3.4, -1.6], [4.4, 4.2, 5.2], slate)
+  ellipsoid(torso, [0, 4.8, 0.4], [3.9, 3.2, 4.0], cyber)
+  voxelRing(torso, [0, 5.6, 3.6], [1.8, 1.8], '#AF935B')
+  torso.box(-1, 4.6, 4.0, 1, 6.6, 4.4, dark).set(0, 5.6, 4.6, crimson).set(0, 5.6, 5.2, core)
+  // Cabeça com capacete e chifres, como a do Diaboromon
+  const head = ellipsoid(new VoxelGrid(), [0, 1.8, 0.2], [3.5, 3.5, 3.4], '#5B5069')
+  ellipsoid(head, [0, 0.3, 2.0], [2.4, 1.4, 2.0], '#44384D')
+  for (const side of [-1, 1]) {
+    voxelLine(head, [side * 2, 3.0, -0.4], [side * 4.8, 6.6, -2.8], cyber, 0.95)
+    head.box(side, 1.2, 3.1, side * 2, 2.2, 3.7, dark)
+      .set(side * 1.4, 1.8, 3.9, core).set(side * 1.4, 1.8, 4.0, crimson)
+      .set(side, 0.1, 3.7, '#C8AFA8')
+  }
+  // Perna de aranha articulada com garra (frente/trás reusam o mesmo molde)
+  const spiderLeg = (side: number) => {
+    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 4.4, 2.6, 0], cyber, 1.15)
+    voxelLine(grid, [side * 4.4, 2.6, 0], [side * 7.0, -5.6, 0.8], slate, 0.95)
+    ellipsoid(grid, [side * 7.0, -5.6, 0.8], [1.7, 1.6, 1.3], crimson)
+    voxelLine(grid, [side * 7.0, -6.6, 1.4], [side * 7.6, -8.6, 2.6], '#9D809F')
+    grid.set(side * 7.6, -8.6, 3.4, core)
+    return grid
+  }
+
+  return createVoxelBipedRig(
+    (body, add) => {
+      const t = add(body, [0, 8.6, -0.6], torso)
+      const h = add(t, [0, 5.8, 3.2], head)
+      const jaw = add(h, [0, 0.1, 1.2], new VoxelGrid().box(-1.4, 0, 0, 1.4, 0, 2.6, crimson))
+      // Par extra de pernas no meio do abdômen (Infermon tem seis)
+      named(add(t, [3.8, 1.4, -0.8], spiderLeg(1)), 'middle-legs')
+      add(t, [-3.8, 1.4, -0.8], spiderLeg(-1))
+      return {
+        torso: t,
+        head: h,
+        jaw,
+        arms: [named(add(t, [3.6, 3.2, 2.4], spiderLeg(1)), 'front-legs'), add(t, [-3.6, 3.2, 2.4], spiderLeg(-1))],
+        legs: [add(body, [3.4, 8.6, -4.4], spiderLeg(1)), add(body, [-3.4, 8.6, -4.4], spiderLeg(-1))],
+      }
+    },
+    {
+      voxelSize: size,
+      mouth: [0, 0.2, 7.6],
+      chest: [0, 11.4, 8.8],
+      grip: [0, 3.8, 8.4],
+      special: createVoxelBipedProjectile({
+        grid: new VoxelGrid().box(-2, -2, -2, 2, 2, 2, '#EC4899').box(-1, -1, 2, 1, 1, 4, '#FFFFFF'),
+        size,
+        colors: ['#FFFFFF', '#F472B6', '#DC2626'],
+        joint: 'torso',
+        origins: [[0, 0.5, 0.6]],
+        range: 0.98,
+        spin: 4,
+      }),
+    }
+  )
+}

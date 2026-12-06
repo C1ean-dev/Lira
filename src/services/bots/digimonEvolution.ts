@@ -36,15 +36,38 @@ export interface FoodItemEffect {
   bondDelta: number
 }
 
+/**
+ * Efeito de uso de um consumível/ferramenta da loja (aplicado via `/catalyst <id>`
+ * no parceiro selecionado). Campos ausentes não fazem nada.
+ */
+export interface ShopConsumableEffect {
+  /** XP instantâneo (pode subir de nível e evoluir). */
+  xp?: number
+  bondDelta?: number
+  stressDelta?: number
+  careMistakesDelta?: number
+  /** Cargas extras de `/train`. */
+  trainingCharges?: number
+  /** Limpa o travamento de recuperação (`restingUntil`) do parceiro. */
+  clearRest?: boolean
+  /** Sorteia novamente os IVs do parceiro. */
+  rerollIvs?: boolean
+  /** Espaços permanentes de parceiro no Digivice. */
+  partnerSlots?: number
+}
+
 export interface DigibotShopItem {
   id: string
   name: string
   aliases: string[]
   price: number
-  kind: 'egg' | 'catalyst' | 'consumable' | 'food'
+  kind: 'egg' | 'catalyst' | 'consumable' | 'food' | 'tool'
   description: string
   emotionBoost?: Partial<Record<DigimonEmotion, number>>
   foodEffect?: FoodItemEffect
+  useEffect?: ShopConsumableEffect
+  /** Texto de ajuda exibido quando o item não tem efeito direto de uso (ex.: Rede de Captura). */
+  useHint?: string
 }
 
 export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
@@ -63,6 +86,14 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     price: 180,
     kind: 'egg',
     description: 'Choca um Digimon Rookie (Lv. 5) aleatório pronto para iniciar sua teia evolutiva (use /hatch).',
+  },
+  {
+    id: 'digitama_champion',
+    name: 'DigiTama Campeão',
+    aliases: ['ovo campeao', 'ovo champion', 'champion', 'campeao'],
+    price: 350,
+    kind: 'egg',
+    description: 'Choca um Digimon Champion (Lv. 30) aleatório para pular direto ao meio da teia evolutiva (use /hatch).',
   },
   {
     id: 'digi_egg_hope',
@@ -113,7 +144,7 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     id: 'dark_chip',
     name: 'Chip Sombrio',
     aliases: ['chip sombrio', 'sombrio', 'dark', 'virus'],
-    price: 100,
+    price: 60,
     kind: 'catalyst',
     description: 'Força Dark Digivolution sem depender de erros de cuidado (+20 Sombra).',
     emotionBoost: { shadow: 20 },
@@ -131,9 +162,10 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     id: 'calm_berry',
     name: 'Fruta Digital Serena',
     aliases: ['fruta', 'serena', 'berry', 'calm', 'descanso'],
-    price: 45,
+    price: 70,
     kind: 'consumable',
     description: 'Zera o Estresse, concede +10 Vínculo e recupera 1 Erro de Cuidado.',
+    useEffect: { stressDelta: -100, bondDelta: 10, careMistakesDelta: -1 },
   },
   {
     id: 'food_light',
@@ -175,6 +207,70 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     emotionBoost: { shadow: 10 },
     foodEffect: { emotion: 'shadow', emotionGain: 10, stat: 'spe', statGain: 1, stressDelta: -15, bondDelta: 5 },
   },
+  {
+    id: 'capture_net',
+    name: 'Rede de Captura',
+    aliases: ['rede', 'captura', 'capture', 'rede captura', 'net'],
+    price: 150,
+    kind: 'tool',
+    description: 'Ao vencer uma anomalia com uma Rede na mochila, capture o Digimon selvagem derrotado (1 uso).',
+    useHint:
+      'A Rede de Captura é usada ao vencer uma anomalia: se houver uma na mochila e espaço no Digivice, use /capture para capturar o Digimon derrotado.',
+  },
+  {
+    id: 'repair_kit',
+    name: 'Kit de Reparo',
+    aliases: ['kit', 'reparo', 'repair', 'kit reparo', 'cura'],
+    price: 60,
+    kind: 'tool',
+    description: 'Limpa imediatamente a recuperação do parceiro (5 min) e reduz -30 de Estresse.',
+    useEffect: { clearRest: true, stressDelta: -30 },
+  },
+  {
+    id: 'xp_dice',
+    name: 'Dados de Experiência',
+    aliases: ['dados xp', 'xp', 'dados experiencia', 'experiencia', 'dice'],
+    price: 50,
+    kind: 'tool',
+    description: 'Concede +50 XP instantâneos ao parceiro selecionado.',
+    useEffect: { xp: 50 },
+  },
+  {
+    id: 'toy_digital',
+    name: 'Brinquedo Digital',
+    aliases: ['brinquedo', 'toy', 'brinquedo digital'],
+    price: 25,
+    kind: 'tool',
+    description: 'Brinquedo que diverte o parceiro: +15 Vínculo, sem estresse.',
+    useEffect: { bondDelta: 15 },
+  },
+  {
+    id: 'training_supplement',
+    name: 'Suplemento de Treino',
+    aliases: ['suplemento', 'treino', 'suplemento treino', 'carga'],
+    price: 40,
+    kind: 'tool',
+    description: 'Suplemento energético: +1 carga de treino (/train) para o parceiro selecionado.',
+    useEffect: { trainingCharges: 1 },
+  },
+  {
+    id: 'digivice_expansion',
+    name: 'Expansão de Digivice',
+    aliases: ['expansao', 'expansao digivice', 'slot', 'espaco', 'expansion'],
+    price: 500,
+    kind: 'tool',
+    description: 'Expansão permanente do Digivice: +1 espaço de parceiro (máx. 8 no total).',
+    useEffect: { partnerSlots: 1 },
+  },
+  {
+    id: 'iv_dice',
+    name: 'Dados de IV',
+    aliases: ['dados iv', 'iv', 'reroll', 'dados de iv'],
+    price: 200,
+    kind: 'tool',
+    description: 'Rola novamente os IVs do parceiro selecionado (sorte pura, sem volta).',
+    useEffect: { rerollIvs: true },
+  },
 ]
 
 export const DIGIBOT_FOOD_ITEMS: readonly DigibotShopItem[] = DIGIBOT_SHOP_ITEMS.filter(
@@ -199,6 +295,12 @@ export const DIGIBOT_SHOP_CATEGORIES = [
     name: 'Comidas',
     description: 'Cuide do seu Digimon com comidas que reduzem o estresse, fortalecem o vínculo ou melhoram atributos.',
     items: DIGIBOT_SHOP_ITEMS.filter((item) => item.kind === 'food' || item.kind === 'consumable'),
+  },
+  {
+    id: 'ferramentas',
+    name: 'Ferramentas',
+    description: 'Itens úteis para batalhas, treino e expansão do Digivice.',
+    items: DIGIBOT_SHOP_ITEMS.filter((item) => item.kind === 'tool'),
   },
 ] as const
 
@@ -269,7 +371,7 @@ export function pickAnomalyDropItem(rarity: DigimonRarity, rng: () => number = M
   const dropChance = rarity === 'rare' || rarity === 'mega' ? 0.35 : 0.18
   if (rng() >= dropChance) return null
   const pool = DIGIBOT_SHOP_ITEMS.filter(
-    (item) => item.kind !== 'egg' && (item.id !== 'omega_crest' || rarity === 'mega')
+    (item) => item.kind !== 'egg' && item.kind !== 'tool' && (item.id !== 'omega_crest' || rarity === 'mega')
   )
   if (!pool.length) return null
   const idx = Math.min(pool.length - 1, Math.floor(rng() * pool.length))

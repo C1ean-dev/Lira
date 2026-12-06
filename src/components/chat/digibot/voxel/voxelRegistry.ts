@@ -36,10 +36,13 @@ import {
 } from './gabumonBranchQuadrupeds'
 import {
   createApocalymonVoxelRig,
+  createChrysalimonVoxelRig,
   createDemiDevimonVoxelRig,
   createDevimonVoxelRig,
   createDiaboromonVoxelRig,
   createEtemonVoxelRig,
+  createInfermonVoxelRig,
+  createKeramonVoxelRig,
   createMetalEtemonVoxelRig,
   createMyotismonVoxelRig,
   createPiedmonVoxelRig,
@@ -331,6 +334,9 @@ const VOXEL_RIG_BUILDERS: Record<string, () => VoxelRigController> = {
   Pinochimon: createPuppetmonVoxelRig,
   Apocalymon: createApocalymonVoxelRig,
   Diablomon: createDiaboromonVoxelRig,
+  Keramon: createKeramonVoxelRig,
+  Chrysalimon: createChrysalimonVoxelRig,
+  Infermon: createInfermonVoxelRig,
   DORUmon: createDorumonVoxelRig,
   Alphamon: createAlphamonVoxelRig,
   Hackmon: createHackmonVoxelRig,

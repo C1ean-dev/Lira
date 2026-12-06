@@ -4,8 +4,25 @@ import {
   processDigibotCallTick,
   processDigibotMessage,
 } from '../../services/bots/digimonEngine'
-import { getDigibotProfileState, resetDigibotProfileState } from '../../services/bots/digimonStore'
-import { getDigimonSpeciesById, getEvolutionRoutes } from '../../services/bots/digimonCatalog'
+import {
+  getDigibotProfileState,
+  resetDigibotProfileState,
+  type CaughtDigimon,
+} from '../../services/bots/digimonStore'
+import {
+  CHAMPION_SPECIES_IDS,
+  DIGIMON_SPECIES,
+  ROOKIE_SPECIES_IDS,
+  getDigimonSpeciesById,
+  getEvolutionRoutes,
+} from '../../services/bots/digimonCatalog'
+import {
+  DIGIBOT_SHOP_CATEGORIES,
+  DIGIBOT_SHOP_ITEMS,
+  getShopItemById,
+  pickAnomalyDropItem,
+  pickNextEvolution,
+} from '../../services/bots/digimonEvolution'
 import { DIGIBOT_CHANNEL_ID } from '../../utils/roomChannels'
 
 describe('Digimon branching evolution web, emotions, overtraining, catalysts & micro-events', () => {
@@ -492,5 +509,222 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     expect(repick[0].content).toContain('já resgatou seu parceiro inicial')
     expect(tamer.digimons).toHaveLength(0)
     expect(tamer.bits).toBe(100)
+  })
+
+  it('lists the new shop tools with approved prices and keeps tools/eggs out of anomaly drops', () => {
+    expect(getShopItemById('capture_net')).toMatchObject({ price: 150, kind: 'tool' })
+    expect(getShopItemById('repair_kit')).toMatchObject({ price: 60, kind: 'tool' })
+    expect(getShopItemById('digitama_champion')).toMatchObject({ price: 350, kind: 'egg' })
+    expect(getShopItemById('xp_dice')).toMatchObject({ price: 50, kind: 'tool' })
+    expect(getShopItemById('toy_digital')).toMatchObject({ price: 25, kind: 'tool' })
+    expect(getShopItemById('training_supplement')).toMatchObject({ price: 40, kind: 'tool' })
+    expect(getShopItemById('digivice_expansion')).toMatchObject({ price: 500, kind: 'tool' })
+    expect(getShopItemById('iv_dice')).toMatchObject({ price: 200, kind: 'tool' })
+    // Ajustes de preço aprovados
+    expect(getShopItemById('calm_berry')).toMatchObject({ price: 70, kind: 'consumable' })
+    expect(getShopItemById('dark_chip')).toMatchObject({ price: 60, kind: 'catalyst' })
+
+    const toolsCategory = DIGIBOT_SHOP_CATEGORIES.find((c) => c.id === 'ferramentas')
+    expect(toolsCategory?.name).toBe('Ferramentas')
+    expect(toolsCategory?.items.map((i) => i.id)).toEqual([
+      'capture_net',
+      'repair_kit',
+      'xp_dice',
+      'toy_digital',
+      'training_supplement',
+      'digivice_expansion',
+      'iv_dice',
+    ])
+    // Ovo Campeão entra na categoria DigiTama
+    expect(DIGIBOT_SHOP_CATEGORIES.find((c) => c.id === 'digitama')?.items.map((i) => i.id)).toContain(
+      'digitama_champion'
+    )
+
+    // Pool de Champion para o DigiTama Campeão: 44 espécies Champion do catálogo
+    expect(CHAMPION_SPECIES_IDS).toHaveLength(44)
+    expect(CHAMPION_SPECIES_IDS.every((id) => getDigimonSpeciesById(id)?.stage === 'Champion')).toBe(true)
+
+    // Drops de anomalia nunca são ovos nem ferramentas (propriedade sobre muitas rolagens)
+    let seed = 42
+    const rng = () => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31
+      return seed / 2 ** 31
+    }
+    const droppedKinds = new Set<string>()
+    for (let i = 0; i < 500; i++) {
+      const drop = pickAnomalyDropItem('mega', rng)
+      if (drop) droppedKinds.add(drop.kind)
+    }
+    expect(droppedKinds.size).toBeGreaterThan(0)
+    expect([...droppedKinds].sort()).toEqual(['catalyst', 'consumable', 'food'])
+    expect(DIGIBOT_SHOP_ITEMS.filter((i) => i.kind === 'tool').length).toBe(7)
+  })
+})
+
+describe('rotas que desbloqueiam as 18 espécies antes inalcançáveis', () => {
+  const IVS_BASE = { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 }
+  const EMOTIONS_BASE = { light: 10, fury: 10, harmony: 10, shadow: 10 }
+
+  function pick(speciesId: number, overrides: Partial<CaughtDigimon> = {}): number | null {
+    const species = getDigimonSpeciesById(speciesId)!
+    const partner: CaughtDigimon = {
+      uid: 'evo-test',
+      speciesId,
+      rareData: false,
+      level: 16,
+      xp: 0,
+      maxXp: 100,
+      ivs: { ...IVS_BASE },
+      ivPercent: 50,
+      caughtAt: 0,
+      emotions: { ...EMOTIONS_BASE },
+      bond: 20,
+      stress: 10,
+      careMistakes: 0,
+      trainedStats: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      trainingCharges: 3,
+      abi: 0,
+      evolutionHistory: [speciesId],
+      highStressTicks: 0,
+      ...overrides,
+    }
+    return pickNextEvolution(partner, species)?.targetSpecies.id ?? null
+  }
+
+  const furyAtk = { emotions: { ...EMOTIONS_BASE, fury: 70 }, ivs: { ...IVS_BASE, atk: 30 } }
+  const lightSpe = { emotions: { ...EMOTIONS_BASE, light: 70 }, ivs: { ...IVS_BASE, spe: 30 } }
+  const lightDef = { emotions: { ...EMOTIONS_BASE, light: 70 }, ivs: { ...IVS_BASE, def: 30 } }
+  const lightHp = { emotions: { ...EMOTIONS_BASE, light: 70 }, ivs: { ...IVS_BASE, hp: 30 } }
+  const lightSpa = { emotions: { ...EMOTIONS_BASE, light: 70 }, ivs: { ...IVS_BASE, spa: 30 } }
+  const harmonyHp = { emotions: { ...EMOTIONS_BASE, harmony: 70 }, ivs: { ...IVS_BASE, hp: 30 } }
+  const furyDef = { emotions: { ...EMOTIONS_BASE, fury: 70 }, ivs: { ...IVS_BASE, def: 30 } }
+  const shadowSpa = { emotions: { ...EMOTIONS_BASE, shadow: 70 }, ivs: { ...IVS_BASE, spa: 30 } }
+  const shadowDef = { emotions: { ...EMOTIONS_BASE, shadow: 70 }, ivs: { ...IVS_BASE, def: 30 } }
+
+  it('roster tem 151 espécies e a linha do Diaboromon nasce dos ovos por estágio', () => {
+    expect(DIGIMON_SPECIES).toHaveLength(151)
+    // Keramon (Rookie) nasce do DigiTama de Batalha; Chrysalimon (Champion) do DigiTama Campeão
+    expect(ROOKIE_SPECIES_IDS).toContain(149)
+    expect(CHAMPION_SPECIES_IDS).toContain(150)
+    expect(getDigimonSpeciesById(149)?.name).toBe('Keramon')
+    expect(getDigimonSpeciesById(150)?.name).toBe('Chrysalimon')
+    expect(getDigimonSpeciesById(151)?.name).toBe('Infermon')
+  })
+
+  it('todas as espécies são alcançáveis a partir dos ovos (inalcançáveis 18 -> 0)', () => {
+    // Sementes: tudo que nasce de ovo (In-Training do Clássico, Rookie do de Batalha)
+    const reachable = new Set<number>()
+    const queue: number[] = []
+    for (const species of DIGIMON_SPECIES) {
+      if (species.stage === 'In-Training' || species.stage === 'Rookie') {
+        reachable.add(species.id)
+        queue.push(species.id)
+      }
+    }
+    while (queue.length) {
+      const current = queue.shift()!
+      for (const route of getEvolutionRoutes(current)) {
+        if (!reachable.has(route.targetId)) {
+          reachable.add(route.targetId)
+          queue.push(route.targetId)
+        }
+      }
+    }
+    expect(reachable.size).toBe(DIGIMON_SPECIES.length)
+    // As 18 que eram inalcançáveis: 11 Champion, 2 Ultimate, 5 Mega
+    const antesInalcancaveis = [98, 99, 102, 105, 109, 113, 115, 116, 117, 119, 120, 90, 110, 89, 91, 93, 94, 95]
+    for (const id of antesInalcancaveis) {
+      expect(reachable.has(id), getDigimonSpeciesById(id)?.name).toBe(true)
+    }
+  })
+
+  it('todo Rookie tem a rota dark universal para Sukamon (4+ erros de cuidado)', () => {
+    for (const rookieId of ROOKIE_SPECIES_IDS) {
+      const route = getEvolutionRoutes(rookieId).find((r) => r.targetId === 102)
+      expect(route, getDigimonSpeciesById(rookieId)?.name).toMatchObject({
+        minLevel: 16,
+        requiresCareMistakesMin: 4,
+        isDark: true,
+      })
+    }
+  })
+
+  it('rotas novas existem e as que já existiam não foram duplicadas', () => {
+    const hasRoute = (from: number, to: number) =>
+      getEvolutionRoutes(from).filter((r) => r.targetId === to).length
+    expect(hasRoute(23, 98)).toBe(1) // Tentomon -> Kuwagamon
+    expect(hasRoute(18, 99)).toBe(1) // Biyomon -> Airdramon
+    expect(hasRoute(108, 105)).toBe(1) // Candlemon -> Wizardmon
+    expect(hasRoute(85, 109)).toBe(1) // DemiDevimon -> Bakemon
+    expect(hasRoute(13, 113)).toBe(1) // Patamon -> Unimon
+    expect(hasRoute(33, 115)).toBe(1) // Gomamon -> Frigimon
+    expect(hasRoute(33, 116)).toBe(1) // Gomamon -> Whamon
+    expect(hasRoute(33, 119)).toBe(1) // Gomamon -> Mojyamon
+    expect(hasRoute(81, 117)).toBe(1) // Betamon -> Shellmon
+    expect(hasRoute(28, 120)).toBe(1) // Palmon -> Vegiemon
+    expect(hasRoute(102, 90)).toBe(1) // Sukamon -> Etemon
+    expect(hasRoute(110, 89)).toBe(1) // Phantomon -> Piedmon
+    expect(hasRoute(30, 93)).toBe(1) // Lillymon -> Puppetmon
+    expect(hasRoute(89, 94)).toBe(1) // Piedmon -> Apocalymon
+    expect(hasRoute(149, 150)).toBe(1) // Keramon -> Chrysalimon
+    expect(hasRoute(150, 151)).toBe(1) // Chrysalimon -> Infermon
+    expect(hasRoute(151, 95)).toBe(1) // Infermon -> Diaboromon
+    // Já existiam no código: continuam únicas
+    expect(hasRoute(109, 110)).toBe(1) // Bakemon -> Phantomon
+    expect(hasRoute(90, 91)).toBe(1) // Etemon -> MetalEtemon
+  })
+
+  it('seletor mantém a rota padrão no neutro e segue a direção do treino', () => {
+    // Tentomon: neutro -> Kabuterimon; Fúria/ATK -> Kuwagamon
+    expect(pick(23)).toBe(24)
+    expect(pick(23, furyAtk)).toBe(98)
+    // Biyomon: neutro -> Birdramon; Luz/SPE -> Airdramon
+    expect(pick(18)).toBe(19)
+    expect(pick(18, lightSpe)).toBe(99)
+    // Palmon: neutro -> Togemon; Fúria/ATK -> Vegiemon
+    expect(pick(28)).toBe(29)
+    expect(pick(28, furyAtk)).toBe(120)
+    // Betamon: neutro -> Seadramon; Fúria/DEF -> Shellmon
+    expect(pick(81)).toBe(82)
+    expect(pick(81, furyDef)).toBe(117)
+    // Patamon: Luz/DEF -> Unimon (sem colidir com Angemon Luz/SPA nem Pegasusmon Luz/SPE)
+    expect(pick(13, lightDef)).toBe(113)
+    expect(pick(13, lightSpa)).toBe(14)
+  })
+
+  it('Gomamon vira a teia aquática com quatro ramos distinguíveis', () => {
+    expect(pick(33, furyAtk)).toBe(34) // Ikkakumon
+    expect(pick(33, lightDef)).toBe(115) // Frigimon
+    expect(pick(33, harmonyHp)).toBe(116) // Whamon
+    expect(pick(33, lightHp)).toBe(119) // Mojyamon
+  })
+
+  it('negligência vira Sukamon; cuidado normal mantém a evolução da espécie', () => {
+    expect(pick(64, { careMistakes: 4 })).toBe(102) // Terriermon negligenciado
+    expect(pick(64, { careMistakes: 3 })).toBe(65) // Gargomon
+    expect(pick(125, { careMistakes: 4 })).toBe(102) // Gammamon (antes sem saída)
+    expect(pick(149, { careMistakes: 4 })).toBe(102) // Keramon negligenciado
+    expect(pick(149)).toBe(150) // Keramon cuidado -> Chrysalimon
+  })
+
+  it('cadeias sombrias: Candlemon/DemiDevimon -> Wizardmon/Bakemon -> Phantomon -> Piedmon -> Apocalymon', () => {
+    expect(pick(108, shadowSpa)).toBe(105) // Candlemon -> Wizardmon
+    expect(pick(85, shadowSpa)).toBe(105) // DemiDevimon -> Wizardmon
+    expect(pick(85, { emotions: { ...EMOTIONS_BASE, shadow: 70 }, careMistakes: 2 })).toBe(109) // -> Bakemon
+    expect(pick(109, { level: 30 })).toBe(110) // Bakemon -> Phantomon (já existia)
+    expect(pick(110, { level: 45, ...shadowSpa })).toBe(89) // Phantomon -> Piedmon
+    // Apocalymon: Mega dark Nv. 55 com 2+ erros
+    expect(pick(89, { level: 55, careMistakes: 2, emotions: { ...EMOTIONS_BASE, shadow: 70 } })).toBe(94)
+    expect(pick(89, { level: 54, careMistakes: 2, emotions: { ...EMOTIONS_BASE, shadow: 70 } })).toBeNull()
+    expect(pick(89, { level: 55, careMistakes: 1, emotions: { ...EMOTIONS_BASE, shadow: 70 } })).toBeNull()
+  })
+
+  it('cadeias Sukamon -> Etemon -> MetalEtemon, Lillymon -> Puppetmon e linha do Diaboromon', () => {
+    expect(pick(102, { level: 30, emotions: { ...EMOTIONS_BASE, fury: 70 } })).toBe(90) // Sukamon -> Etemon
+    expect(pick(90, { level: 45 })).toBe(91) // Etemon -> MetalEtemon (já existia)
+    expect(pick(30, { level: 45, ...shadowDef })).toBe(93) // Lillymon -> Puppetmon
+    expect(pick(30, { level: 45, ...lightSpa })).toBe(31) // Lillymon -> Rosemon (padrão)
+    expect(pick(150, { level: 30 })).toBe(151) // Chrysalimon -> Infermon
+    expect(pick(151, { level: 45 })).toBe(95) // Infermon -> Diaboromon
   })
 })

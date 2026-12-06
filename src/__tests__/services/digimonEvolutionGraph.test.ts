@@ -21,12 +21,16 @@ describe('digimonEvolutionGraph dynamic system verification & layout', () => {
     expect(index.localSpriteCount).toBe(DIGIMON_SPECIES.length)
     expect(index.unresolvedRoutes).toEqual([])
     expect(index.totalRoutesCount).toBeGreaterThan(100)
-    expect(index.connectedComponentsCount).toBeGreaterThan(10)
-    expect(index.isolatedCount).toBeGreaterThan(0)
+    // Com as rotas que desbloqueiam as 18 espécies antes inalcançáveis (incl. a
+    // rota dark universal de qualquer Rookie -> Sukamon), o catálogo inteiro vira
+    // uma única teia conectada, sem nenhuma espécie isolada.
+    expect(index.connectedComponentsCount).toBe(1)
+    expect(index.isolatedCount).toBe(0)
 
-    // Gammamon currently has no evolutions wired yet -> isolated
+    // Gammamon ganhou uma saída: a rota dark universal para Sukamon
     const gammamon = index.entriesById.get(125)!
-    expect(gammamon.isIsolated).toBe(true)
+    expect(gammamon.isIsolated).toBe(false)
+    expect(gammamon.outgoingRoutes.some((e) => e.targetId === 102)).toBe(true)
 
     // Agumon has both incoming (Koromon) and outgoing evolutions
     const agumon = index.entriesById.get(2)!

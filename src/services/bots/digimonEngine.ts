@@ -2,6 +2,7 @@ import type { ChatBotEmbed, ChatMention, ChatMessage } from '../../types/chat'
 import { DIGIBOT_ID } from '../../utils/roomChannels'
 import {
   ALLOWED_PICK_STARTER_IDS,
+  CHAMPION_SPECIES_IDS,
   DIGIMON_SPECIES,
   IN_TRAINING_SPECIES_IDS,
   ROOKIE_SPECIES_IDS,
@@ -47,6 +48,7 @@ import {
   type DigibotShopItem,
 } from './digimonEvolution'
 import {
+  MAX_EXTRA_PARTNER_SLOTS,
   MAX_TAMER_DIGIMONS,
   addInventoryItem,
   adjustBond,
@@ -58,6 +60,7 @@ import {
   dedigivolveSelectedDigimon,
   getDigibotProfileState,
   getDigimonRecoveryRemainingMs,
+  getMaxPartnerSlots,
   getOrCreateTamer,
   getSelectedDigimon,
   getStatTrainingCap,
@@ -124,6 +127,8 @@ const COMMAND_ALIASES: Record<string, string> = {
   catch: 'battle',
   capturar: 'battle',
   scan: 'battle',
+  capture: 'capture',
+  captura: 'capture',
   attack: 'battle_attack',
   atacar: 'battle_attack',
   atk: 'battle_attack',
@@ -614,6 +619,88 @@ function feedDigimonWithItem(
   )
 }
 
+/**
+ * Valida o uso de um consumível/ferramenta no parceiro selecionado antes de
+ * consumi-lo da mochila. Retorna a mensagem de bloqueio ou null quando pode usar.
+ */
+function validateShopItemUse(
+  tamer: TamerProfile,
+  digimon: CaughtDigimon,
+  item: DigibotShopItem
+): string | null {
+  const effect = item.useEffect
+  if (!effect) return null
+  if (effect.partnerSlots && getMaxPartnerSlots(tamer) >= MAX_TAMER_DIGIMONS + MAX_EXTRA_PARTNER_SLOTS) {
+    return `Seu Digivice já está no máximo de **${MAX_TAMER_DIGIMONS + MAX_EXTRA_PARTNER_SLOTS} espaços**!`
+  }
+  if (effect.xp && digimon.level >= 100) {
+    const species = getDigimonSpeciesById(digimon.speciesId)
+    return `**${species?.name ?? 'Seu Digimon'}** já está no nível máximo!`
+  }
+  return null
+}
+
+/**
+ * Aplica o efeito de um consumível/ferramenta da loja no parceiro selecionado.
+ * O item já deve ter sido consumido da mochila antes de chamar.
+ */
+function applyShopItemUse(
+  tamer: TamerProfile,
+  digimon: CaughtDigimon,
+  item: DigibotShopItem,
+  now: number
+): { message: string; xpResult: DigimonXpGainResult | null } {
+  const effect = item.useEffect!
+  const parts: string[] = []
+  let xpResult: DigimonXpGainResult | null = null
+
+  if (effect.clearRest) {
+    digimon.restingUntil = undefined
+    digimon.recoveryReason = undefined
+    parts.push('recuperação limpa')
+  }
+  if (typeof effect.stressDelta === 'number' && effect.stressDelta !== 0) {
+    adjustStress(digimon, effect.stressDelta)
+    parts.push(digimon.stress === 0 ? 'Estresse zerado (**0/100**)' : `Estresse **${digimon.stress}/100**`)
+  }
+  if (typeof effect.bondDelta === 'number' && effect.bondDelta !== 0) {
+    adjustBond(digimon, effect.bondDelta)
+    parts.push(`Vínculo **${digimon.bond}/100**`)
+  }
+  if (typeof effect.careMistakesDelta === 'number' && effect.careMistakesDelta !== 0) {
+    digimon.careMistakes = Math.max(0, digimon.careMistakes + effect.careMistakesDelta)
+    parts.push(`Erros **${digimon.careMistakes}**`)
+  }
+  if (typeof effect.trainingCharges === 'number' && effect.trainingCharges !== 0) {
+    digimon.trainingCharges = Math.max(0, Math.min(999, digimon.trainingCharges + effect.trainingCharges))
+    parts.push(`Cargas de treino **${digimon.trainingCharges}**`)
+  }
+  if (effect.rerollIvs) {
+    const { ivs, ivPercent } = rollDigimonIvs()
+    digimon.ivs = ivs
+    digimon.ivPercent = ivPercent
+    parts.push(`novos IVs **${ivPercent}%**`)
+  }
+  if (typeof effect.partnerSlots === 'number' && effect.partnerSlots > 0) {
+    tamer.extraPartnerSlots = Math.min(
+      MAX_EXTRA_PARTNER_SLOTS,
+      (tamer.extraPartnerSlots ?? 0) + effect.partnerSlots
+    )
+    parts.push(`Digivice expandido para **${getMaxPartnerSlots(tamer)} espaços**`)
+  }
+  if (typeof effect.xp === 'number' && effect.xp > 0) {
+    xpResult = grantDigimonXp(tamer, digimon, effect.xp, now, { bypassCooldown: true })
+    parts.push(`**+${effect.xp} XP** (Lv. ${digimon.level})`)
+  }
+
+  const species = getDigimonSpeciesById(digimon.speciesId)
+  const name = species ? formatDigimonDisplayName(species, digimon) : 'seu Digimon'
+  return {
+    message: `Você usou **${item.name}** em **${name}**! ${parts.join(' • ')}.`,
+    xpResult,
+  }
+}
+
 export interface ProcessDigibotInput {
   channelId: string
   messageId: string
@@ -652,8 +739,8 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             description: 'Você pode usar comandos com `/` ou mencionando `@DigiBot`.',
             color: BOT_ACCENT_COLOR,
             fields: [
-              { name: 'Anomalias', value: '`/anomaly`, `/battle [attack|special|defend|switch|flee]`, `/hint` (dá Bits, XP e drops)', inline: false },
-              { name: 'Digivice (máx. 5)', value: '`/start`, `/pick`, `/hatch`, `/digimon`, `/select <nº>`, `/info [nº]`', inline: false },
+              { name: 'Anomalias', value: '`/anomaly`, `/battle [attack|special|defend|switch|flee]`, `/hint`, `/capture` (dá Bits, XP e drops)', inline: false },
+              { name: 'Digivice (máx. 5, expansível até 8)', value: '`/start`, `/pick`, `/hatch`, `/digimon`, `/select <nº>`, `/info [nº]`', inline: false },
               { name: 'Evolução & Cuidado', value: '`/tree [espécie]`, `/care`, `/train <stat>`, `/event`, `/dedigivolve`', inline: false },
               { name: 'Loja & Coleção', value: '`/shop`, `/buy <item>`, `/catalyst`, `/digidex`, `/nickname`, `/release`, `/ranking`, `/digihelp`', inline: false },
             ],
@@ -705,9 +792,9 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
                 inline: false,
               },
               {
-                name: 'Digivice (máx. 5 parceiros) & DigiTamas',
+                name: 'Digivice (máx. 5 parceiros, expansível até 8) & DigiTamas',
                 value:
-                  'Você pode manter até **5 parceiros** simultâneos. Novos parceiros nascem comprando **DigiTamas** na `/shop` e chocando com `/hatch` (sempre em In-Training Lv.1 ou Rookie Lv.5). Libere espaço com `/release <nº>`.',
+                  'Você pode manter até **5 parceiros** simultâneos (expansível até **8** com a **Expansão de Digivice** da `/shop`). Novos parceiros nascem comprando **DigiTamas** na `/shop` e chocando com `/hatch` (In-Training Lv.1, Rookie Lv.5 ou Champion Lv.30). Com uma **Rede de Captura** na mochila, derrote uma anomalia e use `/capture` para capturar o selvagem. Libere espaço com `/release <nº>`.',
                 inline: false,
               },
               {
@@ -936,6 +1023,8 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       const referenceLevel = getReferenceTeamLevel(state, tamer)
       const { spawn, species } = createWildSpawn(input.channelId, now, rng, referenceLevel)
       state.activeSpawn = spawn
+      // Uma nova anomalia faz a captura pendente anterior expirar.
+      tamer.pendingCapture = undefined
       state.lastSpawnAt = now
       state.lastManualSpawnAt = now
       state.messageCounter = 0
@@ -1097,6 +1186,8 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           return replies
         }
 
+        // Iniciar uma nova batalha faz a captura pendente anterior expirar.
+        tamer.pendingCapture = undefined
         tamer.activeBattle = createdBattle
         if (!parsed.action) {
           saveDigibotProfileState(resolvedTamerId, state)
@@ -1223,6 +1314,11 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         if (droppedItem) {
           addInventoryItem(tamer, droppedItem.id, 1)
         }
+        // Captura com a Rede: só vale para o Digimon que acabou de ser derrotado.
+        const canCapture = (tamer.inventory['capture_net'] ?? 0) > 0 && canAddPartner(tamer)
+        tamer.pendingCapture = canCapture
+          ? { speciesId: targetSpecies.id, level: spawn.level, rareData: spawn.rareData }
+          : undefined
         saveDigibotProfileState(resolvedTamerId, state)
 
         const lines: string[] = [
@@ -1237,6 +1333,34 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         if (droppedItem) {
           lines.push(`**Drop raro!** Você encontrou **${droppedItem.name}** (adicionado à mochila).`)
         }
+        if (canCapture) {
+          lines.push(`Você tem uma **Rede de Captura** na mochila! Use \`/capture\` para capturar **${targetSpecies.name}** (Lv. ${spawn.level}) antes que ele desapareça.`)
+        }
+
+        const victoryActions: NonNullable<ChatBotEmbed['actions']> = [
+          ...(droppedItem
+            ? [
+                {
+                  id: 'use-drop',
+                  label: droppedItem.kind === 'consumable' ? `Usar ${droppedItem.name}` : `Equipar ${droppedItem.name}`,
+                  command: `/catalyst ${droppedItem.id}`,
+                  variant: 'primary' as const,
+                  autoSubmit: true,
+                },
+              ]
+            : []),
+          ...(canCapture
+            ? [
+                {
+                  id: 'capture-net',
+                  label: 'Capturar com Rede de Captura',
+                  command: '/capture',
+                  variant: 'primary' as const,
+                  autoSubmit: true,
+                },
+              ]
+            : []),
+        ]
 
         replies.push(
           makeBotReply(
@@ -1248,17 +1372,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               color: spawn.rareData ? '#fcc419' : '#40c057',
               thumbnailUrl: getDigimonArtworkUrl(targetSpecies),
               footer: `Saldo: ${tamer.bits} Bits • Use /shop para comprar DigiTamas e catalisadores`,
-              actions: droppedItem
-                ? [
-                    {
-                      id: 'use-drop',
-                      label: droppedItem.kind === 'consumable' ? `Usar ${droppedItem.name}` : `Equipar ${droppedItem.name}`,
-                      command: `/catalyst ${droppedItem.id}`,
-                      variant: 'primary',
-                      autoSubmit: true,
-                    },
-                  ]
-                : undefined,
+              actions: victoryActions.length > 0 ? victoryActions : undefined,
             },
             now + 1,
             replyTarget
@@ -1286,12 +1400,93 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       return replies
     }
 
+    if (command === 'capture') {
+      const pending = tamer.pendingCapture
+      if (!pending) {
+        replies.push(
+          makeBotReply(
+            input.channelId,
+            `Não há nenhum Digimon selvagem aguardando captura. Derrote uma anomalia com uma **Rede de Captura** na mochila para poder capturar.`,
+            undefined,
+            now + 1,
+            replyTarget
+          )
+        )
+        saveDigibotProfileState(resolvedTamerId, state)
+        return replies
+      }
+      const species = getDigimonSpeciesById(pending.speciesId)
+      if (!species) {
+        tamer.pendingCapture = undefined
+        saveDigibotProfileState(resolvedTamerId, state)
+        replies.push(makeBotReply(input.channelId, `Não foi possível identificar o Digimon a ser capturado.`, undefined, now + 1, replyTarget))
+        return replies
+      }
+      if ((tamer.inventory['capture_net'] ?? 0) <= 0) {
+        replies.push(
+          makeBotReply(
+            input.channelId,
+            `Você não tem nenhuma **Rede de Captura** na mochila. Compre uma em \`/shop\` por 150 Bits.`,
+            undefined,
+            now + 1,
+            replyTarget
+          )
+        )
+        saveDigibotProfileState(resolvedTamerId, state)
+        return replies
+      }
+      if (!canAddPartner(tamer)) {
+        replies.push(
+          makeBotReply(
+            input.channelId,
+            `Seu Digivice está cheio (**${tamer.digimons.length}/${getMaxPartnerSlots(tamer)} parceiros**)! Use \`/release <nº>\` para abrir espaço antes de capturar **${species.name}**.`,
+            undefined,
+            now + 1,
+            replyTarget
+          )
+        )
+        saveDigibotProfileState(resolvedTamerId, state)
+        return replies
+      }
+      consumeInventoryItem(tamer, 'capture_net')
+      const { ivs, ivPercent } = rollDigimonIvs()
+      const caught = createCaughtDigimon({
+        speciesId: species.id,
+        rareData: pending.rareData,
+        level: pending.level,
+        ivs,
+        ivPercent,
+        now,
+      })
+      registerDigimonCatch(tamer, caught)
+      tamer.pendingCapture = undefined
+      saveDigibotProfileState(resolvedTamerId, state)
+      replies.push(
+        makeBotReply(
+          input.channelId,
+          '',
+          {
+            title: `Captura concluída: ${species.name}!`,
+            description:
+              `Você lançou a **Rede de Captura** e **${species.name}** (Lv. ${pending.level}) entrou para o seu Digivice! ` +
+              `IVs: **${caught.ivPercent}%** • Digivice **${tamer.digimons.length}/${getMaxPartnerSlots(tamer)}**.`,
+            color: '#40c057',
+            thumbnailUrl: getDigimonArtworkUrl(species),
+            footer: `Use /select ${tamer.digimons.length} para torná-lo seu parceiro ativo`,
+          },
+          now + 1,
+          replyTarget
+        )
+      )
+      return replies
+    }
+
     if (command === 'hatch') {
       if (!canAddPartner(tamer)) {
         replies.push(
           makeBotReply(
             input.channelId,
-            `Seu Digivice atingiu o limite máximo de **${MAX_TAMER_DIGIMONS}/${MAX_TAMER_DIGIMONS} parceiros**! Use \`/release <nº>\` para abrir espaço antes de chocar outro DigiTama.`,
+            `Seu Digivice atingiu o limite máximo de **${tamer.digimons.length}/${getMaxPartnerSlots(tamer)} parceiros**! Use \`/release <nº>\` para abrir espaço antes de chocar outro DigiTama.`,
             undefined,
             now + 1,
             replyTarget
@@ -1304,7 +1499,9 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       const eggItem = args
         ? findShopItem(args)
         : getShopItemById(
-            (tamer.inventory['digitama_rookie'] ?? 0) > 0
+            (tamer.inventory['digitama_champion'] ?? 0) > 0
+              ? 'digitama_champion'
+              : (tamer.inventory['digitama_rookie'] ?? 0) > 0
               ? 'digitama_rookie'
               : (tamer.inventory['digitama_classic'] ?? 0) > 0
               ? 'digitama_classic'
@@ -1339,7 +1536,12 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         return replies
       }
 
-      const pool = eggItem.id === 'digitama_classic' ? IN_TRAINING_SPECIES_IDS : ROOKIE_SPECIES_IDS
+      const pool =
+        eggItem.id === 'digitama_classic'
+          ? IN_TRAINING_SPECIES_IDS
+          : eggItem.id === 'digitama_champion'
+          ? CHAMPION_SPECIES_IDS
+          : ROOKIE_SPECIES_IDS
       const undiscovered = pool.filter((id) => !tamer.digidexIds.includes(id))
       const candidates = undiscovered.length > 0 ? undiscovered : pool
       const chosenId = candidates[Math.min(candidates.length - 1, Math.floor(rng() * candidates.length))]
@@ -1347,7 +1549,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
 
       const { ivs, ivPercent } = rollDigimonIvs(rng)
       const rareData = rng() < 1 / 32
-      const startLevel = eggItem.id === 'digitama_classic' ? 1 : 5
+      const startLevel = eggItem.id === 'digitama_classic' ? 1 : eggItem.id === 'digitama_champion' ? 30 : 5
       const hatched = createCaughtDigimon({
         speciesId: species.id,
         rareData,
@@ -1371,7 +1573,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               (isNewDex ? `Novo registro na sua DigiDex!` : `Crie-o por um novo galho da teia evolutiva!`),
             color: rareData ? '#fcc419' : '#40c057',
             thumbnailUrl: getDigimonArtworkUrl(species),
-            footer: `Slot #${slotIdx}/${MAX_TAMER_DIGIMONS} no seu Digivice`,
+            footer: `Slot #${slotIdx}/${getMaxPartnerSlots(tamer)} no seu Digivice`,
             actions: [
               { id: 'select-hatched', label: 'Selecionar', command: `/select ${slotIdx}`, variant: 'primary', autoSubmit: true },
               { id: 'tree-hatched', label: 'Ver Teia', command: `/tree ${species.name.toLowerCase()}`, variant: 'secondary', autoSubmit: true },
@@ -1434,10 +1636,10 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           input.channelId,
           '',
           {
-            title: `Digivice de ${tamer.name} (${tamer.digimons.length}/${MAX_TAMER_DIGIMONS})`,
+            title: `Digivice de ${tamer.name} (${tamer.digimons.length}/${getMaxPartnerSlots(tamer)})`,
             description: lines.join('\n'),
             color: '#4c6ef5',
-            footer: `Página ${page}/${totalPages} • Máx. ${MAX_TAMER_DIGIMONS} parceiros • /select <nº> ou /info <nº>`,
+            footer: `Página ${page}/${totalPages} • Máx. ${getMaxPartnerSlots(tamer)} parceiros • /select <nº> ou /info <nº>`,
           },
           now + 1,
           replyTarget
@@ -2272,7 +2474,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           {
             title: `Loja Digital — Saldo: ${tamer.bits} Bits`,
             description: categoryId && !category
-              ? 'Categoria desconhecida. Escolha DigiTama, Catalisadores ou Comidas.'
+              ? 'Categoria desconhecida. Escolha DigiTama, Catalisadores, Comidas ou Ferramentas.'
               : undefined,
             fields,
             color: BOT_ACCENT_COLOR,
@@ -2331,7 +2533,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
                     ? `Chocar ${item.name}`
                     : item.kind === 'food'
                     ? `Alimentar com ${item.name}`
-                    : item.kind === 'consumable'
+                    : item.kind === 'consumable' || item.kind === 'tool'
                     ? `Usar ${item.name}`
                     : `Equipar ${item.name}`,
                 command:
@@ -2364,7 +2566,10 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       const species = getDigimonSpeciesById(selected.speciesId)!
       const norm = normalizeDigimonName(args)
 
-      if (norm && isDigimonLocked(selected, now)) {
+      // O Kit de Reparo existe justamente para limpar a trava de recuperação,
+      // então ele é a única exceção ao bloqueio de Digimon travado no /catalyst.
+      const useItem = norm ? findShopItem(args) : undefined
+      if (norm && isDigimonLocked(selected, now) && !useItem?.useEffect?.clearRest) {
         saveDigibotProfileState(resolvedTamerId, state)
         replies.push(buildLockedDigimonReply(input.channelId, selected, species, now, replyTarget))
         return replies
@@ -2448,29 +2653,49 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         replies.push(makeBotReply(input.channelId, feedMsg, undefined, now + 1, replyTarget))
         return replies
       }
+      if (item?.kind === 'consumable' || item?.kind === 'tool') {
+        if (!item.useEffect) {
+          saveDigibotProfileState(resolvedTamerId, state)
+          replies.push(
+            makeBotReply(
+              input.channelId,
+              item.useHint ??
+                `**${item.name}** não pode ser usado diretamente pelo parceiro selecionado.`,
+              undefined,
+              now + 1,
+              replyTarget
+            )
+          )
+          return replies
+        }
+        const blockReason = validateShopItemUse(tamer, selected, item)
+        if (blockReason) {
+          saveDigibotProfileState(resolvedTamerId, state)
+          replies.push(makeBotReply(input.channelId, blockReason, undefined, now + 1, replyTarget))
+          return replies
+        }
+        if (!consumeInventoryItem(tamer, item.id)) {
+          replies.push(
+            makeBotReply(input.channelId, `Você não possui **${item.name}** na mochila. Compre em \`/shop\`.`, undefined, now + 1, replyTarget)
+          )
+          saveDigibotProfileState(resolvedTamerId, state)
+          return replies
+        }
+        const useResult = applyShopItemUse(tamer, selected, item, now)
+        saveDigibotProfileState(resolvedTamerId, state)
+        replies.push(makeBotReply(input.channelId, useResult.message, undefined, now + 1, replyTarget))
+        if (useResult.xpResult) {
+          const xpReply = buildXpNotificationReply(input.channelId, tamer, useResult.xpResult, now + 2, replyTarget)
+          if (xpReply) replies.push(xpReply)
+        }
+        return replies
+      }
+
       if (!item || !consumeInventoryItem(tamer, item.id)) {
         replies.push(
           makeBotReply(input.channelId, `Você não possui esse item na mochila. Compre em \`/shop\`.`, undefined, now + 1, replyTarget)
         )
         saveDigibotProfileState(resolvedTamerId, state)
-        return replies
-      }
-
-      if (item.kind === 'consumable') {
-        selected.stress = 0
-        selected.highStressTicks = 0
-        adjustBond(selected, 10)
-        selected.careMistakes = Math.max(0, selected.careMistakes - 1)
-        saveDigibotProfileState(resolvedTamerId, state)
-        replies.push(
-          makeBotReply(
-            input.channelId,
-            `Você usou **${item.name}** em **${species.name}**! Estresse zerado (**0/100**), Vínculo **${selected.bond}/100**, Erros **${selected.careMistakes}**.`,
-            undefined,
-            now + 1,
-            replyTarget
-          )
-        )
         return replies
       }
 
@@ -2548,6 +2773,8 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
     const referenceLevel = getReferenceTeamLevel(state, tamer)
     const { spawn, species } = createWildSpawn(input.channelId, now, rng, referenceLevel)
     state.activeSpawn = spawn
+    // Uma nova anomalia faz a captura pendente anterior expirar.
+    tamer.pendingCapture = undefined
     state.messageCounter = 0
     state.nextSpawnAtCount = 5 + Math.floor(rng() * 4)
     state.lastSpawnAt = now

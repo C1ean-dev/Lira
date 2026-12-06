@@ -51,7 +51,7 @@ import {
   getShopItemById,
 } from '../../../services/bots/digimonEvolution'
 import {
-  MAX_TAMER_DIGIMONS,
+  getMaxPartnerSlots,
   getStatTrainingCap,
   type CaughtDigimon,
   type DigibotProfileState,
@@ -347,10 +347,13 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
 
   const availableEggId = useMemo(() => {
     if (!tamer) return null
+    if ((tamer.inventory['digitama_champion'] ?? 0) > 0) return 'digitama_champion'
     if ((tamer.inventory['digitama_rookie'] ?? 0) > 0) return 'digitama_rookie'
     if ((tamer.inventory['digitama_classic'] ?? 0) > 0) return 'digitama_classic'
     return null
   }, [tamer, version])
+
+  const maxPartners = getMaxPartnerSlots(tamer ?? {})
 
   const ownedFoodItems = useMemo(
     () => DIGIBOT_FOOD_ITEMS.filter((item) => (tamer?.inventory[item.id] ?? 0) > 0),
@@ -824,18 +827,18 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
               </div>
             </div>
 
-            {/* 5-Slot Party Bar */}
+            {/* Party Bar */}
             <div className="pt-2 border-t border-dashed border-lira-quiet space-y-1.5">
               <div className="flex items-center justify-between text-[10px] text-lira-muted">
                 <span className="font-bold uppercase tracking-wider">
-                  Digivice ({tamer.digimons.length}/{MAX_TAMER_DIGIMONS})
+                  Digivice ({tamer.digimons.length}/{maxPartners})
                 </span>
-                {availableEggId && tamer.digimons.length < MAX_TAMER_DIGIMONS && (
+                {availableEggId && tamer.digimons.length < maxPartners && (
                   <span className="text-lira-online font-semibold">DigiTama pronto para chocar!</span>
                 )}
               </div>
-              <div className="grid grid-cols-5 gap-1.5">
-                {Array.from({ length: MAX_TAMER_DIGIMONS }, (_, idx) => {
+              <div className={`grid gap-1.5 ${maxPartners > 5 ? 'grid-cols-4' : 'grid-cols-5'}`}>
+                {Array.from({ length: maxPartners }, (_, idx) => {
                   const partner = tamer.digimons[idx]
                   if (!partner) {
                     const canHatchInSlot = Boolean(availableEggId && idx === tamer.digimons.length)
@@ -1286,7 +1289,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     {ownedInventoryEntries.map(({ id, qty, item }) => {
                       const isEgg = item?.kind === 'egg'
                       const isFood = item?.kind === 'food'
-                      const isConsumable = item?.kind === 'consumable'
+                      const isConsumable = item?.kind === 'consumable' || item?.kind === 'tool'
                       const actionLabel = isEgg
                         ? 'Chocar'
                         : isFood
@@ -1300,9 +1303,11 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                         ? `/care alimentar ${id}`
                         : `/catalyst ${id}`
                       const disabled = isEgg
-                        ? tamer.digimons.length >= MAX_TAMER_DIGIMONS
+                        ? tamer.digimons.length >= maxPartners
                         : isFood
                         ? isSelectedLocked || !cooldowns.care.ready
+                        : item?.useEffect?.clearRest
+                        ? false
                         : isSelectedLocked
                       return (
                         <div
@@ -1337,7 +1342,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
             <TabsContent value="team" className="space-y-2.5">
               <div className="rounded-xl border border-lira-quiet bg-lira-panel/80 p-2.5 space-y-2">
                 <div className="text-[11px] font-display font-bold text-lira-accent uppercase tracking-wider">
-                  Equipe ({tamer.digimons.length}/{MAX_TAMER_DIGIMONS})
+                  Equipe ({tamer.digimons.length}/{maxPartners})
                 </div>
                 <div className="space-y-1.5">
                   {tamer.digimons.map((d, idx) => {
