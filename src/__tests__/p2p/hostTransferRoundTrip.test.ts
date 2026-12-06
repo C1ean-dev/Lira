@@ -274,6 +274,10 @@ it.each([0, 15_000, 30_000])('completes a two-renderer handoff when signaling re
   const pending = wire.run(owner, () => owner.manager.transferConnectionHost(CLIENT))
     .then(() => { outcome = 'confirmed' }, (error: Error) => { outcome = error.message })
   await vi.waitFor(() => expect(selected.manager.preparedHostTransfer?.targetPeerId).toBe(CLIENT))
+  const selectedConn = selected.manager.connections.get(HOST)
+  await selected.manager.roomControlChannels.get(selectedConn)?.outbound
+  await vi.advanceTimersByTimeAsync(10)
+  await owner.manager.e2eeInboundQueues.get(CLIENT)
   await vi.advanceTimersByTimeAsync(50_000)
   expect(outcome).toBe('confirmed')
   await pending
