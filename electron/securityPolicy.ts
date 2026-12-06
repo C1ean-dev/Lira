@@ -92,6 +92,20 @@ const PROD_CONNECT_ORIGINS = [
   'https://digi-api.com',
 ] as const
 
+function toExtraConnectOrigin(rawUrl: string | undefined, mode: CspMode): string[] {
+  if (!rawUrl) return []
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.username || parsed.password) return []
+    if (parsed.protocol === 'https:' || (mode === 'development' && parsed.protocol === 'http:')) {
+      return [parsed.origin]
+    }
+  } catch {
+    // Ignore invalid URLs
+  }
+  return []
+}
+
 function toOriginPair(rawUrl: string | undefined): string[] {
   if (!rawUrl) return []
   try {
@@ -122,7 +136,7 @@ export function buildContentSecurityPolicy(options: ContentSecurityPolicyOptions
     ? ["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'", 'blob:']
     : ["'self'", "'wasm-unsafe-eval'", 'blob:', "'unsafe-hashes'", FONT_LOADER_ONLOAD_HASH]
 
-  const extraConnect = (options.extraConnectOrigins ?? []).flatMap(toOriginPair)
+  const extraConnect = (options.extraConnectOrigins ?? []).flatMap((url) => toExtraConnectOrigin(url, mode))
   const devConnect = mode === 'development'
     ? [
         'http://localhost:*',
@@ -185,7 +199,13 @@ export function injectCspMetaTag(html: string, csp: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
   const metaTag = `<meta http-equiv="Content-Security-Policy" content="${escaped}" />`
-  const cleaned = html.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>\s*/gi, '')
+  const cleaned = html.replace(
+    /<meta\s+[^>]*http-equiv\s*=\s*(?:"Content-Security-Policy"|'Content-Security-Policy'|Content-Security-Policy)[^>]*>\s*/gi,
+    '',
+  )
+  if (/<meta\s+[^>]*charset\b[^>]*>/i.test(cleaned)) {
+    return cleaned.replace(/<meta\s+[^>]*charset\b[^>]*>/i, (match) => `${match}\n    ${metaTag}`)
+  }
   if (/<head(?:\s[^>]*)?>/i.test(cleaned)) {
     return cleaned.replace(/<head(?:\s[^>]*)?>/i, (match) => `${match}\n    ${metaTag}`)
   }

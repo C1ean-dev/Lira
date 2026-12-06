@@ -1,5 +1,5 @@
 import { copyBoardFonts, boardFontPath, localizeBoardFontFallback } from './build/boardFonts'
-import { defineConfig, normalizePath } from 'vite'
+import { defineConfig, loadEnv, normalizePath } from 'vite'
 import react from '@vitejs/plugin-react'
 import electron from 'vite-plugin-electron'
 import renderer from 'vite-plugin-electron-renderer'
@@ -31,6 +31,7 @@ const defaultVitestWorkers = process.env.CI
   ? Math.max(2, Math.min(8, os.availableParallelism()))
   : Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 2)))
 const require = createRequire(import.meta.url)
+let resolvedViteEnv: Record<string, string | undefined> = {}
 
 function isLegacyLibraryAtlas(name: string): boolean {
   return /^library(?:-[a-f0-9]{64})?\.png$/.test(name) || name === 'library.xml'
@@ -144,12 +145,15 @@ export default defineConfig({
     {
       name: 'electron-csp-meta',
       apply: 'build',
+      configResolved(config) {
+        resolvedViteEnv = config.env
+      },
       transformIndexHtml: {
         order: 'post',
         handler(html) {
           const extraConnectOrigins = [
-            process.env.VITE_TURN_CREDENTIALS_URL,
-            process.env.VITE_METERED_TURN_CREDENTIALS_URL,
+            resolvedViteEnv.VITE_TURN_CREDENTIALS_URL,
+            resolvedViteEnv.VITE_METERED_TURN_CREDENTIALS_URL,
           ].filter((value): value is string => Boolean(value))
           return injectCspMetaTag(
             html,
@@ -171,6 +175,22 @@ export default defineConfig({
             // Keep ws optional native dependencies inside Node's runtime try/catch.
             rollupOptions: { external: ['ws', 'electron-log/node'], output: { sourcemapExcludeSources: true } },
           },
+          plugins: [{
+            name: 'lira-electron-turn-csp-env',
+            config(electronConfig, env) {
+              const loaded = loadEnv(
+                env.mode,
+                electronConfig.envDir || electronConfig.root || process.cwd(),
+                electronConfig.envPrefix ?? 'VITE_',
+              )
+              return {
+                define: {
+                  __LIRA_TURN_CREDENTIALS_URL__: JSON.stringify(loaded.VITE_TURN_CREDENTIALS_URL || ''),
+                  __LIRA_METERED_TURN_CREDENTIALS_URL__: JSON.stringify(loaded.VITE_METERED_TURN_CREDENTIALS_URL || ''),
+                },
+              }
+            },
+          }],
         },
       },
       {
