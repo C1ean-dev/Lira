@@ -13,11 +13,13 @@ const { TestPeer } = vi.hoisted(() => {
   class Conn extends Events {
     open = false
     sent: any[] = []
-    peerConnection = new EventTarget()
-    constructor(readonly provider: any, readonly peer: string, readonly connectionId: string, readonly metadata: any) {
+    readonly peerConnection: EventTarget
+    constructor(readonly provider: any, readonly peer: string, readonly connectionId: string, readonly metadata: any, inbound = false) {
       super()
-      const description = (id: string) => ({ sdp: `a=fingerprint:sha-256 ${id.endsWith('-host') ? 'AA:AA' : 'BB:BB'}` })
-      Object.assign(this.peerConnection, { localDescription: description(provider.id), remoteDescription: description(peer) })
+      this.peerConnection = Object.assign(new EventTarget(), {
+        localDescription: { sdp: `a=fingerprint:sha-256 ${inbound ? '22:22' : '11:11'}` },
+        remoteDescription: { sdp: `a=fingerprint:sha-256 ${inbound ? '11:11' : '22:22'}` },
+      })
     }
     send(value: any) {
       this.sent.push(value)
@@ -44,7 +46,7 @@ const { TestPeer } = vi.hoisted(() => {
     _handleMessage(message: any) {
       if (message.type === 'OPEN') { this.open = true; this.emit('open', this.id) }
       if (message.type === 'OFFER') {
-        const conn = new Conn(this, message.src, message.payload.connectionId, message.payload.metadata)
+        const conn = new Conn(this, message.src, message.payload.connectionId, message.payload.metadata, true)
         this.links.set(conn.connectionId, conn)
         this.emit('connection', conn)
         this.socket.send({ type: 'ANSWER', dst: conn.peer, payload: { connectionId: conn.connectionId } })
@@ -139,23 +141,38 @@ it('connects two room managers by offer/answer, synchronizes room data and uses 
   }
   await host.createRoom('ROOM', { ...original.localPlayer, name: 'Host' }, { connectionMode: 'direct' })
   const offer = await host.createDirectInvite()
+  expect(decodeDirectInvite(offer).hostKeyFp).toBeDefined()
+  const applyRoomControl = vi.spyOn(guest as any, 'applyRoomControl')
+  const sessions = host.getE2EESessionManager()
+  const handleHandshake = sessions.handleHandshake.bind(sessions)
+  let releaseProof!: () => void
+  const proofGate = new Promise<void>(resolve => { releaseProof = resolve })
+  const proveIdentity = vi.spyOn(sessions, 'handleHandshake').mockImplementation(async (payload, context) => {
+    if (payload.phase === 'init') await proofGate
+    return handleHandshake(payload, context)
+  })
   const result = await guest.prepareDirectJoin(offer, { ...original.localPlayer, name: 'Guest' })
+  const finished = vi.fn()
+  void result.connected.then(finished, finished)
   expect((guest as any).connections.size).toBe(0)
   await host.acceptDirectAnswer(result.answer)
-  await vi.advanceTimersByTimeAsync(0)
+  await vi.waitFor(() => expect(proveIdentity).toHaveBeenCalledWith(expect.objectContaining({ phase: 'init' }), expect.any(Object)))
+  expect(useGameStore.getState().isConnected).toBe(false)
+  expect(finished).not.toHaveBeenCalled()
+  releaseProof()
   await expect(result.connected).resolves.toBeUndefined()
-  const guestId = decodeDirectInvite(offer).guest
+  const { guest: guestId, host: hostId } = decodeDirectInvite(offer)
   expect((host as any).connections.get(guestId).open).toBe(true)
-  expect((guest as any).connections.get('lira-ROOM-host').open).toBe(true)
-  await vi.waitFor(() => expect((host as any).connections.get(guestId).sent).toContainEqual(
-    expect.objectContaining({ type: 'MAP_SYNC', roomControlProof: expect.any(Object) })))
+  expect((guest as any).connections.get(hostId).open).toBe(true)
+  await vi.waitFor(() => expect(applyRoomControl).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'MAP_SYNC', roomControlProof: expect.any(Object) }), hostId, expect.any(Object)))
   expect(TestPeer.networkAttempts).toBe(0)
 })
 
 it('automatically creates a direct room when constructing every server transport fails', async () => {
   await expect(host.createRoom('ROOM', original.localPlayer)).resolves.toBe('ROOM')
   expect(host.getSignalingTier()).toBe('direct')
-  expect(TestPeer.networkAttempts).toBe(3)
+  expect(TestPeer.networkAttempts).toBe(2)
 })
 
 it('preserves the creator identity when a successor host recreates its signaling connection', async () => {
@@ -169,6 +186,13 @@ it('preserves the creator identity when a successor host recreates its signaling
   manager.currentSignalingTier = 'render'
   useGameStore.setState(state => ({ isOwner: false, localPlayer: { ...state.localPlayer, isOwner: false } }))
 
+  vi.spyOn(TestPeer.prototype as any, '_createServerConnection').mockImplementationOnce(function (this: any) {
+    return {
+      start: () => queueMicrotask(() => this._handleMessage({ type: 'OPEN' })),
+      send: vi.fn(),
+      close: vi.fn(),
+    }
+  })
   oldPeer.destroy()
   host.reconnect()
   await vi.advanceTimersByTimeAsync(0)
@@ -189,7 +213,9 @@ it('keeps a copied complete invitation usable after opening and closing the manu
   expect(first.direct?.session).not.toBe(second.direct?.session)
   await host.createDirectInvite()
   host.cancelDirectInvite()
-  const offer = await guest.joinAllInvite(first, original.localPlayer)
+  expect(first.hostKeyFp).toBeDefined()
+  const offer = await guest.joinAllInvite({ ...first, direct: { ...first.direct!, hostKeyFp: undefined } }, original.localPlayer)
+  expect(decodeDirectInvite(offer!).hostKeyFp).toBe(first.hostKeyFp)
   expect(decodeDirectInvite(offer!).ownerKeyFp).toBe(first.ownerKeyFp)
   const result = await guest.prepareDirectJoin(offer!, original.localPlayer)
   expect((guest as any).expectedOwnerKeyFp).toBe(first.ownerKeyFp)
@@ -197,6 +223,31 @@ it('keeps a copied complete invitation usable after opening and closing the manu
   await vi.advanceTimersByTimeAsync(0)
   await expect(result.connected).resolves.toBeUndefined()
   expect((host as any).connections.get(first.direct?.guest).open).toBe(true)
+})
+
+it('rejects a complete invitation with conflicting host identities before trying a route', async () => {
+  await host.createRoom('ROOM', original.localPlayer, { connectionMode: 'direct' })
+  const invite = decodeAllInvite(await host.createAllInvite())
+  const conflicting = { ...invite, signaling: 'render' as const, hostKeyFp: 'a'.repeat(64),
+    direct: { ...invite.direct!, hostKeyFp: 'b'.repeat(64) } }
+
+  await expect(guest.joinAllInvite(conflicting, original.localPlayer)).rejects.toThrow(/identidade do anfitrião diverge/i)
+  expect(TestPeer.networkAttempts).toBe(0)
+})
+
+it('closes the manual transport when the host does not match the expected identity', async () => {
+  await host.createRoom('ROOM', original.localPlayer, { connectionMode: 'direct' })
+  const offer = decodeDirectInvite(await host.createDirectInvite())
+  const result = await guest.prepareDirectJoin(encodeDirectInvite({ ...offer, hostKeyFp: 'f'.repeat(64) }), original.localPlayer)
+  const rejected = expect(result.connected).rejects.toThrow(/identidade do anfitrião/i)
+  const guestPc = [...pcs.values()].at(-1)!
+
+  await host.acceptDirectAnswer(result.answer)
+  await rejected
+
+  expect(guestPc.connectionState).toBe('closed')
+  expect(guest.getPeerId()).toBeNull()
+  expect(useGameStore.getState().isConnected).toBe(false)
 })
 
 it('expires individual and complete invitations without closing an established direct connection', async () => {
@@ -232,7 +283,7 @@ it('expires a complete invitation while its relay credentials are still loading'
 
 it('offers manual connection instead of silently creating a separate room when all join servers fail', async () => {
   await expect(guest.joinRoom('ROOM', original.localPlayer)).rejects.toThrow(/convite.*diret|rede local/i)
-  expect(TestPeer.networkAttempts).toBe(3)
+  expect(TestPeer.networkAttempts).toBe(2)
   expect((guest as any).isHost).toBe(false)
 })
 
@@ -280,7 +331,7 @@ it('does not disconnect a newer room when an older manual join finishes loading 
   await guest.createRoom('NEW', original.localPlayer, { connectionMode: 'direct' })
   finish([])
   await expect(pending).rejects.toThrow()
-  expect(guest.getPeerId()).toBe('lira-NEW-host')
+  expect(guest.getPeerId()).toMatch(/^lira-NEW-s-[a-f0-9]{32}-host$/)
   expect((guest as any).peer.destroyed).toBe(false)
 })
 

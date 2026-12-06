@@ -25,7 +25,8 @@ export function sanitizeRoomCode(raw?: string | null): string {
   }
 
   if (cleaned.startsWith('lira-') || cleaned.startsWith('lira-v2-')) {
-    cleaned = cleaned.replace(/^lira(-v2)?-/i, '').replace(/-(host|peer-[a-z0-9]+)$/i, '')
+    cleaned = cleaned.replace(/^lira(-v2)?-/i, '')
+      .replace(/-(?:s-[a-f0-9]{32}-host|host|peer-(?:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|[a-z0-9]+))$/i, '')
   }
 
   cleaned = cleaned.replace(/^#\/?/, '').replace(/\/+$/, '').trim()

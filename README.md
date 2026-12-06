@@ -385,7 +385,7 @@ O sistema adota uma arquitetura híbrida descentralizada, combinando topologia e
 
 - **Canal de Dados e Estado (Topologia em Estrela / Superpeer)**:
 
-  - Ao entrar em uma sala, o primeiro participante registra o identificador de host (`lira-[CÓDIGO]-host`).
+  - Ao criar a sala, o anfitrião registra um identificador de peer aleatório para a sessão. O visitante recebe esse identificador pelo convite ou pelo Hub e precisa de uma versão atualizada do Lira para entrar em salas novas.
 
   - Os demais clientes conectam-se ao Host por meio de canais de dados seguros (`RTCDataChannel` via PeerJS) com entrega ordenada (`ordered: true`).
 

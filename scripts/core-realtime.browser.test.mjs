@@ -71,7 +71,16 @@ test('two real browser sessions exchange media and recover calls', {
       await page.evaluate(async ({ name, signalingPort }) => {
         delete window.MediaStreamTrackProcessor
         window.__LIRA_MUTE_SOUND_EFFECTS__ = true
-        window.__LIRA_LOCAL_SIGNALING_PORT__ = signalingPort
+        const NativeWebSocket = window.WebSocket
+        window.WebSocket = class extends NativeWebSocket {
+          constructor(address, protocols) {
+            const url = new URL(String(address))
+            if (url.pathname === '/peerjs') {
+              url.protocol = 'ws:'; url.hostname = '127.0.0.1'; url.port = String(signalingPort)
+            }
+            super(url.href, protocols)
+          }
+        }
         const [{ PeerManager }, { MediaManager }, { MediaCallHandler, SHARED_RTC_CONFIG }, { useGameStore }, { useMediaStore }, { useLiveWatchStore }, { liveViewReporter }] = await Promise.all([
           import('/src/p2p/PeerManager.ts'), import('/src/media/MediaManager.ts'), import('/src/p2p/mediaCalls.ts'),
           import('/src/store/useGameStore.ts'), import('/src/store/useMediaStore.ts'),
@@ -106,8 +115,15 @@ test('two real browser sessions exchange media and recover calls', {
       }, { name, signalingPort: signalingServer.address().port })
     }
     await Promise.all([prepare(host, 'Host'), prepare(guest, 'Guest')])
-    await host.evaluate(room => core.peer.createRoom(room, core.game.getState().localPlayer, { isPublic: false }, 2), room)
-    await guest.evaluate(room => core.peer.joinRoom(room, core.game.getState().localPlayer, 2), room)
+    const invitation = await host.evaluate(async room => {
+      await core.peer.createRoom(room, core.game.getState().localPlayer, { isPublic: false })
+      await core.peer.ensureLocalIdentity()
+      return core.peer.getOnlineRoomInvite()
+    }, room)
+    await guest.evaluate(async invitation => {
+      const { decodeAllInvite } = await import('/src/p2p/directInvite.ts')
+      await core.peer.joinAllInvite(decodeAllInvite(invitation), core.game.getState().localPlayer)
+    }, invitation)
     // Four negotiation windows (12 s each) plus retry backoff can take 53 s.
     // Let the real recovery policy finish before declaring the scenario failed.
     const connectionTimeout = 60000

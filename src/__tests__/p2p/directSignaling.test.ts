@@ -16,26 +16,26 @@ describe('signaling through existing direct links', () => {
   it('accepts IPv6 negotiation on the embedded socket and keeps the primary peer and its other routes', () => {
     const host = peer('lira-ROOM-host')
     const primarySend = host.socket.send
-    const lan = peer(host.id)
+    const lan = peer(`lira-ROOM-s-${'1'.repeat(32)}-host`)
     lan.open = true
     lan.options = { port: 9000 }
     lan.socket.on = vi.fn()
     lan.socket.removeAllListeners = vi.fn()
     const router = installDirectSignaling(host, host.id)
-    router.attachLanPeer(lan)
+    router.attachLanPeer(lan, 'ROOM')
     const [event, receive] = lan.socket.on.mock.calls[0]
     expect(event).toBe(SocketEventType.Message)
-    expect(router.getLanPort()).toBe(9000)
+    expect(router.getLanPeerId()).toBe(lan.id)
     receive({ type: 'OPEN', payload: {} })
     receive({ type: 'ERROR', src: 'lira-ROOM-peer-ipv6', payload: { msg: 'unexpected' } })
     expect(lan._handleMessage.mock.calls).toEqual([[{ type: 'OPEN' }]])
 
-    const offer = { type: 'OFFER', src: 'lira-ROOM-peer-ipv6', dst: host.id,
+    const offer = { type: 'OFFER', src: 'lira-ROOM-peer-ipv6', dst: lan.id,
       payload: { type: 'data', serialization: 'json', connectionId: 'dc_1' } }
     receive({ ...offer, src: 'lira-OTHER-peer-unrelated' })
     expect(host._handleMessage).not.toHaveBeenCalled()
     receive(offer)
-    expect(host._handleMessage).toHaveBeenCalledWith(offer)
+    expect(host._handleMessage).toHaveBeenCalledWith({ ...offer, dst: host.id })
     const reply = { type: 'ANSWER', dst: offer.src, payload: { connectionId: 'dc_1' } }
     host.socket.send(reply)
     expect(lan.socket.send).toHaveBeenCalledWith({ ...reply, src: host.id })
@@ -48,6 +48,8 @@ describe('signaling through existing direct links', () => {
   it('routes offers and candidates through a host without a server, preserving the authenticated sender', () => {
     const host = peer('lira-ROOM-host'), a = peer('lira-ROOM-peer-a'), b = peer('lira-ROOM-peer-b')
     const h = installDirectSignaling(host, host.id), x = installDirectSignaling(a, a.id), y = installDirectSignaling(b, b.id)
+    x.setHost(host.id)
+    y.setHost(host.id)
     h.addLink(a.id, packet => x.receive(packet, host.id))
     h.addLink(b.id, packet => y.receive(packet, host.id))
     x.addLink(host.id, packet => h.receive(packet, a.id))
@@ -72,6 +74,7 @@ describe('signaling through existing direct links', () => {
     const signalingSend = listener.socket.send
     const hostRouter = installDirectSignaling(host, host.id)
     const listenerRouter = installDirectSignaling(listener, listener.id)
+    listenerRouter.setHost(host.id)
     const hostLink = vi.fn(packet => hostRouter.receive(packet, listener.id))
     listenerRouter.addLink(host.id, hostLink)
     hostRouter.addLink(listener.id, packet => listenerRouter.receive(packet, host.id))

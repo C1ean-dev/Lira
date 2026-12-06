@@ -237,8 +237,7 @@ export class SuperPeerVoiceRelay {
     const game = useGameStore.getState()
     const peerMgr = PeerManager.getInstance()
     const myId = game.localPlayer.id
-    const roomCode = peerMgr.getRoomCode()
-    const hostPeerId = game.connectionHostId || (roomCode ? `lira-${roomCode}-host` : '')
+    const hostPeerId = game.connectionHostId
 
     // Cannot relay if I am the host, or target is the host, or target is a DJ bot, or no host ID
     if (
@@ -267,8 +266,7 @@ export class SuperPeerVoiceRelay {
     const game = useGameStore.getState()
     const peerMgr = PeerManager.getInstance()
     const myId = game.localPlayer.id
-    const roomCode = peerMgr.getRoomCode()
-    const hostPeerId = game.connectionHostId || (roomCode ? `lira-${roomCode}-host` : '')
+    const hostPeerId = game.connectionHostId
 
     if (!this.isAvailable(sourcePeerId) || !hostPeerId) {
       return false
@@ -295,8 +293,7 @@ export class SuperPeerVoiceRelay {
     const game = useGameStore.getState()
     const peerMgr = PeerManager.getInstance()
     const myId = game.localPlayer.id
-    const roomCode = peerMgr.getRoomCode()
-    const hostPeerId = game.connectionHostId || (roomCode ? `lira-${roomCode}-host` : '')
+    const hostPeerId = game.connectionHostId
 
     console.log(`[VoiceRelay] Solicitando encerramento do relay para ${sourcePeerId}`)
     diagLog('p2p', 'voice-relay.stop-requested', { sourcePeer: sourcePeerId, targetPeer: myId })
@@ -322,12 +319,7 @@ export class SuperPeerVoiceRelay {
     const peerMgr = PeerManager.getInstance()
     const isHost = peerMgr.isHost
     const myId = useGameStore.getState().localPlayer.id
-    const roomCode = peerMgr.getRoomCode()
-    const expectedHostId =
-      useGameStore.getState().connectionHostId || (roomCode ? `lira-${roomCode}-host` : '')
-    const isFromHost = Boolean(
-      senderPeerId && (senderPeerId === expectedHostId || (!expectedHostId && senderPeerId.endsWith('-host')))
-    )
+    const isFromHost = senderPeerId === useGameStore.getState().connectionHostId
 
     switch (msg.type) {
       case 'VOICE_RELAY_REQUEST': {
@@ -544,8 +536,8 @@ export class SuperPeerVoiceRelay {
   private startTransmitter(targetPeerId: string): void {
     if (this.activeSenders.has(targetPeerId)) return
 
-    const roomCode = PeerManager.getInstance().getRoomCode()
-    const hostPeerId = useGameStore.getState().connectionHostId || (roomCode ? `lira-${roomCode}-host` : '')
+    const hostPeerId = useGameStore.getState().connectionHostId
+    if (!hostPeerId) return
 
     // Periodic lightweight packet pump (simulation or PCM chunks of 20ms)
     // 20ms at 24kHz = 480 samples = 960 bytes

@@ -360,7 +360,7 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom })
                       })}
                       senderName={msg.senderName}
                       recipientName={friend.name}
-                      onJoin={() => onJoinRoom?.(invite.roomCode)}
+                      onJoin={() => onJoinRoom?.(invite.connectionInvite ?? invite.roomCode)}
                     />
                     <div className="flex items-center gap-1 text-[10px] font-mono text-lira-muted px-1">
                       <span>{formatTime(msg.timestamp)}</span>

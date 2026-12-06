@@ -5,6 +5,8 @@ import { LobbyModal } from '../../components/LobbyModal'
 import { PeerManager } from '../../p2p/PeerManager'
 import { MediaManager } from '../../media/MediaManager'
 import { useGameStore } from '../../store/useGameStore'
+import { encodeLanInvite } from '../../p2p/directInvite'
+import { lanProof } from '../p2p/lanFixture'
 
 const captured = vi.hoisted(() => ({ props: {} as any, state: [] as unknown[] }))
 vi.mock('react', async importOriginal => {
@@ -39,16 +41,23 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); useGameStore.setState(originalGame) })
 
 describe('joining a space from the lobby', () => {
-  it.each(['public room', 'room code'])('preserves the connection diagnosis for a %s', async entry => {
+  it.each(['public room', 'LAN invitation'])('preserves the connection diagnosis for a %s', async entry => {
     const onJoined = vi.fn()
     renderToStaticMarkup(<LobbyModal onJoined={onJoined} onOpenAvatarCustomizer={() => {}} />)
     if (entry === 'public room') {
-      await captured.props.handleJoinPublicRoom({ code: 'ROOM', name: 'Test space' })
+      await captured.props.handleJoinPublicRoom({ code: 'ROOM', name: 'Test space', hostId: lanProof.hostPeerId, hostKeyFp: 'a'.repeat(64) })
     } else {
-      await captured.props.handleJoinByCode('ROOM')
+      await captured.props.handleJoinByCode(encodeLanInvite({ ...lanProof, room: 'ROOM', host: '192.168.1.20' }))
     }
     expect(PeerManager.getInstance().joinRoom).toHaveBeenCalledOnce()
     expect(captured.state).toContain(message)
     expect(onJoined).not.toHaveBeenCalled()
+  })
+
+  it('requires an authenticated Hub entry or an invitation for a bare code', async () => {
+    renderToStaticMarkup(<LobbyModal onJoined={vi.fn()} onOpenAvatarCustomizer={() => {}} />)
+    await captured.props.handleJoinByCode('ROOM')
+    expect(PeerManager.getInstance().joinRoom).not.toHaveBeenCalled()
+    expect(captured.state).toContain('Cole um convite do anfitrião ou entre por uma sala autenticada no Hub.')
   })
 })

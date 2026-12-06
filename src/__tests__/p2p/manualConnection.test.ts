@@ -27,7 +27,7 @@ describe('manual WebRTC bootstrap', () => {
     const a = new PC(), b = new PC(), onLink = vi.fn()
     const host = new ManualConnection(() => a as any, onLink)
     const guest = new ManualConnection(() => b as any, vi.fn())
-    const offer = await host.offer('ROOM')
+    const offer = await host.offer('ROOM', 'lira-ROOM-host')
     expect(decodeDirectInvite(offer).description.sdp).toContain('candidate:host')
     const answer = await guest.answer(offer)
     const wrong = { ...decodeDirectInvite(answer), session: 'another-session' }
@@ -45,7 +45,7 @@ describe('manual WebRTC bootstrap', () => {
     const pc = new PC()
     pc.iceGatheringState = 'gathering'
     const session = new ManualConnection(() => pc as any, vi.fn())
-    const pending = session.offer('ROOM')
+    const pending = session.offer('ROOM', 'lira-ROOM-host')
     await vi.advanceTimersByTimeAsync(10000)
     await expect(pending).resolves.toMatch(/^LIRA-DIRECT:/)
     await vi.advanceTimersByTimeAsync(10 * 60000)
@@ -54,7 +54,7 @@ describe('manual WebRTC bootstrap', () => {
   })
   it('ignores late gathering after cancellation and cannot apply an answer twice', async () => {
     const pc = new PC(), host = new ManualConnection(() => pc as any, vi.fn())
-    const offer = await host.offer('ROOM')
+    const offer = await host.offer('ROOM', 'lira-ROOM-host')
     const data = decodeDirectInvite(offer)
     const answer = encodeDirectInvite({ ...data, kind: 'answer', description: { type: 'answer', sdp: 'v=0\r\n' } })
     await host.accept(answer)
@@ -65,7 +65,7 @@ describe('manual WebRTC bootstrap', () => {
   it('reports a failed bootstrap promptly instead of leaving a join waiting until expiry', async () => {
     const pc = new PC(), failed = vi.fn()
     const session = new ManualConnection(() => pc as any, vi.fn(), failed)
-    await session.offer('ROOM')
+    await session.offer('ROOM', 'lira-ROOM-host')
     pc.connectionState = 'failed'
     pc.dispatchEvent(new Event('connectionstatechange'))
     expect(failed).toHaveBeenCalledWith(expect.any(Error))
