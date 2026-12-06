@@ -300,6 +300,15 @@ export const almLiveKeyDistributionSchema = z.object({
   signature: z.string().min(32).max(256),
 })
 
+const hostTransferDetails = z.object({
+  id, targetPeerId: id, targetGameId: id,
+  hostFingerprint: z.string().regex(/^[a-f0-9]{64}$/), targetFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  expiresAt: finite.int(),
+  room: z.object({ roomName: z.string().max(256), roomDescription: z.string().max(2000), isPublic: z.boolean(),
+    maxPlayers: finite.int().min(1).max(1000), color: z.string().max(32) }),
+})
+const p256Signature = z.string().regex(/^[A-Za-z0-9_-]{86}$/)
+
 export const networkPayloadSchemas = {
   PLAYER_JOIN: z.object({ player: playerSchema }),
   PLAYER_UPDATE: z.object({ player: playerSchema }),
@@ -316,10 +325,15 @@ export const networkPayloadSchemas = {
   CHANNELS_SYNC: z.object({ channels: z.array(channel).max(100) }),
   REACTION: z.object({ reaction: domain<ReactionItem>(z.object({ id, playerId: id, emoji: text, x: finite, y: finite, createdAt: finite }).passthrough()) }), REQUEST_MAP: object,
   HEARTBEAT: object, HEARTBEAT_ACK: z.object({ clientTimestamp: finite }),
-  HOST_TRANSFER: z.object({ kind: z.enum(['request', 'prepare', 'release', 'reject', 'confirm', 'ready', 'cancel', 'rejected']), id, targetPeerId: id.optional(),
-    targetGameId: text.optional(), targetFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
-    message: text.optional(), room: z.object({ roomName: text, roomDescription: text, isPublic: z.boolean(), maxPlayers: finite, color: text }).optional(),
-  }).passthrough(),
+  HOST_TRANSFER: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('owner'), id, publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/), signature: p256Signature }),
+    z.object({ kind: z.literal('owner-ready'), id, publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/) }),
+    z.object({ kind: z.literal('availability'), id, available: z.boolean() }),
+    z.object({ kind: z.literal('request'), id, targetPeerId: id }),
+    hostTransferDetails.extend({ kind: z.literal('proposal') }),
+    hostTransferDetails.extend({ kind: z.enum(['authorized', 'prepare']), signature: p256Signature }),
+    z.object({ kind: z.enum(['release', 'reject', 'confirm', 'ready', 'cancel', 'rejected']), id, message: text.optional() }),
+  ]),
   PEER_UNREACHABLE_REPORT: z.object({ peerId: id }),
   ROOM_LOCK_TOGGLE: z.object({ zoneId: id, isLocked: z.boolean(), houseId: id.optional() }),
   ROOM_KNOCK_REQUEST: domain<RoomKnockRequest>(z.object({ id, zoneId: id, requesterId: id, timestamp: finite }).passthrough()),
