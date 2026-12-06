@@ -381,14 +381,14 @@ export const networkPayloadSchemas = {
   }).passthrough(),
 } as const
 
-const roomControlProof = z.object({ sequence: finite.int().positive(), signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/) })
+export const roomControlProofSchema = z.object({ sequence: finite.int().positive(), signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/) })
 
 export type ValidatedNetworkMessage = { [K in keyof typeof networkPayloadSchemas]: {
   type: K; senderId: string; timestamp: number; payload: z.output<(typeof networkPayloadSchemas)[K]>
-  roomControlProof?: z.output<typeof roomControlProof>
+  roomControlProof?: z.output<typeof roomControlProofSchema>
 } }[keyof typeof networkPayloadSchemas]
 
-const envelopeSchema = z.object({ type: text, senderId: id, timestamp: finite, payload: z.unknown(), roomControlProof: roomControlProof.optional() })
+const envelopeSchema = z.object({ type: text, senderId: id, timestamp: finite, payload: z.unknown(), roomControlProof: roomControlProofSchema.optional() })
 export function parseNetworkMessage(raw: unknown): ValidatedNetworkMessage | null {
   const envelope = envelopeSchema.safeParse(raw)
   if (!envelope.success || !Object.prototype.hasOwnProperty.call(networkPayloadSchemas, envelope.data.type)) return null

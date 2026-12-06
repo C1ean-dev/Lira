@@ -17,7 +17,17 @@ import { CustomAsset } from '../types/customAsset'
 import { PublicRoomsService } from '../services/publicRoomsService'
 import { processNetworkMessage } from './messageHandlers'
 import { createRoomOwnerProof, hostTransferBytes, verifyRoomOwnerProof, type RoomOwnerProof, type SignedTransferPlan } from './hostTransferAuth'
-import { isRoomControl, KNOCK_LIFETIME_MS, RoomControlChannel, RoomKnocks, type VerifiedRoomControl } from './roomControl'
+import {
+  isKnockMessage,
+  isRoomControl,
+  KNOCK_LIFETIME_MS,
+  recordMalformedKnockAttempt,
+  recordRejectedKnockAttempt,
+  RoomControlChannel,
+  RoomKnocks,
+  type KnockRejectReason,
+  type VerifiedRoomControl,
+} from './roomControl'
 import {
   MediaCallHandler,
   ICE_CONNECT_TIMEOUT_MS,
@@ -3147,8 +3157,24 @@ export class PeerManager {
       const descriptor = raw && typeof raw === 'object' ? Object.getOwnPropertyDescriptor(raw, 'type') : undefined
       if (typeof descriptor?.value === 'string') type = descriptor.value.slice(0, 40)
       const msg = parseNetworkMessage(raw)
-      if (!msg) throw new Error('Invalid network message')
-      if (isRoomControl(msg.type) && !msg.roomControlProof) return
+      if (!msg) {
+        recordMalformedKnockAttempt(raw, peerId)
+        throw new Error('Invalid network message')
+      }
+      if (isRoomControl(msg.type) && !msg.roomControlProof) {
+        if (isKnockMessage(msg)) {
+          recordRejectedKnockAttempt({
+            peerId,
+            messageType: msg.type,
+            reason: 'missing_signature',
+            detail: 'Mensagem de knock sem assinatura E2EE (roomControlProof) rejeitada.',
+            zoneId: msg.payload.zoneId,
+            requesterId: msg.payload.requesterId,
+            requestId: msg.type === 'ROOM_KNOCK_REQUEST' ? msg.payload.id : msg.payload.requestId,
+          })
+        }
+        return
+      }
       this.peerLastSeen.set(peerId, Date.now())
       const host = useGameStore.getState().connectionHostId
       if (this.requiresHostVerification(peerId)) {
@@ -3297,14 +3323,39 @@ export class PeerManager {
         const localPeer = this.peer
         const roomCode = this.roomCode
         const isHost = this.isHost
-        if (!conn?.open || !localPeer || !roomCode || (isHost ? msg.senderId !== peerId : peerId !== host)) return
+        const logKnockFailure = (reason: KnockRejectReason, detail: string) => {
+          if (!isKnockMessage(msg)) return
+          recordRejectedKnockAttempt({
+            peerId,
+            messageType: msg.type,
+            reason,
+            detail,
+            zoneId: msg.payload.zoneId,
+            requesterId: msg.payload.requesterId,
+            requestId: msg.type === 'ROOM_KNOCK_REQUEST' ? msg.payload.id : msg.payload.requestId,
+          })
+        }
+        if (!conn?.open || !localPeer || !roomCode || (isHost ? msg.senderId !== peerId : peerId !== host)) {
+          logKnockFailure(
+            isHost && msg.senderId !== peerId ? 'sender_mismatch' : 'untrusted_transport',
+            'Mensagem de knock rejeitada por transporte ou senderId não autenticado.'
+          )
+          return
+        }
         void this.enqueueE2EEInbound(peerId, async () => {
           const channel = this.roomControlChannels.get(conn)
           const session = channel?.session
           const isCurrent = () => this.peer === localPeer && this.roomCode === roomCode && this.isHost === isHost &&
             conn.open && this.connections.get(peerId) === conn && this.roomControlChannels.get(conn) === channel &&
             (isHost || useGameStore.getState().connectionHostId === peerId)
-          if (!channel || !session || !isCurrent() || !await channel.verify(roomCode, peerId, localPeer.id, msg) || !isCurrent()) return
+          if (!channel || !session || !isCurrent()) {
+            logKnockFailure('missing_e2ee_session', 'Canal E2EE de controle da sala ausente ou desatualizado.')
+            return
+          }
+          if (!await channel.verify(roomCode, peerId, localPeer.id, msg) || !isCurrent()) {
+            logKnockFailure('invalid_signature', 'Assinatura E2EE ou sequência da mensagem de knock inválida.')
+            return
+          }
           if (msg.type === 'HOST_TRANSFER') await this.handleHostTransfer(msg, peerId)
           else this.applyRoomControl(msg, peerId, {
             knocks: this.roomKnocks, fingerprint: session.remoteFingerprint,
