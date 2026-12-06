@@ -1,3 +1,4 @@
+import 'pixi.js/unsafe-eval'
 import { Application, Container, TextureStyle } from 'pixi.js'
 import { useCustomAssetsStore } from '../../store/useCustomAssetsStore'
 import { useGameStore } from '../../store/useGameStore'

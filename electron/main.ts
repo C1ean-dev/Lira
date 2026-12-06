@@ -9,7 +9,13 @@ import dgram from 'dgram'
 import { spawn, exec, execFileSync, execFile } from 'child_process'
 import { release as getOsRelease } from 'os'
 import { guardIpcMain } from './ipcGuard'
-import { allowWindowsReleaseUrl, externalAppLink, externalWebUrl, isAppDocument } from './securityPolicy'
+import {
+  allowWindowsReleaseUrl,
+  applyContentSecurityPolicyHeaders,
+  externalAppLink,
+  externalWebUrl,
+  isAppDocument,
+} from './securityPolicy'
 import { chatMessageSchema, savedSpaceSchema, userPresenceSchema } from '../src/validation/schemas'
 import { findCaptureDisplay, getCaptureDisplayPoint } from './captureDisplay'
 import { findGStreamerRuntime, getGStreamerMonitorHandle, launchGStreamer, resolveGStreamerSource, warmupGStreamerRegistry } from './gstreamerLive'
@@ -2591,6 +2597,15 @@ function launchSilentFullInstaller(installerPath: string, launchAfter: boolean):
 
 app.whenReady().then(async () => {
   protocol.handle('lira-board-font', createBoardFontHandler(path.join(__dirname, '../dist/excalidraw-assets/fonts')))
+  const cspMode = !app.isPackaged && process.env.VITE_DEV_SERVER_URL ? 'development' : 'production'
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: applyContentSecurityPolicyHeaders(details.responseHeaders, {
+        mode: cspMode,
+        devServerUrl: process.env.VITE_DEV_SERVER_URL,
+      }),
+    })
+  })
   if (process.platform === 'win32') {
     app.setAppUserModelId(appInstance.appUserModelId)
   }

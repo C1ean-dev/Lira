@@ -19,6 +19,7 @@ import {
   writeSpace as writeModularSpace,
 } from './electron/spacesStoreFile'
 import { prepareProductionLibrary } from './build/productionLibrary'
+import { buildContentSecurityPolicy, injectCspMetaTag } from './electron/securityPolicy'
 
 ensureNativeSpacesFile(path.resolve(__dirname, 'src/data/nativeSpaces.json'))
 
@@ -138,6 +139,23 @@ export default defineConfig({
           ensureNativeSpacesFile(path.resolve(__dirname, 'src/data/nativeSpaces.json'))
         }
         return null
+      },
+    },
+    {
+      name: 'electron-csp-meta',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        handler(html) {
+          const extraConnectOrigins = [
+            process.env.VITE_TURN_CREDENTIALS_URL,
+            process.env.VITE_METERED_TURN_CREDENTIALS_URL,
+          ].filter((value): value is string => Boolean(value))
+          return injectCspMetaTag(
+            html,
+            buildContentSecurityPolicy({ mode: 'production', target: 'meta', extraConnectOrigins }),
+          )
+        },
       },
     },
     ...(!enableElectron ? [] : [electron([
