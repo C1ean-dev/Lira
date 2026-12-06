@@ -120,6 +120,7 @@ import { createRoomOwnerProof, type RoomOwnerProof } from '../../p2p/hostTransfe
 
 const HOST = 'lira-TEST-host'
 const CLIENT = 'lira-TEST-peer-selected'
+const GUEST = 'lira-TEST-peer-guest'
 type Actor = { state: ReturnType<typeof useGameStore.getState>; manager: any }
 const actors: Actor[] = []
 const context = new AsyncLocalStorage<Actor>()
@@ -128,6 +129,7 @@ const getState = useGameStore.getState
 const setState = useGameStore.setState
 let ownerIdentity: LocalIdentity
 let selectedIdentity: LocalIdentity
+let guestIdentity: LocalIdentity
 let proof: RoomOwnerProof
 
 function sessionFor(actor: Actor) {
@@ -138,7 +140,9 @@ function sessionFor(actor: Actor) {
 }
 
 beforeAll(async () => {
-  [ownerIdentity, selectedIdentity] = await Promise.all([createEphemeralIdentityForTests(), createEphemeralIdentityForTests()])
+  [ownerIdentity, selectedIdentity, guestIdentity] = await Promise.all([
+    createEphemeralIdentityForTests(), createEphemeralIdentityForTests(), createEphemeralIdentityForTests(),
+  ])
   proof = await createRoomOwnerProof('TEST', ownerIdentity)
 })
 
@@ -193,7 +197,7 @@ afterEach(() => {
   useGameStore.setState(initialState, true)
 })
 
-function renderer(id: string, isHost: boolean) {
+function renderer(id: string, isHost: boolean, hasInvite = true) {
   const actor = { state: { ...initialState, remotePlayers: {}, isOwner: isHost, isHost, isConnected: true,
     connectionStatus: 'connected' as const, connectionHostId: HOST, roomId: 'TEST', isRoomPublic: false,
     localPlayer: { ...initialState.localPlayer, id, gameId: `game-${id}`, name: isHost ? 'Owner' : 'Selected',
@@ -210,8 +214,10 @@ function renderer(id: string, isHost: boolean) {
       zoneCallTimer: null, heartbeatInterval: null, staleCheckInterval: null, hostRecovery: null,
       hostTransfer: null, preparedHostTransfer: null, signalingReconnectTimer: null, signalingReconnectAttempts: 0,
       roomOwnerProof: isHost ? proof : null, expectedHostKeyFp: isHost ? null : ownerIdentity.fingerprint,
+      expectedOwnerKeyFp: !isHost && hasInvite ? ownerIdentity.fingerprint : null,
       acceptedHostTransfers: new Map(), e2eeInboundQueues: new Map(), authenticatedRoomConnections: new WeakMap(),
-      localIdentity: isHost ? ownerIdentity : selectedIdentity,
+      ownerReadyConnections: new WeakMap(),
+      localIdentity: isHost ? ownerIdentity : id === GUEST ? guestIdentity : selectedIdentity,
       testSessions: sessions, e2eeSessions: { getSession: sessions.get.bind(sessions), removePeer: sessions.delete.bind(sessions), clear: sessions.clear.bind(sessions) },
       currentSignalingTier: 'render', djPeer: null, djMediaCalls: new Map(),
       individualLibrarySessions: new WeakMap(), individualLibraryPeers: new WeakSet(),
@@ -220,8 +226,8 @@ function renderer(id: string, isHost: boolean) {
     vi.spyOn(actor.manager, 'checkZoneCallEligibility').mockImplementation(() => {})
     vi.spyOn(actor.manager, 'endMediaCallWithPeer').mockImplementation(() => {})
     vi.spyOn(actor.manager, 'initiateE2EEHandshake').mockImplementation((_: string, connection: any) => {
-      if (isHost && actor.manager.isHost) actor.manager.sendToPeer(connection, {
-        type: 'HOST_TRANSFER', senderId: HOST, timestamp: Date.now(), payload: { ...proof, id: 'room-owner' },
+      if (actor.manager.isHost && actor.manager.roomOwnerProof) actor.manager.sendToPeer(connection, {
+        type: 'HOST_TRANSFER', senderId: HOST, timestamp: Date.now(), payload: { ...actor.manager.roomOwnerProof, id: 'room-owner' },
       })
     })
     actor.manager.setupPeerListeners()
@@ -236,11 +242,28 @@ async function connectedRenderers() {
   await vi.advanceTimersByTimeAsync(10)
   wire.run(selected, () => selected.manager.setupDataConnection(selected.manager.peer.connect(HOST)))
   await vi.advanceTimersByTimeAsync(30)
-  await vi.waitFor(() => expect(selected.manager.roomOwnerProof).toEqual(proof))
+  await vi.waitFor(() => expect(selected.state.hostTransferAvailable).toBe(true))
   expect(owner.state.remotePlayers[CLIENT]?.gameId).toBe(`game-${CLIENT}`)
   expect(selected.state.remotePlayers[HOST]?.gameId).toBe(`game-${HOST}`)
   return { owner, selected }
 }
+
+it('keeps the room connected when a guest joins by code and restores transfer availability on departure', async () => {
+  const { owner, selected } = await connectedRenderers()
+  const guest = renderer(GUEST, false, false)
+  guest.manager.expectedHostKeyFp = null
+  await vi.advanceTimersByTimeAsync(10)
+  wire.run(guest, () => guest.manager.setupDataConnection(guest.manager.peer.connect(HOST)))
+  await vi.waitFor(() => expect(owner.state.remotePlayers[GUEST]).toBeDefined())
+  expect(guest.manager.roomOwnerProof).toBeNull()
+  expect(owner.state.hostTransferAvailable).toBe(false)
+  await expect(wire.run(owner, () => owner.manager.transferConnectionHost(CLIENT))).rejects.toThrow('convite')
+  expect(owner.state).toMatchObject({ isHost: true, isConnected: true })
+  expect(selected.manager.preparedHostTransfer).toBeNull()
+
+  wire.run(guest, () => guest.manager.disconnect())
+  await vi.waitFor(() => expect(owner.state.hostTransferAvailable).toBe(true))
+})
 
 it.each([0, 15_000, 30_000])('completes a two-renderer handoff when signaling reserves retired IDs for %i ms', async releaseDelay => {
   wire.releaseDelay = releaseDelay

@@ -1,5 +1,5 @@
 import type { LocalIdentity } from '../crypto/identityStore'
-import { importIdentityPublicKey, signData, utf8Bytes, verifySignature } from '../crypto/primitives'
+import { computeKeyFingerprint, importIdentityPublicKey, signData, utf8Bytes, verifySignature } from '../crypto/primitives'
 import type { NetworkMessage } from '../types/p2p'
 
 type TransferPayload = NetworkMessage<'HOST_TRANSFER'>['payload']
@@ -15,8 +15,9 @@ export async function createRoomOwnerProof(roomCode: string, identity: LocalIden
   return { kind: 'owner', publicKey, signature: await signData(identity.privateKey, ownerBytes(roomCode, publicKey)) }
 }
 
-export async function verifyRoomOwnerProof(roomCode: string, proof: RoomOwnerProof): Promise<boolean> {
+export async function verifyRoomOwnerProof(roomCode: string, proof: RoomOwnerProof, ownerKeyFp: string): Promise<boolean> {
   try {
+    if (await computeKeyFingerprint(proof.publicKey) !== ownerKeyFp) return false
     const key = await importIdentityPublicKey(proof.publicKey)
     return await verifySignature(key, proof.signature, ownerBytes(roomCode, proof.publicKey))
   } catch {

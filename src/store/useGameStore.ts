@@ -121,6 +121,7 @@ interface GameStore {
   isOwner: boolean
   isHost: boolean
   connectionHostId: string | null
+  hostTransferAvailable: boolean
   isConnected: boolean
   connectionStatus: ConnectionStatus
   setConnectionStatus: (status: ConnectionStatus) => void
@@ -751,6 +752,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   isOwner: false,
   isHost: false,
   connectionHostId: null,
+  hostTransferAvailable: false,
   isConnected: false,
   connectionStatus: 'disconnected',
   setConnectionStatus: (status) => set({ connectionStatus: status }),
@@ -774,6 +776,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       isOwner,
       isHost: isOwner,
       connectionHostId: isOwner ? state.localPlayer.id : null,
+      hostTransferAvailable: false,
       isRoomPublic: isPublic,
       roomName: name,
       roomDescription: description,

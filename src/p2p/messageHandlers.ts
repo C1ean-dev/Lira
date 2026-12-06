@@ -521,7 +521,8 @@ export function processNetworkMessage(
         const nextPlayer: Player = {
           ...existing,
           ...updated,
-          isMutedByAdmin: updated.isMuted === false ? false : updated.isMutedByAdmin ?? existing.isMutedByAdmin,
+          isMuted: existing.isMutedByAdmin && !fromHost ? true : updated.isMuted ?? existing.isMuted,
+          isMutedByAdmin: fromHost ? updated.isMutedByAdmin ?? existing.isMutedByAdmin : existing.isMutedByAdmin,
           isCameraOff: updated?.isCameraOff !== undefined ? updated.isCameraOff : (existing.isCameraOff ?? true),
           id: existingKey,
           isHost: isPeerHost,
@@ -560,7 +561,7 @@ export function processNetworkMessage(
             lastUpdated: Date.now(),
             ...updated,
             isOutdated: updated.isOutdated !== undefined ? updated.isOutdated : fallbackOutdated,
-            isMutedByAdmin: updated.isMuted === false ? false : updated.isMutedByAdmin,
+            isMutedByAdmin: updated.isMutedByAdmin,
             isCameraOff: updated.isCameraOff !== undefined ? updated.isCameraOff : true,
             isHost: isPeerHost,
             id: fallbackKey,

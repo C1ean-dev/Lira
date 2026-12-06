@@ -40,10 +40,11 @@ describe('rooms independent of signaling servers', () => {
     await manager.createRoom('ROOM', original.localPlayer, { connectionMode: 'direct' })
     expect(await manager.getLanInvites()).toEqual([])
     ;(manager as any).currentSignalingTier = 'local'
-    expect((await manager.getLanInvites()).map(decodeLanInvite)).toEqual([
-      { room: 'ROOM', host: '192.168.1.20', port: 9002, hostKeyFp: expect.any(String) },
-      { room: 'ROOM', host: '10.0.0.4', port: 9002, hostKeyFp: expect.any(String) },
-      { room: 'ROOM', host: '[2001:db8::20]', port: 9002, hostKeyFp: expect.any(String) },
-    ])
+    const invites = (await manager.getLanInvites()).map(decodeLanInvite)
+    const fingerprint = manager.getRoomHostKeyFp()
+    expect(fingerprint).toMatch(/^[a-f0-9]{64}$/)
+    expect(invites).toEqual(['192.168.1.20', '10.0.0.4', '[2001:db8::20]'].map(host => ({
+      room: 'ROOM', host, port: 9002, hostKeyFp: fingerprint, ownerKeyFp: fingerprint,
+    })))
   })
 })

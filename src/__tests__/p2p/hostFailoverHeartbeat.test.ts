@@ -75,12 +75,15 @@ function client(id = B, others = [A, C]) {
   return peer
 }
 
-function connection(id: string) {
+function connection(id: string, ownerReady = true) {
   const conn = new FakeConn(id)
   manager.setupDataConnection(conn)
   conn.emit('open')
   const session = manager.e2eeSessions?.getSession(id)
-  if (session) manager.authenticatedRoomConnections.set(conn, session)
+  if (session) {
+    manager.authenticatedRoomConnections.set(conn, session)
+    if (manager.isHost && ownerReady) manager.ownerReadyConnections.set(conn, session)
+  }
   conn.sent.length = 0
   return conn
 }
@@ -103,13 +106,14 @@ beforeEach(() => {
     hostRecovery: null, signalingReconnectTimer: null, signalingReconnectAttempts: 0,
     hostTransfer: null, preparedHostTransfer: null,
     acceptedHostTransfers: new Map(), authenticatedRoomConnections: new WeakMap(), e2eeInboundQueues: new Map(),
+    ownerReadyConnections: new WeakMap(),
     currentSignalingTier: 'render', djPeer: null, djMediaCalls: new Map(),
   })
   vi.spyOn(manager, 'endMediaCallWithPeer').mockImplementation(() => {})
   vi.spyOn(manager, 'checkZoneCallEligibility').mockImplementation(() => {})
   FakePeer.instances.length = 0
   FakeConn.instances.length = 0
-  useGameStore.setState({ isRoomPublic: false, updatePlayerPing })
+  useGameStore.setState({ isRoomPublic: false, hostTransferAvailable: false, updatePlayerPing })
   appTrail.clear()
 })
 
@@ -758,18 +762,25 @@ describe('manual connection host transfer', () => {
     expect(forged.sent).not.toContainEqual(expect.objectContaining({ type: 'HOST_TRANSFER' }))
   })
 
-  it('pins the room owner proof only on an authenticated host connection', async () => {
+  it('uses the creator fingerprint from the invitation independently of the current host', async () => {
     client(B, [A])
     manager.roomOwnerProof = null
+    manager.expectedHostKeyFp = identities.get(C)!.fingerprint
+    setSession(HOST, identities.get(C)!)
     const conn = connection(HOST)
     const announcement = { ...plan('owner'), payload: { ...proof, id: 'room-owner' } }
     conn.emit('data', announcement)
     await manager.e2eeInboundQueues.get(HOST)
     expect(manager.roomOwnerProof).toBeNull()
-    manager.expectedHostKeyFp = identities.get(HOST)!.fingerprint
+    manager.expectedOwnerKeyFp = identities.get(HOST)!.fingerprint
+    const otherProof = await createRoomOwnerProof('TEST', identities.get(C)!)
+    conn.emit('data', { ...announcement, payload: { ...otherProof, id: 'room-owner' } })
+    await manager.e2eeInboundQueues.get(HOST)
+    expect(manager.roomOwnerProof).toBeNull()
     conn.emit('data', announcement)
     await manager.e2eeInboundQueues.get(HOST)
     expect(manager.roomOwnerProof).toEqual(proof)
+    expect(conn.sent).toContainEqual(expect.objectContaining({ payload: expect.objectContaining({ kind: 'owner-ready' }) }))
   })
 
   it('verifies signed room metadata before updating the room or acknowledging the plan', async () => {
@@ -801,10 +812,22 @@ describe('manual connection host transfer', () => {
     expect(update?.payload.player).toMatchObject({ isOwner: false, role: 'member' })
   })
 
+  it('preserves an administrative mute during participant updates and in the relayed roster', () => {
+    host()
+    const receiver = connection(B)
+    const source = connection(A)
+    useGameStore.getState().setRemotePlayer({ ...useGameStore.getState().remotePlayers[A], isMuted: true, isMutedByAdmin: true })
+    source.emit('data', { type: 'PLAYER_UPDATE', senderId: A, timestamp: Date.now(),
+      payload: { player: { id: A, isMuted: false } } })
+    const relayed = receiver.sent.find(message => message.type === 'PLAYER_UPDATE')
+    expect(useGameStore.getState().remotePlayers[A]).toMatchObject({ isMuted: true, isMutedByAdmin: true })
+    expect(relayed.payload.player).toMatchObject({ isMuted: true, isMutedByAdmin: true })
+  })
+
   it('lets the room owner request a transfer through the current host without changing its local host indicator', async () => {
     client(A, [B])
     manager.localIdentity = identities.get(HOST)
-    useGameStore.setState(state => ({ isOwner: true, localPlayer: { ...state.localPlayer, isOwner: true } }))
+    useGameStore.setState(state => ({ isOwner: true, hostTransferAvailable: true, localPlayer: { ...state.localPlayer, isOwner: true } }))
     const currentHost = connection(HOST)
     const pending = manager.transferConnectionHost(B)
     const rejected = expect(pending).rejects.toThrow('unavailable')
@@ -821,12 +844,13 @@ describe('manual connection host transfer', () => {
     const coordinator = identities.get(C)!
     manager.localIdentity = identity
     setSession(HOST, coordinator)
-    useGameStore.setState({ isOwner: true })
+    useGameStore.setState({ isOwner: true, hostTransferAvailable: true })
     const currentHost = connection(HOST)
     const pending = manager.transferConnectionHost(B)
     const rejected = expect(pending).rejects.toThrow('cancelada')
     const request = currentHost.sent.find(message => message.payload.kind === 'request')
-    const proposal = await prepareFor({ kind: 'proposal', id: request.payload.id, hostFingerprint: coordinator.fingerprint })
+    const proposal = await prepareFor({ kind: 'proposal', id: request.payload.id, hostFingerprint: coordinator.fingerprint,
+      room: manager.hostTransfer.room })
     currentHost.emit('data', proposal)
     await manager.e2eeInboundQueues.get(HOST)
     const authorization = currentHost.sent.find(message => message.payload.kind === 'authorized')
@@ -834,6 +858,24 @@ describe('manual connection host transfer', () => {
     expect(manager.isHost).toBe(false)
     manager.disconnect()
     await rejected
+  })
+
+  it('declines changed room privacy before signing a proposal from the current host', async () => {
+    client(A, [B])
+    manager.localIdentity = identities.get(HOST)
+    const coordinator = identities.get(C)!
+    setSession(HOST, coordinator)
+    useGameStore.setState({ isOwner: true, hostTransferAvailable: true, isRoomPublic: false })
+    const currentHost = connection(HOST)
+    const pending = manager.transferConnectionHost(B)
+    const rejected = expect(pending).rejects.toThrow('configurações diferentes')
+    const request = currentHost.sent.find(message => message.payload.kind === 'request')
+    const proposal = await prepareFor({ kind: 'proposal', id: request.payload.id, hostFingerprint: coordinator.fingerprint,
+      room: { ...manager.hostTransfer.room, isPublic: true } })
+    currentHost.emit('data', proposal)
+    await rejected
+    expect(currentHost.sent.map(message => message.payload.kind)).toEqual(['request'])
+    expect(useGameStore.getState().isRoomPublic).toBe(false)
   })
 
   it('rejects transfer requests from a member who is neither host nor room owner', async () => {
@@ -863,6 +905,9 @@ describe('manual connection host transfer', () => {
     owner.emit('data', { ...proposal, senderId: A, payload: { ...proposal.payload, kind: 'authorized', signature } })
     await waitForPrepare(target)
     target.emit('data', { ...plan('ready'), senderId: B })
+    await manager.e2eeInboundQueues.get(B)
+    expect(manager.isHost).toBe(true)
+    owner.emit('data', { ...plan('ready'), senderId: A })
     await vi.waitFor(() => expect(manager.isHost).toBe(false))
     manager.disconnect()
     await Promise.resolve()
@@ -882,7 +927,7 @@ describe('manual connection host transfer', () => {
     expect(original.destroyed).toBe(false)
   })
 
-  it('ignores acknowledgements from another participant and from an older transfer', async () => {
+  it('requires the chosen participant to acknowledge the current transfer', async () => {
     const original = host()
     const other = connection(A)
     const target = connection(B)

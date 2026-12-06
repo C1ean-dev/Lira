@@ -326,6 +326,8 @@ export const networkPayloadSchemas = {
   HEARTBEAT: object, HEARTBEAT_ACK: z.object({ clientTimestamp: finite }),
   HOST_TRANSFER: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('owner'), id, publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/), signature: p256Signature }),
+    z.object({ kind: z.literal('owner-ready'), id, publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/) }),
+    z.object({ kind: z.literal('availability'), id, available: z.boolean() }),
     z.object({ kind: z.literal('request'), id, targetPeerId: id }),
     hostTransferDetails.extend({ kind: z.literal('proposal') }),
     hostTransferDetails.extend({ kind: z.enum(['authorized', 'prepare']), signature: p256Signature }),

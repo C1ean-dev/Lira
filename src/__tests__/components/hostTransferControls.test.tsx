@@ -31,7 +31,7 @@ beforeEach(() => {
   controls.pending = null; controls.failure = null
   const base = { ...original.localPlayer, x: 0, y: 0, isOwner: false, isHost: false, role: 'member' as const }
   useGameStore.setState({
-    isOnlineUsersOpen: true, isOwner: true, isHost: true, connectionHostId: HOST,
+    isOnlineUsersOpen: true, isOwner: true, isHost: true, connectionHostId: HOST, hostTransferAvailable: true,
     localPlayer: { ...base, id: HOST, gameId: 'owner', name: 'Owner', isOwner: true, isHost: true, role: 'owner' },
     remotePlayers: { [TARGET]: { ...base, id: TARGET, gameId: 'target', name: 'Target' } },
   })
@@ -44,6 +44,13 @@ describe('manual host transfer controls', () => {
   it('requires room ownership to offer a manual transfer', () => {
     useGameStore.setState({ isOwner: false })
     expect(transferButton(render())).toBeUndefined()
+  })
+
+  it('disables the transfer with an explanation while the room is not eligible', () => {
+    useGameStore.setState({ hostTransferAvailable: false })
+    const button = transferButton(render())
+    expect(button).toContain('disabled=""')
+    expect(button).toContain('convite com a identidade do dono da sala')
   })
 
   it('shows the pending transfer without announcing an active host or allowing duplicate requests', () => {

@@ -62,6 +62,7 @@ const OnlineUsersMenuInner: React.FC = () => {
     isOwner,
     isHost,
     connectionHostId,
+    hostTransferAvailable,
     friends,
     friendProfiles,
     removeFriend,
@@ -604,9 +605,9 @@ const OnlineUsersMenuInner: React.FC = () => {
                         </div>
 
                         {isOwner && <button
-                          disabled={isPlayerConnectionHost || transferTargetId !== null}
+                          disabled={isPlayerConnectionHost || transferTargetId !== null || !hostTransferAvailable}
                           onClick={async () => {
-                            if (transferInProgress.current || isPlayerConnectionHost) return
+                            if (transferInProgress.current || isPlayerConnectionHost || !hostTransferAvailable) return
                             transferInProgress.current = true
                             setTransferTargetId(player.id)
                             setTransferError(null)
@@ -625,7 +626,9 @@ const OnlineUsersMenuInner: React.FC = () => {
                               ? 'bg-lira-accent/15 text-lira-accent border-lira-accent/40'
                               : 'bg-lira-ground hover:border-lira-accent text-lira-ink border-lira-quiet'
                           }`}
-                          title="Transfere a conexão da sala para este participante após a confirmação dele"
+                          title={isPlayerConnectionHost ? undefined : hostTransferAvailable
+                            ? 'Transfere a conexão da sala para este participante'
+                            : 'Todos os participantes precisam entrar por um convite com a identidade do dono da sala'}
                         >
                           <div className="flex items-center gap-1.5">
                             <Zap className="w-3.5 h-3.5 text-lira-accent" />
