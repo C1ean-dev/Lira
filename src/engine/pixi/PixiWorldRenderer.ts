@@ -4,6 +4,7 @@ import { useGameStore } from '../../store/useGameStore'
 import { useMapStore } from '../../store/useMapStore'
 import { useSettingsStore } from '../../store/useSettingsStore'
 import type { Player } from '../../types/game'
+import { mountCanvas } from '../../utils/mountCanvas'
 import { CameraManager } from '../camera/CameraManager'
 import { TILE_SIZE } from '../Constants'
 import { PixiAuraSystem, type AuraActorInput } from './PixiAuraSystem'
@@ -111,8 +112,7 @@ export class PixiWorldRenderer {
       app.canvas.style.height = '100%'
       app.canvas.style.display = 'block'
       app.canvas.style.pointerEvents = 'none'
-      this.host.innerHTML = ''
-      this.host.appendChild(app.canvas)
+      mountCanvas(this.host, app.canvas)
 
       this.app = app
       const liveW = Math.max(2, Math.floor(this.host.clientWidth || this.pendingWidth))

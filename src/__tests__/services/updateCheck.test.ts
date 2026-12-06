@@ -10,7 +10,7 @@ const release = () => ({ tag_name: 'v2.0.0', name: 'Lira', body: 'Correções', 
 const githubRelease = () => ({ ...release(), assets: release().assets.map(asset => ({ ...asset,
   browser_download_url: `https://github.com/C1ean-dev/Lira/releases/download/v2.0.0/${asset.name}` })) })
 
-afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 describe('update checks through Render with GitHub fallback', () => {
   it('requires an official GitHub asset digest for privileged Windows downloads', async () => {
@@ -87,18 +87,25 @@ describe('update checks through Render with GitHub fallback', () => {
     }
   })
 
-  it('falls back after a stalled Render request using a fresh signal and clears both timers', async () => {
+  it.each(['windows', 'android'] as const)('falls back after a stalled Render request on %s and clears both timers', async (platform) => {
     vi.useFakeTimers()
+    if (platform === 'android') {
+      vi.stubGlobal('AbortSignal', new Proxy(AbortSignal, {
+        get: (target, key, receiver) => key === 'timeout' ? undefined : Reflect.get(target, key, receiver),
+      }))
+    }
     const fetcher = vi.fn<typeof fetch>().mockImplementationOnce((_url, options) => new Promise((_resolve, reject) => {
       options?.signal?.addEventListener('abort', () => reject(new Error('timeout')), { once: true })
     })).mockImplementationOnce(async (_url, options) => {
       expect(options?.signal?.aborted).toBe(false)
       return Response.json(githubRelease())
     })
-    const check = checkCachedUpdate('1.0.0', 'windows', fetcher)
-    await vi.advanceTimersByTimeAsync(65000)
-    expect(await check).toMatchObject({ hasUpdate: true, assetSize: 100 })
-    expect(fetcher).toHaveBeenCalledTimes(2)
+    await Promise.all([
+      expect(checkCachedUpdate('1.0.0', platform, fetcher))
+        .resolves.toMatchObject({ hasUpdate: true, assetSize: platform === 'windows' ? 100 : 200 }),
+      vi.advanceTimersByTimeAsync(65000),
+    ])
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([UPDATE_CACHE_URL, github])
     expect(vi.getTimerCount()).toBe(0)
   })
 

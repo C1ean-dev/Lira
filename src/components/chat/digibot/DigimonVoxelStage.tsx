@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { cn } from '../../../lib/cn'
 import type { DigimonSpecies } from '../../../services/bots/digimonCatalog'
+import { mountCanvas } from '../../../utils/mountCanvas'
 import { DigimonSprite } from './DigibotRpgHelpers'
 import type { VoxelDigimonAction } from './voxel/agumonModel'
 import { createVoxelRigForSpecies } from './voxel/voxelRegistry'
@@ -142,8 +143,7 @@ export const DigimonVoxelStage: React.FC<DigimonVoxelStageProps> = ({
     canvas.style.width = '100%'
     canvas.style.height = '100%'
     canvas.style.display = 'block'
-    container.innerHTML = ''
-    container.appendChild(canvas)
+    mountCanvas(container, canvas)
 
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100)

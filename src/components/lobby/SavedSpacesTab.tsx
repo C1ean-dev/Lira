@@ -149,8 +149,12 @@ export const SavedSpacesTab: React.FC<Props> = ({
                         value={editingSpaceName}
                         onChange={(e) => setEditingSpaceName(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleSaveEditingSpace(space.id)
-                          if (e.key === 'Escape') setEditingSpaceId(null)
+                          if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+                            e.preventDefault()
+                            handleSaveEditingSpace(space.id)
+                          } else if (e.key === 'Escape') {
+                            setEditingSpaceId(null)
+                          }
                         }}
                         autoFocus
                         className="h-7 px-2.5 py-1 text-xs font-bold flex-1"

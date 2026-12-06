@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { useState } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 const mocks = vi.hoisted(() => ({
@@ -410,6 +410,25 @@ describe('Tabs com Radix Tabs', () => {
     useMapStore.getState().setActiveTool('select')
     await user.keyboard('{Enter}')
     expect(useMapStore.getState().activeTool).toBe('place_furniture')
+  })
+
+  it('AssetPalette waits for text composition to finish before saving a category with Enter', async () => {
+    const user = userEvent.setup()
+    const addCategory = vi.fn(async () => {})
+    useMapStore.setState({ isEditorOpen: true, activeTool: 'place_furniture' })
+    useCustomAssetsStore.setState({ addCategory })
+
+    render(<AssetPalette />)
+    await user.click(screen.getByTitle('Criar nova categoria personalizada'))
+    const input = screen.getByPlaceholderText('Nome...')
+    fireEvent.change(input, { target: { value: '家具' } })
+
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+    expect(addCategory).not.toHaveBeenCalled()
+
+    await user.keyboard('{Enter}')
+    expect(addCategory).toHaveBeenCalledExactlyOnceWith('家具')
   })
 
   it('CustomElementModal navigates studio modes with ArrowRight and ArrowLeft via Radix Tabs', async () => {

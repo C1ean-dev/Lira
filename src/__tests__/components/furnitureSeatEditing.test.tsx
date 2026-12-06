@@ -129,7 +129,8 @@ describe('furniture seat authoring', () => {
     expect(properties().canvasWidth).toBe(96)
     expect(properties().pixelWidth).toBe(64)
   })
-  it('saves the full raster per layer and restores it when resizing a reopened drawing', async () => {
+  it.each([true, false])('saves and restores the full raster per layer with structuredClone available: %s', async (hasStructuredClone) => {
+    if (!hasStructuredClone) vi.stubGlobal('structuredClone', undefined)
     const properties = () => elements(tree).find(element => element.type === AssetPropertiesForm)!.props as React.ComponentProps<typeof AssetPropertiesForm>
     const preservedRaster = { dataUrl: 'full-original', width: 64, height: 64, x: 0, y: 0 }
     vi.mocked(resizeDrawingLayer).mockResolvedValueOnce({ dataUrl: 'cropped', width: 16, height: 24, preservedRaster })
