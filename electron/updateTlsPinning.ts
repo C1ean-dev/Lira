@@ -123,6 +123,7 @@ export function getPinnedHttpsRequestOptions(config?: TlsPinningConfig): Pick<Re
 }
 
 const MAX_PINNED_FETCH_BYTES = 10 * 1024 * 1024
+const NULL_BODY_STATUSES = new Set([204, 205, 304])
 
 export function createPinnedUpdateFetch(config?: TlsPinningConfig): typeof fetch {
   const agent = config ? createPinnedHttpsAgent({ ...config, keepAlive: config.keepAlive ?? false }) : defaultPinnedAgent
@@ -193,22 +194,32 @@ export function createPinnedUpdateFetch(config?: TlsPinningConfig): typeof fetch
           })
           res.on('end', () => {
             if (settled) return
-            settled = true
-            cleanupAbort?.()
-            const responseHeaders = new Headers()
-            for (const [key, value] of Object.entries(res.headers)) {
-              if (Array.isArray(value)) {
-                for (const item of value) responseHeaders.append(key, item)
-              } else if (typeof value === 'string') {
-                responseHeaders.set(key, value)
+            try {
+              const responseHeaders = new Headers()
+              for (const [key, value] of Object.entries(res.headers)) {
+                if (Array.isArray(value)) {
+                  for (const item of value) responseHeaders.append(key, item)
+                } else if (typeof value === 'string') {
+                  responseHeaders.set(key, value)
+                }
               }
+              const body = NULL_BODY_STATUSES.has(status) ? null : Buffer.concat(chunks, totalBytes)
+              const response = new Response(body, {
+                status,
+                statusText: res.statusMessage || '',
+                headers: responseHeaders,
+              })
+              settled = true
+              cleanupAbort?.()
+              resolve(response)
+            } catch (error) {
+              finishReject(error)
             }
-            const body = Buffer.concat(chunks, totalBytes)
-            resolve(new Response(status === 204 || status === 304 ? null : body, {
-              status,
-              statusText: res.statusMessage || '',
-              headers: responseHeaders,
-            }))
+          })
+          res.on('close', () => {
+            if (!settled && !res.complete) {
+              finishReject(makeTlsError('Update check response closed prematurely', 'UPDATE_INCOMPLETE'))
+            }
           })
           res.on('error', finishReject)
         },

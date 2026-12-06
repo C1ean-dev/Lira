@@ -1,4 +1,5 @@
 import http from 'node:http'
+import type https from 'node:https'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -24,6 +25,7 @@ import {
 } from '../../../electron/incrementalUpdater'
 import { createUpdateDownloadGate } from '../../../electron/updateDownload'
 import { authenticateWindowsInstaller, WINDOWS_UPDATE_SIGNATURE_NAME, verifyWindowsUpdateSignature } from '../../../electron/windowsUpdateSignature'
+import { makeTestTlsChain, startTestHttpsServer } from '../helpers/testTlsCerts'
 import { testWindowsUpdatePublicKey, trustTestWindowsUpdateKey, writeTestWindowsUpdateSignature } from '../helpers/windowsUpdateSigning'
 
 const require = createRequire(import.meta.url)
@@ -31,7 +33,7 @@ const { writeUpdateManifest } = require('../../../scripts/windows-update-package
 const { buildIncrementalReleaseArtifacts, parseAsarLayout } = require('../../../scripts/windows-incremental-pack.cjs')
 
 const tempRoots: string[] = []
-const servers: http.Server[] = []
+const servers: Array<http.Server | https.Server> = []
 
 beforeEach(trustTestWindowsUpdateKey)
 
@@ -39,7 +41,10 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   await Promise.all(
     servers.splice(0).map(
-      server => new Promise<void>(resolve => server.close(() => resolve())),
+      server => new Promise<void>(resolve => {
+        server.closeAllConnections?.()
+        server.close(() => resolve())
+      }),
     ),
   )
   await Promise.all(
@@ -95,7 +100,7 @@ async function createSyntheticAppInstall(
     await fsp.writeFile(path.join(srcTree, 'dist/assets/library/sprites/chair/lamp.png'), deterministicBytes(opts.extraSprite, 4096))
   }
 
-  await createPackage(srcTree, path.join(appDir, ASAR_RELATIVE_NAME))
+  await createPackage(srcTree, path.join(appDir, 'resources', 'app.asar'))
 
   // Heavy external runtimes (identical between versions)
   await fsp.writeFile(path.join(appDir, 'Lira.exe'), deterministicBytes('electron-exe', 384 * 1024))
@@ -706,5 +711,76 @@ describe('incremental ASAR + file pack updater', () => {
     if (!staged.ok) throw new Error(staged.reason)
     const verified = await readStagedIncrementalPlan(stageDir, '1.0.1')
     expect(verified?.TargetVersion).toBe('1.0.1')
+  }, 60_000)
+
+  it('enforces TLS certificate pinning on incremental manifest and pack downloads', async () => {
+    const trusted = makeTestTlsChain()
+    const rogue = makeTestTlsChain()
+    const root = makeTempDir('lira-inc-tls-')
+    const liveInstall = path.join(root, 'live')
+    const releaseDir = path.join(root, 'release')
+
+    const v1 = await createSyntheticAppInstall(root, '1.0.0', { mainCode: 'console.log("v1");\n' })
+    const v2 = await createSyntheticAppInstall(root, '1.0.1', { mainCode: 'console.log("v2-pinned");\n' })
+    await fsp.cp(v1.appDir, liveInstall, { recursive: true })
+    await buildIncrementalReleaseArtifacts({
+      appOutDir: v2.appDir,
+      outputDir: releaseDir,
+      version: '1.0.1',
+      manifest: v2.manifest,
+    })
+    await writeTestWindowsUpdateSignature(releaseDir, '1.0.1')
+
+    const serveRelease = async (req: http.IncomingMessage, res: http.ServerResponse) => {
+      const cleanPath = path.basename((req.url || '/').split('?')[0])
+      try {
+        const bytes = await fsp.readFile(path.join(releaseDir, cleanPath))
+        const range = req.headers.range
+        if (typeof range === 'string') {
+          const m = /^bytes=(\d+)-(\d+)$/.exec(range)
+          if (m) {
+            const start = Number(m[1])
+            const end = Number(m[2])
+            const slice = bytes.subarray(start, end + 1)
+            res.writeHead(206, { 'Content-Length': String(slice.length) })
+            res.end(slice)
+            return
+          }
+        }
+        res.writeHead(200, { 'Content-Length': String(bytes.length) })
+        res.end(bytes)
+      } catch {
+        res.writeHead(404)
+        res.end()
+      }
+    }
+
+    const okServer = await startTestHttpsServer(trusted, servers as https.Server[], serveRelease)
+    const rogueServer = await startTestHttpsServer(rogue, servers as https.Server[], serveRelease)
+    const tlsPinning = { ca: [trusted.caPem, rogue.caPem], pinsByHost: { '127.0.0.1': [trusted.caPin] } }
+
+    const rejected = await prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir: path.join(root, 'stage-rogue'),
+      targetVersion: '1.0.1',
+      releaseBaseUrl: rogueServer.baseUrl,
+      attempts: 1,
+      tlsPinning,
+    })
+    expect(rejected.ok).toBe(false)
+    if (!rejected.ok) {
+      expect(rejected.reason).toMatch(/TLS certificate pin mismatch/i)
+    }
+
+    const staged = await prepareIncrementalUpdate({
+      installDir: liveInstall,
+      stageDir: path.join(root, 'stage-ok'),
+      targetVersion: '1.0.1',
+      releaseBaseUrl: okServer.baseUrl,
+      tlsPinning,
+    })
+    expect(staged.ok).toBe(true)
+    if (!staged.ok) throw new Error(staged.reason)
+    expect(staged.plan.TargetVersion).toBe('1.0.1')
   }, 60_000)
 })
