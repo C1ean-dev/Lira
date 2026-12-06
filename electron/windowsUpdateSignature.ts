@@ -1,15 +1,67 @@
 import { createHash, createPublicKey, verify } from 'node:crypto'
+import { isNewerVersion, normalizeVersion } from '../src/utils/versionUtils'
 
 declare const __LIRA_WINDOWS_UPDATE_PUBLIC_KEYS__: string
 
 export const WINDOWS_UPDATE_SIGNATURE_NAME = 'lira-win-x64-release.json'
 export const MAX_WINDOWS_UPDATE_SIGNATURE_BYTES = 8 * 1024
+export const INCREMENTAL_MANIFEST_MAX_TTL_MS = 7 * 24 * 60 * 60 * 1000
+export const INCREMENTAL_MANIFEST_CLOCK_SKEW_MS = 5 * 60 * 1000
+export const WINDOWS_UPDATE_NONCE_RE = /^[a-f0-9]{32,64}$/i
+const UTC_ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/
 
 export interface WindowsUpdateMetadata {
   FormatVersion: 1
   Version: string
+  IssuedAt: string
+  Nonce: string
   Installer: { Name: string; Length: number; Sha256: string }
   IncrementalManifestSha256: string
+}
+
+export interface VerifyWindowsUpdateOptions {
+  installedVersion?: string
+  nowMs?: number
+  maxClockSkewMs?: number
+}
+
+export function parseUtcIsoTimestamp(value: unknown, label: string): number {
+  if (typeof value !== 'string' || !UTC_ISO_TIMESTAMP_RE.test(value)) {
+    throw new Error(`Invalid ${label} timestamp`)
+  }
+  const ms = Date.parse(value)
+  if (!Number.isFinite(ms) || !new Date(ms).toISOString().startsWith(value.slice(0, 19))) {
+    throw new Error(`Invalid ${label} timestamp`)
+  }
+  return ms
+}
+
+export function assertValidUpdateNonce(value: unknown, label = 'update nonce'): string {
+  if (typeof value !== 'string' || !WINDOWS_UPDATE_NONCE_RE.test(value)) {
+    throw new Error(`Invalid or missing ${label}`)
+  }
+  return value
+}
+
+export function assertNotFutureTimestamp(
+  issuedAtMs: number,
+  nowMs: number,
+  maxClockSkewMs: number,
+  label: string,
+): void {
+  if (issuedAtMs > nowMs + maxClockSkewMs) {
+    throw new Error(`${label} IssuedAt is in the future`)
+  }
+}
+
+export function assertNotDowngrade(targetVersion: string, installedVersion: string, label: string): void {
+  const cleanInstalled = normalizeVersion(installedVersion)
+  if (!cleanInstalled) {
+    throw new Error(`Invalid installed version: ${installedVersion}`)
+  }
+  if (!isNewerVersion(targetVersion, cleanInstalled)) {
+    throw new Error(`${label} version ${targetVersion} is not newer than installed version ${cleanInstalled}`)
+  }
 }
 
 export function sha256(bytes: Buffer): string {
@@ -27,7 +79,11 @@ export function authenticateWindowsInstaller(
   return installer.Sha256
 }
 
-export function verifyWindowsUpdateSignature(envelope: Buffer, expectedVersion: string): WindowsUpdateMetadata {
+export function verifyWindowsUpdateSignature(
+  envelope: Buffer,
+  expectedVersion: string,
+  options: VerifyWindowsUpdateOptions = {},
+): WindowsUpdateMetadata {
   const configuredKeys = typeof __LIRA_WINDOWS_UPDATE_PUBLIC_KEYS__ === 'string'
     ? __LIRA_WINDOWS_UPDATE_PUBLIC_KEYS__.trim()
     : ''
@@ -53,6 +109,14 @@ export function verifyWindowsUpdateSignature(envelope: Buffer, expectedVersion: 
       typeof metadata.Installer.Sha256 !== 'string' || !digest.test(metadata.Installer.Sha256) ||
       typeof metadata.IncrementalManifestSha256 !== 'string' || !digest.test(metadata.IncrementalManifestSha256)) {
     throw new Error('Invalid signed Windows update metadata or version mismatch')
+  }
+  const nowMs = options.nowMs ?? Date.now()
+  const maxClockSkewMs = options.maxClockSkewMs ?? INCREMENTAL_MANIFEST_CLOCK_SKEW_MS
+  const issuedAtMs = parseUtcIsoTimestamp(metadata.IssuedAt, 'Windows update metadata IssuedAt')
+  assertNotFutureTimestamp(issuedAtMs, nowMs, maxClockSkewMs, 'Windows update metadata')
+  assertValidUpdateNonce(metadata.Nonce, 'Windows update metadata nonce')
+  if (options.installedVersion) {
+    assertNotDowngrade(metadata.Version, options.installedVersion, 'Windows update metadata')
   }
   return metadata
 }

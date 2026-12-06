@@ -11,7 +11,13 @@ import { promisify } from 'node:util'
 import { GITHUB_REPO } from '../src/services/updateCheck'
 import type { UpdateDownloadGate } from './updateDownload'
 import {
+  assertNotDowngrade,
+  assertNotFutureTimestamp,
+  assertValidUpdateNonce,
+  INCREMENTAL_MANIFEST_CLOCK_SKEW_MS,
+  INCREMENTAL_MANIFEST_MAX_TTL_MS,
   MAX_WINDOWS_UPDATE_SIGNATURE_BYTES,
+  parseUtcIsoTimestamp,
   sha256,
   verifyWindowsUpdateSignature,
   WINDOWS_UPDATE_SIGNATURE_NAME,
@@ -106,6 +112,9 @@ export interface IncrementalManifest {
   Version: string
   Platform: 'win32'
   Arch: 'x64'
+  IssuedAt: string
+  ExpiresAt: string
+  Nonce: string
   PackFileName: string
   PackSize: number
   Manifest: UpdateManifest
@@ -128,6 +137,9 @@ export interface IncrementalStagePlan {
   FormatVersion: 1
   TargetVersion: string
   InstallDir: string
+  ManifestNonce?: string
+  ManifestIssuedAt?: string
+  ManifestExpiresAt?: string
   StagedFiles: UpdateManifestEntry[]
   RemovedFiles: string[]
   Stats: {
@@ -178,6 +190,7 @@ export type IncrementalStageResult =
 export interface IncrementalStageOptions {
   installDir: string
   targetVersion: string
+  installedVersion?: string
   releaseBaseUrl?: string
   stageDir?: string
   fullInstallerSize?: number
@@ -188,6 +201,15 @@ export interface IncrementalStageOptions {
   delay?: (ms: number) => Promise<void>
   pauseGate?: UpdateDownloadGate
   signedRelease?: Buffer
+  nowMs?: number
+}
+
+export interface ValidateIncrementalManifestOptions {
+  installedVersion?: string
+  expectedNonce?: string
+  nowMs?: number
+  maxClockSkewMs?: number
+  maxTtlMs?: number
 }
 
 type RequestFailure = Error & { code?: string; status?: number }
@@ -228,7 +250,11 @@ export function assertSafeRelativePath(name: string): void {
   }
 }
 
-export function validateIncrementalManifest(raw: unknown, expectedVersion?: string): IncrementalManifest {
+export function validateIncrementalManifest(
+  raw: unknown,
+  expectedVersion?: string,
+  options: ValidateIncrementalManifestOptions = {},
+): IncrementalManifest {
   if (!raw || typeof raw !== 'object') throw new Error('Invalid incremental manifest')
   const m = raw as IncrementalManifest
   if (m.FormatVersion !== 1 && m.FormatVersion !== 2 && m.FormatVersion !== INCREMENTAL_FORMAT_VERSION) {
@@ -241,6 +267,28 @@ export function validateIncrementalManifest(raw: unknown, expectedVersion?: stri
     if (cleanExpected && m.Version !== cleanExpected) {
       throw new Error(`Incremental manifest version mismatch: expected ${cleanExpected}, got ${m.Version}`)
     }
+  }
+  if (options.installedVersion) {
+    assertNotDowngrade(m.Version, options.installedVersion, 'Incremental manifest')
+  }
+  const nonce = assertValidUpdateNonce(m.Nonce, 'incremental manifest nonce')
+  if (options.expectedNonce !== undefined && nonce !== options.expectedNonce) {
+    throw new Error('Incremental manifest nonce mismatch')
+  }
+  const nowMs = options.nowMs ?? Date.now()
+  const maxClockSkewMs = options.maxClockSkewMs ?? INCREMENTAL_MANIFEST_CLOCK_SKEW_MS
+  const maxTtlMs = options.maxTtlMs ?? INCREMENTAL_MANIFEST_MAX_TTL_MS
+  const issuedAtMs = parseUtcIsoTimestamp(m.IssuedAt, 'incremental manifest IssuedAt')
+  assertNotFutureTimestamp(issuedAtMs, nowMs, maxClockSkewMs, 'Incremental manifest')
+  const expiresAtMs = parseUtcIsoTimestamp(m.ExpiresAt, 'incremental manifest ExpiresAt')
+  if (expiresAtMs <= issuedAtMs) {
+    throw new Error('Incremental manifest ExpiresAt must be after IssuedAt')
+  }
+  if (expiresAtMs - issuedAtMs > maxTtlMs) {
+    throw new Error('Incremental manifest validity window exceeds maximum allowed lifetime')
+  }
+  if (nowMs > expiresAtMs) {
+    throw makeFailure('Incremental manifest has expired', 'MANIFEST_EXPIRED')
   }
   if (m.PackFileName !== INCREMENTAL_PACK_NAME || !Number.isSafeInteger(m.PackSize) || m.PackSize <= 0) {
     throw new Error('Invalid incremental pack metadata')
@@ -577,7 +625,7 @@ async function fetchBuffer(
 }
 
 export async function fetchWindowsUpdateMetadata(options: Pick<IncrementalStageOptions,
-  'targetVersion' | 'releaseBaseUrl' | 'timeoutMs' | 'attempts' | 'delay' | 'pauseGate'>) {
+  'targetVersion' | 'installedVersion' | 'releaseBaseUrl' | 'timeoutMs' | 'attempts' | 'delay' | 'pauseGate' | 'nowMs'>) {
   const baseUrl = (options.releaseBaseUrl || getIncrementalReleaseBaseUrl(options.targetVersion)).replace(/\/+$/, '')
   const envelope = await fetchBuffer(
     `${baseUrl}/${WINDOWS_UPDATE_SIGNATURE_NAME}`,
@@ -587,15 +635,26 @@ export async function fetchWindowsUpdateMetadata(options: Pick<IncrementalStageO
     MAX_WINDOWS_UPDATE_SIGNATURE_BYTES,
     options.pauseGate,
   )
-  return { envelope, metadata: verifyWindowsUpdateSignature(envelope, options.targetVersion) }
+  return {
+    envelope,
+    metadata: verifyWindowsUpdateSignature(envelope, options.targetVersion, {
+      installedVersion: options.installedVersion,
+      nowMs: options.nowMs,
+    }),
+  }
 }
 
-async function readAuthenticatedManifest(compressed: Buffer, expectedHash: string, version: string): Promise<IncrementalManifest> {
+async function readAuthenticatedManifest(
+  compressed: Buffer,
+  expectedHash: string,
+  version: string,
+  options: ValidateIncrementalManifestOptions = {},
+): Promise<IncrementalManifest> {
   if (compressed.length > MAX_COMPRESSED_MANIFEST_BYTES || sha256(compressed) !== expectedHash) {
     throw new Error('Incremental manifest does not match the signed SHA-256')
   }
   const jsonText = (await gunzipAsync(compressed, { maxOutputLength: MAX_MANIFEST_BYTES })).toString('utf8')
-  return validateIncrementalManifest(JSON.parse(jsonText), version)
+  return validateIncrementalManifest(JSON.parse(jsonText), version, options)
 }
 
 async function writeVerifiedBytes(targetPath: string, bytes: Buffer, expectedLength: number, expectedHash: string): Promise<void> {
@@ -992,6 +1051,7 @@ export async function readStagedIncrementalPlan(
   stageDir: string,
   expectedVersion?: string,
   expectedManifestHash?: string,
+  options: Pick<ValidateIncrementalManifestOptions, 'installedVersion' | 'nowMs'> = {},
 ): Promise<IncrementalStagePlan | null> {
   try {
     const readyRaw = await fsp.readFile(path.join(stageDir, INCREMENTAL_READY_FILE_NAME), 'utf8')
@@ -1000,12 +1060,23 @@ export async function readStagedIncrementalPlan(
     const plan = JSON.parse(planRaw) as IncrementalStagePlan
     if (plan?.FormatVersion !== 1 || ready?.TargetVersion !== plan.TargetVersion ||
         typeof plan.TargetVersion !== 'string' || typeof plan.InstallDir !== 'string' || !Array.isArray(plan.StagedFiles)) return null
+    const localManifest = options.installedVersion ? null : await readLocalUpdateManifest(plan.InstallDir)
+    const installedVersion = options.installedVersion || localManifest?.Version
     const envelope = await fsp.readFile(path.join(stageDir, WINDOWS_UPDATE_SIGNATURE_NAME))
-    const metadata = verifyWindowsUpdateSignature(envelope, expectedVersion ?? plan.TargetVersion)
+    const metadata = verifyWindowsUpdateSignature(envelope, expectedVersion ?? plan.TargetVersion, {
+      installedVersion,
+      nowMs: options.nowMs,
+    })
     if (metadata.Version !== plan.TargetVersion ||
         (expectedManifestHash && metadata.IncrementalManifestSha256 !== expectedManifestHash)) return null
     const compressed = await fsp.readFile(path.join(stageDir, INCREMENTAL_MANIFEST_NAME))
-    const manifest = await readAuthenticatedManifest(compressed, metadata.IncrementalManifestSha256, metadata.Version)
+    const manifest = await readAuthenticatedManifest(compressed, metadata.IncrementalManifestSha256, metadata.Version, {
+      installedVersion,
+      expectedNonce: metadata.Nonce,
+      nowMs: options.nowMs,
+    })
+    if (plan.ManifestNonce !== undefined && plan.ManifestNonce !== manifest.Nonce) return null
+    if (ready.ManifestNonce !== undefined && ready.ManifestNonce !== manifest.Nonce) return null
     const payloadDir = path.join(stageDir, 'payload')
     const manifestBytes = Buffer.from(JSON.stringify(manifest.Manifest, null, 2) + '\n')
     const received = await fsp.readFile(path.join(payloadDir, UPDATE_MANIFEST_RELATIVE_NAME))
@@ -1046,6 +1117,7 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
   if (!localManifest) {
     return { ok: false, fallbackToFull: true, reason: 'Local installation has no update-manifest.json yet' }
   }
+  const installedVersion = options.installedVersion || localManifest.Version
 
   const baseUrl = (options.releaseBaseUrl || getIncrementalReleaseBaseUrl(options.targetVersion)).replace(/\/+$/, '')
   const manifestUrl = `${baseUrl}/${INCREMENTAL_MANIFEST_NAME}`
@@ -1054,22 +1126,43 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
   let envelope: Buffer
   let compressed: Buffer
   let manifestHash: string
+  let releaseAuthenticated = false
   try {
     onProgress(0, 0, 0)
     const signed = options.signedRelease
-      ? { envelope: options.signedRelease, metadata: verifyWindowsUpdateSignature(options.signedRelease, options.targetVersion) }
-      : await fetchWindowsUpdateMetadata(options)
+      ? {
+          envelope: options.signedRelease,
+          metadata: verifyWindowsUpdateSignature(options.signedRelease, options.targetVersion, {
+            installedVersion,
+            nowMs: options.nowMs,
+          }),
+        }
+      : await fetchWindowsUpdateMetadata({ ...options, installedVersion })
+    releaseAuthenticated = true
     envelope = signed.envelope
     manifestHash = signed.metadata.IncrementalManifestSha256
     compressed = await fetchBuffer(manifestUrl, timeoutMs, attempts, delay, MAX_COMPRESSED_MANIFEST_BYTES, pauseGate)
-    manifest = await readAuthenticatedManifest(compressed, manifestHash, options.targetVersion)
+    manifest = await readAuthenticatedManifest(compressed, manifestHash, options.targetVersion, {
+      installedVersion,
+      expectedNonce: signed.metadata.Nonce,
+      nowMs: options.nowMs,
+    })
   } catch (error) {
     const err = error as RequestFailure
-    return { ok: false, fallbackToFull: true, reason: `Incremental manifest unavailable: ${err.message}` }
+    const fallbackToFull = releaseAuthenticated && (
+      err.code === 'MANIFEST_EXPIRED' ||
+      err.code === 'HTTP_404' ||
+      err.code === 'HTTP_ERROR' ||
+      isTemporaryError(err)
+    )
+    return { ok: false, fallbackToFull, reason: `Incremental manifest unavailable: ${err.message}` }
   }
 
   // If this exact target version is already staged and verified, reuse it immediately.
-  const alreadyStaged = await readStagedIncrementalPlan(stageDir, manifest.Version, manifestHash)
+  const alreadyStaged = await readStagedIncrementalPlan(stageDir, manifest.Version, manifestHash, {
+    installedVersion,
+    nowMs: options.nowMs,
+  })
   if (alreadyStaged && path.resolve(alreadyStaged.InstallDir).toLowerCase() === installDir.toLowerCase()) {
     onProgress(100, alreadyStaged.Stats.DownloadBytes || 1, alreadyStaged.Stats.DownloadBytes || 1)
     return { ok: true, stageDir, plan: alreadyStaged }
@@ -1329,6 +1422,9 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
       FormatVersion: 1,
       TargetVersion: manifest.Version,
       InstallDir: installDir,
+      ManifestNonce: manifest.Nonce,
+      ManifestIssuedAt: manifest.IssuedAt,
+      ManifestExpiresAt: manifest.ExpiresAt,
       StagedFiles: stagedFiles,
       RemovedFiles: removedFiles,
       Stats: {
@@ -1350,7 +1446,12 @@ export async function prepareIncrementalUpdate(options: IncrementalStageOptions)
     const readyPath = path.join(stageDir, INCREMENTAL_READY_FILE_NAME)
     await fsp.writeFile(
       readyTemp,
-      JSON.stringify({ FormatVersion: 1, TargetVersion: manifest.Version, StagedAt: new Date().toISOString() }, null, 2) + '\n',
+      JSON.stringify({
+        FormatVersion: 1,
+        TargetVersion: manifest.Version,
+        ManifestNonce: manifest.Nonce,
+        StagedAt: new Date().toISOString(),
+      }, null, 2) + '\n',
       'utf8',
     )
     await fsp.rename(readyTemp, readyPath)

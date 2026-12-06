@@ -1044,7 +1044,8 @@ type VerifiedWindowsRelease = WindowsRelease & { signedRelease: Buffer; manifest
 let verifiedWindowsRelease: VerifiedWindowsRelease | null = null
 
 async function checkWindowsUpdate(timeout?: number): Promise<WindowsRelease> {
-  const info = await checkCachedUpdate(app.getVersion() || '1.0.0', 'windows', fetch, {
+  const currentVersion = app.getVersion() || '1.0.0'
+  const info = await checkCachedUpdate(currentVersion, 'windows', fetch, {
     verifiedGitHubAsset: true, githubTimeoutMs: timeout,
   })
   if (info.checkFailed) return info
@@ -1054,7 +1055,7 @@ async function checkWindowsUpdate(timeout?: number): Promise<WindowsRelease> {
   }
   try {
     const { envelope, metadata } = await fetchWindowsUpdateMetadata({
-      targetVersion: info.latestVersion, timeoutMs: timeout ?? 15_000, attempts: 1,
+      targetVersion: info.latestVersion, installedVersion: currentVersion, timeoutMs: timeout ?? 15_000, attempts: 1,
     })
     const release = { ...info, assetDigest: authenticateWindowsInstaller(metadata.Installer, info) }
     verifiedWindowsRelease = { ...release, signedRelease: envelope, manifestHash: metadata.IncrementalManifestSha256 }
@@ -1138,7 +1139,12 @@ function getCurrentInstallDir(): string {
 async function isIncrementalUpdateStaged(release: VerifiedWindowsRelease): Promise<boolean> {
   if (!canUseIncrementalUpdater()) return false
   const installDir = getCurrentInstallDir()
-  const plan = await readStagedIncrementalPlan(getIncrementalStageDir(installDir), release.latestVersion, release.manifestHash)
+  const plan = await readStagedIncrementalPlan(
+    getIncrementalStageDir(installDir),
+    release.latestVersion,
+    release.manifestHash,
+    { installedVersion: app.getVersion() || '1.0.0' },
+  )
   return !!plan && path.resolve(plan.InstallDir).toLowerCase() === path.resolve(installDir).toLowerCase()
 }
 
@@ -1183,6 +1189,7 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
       const incremental = await prepareIncrementalUpdate({
         installDir,
         targetVersion: ver,
+        installedVersion: app.getVersion() || '1.0.0',
         fullInstallerSize: release.assetSize,
         signedRelease: release.signedRelease,
         onProgress: sendDownloadProgress,
@@ -1200,8 +1207,14 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
         }
         return true
       }
+      if (!incremental.fallbackToFull) {
+        throw new Error(incremental.reason)
+      }
       console.info('[Updater] Incremental update unavailable, falling back to full installer:', incremental.reason)
     } catch (incErr) {
+      if (incErr instanceof Error && /Incremental manifest unavailable:/.test(incErr.message)) {
+        throw incErr
+      }
       console.warn('[Updater] Incremental update threw unexpectedly, falling back to full installer:', incErr)
     }
   }
@@ -1272,7 +1285,12 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
     if (canUseIncrementalUpdater()) {
       const installDir = getCurrentInstallDir()
       const stageDir = getIncrementalStageDir(installDir)
-      const stagedPlan = await readStagedIncrementalPlan(stageDir, targetVersion, release.manifestHash)
+      const stagedPlan = await readStagedIncrementalPlan(
+        stageDir,
+        targetVersion,
+        release.manifestHash,
+        { installedVersion: app.getVersion() || '1.0.0' },
+      )
       if (stagedPlan && path.resolve(stagedPlan.InstallDir).toLowerCase() === path.resolve(installDir).toLowerCase()) {
         console.log('[Updater] Applying staged incremental update for v' + stagedPlan.TargetVersion)
         const launched = await launchIncrementalApplier({
@@ -2538,7 +2556,9 @@ app.whenReady().then(async () => {
       isUserLaunchRequested: () => startupUserLaunchRequested,
       checkUpdate: (interactive) => checkWindowsUpdate(interactive ? 6000 : undefined),
       prepareIncremental: (options) => prepareIncrementalUpdate({
-        ...options, signedRelease: verifiedWindowsRelease?.signedRelease,
+        ...options,
+        installedVersion: app.getVersion() || '1.0.0',
+        signedRelease: verifiedWindowsRelease?.signedRelease,
       }),
       fallbackSilentFullUpdate: async (info, launchAfter) => {
         if (!info.downloadUrl || !info.assetDigest) return false
