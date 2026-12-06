@@ -222,7 +222,8 @@ export function processNetworkMessage(
   myPeerId?: string | null,
   onDjCallRequest?: (listenerId: string) => void,
   sendToTargetPeer?: (targetPeerId: string, msg: NetworkMessage) => boolean,
-  roomControl?: VerifiedRoomControl
+  roomControl?: VerifiedRoomControl,
+  isVerifiedRoomOwner: (peerId: string) => boolean = () => false
 ) {
   const msg = parseNetworkMessage(raw)
   if (!msg) return
@@ -397,6 +398,8 @@ export function processNetworkMessage(
         }
       }
 
+      const isOwner = isVerifiedRoomOwner(remotePeerId)
+      const role = fromHost ? incomingPlayer.role : previous?.role
       const player: Player = {
         x: 0, y: 0, direction: 'down', isMoving: false, avatar: { ...DEFAULT_AVATAR }, status: 'available', lastUpdated: Date.now(),
         ...incomingPlayer,
@@ -408,12 +411,11 @@ export function processNetworkMessage(
         appVersion: incomingVersion,
         minCompatibleVersion: isPeerHost ? incomingPlayer.minCompatibleVersion : undefined,
         isOutdated,
-        isOwner: fromHost ? incomingPlayer.isOwner === true : previous?.isOwner === true,
-        role: isPeerHost ? 'host' : fromHost ? (incomingPlayer.role || 'member') : (previous?.role || 'member'),
+        isOwner,
+        role: isPeerHost ? 'host' : isOwner ? 'owner' : role && role !== 'owner' && role !== 'host' ? role : 'member',
         permissions: fromHost ? incomingPlayer.permissions : previous?.permissions,
         isMutedByAdmin: fromHost ? incomingPlayer.isMutedByAdmin : previous?.isMutedByAdmin,
       }
-      msg.payload.player = player
       useGameStore.getState().setRemotePlayer(player)
       PeerManager.getInstance().handlePeerZoneChange(remotePeerId, player.currentZoneId)
       if (!isHost) {
@@ -473,6 +475,7 @@ export function processNetworkMessage(
       if (isPlayerInCorridor(useGameStore.getState().localPlayer) || useGameStore.getState().proximityPeerIds.length > 0) {
         PeerManager.getInstance().syncProximityCalls?.()
       }
+      if (isHost) broadcast({ ...msg, senderId: remotePeerId, payload: { player } }, peerId)
       break
     }
 
@@ -520,14 +523,13 @@ export function processNetworkMessage(
         return
       }
       const remotePlayers = useGameStore.getState().remotePlayers
-      const updated = msg.payload.player
+      const updated = { ...msg.payload.player }
       if (!fromHost) {
         const sender = remotePlayers[peerId]
         if (!sender) return
         updated.id = peerId
         updated.gameId = sender.gameId
         updated.role = sender.role
-        updated.isOwner = sender.isOwner
         updated.permissions = sender.permissions
         updated.isMutedByAdmin = sender.isMutedByAdmin
         updated.isDjBot = sender.isDjBot
@@ -550,22 +552,21 @@ export function processNetworkMessage(
       const existing = existingKey ? remotePlayers[existingKey] : undefined
       if (existing && existingKey) {
         const isPeerHost = fromHost && existingKey === peerId
-        const nextMutedByAdmin =
-          updated?.isMuted === false
-            ? false
-            : updated?.isMutedByAdmin !== undefined
-            ? updated.isMutedByAdmin
-            : existing.isMutedByAdmin
+        const isOwner = isVerifiedRoomOwner(existingKey)
+        const role = updated.role || existing.role
         const nextPlayer: Player = {
           ...existing,
           ...updated,
-          isMutedByAdmin: nextMutedByAdmin,
+          isMuted: existing.isMutedByAdmin && !fromHost ? true : updated.isMuted ?? existing.isMuted,
+          isMutedByAdmin: fromHost ? updated.isMutedByAdmin ?? existing.isMutedByAdmin : existing.isMutedByAdmin,
           isCameraOff: updated?.isCameraOff !== undefined ? updated.isCameraOff : (existing.isCameraOff ?? true),
           id: existingKey,
           isHost: isPeerHost,
-          role: isPeerHost ? 'host' : updated?.role || existing.role || 'member',
+          isOwner,
+          role: isPeerHost ? 'host' : isOwner ? 'owner' : role && role !== 'owner' && role !== 'host' ? role : 'member',
         }
         useGameStore.getState().setRemotePlayer(nextPlayer)
+        if (isHost) broadcast({ ...msg, senderId: existingKey, payload: { player: nextPlayer } }, peerId)
         checkZoneCallEligibility(nextPlayer)
         PeerManager.getInstance().handlePeerZoneChange(existingKey, nextPlayer.currentZoneId)
         if (!isHost) {
@@ -583,8 +584,8 @@ export function processNetworkMessage(
           const isPeerHost = fromHost && fallbackKey === peerId
           const isDj = !!updated.isDjBot || fallbackKey.startsWith('dj-')
           const fallbackOutdated = !isDj && (!updated.appVersion || !normalizeVersion(updated.appVersion) || isNewerVersion(MIN_COMPATIBLE_VERSION, updated.appVersion))
+          const isOwner = isVerifiedRoomOwner(fallbackKey)
           const nextPlayer: Player = {
-            id: fallbackKey,
             gameId: updated.gameId || fallbackKey,
             name: updated.name || (isPeerHost ? 'Host' : 'Guest'),
             x: updated.x ?? 0,
@@ -594,12 +595,15 @@ export function processNetworkMessage(
             avatar: updated.avatar ? { ...DEFAULT_AVATAR, ...updated.avatar } : { ...DEFAULT_AVATAR },
             status: updated.status || 'available',
             lastUpdated: Date.now(),
-            role: isPeerHost ? 'host' : updated.role || 'member',
             ...updated,
             isOutdated: updated.isOutdated !== undefined ? updated.isOutdated : fallbackOutdated,
-            isMutedByAdmin: updated.isMuted === false ? false : updated.isMutedByAdmin,
+            isMutedByAdmin: updated.isMutedByAdmin,
             isCameraOff: updated.isCameraOff !== undefined ? updated.isCameraOff : true,
             isHost: isPeerHost,
+            id: fallbackKey,
+            isOwner,
+            role: isPeerHost ? 'host' : isOwner ? 'owner'
+              : updated.role && updated.role !== 'owner' && updated.role !== 'host' ? updated.role : 'member',
           }
           useGameStore.getState().setRemotePlayer(nextPlayer)
           checkZoneCallEligibility(nextPlayer)
@@ -1345,6 +1349,8 @@ export function processNetworkMessage(
 
   if (
     isHost &&
+    msg.type !== 'PLAYER_JOIN' &&
+    msg.type !== 'PLAYER_UPDATE' &&
     msg.type !== 'MAP_SYNC' &&
     msg.type !== 'CHANNELS_SYNC'
   ) {

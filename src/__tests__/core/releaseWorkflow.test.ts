@@ -1,7 +1,10 @@
-import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { load } from 'js-yaml'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { findApprovedPrRun } from '../../../scripts/find-release-pr-ci.mjs'
 
 const testJobIds = ['verify-rnnoise-wasm', 'test-unit-and-browser', 'test-installer-windows']
@@ -201,6 +204,7 @@ describe('release publication', () => {
       EXPECTED_CERT_SHA256: '${{ vars.ANDROID_RELEASE_CERT_SHA256 }}',
     })
     expect(gradleStep.run).toMatch(/for name in KEYSTORE_BASE64 LIRA_STORE_PASSWORD LIRA_KEY_ALIAS LIRA_KEY_PASSWORD EXPECTED_CERT_SHA256; do[\s\S]*exit 1[\s\S]*base64 --decode/)
+    expect(gradleStep.run).toMatch(/base64 --decode > "\$LIRA_KEYSTORE_PATH"[\s\S]*unset KEYSTORE_BASE64[\s\S]*java \.\.\/scripts\/VerifyAndroidKeystore\.java "\$LIRA_KEYSTORE_PATH" "\$EXPECTED_CERT_SHA256"[\s\S]*\.\/gradlew :app:assembleRelease/)
     expect(gradleStep.run).toContain('mktemp -d "$RUNNER_TEMP/')
     expect(gradleStep.run).toContain("trap 'rm -rf -- \"$signing_dir\"' EXIT")
     expect(gradleStep.run).toContain('--no-configuration-cache')
@@ -274,5 +278,147 @@ describe('matching a completed PR run to the release content', () => {
     ['a required job was skipped', { completedJobs: [jobs[0], jobs[1], { ...jobs[2], conclusion: 'skipped' }] }],
   ] satisfies [string, Parameters<typeof gitHub>[0]][])('requires the release suites when %s', async (_reason, response) => {
     await expect(findApprovedPrRun({ repository, sha, tree, get: gitHub(response) })).resolves.toBeNull()
+  })
+})
+
+function hasTool(command: string, args: string[]): boolean {
+  const probe = spawnSync(command, args, { stdio: 'ignore' })
+  return !probe.error && probe.status === 0
+}
+
+const hasJdk = hasTool('java', ['-version']) && hasTool('keytool', ['-help'])
+
+describe.skipIf(!hasJdk)('Android keystore integrity verification', () => {
+  const verifier = path.resolve('scripts/VerifyAndroidKeystore.java')
+  const storePassword = 'test-store-password'
+  const keyPassword = 'test-key-password'
+  const temporaryRoot = path.resolve(tmpdir())
+  let directory = ''
+  let p12Path = ''
+  let jksPath = ''
+  let certOnlyJksPath = ''
+  let fingerprint = ''
+  let otherFingerprint = ''
+
+  const runKeytool = (args: string[]) => execFileSync('keytool', args, { cwd: directory, stdio: 'pipe' })
+  const verify = (
+    keystorePath: string,
+    expectedFingerprint = fingerprint,
+    overrides: Partial<Record<'LIRA_STORE_PASSWORD' | 'LIRA_KEY_ALIAS' | 'LIRA_KEY_PASSWORD', string>> = {},
+  ) => {
+    const result = spawnSync('java', [verifier, keystorePath, expectedFingerprint], {
+      cwd: directory,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        LIRA_STORE_PASSWORD: storePassword,
+        LIRA_KEY_ALIAS: 'release',
+        LIRA_KEY_PASSWORD: storePassword,
+        ...overrides,
+      },
+    })
+    expect(result.error).toBeUndefined()
+    return result
+  }
+
+  beforeAll(() => {
+    directory = mkdtempSync(path.join(temporaryRoot, 'lira-keystore-test-'))
+    p12Path = path.join(directory, 'fixture.p12')
+    jksPath = path.join(directory, 'fixture.jks')
+    certOnlyJksPath = path.join(directory, 'cert-only.jks')
+
+    for (const alias of ['release', 'other']) {
+      runKeytool([
+        '-genkeypair', '-keyalg', 'RSA', '-keysize', '2048',
+        '-alias', alias, '-keystore', p12Path, '-storetype', 'PKCS12',
+        '-storepass', storePassword, '-dname', `CN=Lira Keystore Test ${alias}`,
+      ])
+    }
+    runKeytool([
+      '-genkeypair', '-keyalg', 'RSA', '-keysize', '2048',
+      '-alias', 'release', '-keystore', jksPath, '-storetype', 'JKS',
+      '-storepass', storePassword, '-keypass', keyPassword,
+      '-dname', 'CN=Lira JKS Test',
+    ])
+
+    const releaseCert = runKeytool(['-exportcert', '-alias', 'release', '-keystore', p12Path, '-storepass', storePassword])
+    const otherCert = runKeytool(['-exportcert', '-alias', 'other', '-keystore', p12Path, '-storepass', storePassword])
+    const jksCert = runKeytool(['-exportcert', '-alias', 'release', '-keystore', jksPath, '-storepass', storePassword])
+    fingerprint = createHash('sha256').update(releaseCert).digest('hex')
+    otherFingerprint = createHash('sha256').update(otherCert).digest('hex')
+
+    const certFile = path.join(directory, 'release.cer')
+    writeFileSync(certFile, releaseCert)
+    runKeytool([
+      '-importcert', '-noprompt', '-alias', 'release', '-file', certFile,
+      '-keystore', certOnlyJksPath, '-storetype', 'JKS', '-storepass', storePassword,
+    ])
+    // Ensure JKS fixture has a distinct fingerprint saved if needed for assertion.
+    writeFileSync(path.join(directory, 'jks.sha256'), createHash('sha256').update(jksCert).digest('hex'))
+  })
+
+  afterAll(() => {
+    if (directory) {
+      expect(path.dirname(directory)).toBe(temporaryRoot)
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('accepts a valid PKCS12 keystore matching the alias and expected certificate SHA-256', () => {
+    const result = verify(p12Path, fingerprint.toUpperCase())
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stdout).toContain(`Verified Android keystore signing certificate SHA-256: ${fingerprint}`)
+  })
+
+  it('accepts a valid JKS keystore with separate store and key passwords', () => {
+    const jksSha256 = readFileSync(path.join(directory, 'jks.sha256'), 'utf8').trim()
+    const result = verify(jksPath, jksSha256, { LIRA_KEY_PASSWORD: keyPassword })
+    expect(result.status, result.stderr).toBe(0)
+  })
+
+  it('rejects a corrupted or empty keystore file before running Gradle', () => {
+    const corruptPath = path.join(directory, 'corrupt.jks')
+    writeFileSync(corruptPath, 'not-a-valid-keystore')
+    const emptyPath = path.join(directory, 'empty.jks')
+    writeFileSync(emptyPath, '')
+
+    const corruptResult = verify(corruptPath)
+    expect(corruptResult.status).not.toBe(0)
+    expect(corruptResult.stderr).toContain('Keystore integrity verification failed')
+
+    const emptyResult = verify(emptyPath)
+    expect(emptyResult.status).not.toBe(0)
+    expect(emptyResult.stderr).toContain('Keystore file is missing, unreadable, or empty')
+  })
+
+  it('rejects a keystore when LIRA_STORE_PASSWORD is wrong', () => {
+    const result = verify(p12Path, fingerprint, { LIRA_STORE_PASSWORD: 'wrong-store-password' })
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('Keystore integrity verification failed')
+  })
+
+  it('rejects a keystore when LIRA_KEY_ALIAS does not exist', () => {
+    const result = verify(p12Path, fingerprint, { LIRA_KEY_ALIAS: 'missing-alias' })
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('expected LIRA_KEY_ALIAS')
+  })
+
+  it('rejects a keystore alias that only holds a certificate without a private key', () => {
+    const result = verify(certOnlyJksPath, fingerprint)
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('expected LIRA_KEY_ALIAS')
+  })
+
+  it('rejects a keystore when LIRA_KEY_PASSWORD cannot unlock the private key', () => {
+    const jksSha256 = readFileSync(path.join(directory, 'jks.sha256'), 'utf8').trim()
+    const result = verify(jksPath, jksSha256, { LIRA_KEY_PASSWORD: 'wrong-key-password' })
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('Keystore private key verification failed')
+  })
+
+  it('rejects a valid keystore whose certificate SHA-256 differs from EXPECTED_CERT_SHA256', () => {
+    const result = verify(p12Path, otherFingerprint)
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('Keystore signing certificate mismatch')
   })
 })
