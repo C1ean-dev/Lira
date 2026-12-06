@@ -92,6 +92,32 @@ jobs:
           path: ${{ runner.temp }}/lira-ci-tree.txt
           if-no-files-found: error
 
+  test-e2e-single:
+    name: System E2E Tests (single user)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Install dependencies
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      # Single-user E2E flows (profile, settings, Digimon store, space, persistence).
+      # The two-user suite (scripts/system.e2e.test.mjs) needs real P2P/UDP and
+      # stays in the local test:all run for now.
+      - name: Run single-user system E2E tests
+        run: xvfb-run -a npm run test:e2e:single
+
   test-installer-windows:
     name: Windows Installer Tests
     runs-on: windows-latest
