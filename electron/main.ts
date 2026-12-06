@@ -1281,6 +1281,7 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
           resourcesPath: process.resourcesPath,
           stageDir,
           targetVersion: stagedPlan.TargetVersion,
+          expectedManifestHash: release.manifestHash,
           waitPid: process.pid,
           launchAfter: true,
           silentBoot: false,
@@ -1294,6 +1295,8 @@ async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
         incrementalApplyFailedThisSession = true
         fs.promises.rm(stageDir, { recursive: true, force: true }).catch(() => {})
         console.warn('[Updater] Could not launch incremental applier; falling back to full installer if present.')
+      } else {
+        fs.promises.rm(stageDir, { recursive: true, force: true }).catch(() => {})
       }
     }
 
