@@ -31,10 +31,6 @@ interface AngelDesign {
   blade?: boolean
 }
 
-const magnaAngemon: AngelDesign = {
-  size: 0.082, armor: silver, ridge: '#EAF3F6', shadow: '#5F668B', cloth: '#504284', trim: crimson, face: navy,
-  feathers: ['#FFF5EB', '#DFE4F3', '#9EA9D7'], wingPairs: 4, blade: true,
-}
 const seraphimon: AngelDesign = {
   size: 0.078, armor: '#B3C3DA', ridge: '#F2F6FC', shadow: '#546E94', cloth: navy, trim: gold, face: navy,
   feathers: ['#FFEAB2', '#EDC468', '#B57930'], wingPairs: 5,
@@ -512,8 +508,257 @@ export function createAngemonVoxelRig() {
   })
 }
 
+// MagnaAngemon redesenhado em grade 2x mais fina (voxel 0,0415), a
+// partir de referencia composta (arte oficial + modelos DSR e
+// Encounters): mitra roxa alta e pontuda com crista prateada, faixas
+// douradas com runas cruzadas no peito e fitas longas fluindo da
+// cintura, cinto preto com fivela de sol dourada, manopla dourada
+// com gema roxa e a Excalibur magenta no braco direito, Beam Shield
+// roxo alongado no braco esquerdo, botas prateadas altas com placa
+// preta no joelho e oito asas de penas brancas (quatro pares).
+const magnaSize = 0.0415
+const mitrePurple = '#7B2D8E'
+const mitreLight = '#9B4DB0'
+const mitreDark = '#551E66'
+const sashGold = '#E8B400'
+const sashGoldLight = '#FFD94D'
+const runeDark = '#8A6400'
+const suitWhite = '#F4F6FA'
+const suitShadow = '#C9D4E4'
+const armorSilver = '#B9C9DA'
+const armorLight = '#E8F0F7'
+const armorDark = '#6E8299'
+const undersuitBlack = '#26262E'
+const bladeMagenta = '#D633C5'
+const bladeCore = '#F7A8EE'
+const shieldPurple = '#8E2FA0'
+const shieldLight = '#B45CC4'
+const shieldDark = '#5E1E6E'
+const bootGrey = '#9AA7B5'
+const bootDark = '#33333B'
+
+function magnaTorsoGrid() {
+  const grid = new VoxelGrid()
+  // Pelve, abdomen e peitoral da roupa branca/prateada
+  ellipsoid(grid, [0, 1, 0], [6.5, 4, 4.5], suitWhite)
+  ellipsoid(grid, [0, 11, 0], [5.6, 5, 4.1], suitWhite)
+  ellipsoid(grid, [0, 18, 0], [7.5, 5.6, 5], armorSilver)
+  for (const side of [-1, 1]) {
+    ellipsoid(grid, [side * 3.6, 19, 3], [3.6, 3.3, 2.7], armorLight)
+    ellipsoid(grid, [side * 7.6, 14, 0], [2.2, 4.5, 4], suitShadow)
+  }
+  grid.box(0, 13.5, 4.8, 0, 21, 5.4, armorDark)
+  // Gola alta prateada com filete dourado
+  grid.box(-2.8, 22, -2.8, 2.8, 25.6, 2.8, armorSilver)
+  grid.box(-3.2, 22, -3.2, 3.2, 23.2, 3.2, sashGold)
+  // Faixas douradas com runas cruzadas em X no peito e nas costas
+  for (const zSign of [1, -1]) {
+    voxelLine(grid, [-6.5, 21.5, zSign * 4.2], [5, 7, zSign * 4.6], sashGold, 1.22)
+    voxelLine(grid, [6.5, 21.5, zSign * 4.2], [-5, 7, zSign * 4.6], sashGold, 1.22)
+    for (let i = 1; i <= 6; i++) {
+      const t = i / 7
+      ellipsoid(grid, [-6.5 + 11.5 * t, 21.5 - 14.5 * t, zSign * 5.6], [0.5, 0.5, 0.35], runeDark)
+      ellipsoid(grid, [6.5 - 11.5 * t, 21.5 - 14.5 * t, zSign * 5.6], [0.5, 0.5, 0.35], runeDark)
+    }
+  }
+  ellipsoid(grid, [0, 14.2, 5.5], [1.35, 1.35, 0.8], sashGoldLight)
+  // Cinto preto com fivela de sol dourada
+  ellipsoid(grid, [0, 5.6, 0], [7, 2.45, 5], undersuitBlack)
+  ellipsoid(grid, [0, 5.6, 4.7], [1.9, 1.9, 1.1], sashGold)
+  ellipsoid(grid, [0, 5.6, 5.4], [1.15, 1.15, 0.7], sashGoldLight)
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4
+    grid.set(Math.cos(angle) * 2.9, 5.6 + Math.sin(angle) * 2.9, 4.9, sashGold)
+  }
+  // Fitas longas douradas com runas fluindo da cintura para tras
+  for (const side of [-1, 1]) {
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20
+      const cx = side * (6 + 10 * t)
+      const cy = 3.5 - 20 * t
+      const cz = -1.8 - 1.2 * t
+      grid.box(cx - 2.2, cy - 0.65, cz - 0.4, cx + 2.2, cy + 0.65, cz + 0.4, sashGold)
+      if (i % 3 === 1) grid.box(cx - 0.6, cy - 0.4, cz + 0.45, cx + 0.6, cy + 0.4, cz + 0.75, runeDark)
+      if (i % 3 === 2) grid.box(cx - 1.1, cy - 0.35, cz + 0.45, cx - 0.2, cy + 0.35, cz + 0.75, runeDark)
+    }
+  }
+  return grid
+}
+
+function magnaHeadGrid() {
+  const grid = new VoxelGrid()
+  // Cabelo loiro longo nas costas e mechas laterais
+  grid.box(-3.4, -12, -6.2, 3.4, 4, -3.9, blondHairDark)
+  for (const hx of [-2.1, 0, 2.1]) grid.box(hx - 0.35, -11, -6.7, hx + 0.35, 3, -6.2, blondHair)
+  for (const side of [-1, 1]) {
+    grid.box(side * 4.3, -9, -1.4, side * 5.6, 2.5, 2.2, blondHair)
+    voxelLine(grid, [side * 5, -8, 0.4], [side * 5.3, -13, 0.8], blondHairDark, 1)
+  }
+  // Rosto de pele sob a viseira, nariz e boca discretos
+  ellipsoid(grid, [0, -0.9, 1.3], [4.3, 3.8, 3.8], angemonSkin)
+  ellipsoid(grid, [0, -3.1, 1.6], [2.9, 2.1, 2.9], angemonSkin)
+  ellipsoid(grid, [0, -1.1, 4.4], [0.62, 1, 0.68], angemonSkinShadow)
+  grid.box(-1, -3.1, 4.3, 1, -3.1, 4.7, '#B45A4A')
+  // Faixa de sombra da viseira sobre os olhos
+  grid.box(-3.5, 1.5, 3.6, 3.5, 2.9, 4.6, '#3A2A44')
+  // Mitra roxa alta e pontuda, afunilando ate a ponta
+  for (let y = 2; y <= 15; y++) {
+    const t = (y - 2) / 13
+    const halfW = 5.3 * (1 - t * 0.8)
+    const halfD = 4.9 * (1 - t * 0.52)
+    ellipsoid(grid, [0, y, -0.4], [halfW, 1.2, halfD], y % 4 === 3 ? mitreLight : mitrePurple)
+  }
+  ellipsoid(grid, [0, 2.1, -0.4], [5.6, 1.05, 5.2], sashGold)
+  ellipsoid(grid, [0, 3.1, -0.4], [5.35, 0.55, 4.95], mitreDark)
+  // Crista prateada central na frente da mitra e gema na base
+  voxelLine(grid, [0, 2.4, 4.3], [0, 15.2, 1.7], armorLight, 0.85)
+  voxelLine(grid, [0, 2.4, -4.9], [0, 15.2, -2.5], armorSilver, 0.7)
+  ellipsoid(grid, [0, 2.1, 4.9], [0.95, 0.95, 0.6], bladeMagenta)
+  // Abas laterais prateadas da mitra
+  for (const side of [-1, 1]) {
+    ellipsoid(grid, [side * 4.5, 0.4, 0], [1.05, 3.1, 3.4], armorSilver)
+    ellipsoid(grid, [side * 5.2, 0.4, 0], [0.55, 1.6, 1.8], armorLight)
+    grid.set(side * 5.6, 0.4, 0, sashGold)
+  }
+  return grid
+}
+
+function magnaArmGrid(side: number, swordArm: boolean) {
+  const grid = new VoxelGrid()
+  if (swordArm) {
+    // Braco direito: manga preta, ombreira e manopla douradas
+    ellipsoid(grid, [0, -4.5, 0], [3, 6, 3], undersuitBlack)
+    ellipsoid(grid, [side * 1.6, 1.5, 0], [3.9, 2.8, 4.1], sashGold)
+    ellipsoid(grid, [side * 1.6, 3.2, 0], [3.2, 1.5, 3.5], sashGoldLight)
+    ellipsoid(grid, [0, -12.5, 0.3], [3.35, 5.9, 3.35], sashGold)
+    for (const y of [-8.2, -16.4]) ellipsoid(grid, [0, y, 0.3], [3.55, 0.7, 3.55], runeDark)
+    // Gema roxa da manopla
+    ellipsoid(grid, [side * 2.7, -10, 1.9], [1.25, 1.7, 1.25], mitrePurple)
+    ellipsoid(grid, [side * 3.3, -9.2, 2.5], [0.55, 0.7, 0.55], bladeCore)
+    // Punho preto e a Excalibur magenta saindo do pulso
+    ellipsoid(grid, [0, -19.3, 0.6], [2.5, 3, 2.7], undersuitBlack)
+    voxelLine(grid, [side * 0.5, -18.6, 1.2], [side * 5.5, -35.5, 8.5], bladeMagenta, 1.3)
+    voxelLine(grid, [side * 0.5, -18.6, 2.1], [side * 5.5, -35.5, 9.4], bladeCore, 0.55)
+    voxelLine(grid, [side * 5.5, -35.5, 8.5], [side * 6.4, -38, 9.8], bladeMagenta, 0.55)
+  } else {
+    // Braco esquerdo: manga branca, antebraco preto e Beam Shield roxo
+    ellipsoid(grid, [0, -4.5, 0], [3.1, 6, 3.1], suitWhite)
+    ellipsoid(grid, [side * 1.6, 1.5, 0], [3.9, 2.8, 4.1], armorSilver)
+    ellipsoid(grid, [side * 1.6, 3.2, 0], [3.2, 1.5, 3.5], armorLight)
+    ellipsoid(grid, [0, -12.5, 0.3], [2.7, 5.6, 2.7], undersuitBlack)
+    ellipsoid(grid, [0, -19.3, 0.6], [2.5, 3, 2.7], undersuitBlack)
+    for (const x of [-1.6, 0, 1.6]) {
+      voxelLine(grid, [x, -21.2, 1.8], [x, -23.6, 2.2], undersuitBlack, 0.72)
+    }
+    // Escudo alongado em gota ao longo do antebraco
+    for (let y = -4; y >= -22; y--) {
+      const t = (-y - 4) / 18
+      const halfZ = 4.3 * Math.sin(Math.PI * (0.16 + 0.72 * t)) ** 0.8
+      ellipsoid(grid, [side * 3.9, y, 0.4], [2.05, 1.25, Math.max(0.8, halfZ)], shieldPurple)
+    }
+    voxelLine(grid, [side * 5.8, -5, 0.4], [side * 5.8, -21, 0.4], shieldLight, 0.6)
+    voxelLine(grid, [side * 4.6, -5, 4.2], [side * 4.6, -19, 2.2], shieldDark, 0.5)
+    voxelLine(grid, [side * 4.6, -5, -3.4], [side * 4.6, -19, -1.4], shieldDark, 0.5)
+    ellipsoid(grid, [side * 5.7, -7.5, 0.4], [0.85, 1.5, 1.5], sashGold)
+  }
+  return grid
+}
+
+function magnaLegGrid(side: number) {
+  const grid = new VoxelGrid()
+  // Coxa branca e joelho
+  ellipsoid(grid, [0, -1, 0], [4, 3.6, 4.1], suitWhite)
+  ellipsoid(grid, [0, -6.5, 0], [3.7, 7, 3.9], suitWhite)
+  // Bota prateada alta com filete dourado no topo
+  ellipsoid(grid, [0, -14.9, 0], [3.25, 4.7, 3.45], bootGrey)
+  ellipsoid(grid, [0, -15.4, 2.2], [2.4, 3.9, 1.5], armorLight)
+  ellipsoid(grid, [0, -11.6, 0], [3.5, 0.8, 3.7], sashGold)
+  // Placa preta do joelho com simbolo
+  ellipsoid(grid, [0, -12.4, 2.3], [2.6, 2.9, 1.7], undersuitBlack)
+  for (const [x, y] of [[0, -11.2], [-1.2, -13.4], [1.2, -13.4]] as const) {
+    grid.set(x, y, 4.1, armorLight)
+  }
+  grid.set(0, -12.4, 4.2, sashGoldLight)
+  // Pe da bota com sola preta
+  grid.box(-3.1, -19, -2.6, 3.1, -16.9, 5.6, bootGrey)
+  grid.box(-2.5, -19, 5.6, 2.5, -17.7, 7.2, bootGrey)
+  grid.box(-3.1, -19, -2.6, 3.1, -19, 7.2, bootDark)
+  grid.box(-2.6, -16.9, 4.6, 2.6, -16.3, 5.8, armorDark)
+  void side
+  return grid
+}
+
+function magnaWingGrid(side: number, row: number) {
+  const grid = new VoxelGrid()
+  const shapes = [
+    { reach: 28, rise: 17, droop: 0, chord: 12 },
+    { reach: 30, rise: 8, droop: 2, chord: 13 },
+    { reach: 27, rise: -2, droop: 10, chord: 12 },
+    { reach: 22, rise: -6, droop: 16, chord: 10 },
+  ] as const
+  const { reach, rise, droop, chord: chordMax } = shapes[row]
+  for (let x = 0; x <= reach; x++) {
+    const t = x / reach
+    const top = Math.round(rise * t ** 0.85 - droop * t ** 1.6 + Math.sin(t * Math.PI) * 2)
+    const chord = Math.max(1, Math.round(chordMax * Math.sin(Math.PI * (0.1 + 0.78 * t)) ** 0.85))
+    let bottom = top - chord
+    if (t > 0.5 && x % 5 === 2) bottom += 2
+    if (t > 0.78 && x % 5 === 0) bottom += 1
+    const z = -Math.round(6.5 * t * t) - row * 2
+    for (let y = bottom; y <= top; y++) {
+      const frac = (y - bottom) / Math.max(1, top - bottom)
+      const color = y === top ? clothLight
+        : frac < 0.28 ? (t > 0.78 ? featherTip : featherShadow)
+        : frac < 0.42 ? featherShadow
+        : featherWhite
+      grid.set(side * x, y, z, color)
+      if (x < reach * 0.72 && frac > 0.35) grid.set(side * x, y, z - 1, featherShadow)
+    }
+    if (x % 3 === 0 && x > 2) {
+      voxelLine(grid, [side * x, top - 1, z + 1], [side * (x - 2), bottom + 2, z + 1], featherShadow)
+    }
+  }
+  return grid
+}
+
+function createMagnaAngemonRig(special: Special) {
+  return createVoxelBipedRig((body, add) => {
+    const torso = add(body, [0, 19.5, 0], magnaTorsoGrid())
+    const head = add(torso, [0, 24.5, 0], magnaHeadGrid())
+    const jaw = add(head, [0, -3.4, 1.7], new VoxelGrid()
+      .box(-2.4, -1.3, -0.6, 2.4, 0.3, 2.2, angemonSkin))
+    const fan = (side: number) => {
+      const anchor = new THREE.Group()
+      anchor.position.set(side * 2.5, 19, -4.5).multiplyScalar(magnaSize)
+      torso.add(anchor)
+      for (let row = 0; row < 4; row++) {
+        named(add(anchor, [0, [3, 0.5, -3, -7][row], -row * 1.5], magnaWingGrid(side, row)), 'holy-feather-wing')
+      }
+      return anchor
+    }
+    return {
+      torso, head, jaw,
+      arms: [
+        add(torso, [-9.8, 20, 0], magnaArmGrid(-1, true)),
+        add(torso, [9.8, 20, 0], magnaArmGrid(1, false)),
+      ],
+      legs: [
+        add(body, [4.4, 19.5, 0], magnaLegGrid(1)),
+        add(body, [-4.4, 19.5, 0], magnaLegGrid(-1)),
+      ],
+      wings: [fan(1), fan(-1)],
+    }
+  }, {
+    voxelSize: magnaSize,
+    mouth: [0, -2.2, 6.5],
+    chest: [0, 38, 9],
+    grip: [0, 3, 11],
+    special,
+  })
+}
+
 export function createMagnaAngemonVoxelRig() {
-  return createAngelRig(magnaAngemon, (effects, parts, particles) => {
+  return createMagnaAngemonRig((effects, parts, particles) => {
     const grid = new VoxelGrid()
     for (let x = -6; x <= 6; x++) {
       for (let y = -7; y <= 7; y++) {
