@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { ellipsoid, named, voxelLine } from './voxelSculpt'
+import { named } from './voxelSculpt'
 import { VoxelGrid, buildVoxelMesh, createVoxelMaterial } from './voxelBuilder'
 import {
   PROP_PALETTE,
@@ -13,154 +13,225 @@ import {
 } from './voxelProps'
 import { ACTION_DURATION, type VoxelDigimonAction, type VoxelRigController } from './voxelTypes'
 
+// Âncoras/animações seguem na grade original; as malhas foram redesenhadas
+// em grade 2x mais fina (voxel 0,044), fiéis à referência composta oficial
+// (arte do Reference Book + modelos DSR/Encounters): corpo laranja com
+// barriga e focinho creme, olhos azuis enormes e redondos, orelhas-asas de
+// morcego gigantes com borda recortada, patas creme com dedinhos escuros.
 const VOXEL_SIZE = 0.088
+const FINE_VOXEL_SIZE = 0.044
 const PROP_VOXEL_SIZE = 0.115
 
 const PALETTE = {
-  orange: '#E29A42',
-  orangeLight: '#F4B85B',
-  orangeDark: '#AB5C3C',
-  wingInner: '#D98464',
-  cream: '#FFF6E6',
-  creamShadow: '#F2DFC0',
-  cheek: '#FDA4AF',
-  nose: '#C2590A',
-  eyeBlue: '#1D4ED8',
-  eyeSky: '#38BDF8',
-  lash: '#1E293B',
-  pupil: '#0F172A',
+  orange: '#F3921E',
+  orangeLight: '#FFB03A',
+  orangeDeep: '#D97A16',
+  wingInner: '#FFAE3D',
+  wingRim: '#FFC966',
+  cream: '#FFF3D6',
+  creamShadow: '#F5DFB4',
+  nose: '#B96A2B',
+  eyeDeep: '#0B5FA5',
+  eyeBlue: '#0090E8',
+  eyeSky: '#4FC3FF',
+  eyeOutline: '#14324A',
+  pupil: '#06283D',
   white: '#FFFFFF',
+  toe: '#3A3A42',
   mouthDark: '#8E2B2B',
-  mouthSmile: '#E14B68',
-  tongue: '#FB7185',
+  mouthLine: '#C46A3A',
+  tongue: '#F27D9B',
 } as const
-
-function isInsidePatamonBody(x: number, y: number, z: number): boolean {
-  const dx = x / 6.5
-  const dy = (y - 6.3) / 5.4
-  const dz = (z - 0.15) / 7.2
-  return dx * dx + dy * dy + dz * dz <= 1.0
-}
 
 function buildPatamonBodyMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  const maxZByXY = new Map<string, number>()
 
-  for (let x = -6; x <= 6; x++) {
-    for (let y = 2; y <= 12; y++) {
-      let maxZ = -99
-      for (let z = -7; z <= 7; z++) {
-        if (!isInsidePatamonBody(x, y, z)) continue
-        if (z > maxZ) maxZ = z
+  // Corpo oval alongado (grade fina): centro (0,12,0), raios (12,10,14.5)
+  for (let x = -12; x <= 12; x++) {
+    for (let y = 2; y <= 22; y++) {
+      for (let z = -15; z <= 16; z++) {
+        const inBody = (x / 12) ** 2 + ((y - 12) / 10) ** 2 + (z / 14.5) ** 2 <= 1
+        const inMuzzle =
+          (x / 5) ** 2 + ((y - 9.5) / 3.5) ** 2 + ((z - 11.5) / 3.2) ** 2 <= 1
+        if (!inBody && !inMuzzle) continue
 
-        // Classic Patamon coat: orange top/back, cream rounded face & chubby belly
-        const isCreamBelly = z >= 1 && y <= 6
-        const isCreamFace = z >= 4 && y <= 8 && !(Math.abs(x) <= 1 && y >= 7)
-        let color: string = PALETTE.orange
-
-        if (isCreamBelly || isCreamFace) {
-          color = y <= 3 ? PALETTE.creamShadow : PALETTE.cream
-        } else if (y >= 10) {
+        // Laranja em cima, creme embaixo; a fronteira sobe no focinho
+        // (referência: rosto laranja, focinho/queixo e barriga creme)
+        const frontness = Math.max(0, Math.min(1, z / 14.5))
+        const centerFactor = Math.exp(-((x / 6) ** 2))
+        const creamBoundary = 9.5 + 3 * frontness * centerFactor
+        let color: string
+        if (y <= creamBoundary || (inMuzzle && z >= 9)) {
+          color = y <= 4 ? PALETTE.creamShadow : PALETTE.cream
+        } else if (y >= 19) {
           color = PALETTE.orangeLight
-        } else if (z <= -4 || y <= 3) {
-          color = PALETTE.orangeDark
+        } else if (y <= 10 && z <= -6) {
+          color = PALETTE.orangeDeep
+        } else {
+          color = PALETTE.orange
         }
-
         g.set(x, y, z, color)
       }
-      if (maxZ > -99) {
-        maxZByXY.set(`${x},${y}`, maxZ)
-      }
     }
   }
 
-  // Carve mouth pocket at (x: -1..1, y: 4, z: maxZ - 1..maxZ) so lowerJaw sits flush in front
-  for (let x = -1; x <= 1; x++) {
-    const mz = maxZByXY.get(`${x},4`)
-    if (mz !== undefined) {
-      g.clear(x, 4, mz)
-      g.clear(x, 4, mz - 1)
-      g.set(x, 4, mz - 2, PALETTE.mouthDark)
-    }
+  // Rabinho triangular curto atrás, apontando para trás/cima
+  for (let dz = 0; dz <= 3; dz++) {
+    const half = 2 - Math.floor(dz / 2)
+    g.box(-half, 11 + dz, -14 - dz, half, 13 + dz - Math.floor(dz / 2), -14 - dz, PALETTE.orange)
   }
+  g.set(0, 15, -17, PALETTE.orangeLight)
 
-  // Delicate tiny nose (1 voxel on front curvature, no protruding snout)
-  const noseZ = maxZByXY.get('0,6') ?? 6
-  g.set(0, 6, noseZ, PALETTE.nose)
+  // Superfície frontal por (x, y) para pintar rosto e cavar a boca
+  const maxZByXY = new Map<string, number>()
+  for (const cell of g.toCells()) {
+    const key = `${cell.x},${cell.y}`
+    const prev = maxZByXY.get(key)
+    if (prev === undefined || cell.z > prev) maxZByXY.set(key, cell.z)
+  }
+  const frontZ = (x: number, y: number) => maxZByXY.get(`${x},${y}`) ?? 0
 
-  // Large cute front-facing blue eyes following the rounded cheek curvature
+  // Olhos azuis enormes e redondos: contorno escuro, íris em gradiente,
+  // pupila e dois brilhos (detalhe dos modelos DSR/Encounters)
   for (const side of [-1, 1] as const) {
-    const innerX = side * 2
-    const outerX = side * 3
-    const eyeCols = [innerX, outerX]
-
-    for (const ex of eyeCols) {
-      const z8 = maxZByXY.get(`${ex},8`) ?? 5
-      const z7 = maxZByXY.get(`${ex},7`) ?? 6
-      const z6 = maxZByXY.get(`${ex},6`) ?? 6
-
-      // Dark lash / brow top row
-      g.set(ex, 8, z8, PALETTE.lash)
-      // Main eye rows
-      if (ex === innerX) {
-        g.set(ex, 7, z7, PALETTE.white) // bright specular highlight
-        g.set(ex, 6, z6, PALETTE.eyeSky)
-      } else {
-        g.set(ex, 7, z7, PALETTE.pupil)
-        g.set(ex, 6, z6, PALETTE.eyeBlue)
+    const cx = side * 6.2
+    const cy = 12.8
+    for (let y = 8; y <= 17; y++) {
+      for (let x = Math.round(cx - 4); x <= Math.round(cx + 4); x++) {
+        const d = ((x - cx) / 3.2) ** 2 + ((y - cy) / 4) ** 2
+        if (d > 1) continue
+        let color: string
+        if (d > 0.78) {
+          color = PALETTE.eyeOutline
+        } else if (((x - cx) / 1.5) ** 2 + ((y - cy + 0.3) / 1.9) ** 2 <= 1) {
+          color = PALETTE.pupil
+        } else if (y >= cy + 1.5) {
+          color = PALETTE.eyeDeep
+        } else if (y <= cy - 1.8) {
+          color = PALETTE.eyeSky
+        } else {
+          color = PALETTE.eyeBlue
+        }
+        const z = frontZ(x, y)
+        g.set(x, y, z, color)
+        g.set(x, y, z - 1, color)
       }
     }
-
-    // Subtle rosy cheek voxel just below outer eye corner
-    const cheekX = side * 4
-    const cheekZ = maxZByXY.get(`${cheekX},5`) ?? 4
-    g.set(cheekX, 5, cheekZ, PALETTE.cheek)
+    // Brilho grande superior e brilho pequeno inferior
+    for (const [hx, hy, hr] of [
+      [cx - side * 1.1, cy + 1.7, 1.15],
+      [cx + side * 1.2, cy - 1.9, 0.7],
+    ] as const) {
+      for (let y = Math.floor(hy - 1); y <= Math.ceil(hy + 1); y++) {
+        for (let x = Math.floor(hx - 1); x <= Math.ceil(hx + 1); x++) {
+          if ((x - hx) ** 2 + (y - hy) ** 2 <= hr * hr) {
+            g.set(x, y, frontZ(x, y), PALETTE.white)
+          }
+        }
+      }
+    }
   }
 
-  // Cute stubby rounded tail at the back
-  g.box(-1, 5, -7, 1, 6, -7, PALETTE.orangeDark)
-  g.set(0, 6, -8, PALETTE.orangeLight)
+  // Narizinho discreto no focinho creme
+  g.set(0, 10, frontZ(0, 10), PALETTE.nose)
 
-  return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
+  // Bolso da boca (a mandíbula articulada encaixa rente; interior escuro)
+  for (let x = -2; x <= 2; x++) {
+    for (const y of [8, 9]) {
+      const mz = frontZ(x, y)
+      g.clear(x, y, mz)
+      g.clear(x, y, mz - 1)
+      g.set(x, y, mz - 3, PALETTE.mouthDark)
+    }
+  }
+
+  return buildVoxelMesh(g.toCells(), material, FINE_VOXEL_SIZE)
 }
 
 function buildPatamonLowerJawMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  // Cute centered smile flush with cream cheeks (lz=2 aligns with maxZ=6), revealing pink tongue when open
-  g.set(-1, 0, 2, PALETTE.cream)
-  g.set(0, 0, 2, PALETTE.mouthSmile)
-  g.set(1, 0, 2, PALETTE.cream)
-  g.box(-1, 0, 1, 1, 0, 1, PALETTE.tongue)
-  return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
+  // Queixo creme arredondado com sorriso discreto; língua ao abrir a boca
+  // (grade fina; âncora da mandíbula inalterada)
+  for (let x = -4; x <= 4; x++) {
+    for (let y = -3; y <= 1; y++) {
+      for (let z = 0; z <= 8; z++) {
+        if ((x / 4) ** 2 + ((y - 0.2) / 2.6) ** 2 + ((z - 4) / 3.6) ** 2 <= 1) {
+          g.set(x, y, z, y <= -2 ? PALETTE.creamShadow : PALETTE.cream)
+        }
+      }
+    }
+  }
+  // Língua sobre o queixo, visível com a boca aberta
+  g.box(-2, 0, 3, 2, 0, 6, PALETTE.tongue)
+  // Linha do sorriso na frente do queixo
+  for (let x = -3; x <= 3; x++) {
+    const y = Math.abs(x) >= 3 ? 0 : -1
+    g.set(x, y, 8, PALETTE.mouthLine)
+  }
+  return buildVoxelMesh(g.toCells(), material, FINE_VOXEL_SIZE)
 }
 
 function buildPawMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  // Compact stubby paw extending up to y=1 so it always connects cleanly into the belly
-  ellipsoid(g, [0.5, -0.45, 0.65], [1.35, 2, 1.7], PALETTE.orange)
-  g.box(0, -2, 0, 1, -2, 2, PALETTE.cream)
-  g.set(0, -1, 2, PALETTE.creamShadow).set(1, -1, 2, PALETTE.creamShadow)
-  return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
+  // Patinha creme curta (grade fina; centro x=+1 mantém a simetria das
+  // âncoras originais) com dedinhos escuros na frente, como na referência
+  for (let x = -2; x <= 4; x++) {
+    for (let y = -5; y <= 2; y++) {
+      for (let z = -3; z <= 5; z++) {
+        if (((x - 1) / 2.7) ** 2 + ((y + 1.6) / 3.4) ** 2 + ((z - 1) / 3.4) ** 2 <= 1) {
+          g.set(x, y, z, y <= -4 ? PALETTE.creamShadow : PALETTE.cream)
+        }
+      }
+    }
+  }
+  for (const tx of [-1, 1, 3]) {
+    g.set(tx, -5, 4, PALETTE.toe)
+    g.set(tx, -4, 4, PALETTE.toe)
+  }
+  return buildVoxelMesh(g.toCells(), material, FINE_VOXEL_SIZE)
 }
 
 function buildEarWingMesh(material: THREE.Material, side: 1 | -1): THREE.Mesh {
   const g = new VoxelGrid()
-  const scallops = [-1, -1, -2, -4, -3, -2, -3, -4, -2, -1, -2, -2, 0]
-  for (const [x, trailing] of scallops.entries()) {
-    const y = Math.round(0.34 * x + 0.022 * x ** 2)
-    const z = -Math.floor(0.28 * x)
-    const bottom = y + trailing
-    g.box(side * x, bottom, z, side * x, y, z, PALETTE.wingInner)
-    g.set(side * x, y, z, PALETTE.orangeLight)
-    g.set(side * x, bottom, z, PALETTE.orangeDark)
-    if (x < 5) g.set(side * x, y - 1, z + 1, PALETTE.orange)
+  // Orelha-asa de morcego gigante (grade fina): borda de ataque lisa
+  // varrendo para cima/fora/trás até a ponta, borda de fuga com recorte
+  // côncavo entre dois pontos, membrana laranja-clara e nervuras.
+  const span = 23
+  for (let u = 0; u <= span; u++) {
+    const t = u / span
+    const yTop = Math.round(4 + 20 * (1 - Math.exp(-2.4 * t)))
+    const scallop = 7 * Math.exp(-(((t - 0.6) / 0.12) ** 2))
+    const tipTaper = t > 0.85 ? ((t - 0.85) / 0.15) * 7 : 0
+    const yBottom = Math.round(-6 + 32 * t ** 2.6 - scallop + tipTaper)
+    const zBase = -Math.round(4 * t)
+    for (let y = yBottom; y <= yTop; y++) {
+      const v = yTop === yBottom ? 1 : (y - yBottom) / (yTop - yBottom)
+      // Face frontal mais clara na membrana inferior; verso mais profundo
+      const front = v > 0.82 ? PALETTE.orange : PALETTE.wingInner
+      g.set(side * u, y, zBase, front)
+      g.set(side * u, y, zBase - 1, v > 0.82 ? PALETTE.orangeDeep : PALETTE.orange)
+    }
+    // Borda de ataque espessada e clara
+    g.set(side * u, yTop, zBase + 1, PALETTE.wingRim)
+    g.set(side * u, yTop, zBase, PALETTE.wingRim)
+    if (u > 0) g.set(side * u, yTop - 1, zBase + 1, PALETTE.orangeLight)
   }
-  for (const x of [3, 7, 11]) {
-    const y = Math.round(0.34 * x + 0.022 * x ** 2)
-    const z = -Math.floor(0.28 * x)
-    voxelLine(g, [side * (x - 1), y, z + 1], [side * x, y - 4, z - 1], PALETTE.orange)
+  // Nervuras da asa na face frontal: da base à ponta e ao ponto do recorte
+  const strut = (u1: number, y1: number) => {
+    const steps = Math.max(Math.abs(u1), Math.abs(y1 + 4)) * 2
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps
+      const u = Math.round(u1 * t)
+      const y = Math.round(-4 + (y1 + 4) * t)
+      const z = -Math.round(4 * (u / span)) + 1
+      g.set(side * u, y, z, PALETTE.orangeDeep)
+    }
   }
-  return named(buildVoxelMesh(g.toCells(), material, VOXEL_SIZE), 'membrane-ear')
+  strut(22, 22)
+  strut(10, 2)
+  // Base grossa embutida na cabeça
+  g.box(0, -5, -1, side * 2, 0, 0, PALETTE.orange)
+  return named(buildVoxelMesh(g.toCells(), material, FINE_VOXEL_SIZE), 'membrane-ear')
 }
 
 /**
