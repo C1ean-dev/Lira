@@ -162,3 +162,30 @@ export function buildProfileTargetFromFriend(
     friendSince: friend.friendSince,
   }
 }
+
+/**
+ * Reads private profile notes for account sync, returning null when none exist.
+ */
+export function readAccountNotes(): Record<string, string> | null {
+  const notes = notesPreferences.getState()
+  return Object.keys(notes).length > 0 ? { ...notes } : null
+}
+
+/**
+ * Restores private profile notes downloaded from account sync.
+ */
+export function restoreAccountNotes(value: unknown): void {
+  if (value === null) {
+    notesPreferences.setState({}, true)
+    useProfileModalStore.setState({ notes: {} })
+    return
+  }
+  const parsed = z.record(z.string(), z.string()).parse(value)
+  const next: Record<string, string> = {}
+  for (const [userId, rawNote] of Object.entries(parsed)) {
+    const trimmed = rawNote.slice(0, 300)
+    if (trimmed.trim()) next[userId] = trimmed
+  }
+  notesPreferences.setState(next, true)
+  useProfileModalStore.setState({ notes: next })
+}

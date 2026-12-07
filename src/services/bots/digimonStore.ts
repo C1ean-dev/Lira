@@ -507,6 +507,93 @@ export function resetDigibotProfileState(userId: string): void {
   notifyDigibotStateListeners()
 }
 
+export interface AccountDigimonSnapshot {
+  activeSpawn: WildDigimonSpawn | null
+  messageCounter: number
+  nextSpawnAtCount: number
+  lastSpawnAt: number
+  lastManualSpawnAt: number
+  tamer: TamerProfile | null
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isOptionalFiniteNumber(value: unknown): value is number | undefined {
+  return value === undefined || (typeof value === 'number' && Number.isFinite(value))
+}
+
+/**
+ * Serializes the user's DigiBot progress for account sync without volatile timestamps.
+ */
+export function readAccountDigimon(userId: string): AccountDigimonSnapshot | null {
+  const state = getDigibotProfileState(userId)
+  const tamer = state.tamers[userId]
+  if (!tamer && !state.activeSpawn) return null
+  return {
+    activeSpawn: state.activeSpawn ?? null,
+    messageCounter: state.messageCounter,
+    nextSpawnAtCount: state.nextSpawnAtCount,
+    lastSpawnAt: state.lastSpawnAt,
+    lastManualSpawnAt: state.lastManualSpawnAt,
+    tamer: tamer ? { ...tamer, id: userId } : null,
+  }
+}
+
+/**
+ * Restores DigiBot progress downloaded from account sync into the active local profile.
+ */
+export function restoreAccountDigimon(value: unknown, userId: string): boolean {
+  if (value === null) {
+    resetDigibotProfileState(userId)
+    return true
+  }
+  if (!isPlainRecord(value)) throw new Error('Dados de Digimon da conta inválidos.')
+
+  const { activeSpawn, messageCounter, nextSpawnAtCount, lastSpawnAt, lastManualSpawnAt, tamer, tamers } = value
+  if (
+    (activeSpawn !== undefined && activeSpawn !== null && !isPlainRecord(activeSpawn)) ||
+    (tamer !== undefined && tamer !== null && !isPlainRecord(tamer)) ||
+    (tamers !== undefined && !isPlainRecord(tamers)) ||
+    !isOptionalFiniteNumber(messageCounter) ||
+    !isOptionalFiniteNumber(nextSpawnAtCount) ||
+    !isOptionalFiniteNumber(lastSpawnAt) ||
+    !isOptionalFiniteNumber(lastManualSpawnAt)
+  ) {
+    throw new Error('Dados de Digimon da conta inválidos.')
+  }
+
+  let rawTamer: Partial<TamerProfile> | undefined = isPlainRecord(tamer) ? (tamer as Partial<TamerProfile>) : undefined
+  if (!rawTamer && isPlainRecord(tamers)) {
+    const keyed = tamers[userId]
+    if (isPlainRecord(keyed)) rawTamer = keyed as Partial<TamerProfile>
+    else {
+      const first = Object.values(tamers).find(isPlainRecord)
+      if (first) rawTamer = first as Partial<TamerProfile>
+    }
+  }
+
+  if (!rawTamer && !activeSpawn) {
+    resetDigibotProfileState(userId)
+    return true
+  }
+
+  const normalized = normalizeProfileState(
+    {
+      activeSpawn: (activeSpawn as WildDigimonSpawn | null) ?? null,
+      messageCounter,
+      nextSpawnAtCount,
+      lastSpawnAt,
+      lastManualSpawnAt,
+      tamers: rawTamer ? { [userId]: { ...normalizeTamerProfile(userId, rawTamer), id: userId } } : {},
+    },
+    userId,
+  )
+  saveDigibotProfileState(userId, normalized)
+  return true
+}
+
 export function rollDigimonIvs(rng: () => number = Math.random): { ivs: DigimonIvs; ivPercent: number } {
   const roll = () => Math.floor(rng() * 32)
   const ivs: DigimonIvs = {

@@ -2,7 +2,7 @@
 
 Abra **Configurações → Conta** no Lira. Crie uma conta com e-mail e senha, confirme o código recebido e aguarde o status **Seus dados estão sincronizados**. Em outra instalação, entre com a mesma conta.
 
-A conta guarda o perfil e seu identificador do Lira, os espaços salvos com mapas e códigos de entrada, as amizades e as preferências de tema e visualização. A biblioteca de sprites importados, as configurações de dispositivos, as conversas e as chaves de criptografia ficam no armazenamento local.
+A conta guarda o perfil e seu identificador do Lira, os espaços salvos com mapas e códigos de entrada, as amizades, os Digimons (parceiros, Digidex, Bits, inventário e progresso), as notas privadas de perfil e as preferências de tema e visualização. A biblioteca de sprites importados, as configurações de dispositivos, as conversas e as chaves de criptografia ficam no armazenamento local.
 
 O aplicativo continua funcionando offline. A sincronização retoma quando a conexão volta. Na primeira conexão, os itens que já existem na conta são restaurados e os demais são enviados. Se dois dispositivos editarem o mesmo mapa a partir de uma versão já sincronizada, o Lira guarda uma cópia da edição local e aplica a versão da conta ao espaço original. Perfis, preferências e contatos usam a última sincronização concluída para o item.
 

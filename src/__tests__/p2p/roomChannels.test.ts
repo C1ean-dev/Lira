@@ -287,4 +287,9 @@ describe('getChannelMenu', () => {
     expect(menu.items.find((i) => i.action === 'delete')).toMatchObject({ tone: 'danger' })
     expect(menu.items.filter((i) => i.tone === 'danger')).toHaveLength(1)
   })
+
+  it('does not point bot channels to removed Bots & Integrações settings', () => {
+    const bot: Channel = { id: 'bot-test', name: 'test', type: 'bot', unreadCount: 0 }
+    expect(getChannelMenu(bot, { canManage: true }).note).toBeUndefined()
+  })
 })
