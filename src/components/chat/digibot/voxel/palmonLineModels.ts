@@ -405,82 +405,220 @@ export function createPalmonVoxelRig() {
   )
 }
 
+// Togemon redesenhado em grade 2x mais fina (voxel 0,04), fiel à
+// referência composta oficial: coluna de cacto verde-amarelado vivo com
+// nervuras verticais escuras e espinhos curtos por todo o corpo, olhos e
+// boca como buracos negros ovais (sem dentes), tufo laranja pontudo no
+// topo, braços de cacto dobrados para cima com luvas de boxe vermelhas
+// enormes e pés achatados gigantes.
 export function createTogemonVoxelRig() {
-  const size = 0.079
-  const cactus = '#6BA35A'
-  const cactusDark = '#47744D'
-  const cactusLight = '#92BC68'
-  const faceShade = '#393B3C'
-  const torso = ellipsoid(new VoxelGrid(), [0, 5.65, -0.05], [5.1, 6.7, 4.25], cactus)
-  for (const side of [-1, 1]) {
-    voxelLine(torso, [side * 1.35, 1.45, 3.0], [side * 2.5, 5.25, 3.75], cactusLight, 1.04)
-    voxelLine(torso, [side * 2.5, 5.25, 3.75], [side * 2.42, 9.1, 3.18], cactusLight, 1.05)
-    voxelLine(torso, [side * 3.5, 2.95, 2.67], [side * 4.32, 7.85, 2.24], cactusDark)
-    for (const [x, y, z] of [[2, 2, 4], [1, 5, 4], [3, 7, 4], [4, 4, 3], [4, 8, -2], [3, 5, -4], [2, 9, -4]]) {
-      torso.set(side * x, y, z, '#3E684B')
-      torso.set(side * x, y + 1, z, '#C4C78D')
+  const size = 0.04
+  const cactus = '#7FB93E'
+  const cactusLight = '#A5D84F'
+  const cactusBright = '#C2E65C'
+  const cactusDark = '#5C9434'
+  const rib = '#3E6B2A'
+  const thorn = '#2E4423'
+  const hole = '#14181A'
+  const holeRim = '#2C4A22'
+  const tuft = '#F09A26'
+  const tuftLight = '#F7B733'
+  const tuftDark = '#C96A1B'
+  const glove = '#D63A3A'
+  const gloveLight = '#F2604D'
+  const gloveDark = '#A82533'
+  const cuff = '#8E1F2E'
+
+  // nervuras verticais escuras ao redor da coluna + faixa clara entre elas
+  const paintRibs = (grid: VoxelGrid, rx: number, rz: number, ribs: number) => {
+    for (const cell of grid.toCells()) {
+      const u = cell.x / rx
+      const v = cell.z / rz
+      if (u * u + v * v < 0.45) continue
+      const angle = Math.atan2(v, u)
+      const seg = ((angle / (Math.PI * 2)) * ribs % 1 + 1) % 1
+      if (seg < 0.16) grid.set(cell.x, cell.y, cell.z, rib)
+      else if (seg > 0.42 && seg < 0.62) grid.set(cell.x, cell.y, cell.z, cactusLight)
     }
   }
-  const head = ellipsoid(new VoxelGrid(), [0, 2.5, -0.17], [4.22, 3.85, 3.87], cactus)
-  for (const side of [-1, 1]) {
-    ellipsoid(head, [side * 2.21, 2.53, 3.34], [1.1, 1.5, 0.92], faceShade)
-    head.set(side * 2, 2, 4, '#292D32').set(side * 2, 3, 4, '#292D32')
-    voxelLine(head, [side * 1.35, 5, 0.22], [side * 2.71, 7.35, -0.75], '#CD733B', 1.07)
-    head.set(side * 3, 7, -1, '#EDA257')
-  }
-  voxelLine(head, [0, 5.2, 0.2], [0, 8.2, -1.15], '#DB8242', 1.29)
-  head.set(0, 9, -1, '#F1B369').set(0, 1, 4, faceShade)
 
-  const boxingArm = (side: number, lift: number) => {
-    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 2.7, -1.12, 0.2], cactusDark, 1.45)
-    voxelLine(grid, [side * 2.7, -1.12, 0.2], [side * 4.22, lift, 0.85], cactus, 1.47)
-    grid.set(side * 3, 0, 2, '#C0CD8A')
+  // espinhos curtos e escuros espetando para fora da superfície
+  const addThorns = (
+    grid: VoxelGrid,
+    rx: number,
+    rz: number,
+    skip?: (x: number, y: number, z: number) => boolean,
+  ) => {
+    const occupied = new Set(grid.toCells().map((c) => `${c.x},${c.y},${c.z}`))
+    for (const cell of grid.toCells()) {
+      const u = cell.x / rx
+      const v = cell.z / rz
+      const radial = u * u + v * v
+      if (radial < 0.72 || radial > 1.25) continue
+      const hash = Math.abs((cell.x * 73856093) ^ (cell.y * 19349663) ^ (cell.z * 83492791)) % 14
+      if (hash !== 0) continue
+      if (skip?.(cell.x, cell.y, cell.z)) continue
+      const len = Math.sqrt(radial)
+      const nx = Math.round(u / len)
+      const nz = Math.round(v / len)
+      if (nx === 0 && nz === 0) continue
+      const tx = cell.x + nx
+      const tz = cell.z + nz
+      if (!occupied.has(`${tx},${cell.y},${tz}`)) grid.set(tx, cell.y, tz, thorn)
+    }
+  }
+
+  // coluna inferior do cacto (tronco), levemente mais larga na base
+  const torso = ellipsoid(new VoxelGrid(), [0, 7, 0], [9, 9.5, 7.6], cactus)
+  ellipsoid(torso, [0, 1, 0], [8.6, 4, 7.2], cactus)
+  ellipsoid(torso, [0, 13, 0], [8.4, 4.5, 7], cactus)
+  ellipsoid(torso, [0, -1.5, 0], [8, 2.5, 6.6], cactusDark)
+  // luz amarelada na frente da coluna
+  ellipsoid(torso, [0, 7, 4.6], [6.4, 8.6, 3.4], cactusBright)
+  paintRibs(torso, 9, 7.6, 12)
+  addThorns(torso, 9, 7.6)
+
+  // coluna superior (cabeça): mesma largura do tronco, topo arredondado
+  const head = ellipsoid(new VoxelGrid(), [0, 6, 0], [8.7, 8.2, 7.4], cactus)
+  ellipsoid(head, [0, 0, 0], [8.5, 4, 7.2], cactus)
+  ellipsoid(head, [0, 6, 4.4], [6.2, 7.6, 3.4], cactusBright)
+  paintRibs(head, 8.7, 7.4, 12)
+
+  const frontZ = (x: number, y: number): number => {
+    const main = 7.4 * Math.sqrt(Math.max(0, 1 - (x / 8.7) ** 2 - ((y - 6) / 8.2) ** 2))
+    const glow = 4.4 + 3.4 * Math.sqrt(Math.max(0, 1 - (x / 6.2) ** 2 - ((y - 6) / 7.6) ** 2))
+    return Math.round(Math.max(main, glow))
+  }
+
+  // olhos: buracos negros redondos, sem pupila nem brilho
+  for (const side of [-1, 1] as const) {
+    const cx = side * 3.7
+    const cy = 8.6
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        const d = Math.sqrt((dx / 2.3) ** 2 + (dy / 2.6) ** 2)
+        if (d > 1.25) continue
+        const x = Math.round(cx + dx)
+        const y = Math.round(cy + dy)
+        head.set(x, y, frontZ(x, y), d > 0.92 ? holeRim : hole)
+        if (d <= 0.92) head.set(x, y, frontZ(x, y) - 1, hole)
+      }
+    }
+  }
+
+  // boca: buraco negro oval vertical entre e abaixo dos olhos, sem dentes
+  for (let dy = -4; dy <= 4; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const d = Math.sqrt((dx / 1.7) ** 2 + (dy / 3.4) ** 2)
+      if (d > 1.3) continue
+      const x = dx
+      const y = Math.round(2.6 + dy)
+      head.set(x, y, frontZ(x, y), d > 0.9 ? holeRim : hole)
+      if (d <= 0.9) head.set(x, y, frontZ(x, y) - 1, hole)
+    }
+  }
+  addThorns(head, 8.7, 7.4, (x, y, z) => z > 3 && Math.abs(x) < 7 && y > -2 && y < 13)
+
+  // tufo laranja pontudo no topo: pétalas finas radiando para cima/fora
+  const tuftGrid = new VoxelGrid()
+  ellipsoid(tuftGrid, [0, 13.2, 0], [2, 1.1, 2], tuftDark)
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.4
+    const dx = Math.sin(a)
+    const dz = Math.cos(a)
+    const lean = i % 2 === 0 ? 5.2 : 3.8
+    const height = i % 2 === 0 ? 16.2 : 17.4
+    voxelLine(tuftGrid, [dx * 0.6, 13.4, dz * 0.6], [dx * lean, height, dz * lean], tuft, 0.95)
+    voxelLine(tuftGrid, [dx * lean, height, dz * lean], [dx * (lean + 1.6), height + 1.2, dz * (lean + 1.6)], tuftLight, 0.5)
+  }
+  voxelLine(tuftGrid, [0, 13.6, 0], [0.3, 18.6, -0.3], tuft, 0.95)
+  tuftGrid.set(0, 19.4, 0, tuftLight)
+
+  // braço de cacto descendo ao longo do corpo, levemente afastado
+  const cactusArm = (side: number, drop: number) => {
+    const grid = new VoxelGrid()
+    voxelLine(grid, [0, 0, 0], [side * 3.8, -2.8, 0.5], cactus, 3.1)
+    voxelLine(grid, [side * 3.8, -2.2, 0.5], [side * 5.6, -4.4 - drop, 1], cactus, 3.0)
+    ellipsoid(grid, [side * 2.2, -1.2, 2.2], [3, 2.4, 1.8], cactusLight)
+    ellipsoid(grid, [side * 5.2, -3.4 - drop, 2.8], [2, 3.2, 1.6], cactusLight)
+    // nervura ao longo do braço e espinhos
+    voxelLine(grid, [side * 0.8, 1.6, 2.6], [side * 4.4, -1.4, 3.1], rib, 0.5)
+    voxelLine(grid, [side * 5.9, -1.4 - drop, 3.4], [side * 6.3, -4.2 - drop, 3.6], rib, 0.5)
+    for (const [x, y, z] of [[2.5, 1.8, 1], [5.2, -0.6, 3], [7.9, -4, 1], [1.2, -4.6, 1.5], [8.1, -5.4, 0]] as const) {
+      grid.set(side * x, y - (y < -2 ? drop : 0), z, thorn)
+    }
     return grid
   }
+
+  // luva de boxe vermelha enorme pendurada: faixa do punho em cima
+  // (onde o pulso entra) e punho redondo embaixo, com polegar
   const boxingGlove = (side: number) => {
-    const grid = ellipsoid(new VoxelGrid(), [0, -0.95, -0.25], [2.04, 1.64, 1.75], '#8F3545')
-    ellipsoid(grid, [0, 0.94, 0.84], [2.52, 2.55, 2.35], '#CD424B')
-    ellipsoid(grid, [-side * 1.68, 0.11, 1.45], [1.28, 1.47, 1.52], '#AF3849')
-    voxelLine(grid, [0, -0.45, 2], [side * 1.45, 1.9, 2.75], '#E86463', 1.07)
-    grid.box(-1, -1, 1, 1, -1, 2, '#EFE1CE')
+    const grid = new VoxelGrid()
+    // faixa do punho (cuff) mais escura em cima
+    ellipsoid(grid, [0, 3.4, 0], [3.9, 2.2, 3.9], cuff)
+    ellipsoid(grid, [0, 1.8, 0.2], [4.3, 2, 4.3], gloveDark)
+    // punho principal bem redondo e grande, pendendo para baixo
+    ellipsoid(grid, [0, -1.8, 0.4], [5.1, 5.3, 4.9], glove)
+    ellipsoid(grid, [side * 0.8, -4.6, 2.6], [3.8, 3.2, 3], gloveLight)
+    // polegar encostado na lateral interna/frente
+    ellipsoid(grid, [-side * 3.9, 0.4, 2.6], [2.5, 3.4, 2.8], glove)
+    ellipsoid(grid, [-side * 4.2, -1.6, 3.8], [1.9, 2.2, 2], gloveLight)
+    // costura curva separando o polegar e brilho na parte de baixo
+    voxelLine(grid, [-side * 2.2, 2.6, 4.4], [-side * 2.8, -2.2, 4.8], gloveDark, 0.55)
+    voxelLine(grid, [side * 2.6, -5.8, 3.4], [side * 0.4, -6.9, 2.2], '#FF9A7A', 0.7)
     return grid
   }
-  const foot = (side: number) => {
-    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side, -4, 0.56], cactusDark, 1.66)
-    ellipsoid(grid, [side * 0.85, -4.03, 1.22], [2.35, 1.57, 2.72], cactus)
-    grid.set(side * 2, -4, 3, cactusLight)
+
+  // perna curta com pé achatado gigante apontando para a frente
+  const cactusFoot = (side: number) => {
+    const grid = new VoxelGrid()
+    voxelLine(grid, [0, 1, 0], [side * 0.6, -6.5, 0.4], cactus, 3.4)
+    ellipsoid(grid, [side * 0.7, -8.6, 3], [5.2, 2.4, 7], cactus)
+    ellipsoid(grid, [side * 0.7, -7.6, 5.2], [4.6, 1.9, 5], cactusLight)
+    ellipsoid(grid, [side * 0.7, -9.9, 2.6], [5, 1.2, 6.6], cactusDark)
+    // sulcos dos dedos na frente do pé e nervuras
+    for (const groove of [-2.2, 0, 2.2]) {
+      voxelLine(grid, [side * 0.7 + groove, -7.4, 5.4], [side * 0.7 + groove, -8.8, 8.8], rib, 0.5)
+    }
+    voxelLine(grid, [side * 0.4, 0.5, 3.2], [side * 0.7, -6, 3.6], rib, 0.5)
+    for (const [x, y, z] of [[2.8, -3, 2.4], [-2.4, -5, 2.6], [3.6, -8, 5], [-3.2, -8.4, 4]] as const) {
+      grid.set(side * 0.7 + x, y, z, thorn)
+    }
     return grid
   }
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 5.5, 0], torso)
-      const h = add(t, [0, 8.8, 0.2], head)
-      const jaw = add(h, [0, 0.15, 2.44], new VoxelGrid().box(-1, 0, 0, 1, 0, 1, faceShade))
-      const arm = (side: number, lift: number) => {
-        const stem = add(t, [side * 4.1, 6.77, 0.15], boxingArm(side, lift))
-        named(add(stem, [side * 4.25, lift, 0.82], boxingGlove(side)), 'boxing-glove')
+      const t = add(body, [0, 10, 0], torso)
+      const h = add(t, [0, 15, 0], head)
+      add(h, [0, 0, 0], tuftGrid)
+      // mandíbula discreta sob a boca oval (só para a animação de comer)
+      const jaw = add(h, [0, -2.2, 3.4], ellipsoid(new VoxelGrid(), [0, -0.6, 1.2], [2.8, 1.3, 2], cactus))
+      const arm = (side: number, drop: number) => {
+        const stem = add(t, [side * 7.8, 7.5, 0.2], cactusArm(side, drop))
+        named(add(stem, [side * 6.1, -5.4 - drop, 1.3], boxingGlove(side)), 'boxing-glove')
         return stem
       }
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [arm(1, 2.35), arm(-1, 0.5)],
-        legs: [add(body, [2.15, 5.5, 0], foot(1)), add(body, [-2.15, 5.5, 0], foot(-1))],
+        arms: [arm(1, 0.8), arm(-1, 0)],
+        legs: [add(body, [5.2, 11.5, 0], cactusFoot(1)), add(body, [-5.2, 11.5, 0], cactusFoot(-1))],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.5, 8.0],
-      chest: [0, 11.2, 9.6],
-      grip: [0, 3.6, 8.8],
+      propScale: 2,
+      mouth: [0, 4, 15],
+      chest: [0, 22, 19],
+      grip: [0, 8, 17],
       special: createVoxelBipedProjectile({
         grid: new VoxelGrid()
           .box(-3, 0, 0, 3, 0, 0, '#BEF264')
           .box(0, -3, 0, 0, 3, 0, '#BEF264')
           .box(0, 0, -2, 0, 0, 3, '#FFFFFF'),
-        size,
+        size: size * 2,
         colors: ['#ECFCCB', '#A3E635', '#16A34A'],
         joint: 'torso',
         origins: [
