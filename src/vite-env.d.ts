@@ -15,3 +15,8 @@ interface ImportMetaEnv {
   readonly VITE_TURN_CREDENTIALS_URL?: string
   readonly VITE_METERED_TURN_CREDENTIALS_URL?: string
 }
+
+declare module '@jitsi/rnnoise-wasm/dist/rnnoise-sync.js' {
+  const createRNNWasmModuleSync: <TModule extends object = Record<string, unknown>>(options?: TModule) => TModule
+  export default createRNNWasmModuleSync
+}

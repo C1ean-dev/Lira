@@ -9,7 +9,16 @@ import dgram from 'dgram'
 import { spawn, exec, execFileSync, execFile } from 'child_process'
 import { release as getOsRelease } from 'os'
 import { guardIpcMain } from './ipcGuard'
-import { allowWindowsReleaseUrl, externalAppLink, externalWebUrl, isAppDocument } from './securityPolicy'
+import {
+  allowWindowsReleaseUrl,
+  applyContentSecurityPolicyHeaders,
+  externalAppLink,
+  externalWebUrl,
+  isAppDocument,
+} from './securityPolicy'
+
+declare const __LIRA_TURN_CREDENTIALS_URL__: string | undefined
+declare const __LIRA_METERED_TURN_CREDENTIALS_URL__: string | undefined
 import { chatMessageSchema, savedSpaceSchema, userPresenceSchema } from '../src/validation/schemas'
 import { findCaptureDisplay, getCaptureDisplayPoint } from './captureDisplay'
 import { findGStreamerRuntime, getGStreamerMonitorHandle, launchGStreamer, resolveGStreamerSource, warmupGStreamerRegistry } from './gstreamerLive'
@@ -2591,6 +2600,24 @@ function launchSilentFullInstaller(installerPath: string, launchAfter: boolean):
 
 app.whenReady().then(async () => {
   protocol.handle('lira-board-font', createBoardFontHandler(path.join(__dirname, '../dist/excalidraw-assets/fonts')))
+  const cspMode = !app.isPackaged && process.env.VITE_DEV_SERVER_URL ? 'development' : 'production'
+  const configuredTurnUrls = [
+    typeof __LIRA_TURN_CREDENTIALS_URL__ === 'string'
+      ? __LIRA_TURN_CREDENTIALS_URL__
+      : process.env.VITE_TURN_CREDENTIALS_URL,
+    typeof __LIRA_METERED_TURN_CREDENTIALS_URL__ === 'string'
+      ? __LIRA_METERED_TURN_CREDENTIALS_URL__
+      : process.env.VITE_METERED_TURN_CREDENTIALS_URL,
+  ].filter((value): value is string => Boolean(value))
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: applyContentSecurityPolicyHeaders(details.responseHeaders, {
+        mode: cspMode,
+        devServerUrl: process.env.VITE_DEV_SERVER_URL,
+        extraConnectOrigins: configuredTurnUrls,
+      }),
+    })
+  })
   if (process.platform === 'win32') {
     app.setAppUserModelId(appInstance.appUserModelId)
   }

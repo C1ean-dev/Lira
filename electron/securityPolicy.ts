@@ -52,3 +52,162 @@ export function allowIncrementalReleaseUrl(url: URL, isRedirect: boolean): boole
     /^\/C1ean-dev\/Lira\/releases\/download\/v?\d+\.\d+\.\d+\/(?:lira-win-x64-release\.json|lira-win-x64-incremental\.json\.gz|lira-win-x64-payload\.pack)$/,
   )
 }
+
+export type CspMode = 'production' | 'development'
+export type CspTarget = 'header' | 'meta'
+
+export interface ContentSecurityPolicyOptions {
+  mode?: CspMode
+  target?: CspTarget
+  devServerUrl?: string
+  extraConnectOrigins?: string[]
+}
+
+/** SHA-256 of the inline `onload="this.media='all'"` handler on index.html's Google Fonts link. */
+export const FONT_LOADER_ONLOAD_HASH = "'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc='"
+
+const PROD_IMG_ORIGINS = [
+  'https://shared.fastly.steamstatic.com',
+  'https://images.igdb.com',
+  'https://digi-api.com',
+  'https://*.scdn.co',
+  'https://*.spotifycdn.com',
+  'https://*.spotifycdn.net',
+] as const
+
+const PROD_CONNECT_ORIGINS = [
+  'https://p01--lira--tj9yvq5j5cgs.code.run',
+  'wss://p01--lira--tj9yvq5j5cgs.code.run',
+  'https://0.peerjs.com',
+  'wss://0.peerjs.com',
+  'wss://broker.emqx.io:8084',
+  'wss://broker.hivemq.com:8884',
+  'https://api.github.com',
+  'https://github.com',
+  'https://cdn.jsdelivr.net',
+  'https://huggingface.co',
+  'https://*.huggingface.co',
+  'https://*.hf.co',
+  'https://openrouter.ai',
+  'https://digi-api.com',
+] as const
+
+function toExtraConnectOrigin(rawUrl: string | undefined, mode: CspMode): string[] {
+  if (!rawUrl) return []
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.username || parsed.password) return []
+    if (parsed.protocol === 'https:' || (mode === 'development' && parsed.protocol === 'http:')) {
+      return [parsed.origin]
+    }
+  } catch {
+    // Ignore invalid URLs
+  }
+  return []
+}
+
+function toOriginPair(rawUrl: string | undefined): string[] {
+  if (!rawUrl) return []
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      const wsProtocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:'
+      return [parsed.origin, `${wsProtocol}//${parsed.host}`]
+    }
+    if (parsed.protocol === 'ws:' || parsed.protocol === 'wss:') {
+      return [parsed.origin]
+    }
+  } catch {
+    // Ignore non-URL values such as about:blank
+  }
+  return []
+}
+
+function uniqueTokens(tokens: string[]): string[] {
+  return [...new Set(tokens.filter(Boolean))]
+}
+
+/** Build a restrictive Content Security Policy tailored to Lira's renderer capabilities. */
+export function buildContentSecurityPolicy(options: ContentSecurityPolicyOptions = {}): string {
+  const mode = options.mode ?? 'production'
+  const target = options.target ?? 'header'
+
+  const scriptSrc = mode === 'development'
+    ? ["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'", 'blob:']
+    : ["'self'", "'wasm-unsafe-eval'", 'blob:', "'unsafe-hashes'", FONT_LOADER_ONLOAD_HASH]
+
+  const extraConnect = (options.extraConnectOrigins ?? []).flatMap((url) => toExtraConnectOrigin(url, mode))
+  const devConnect = mode === 'development'
+    ? [
+        'http://localhost:*',
+        'ws://localhost:*',
+        'http://127.0.0.1:*',
+        'ws://127.0.0.1:*',
+        ...toOriginPair(options.devServerUrl),
+      ]
+    : []
+
+  const connectSrc = uniqueTokens([
+    "'self'",
+    'data:',
+    'blob:',
+    'lira-board-font:',
+    ...PROD_CONNECT_ORIGINS,
+    ...extraConnect,
+    ...devConnect,
+  ])
+
+  const directives = [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "frame-src 'none'",
+    ...(target === 'header' ? ["frame-ancestors 'none'"] : []),
+    "form-action 'self'",
+    `script-src ${scriptSrc.join(' ')}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: lira-board-font: https://fonts.gstatic.com",
+    `img-src 'self' data: blob: ${PROD_IMG_ORIGINS.join(' ')}`,
+    "media-src 'self' data: blob:",
+    "worker-src 'self' blob:",
+    `connect-src ${connectSrc.join(' ')}`,
+  ]
+
+  return directives.join('; ')
+}
+
+export function applyContentSecurityPolicyHeaders(
+  responseHeaders: Record<string, string | string[]> | undefined,
+  options: Omit<ContentSecurityPolicyOptions, 'target'> = {},
+): Record<string, string | string[]> {
+  const nextHeaders: Record<string, string | string[]> = {}
+  if (responseHeaders) {
+    for (const [key, value] of Object.entries(responseHeaders)) {
+      if (key.toLowerCase() !== 'content-security-policy') {
+        nextHeaders[key] = value
+      }
+    }
+  }
+  nextHeaders['Content-Security-Policy'] = [buildContentSecurityPolicy({ ...options, target: 'header' })]
+  return nextHeaders
+}
+
+export function injectCspMetaTag(html: string, csp: string): string {
+  const escaped = csp
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+  const metaTag = `<meta http-equiv="Content-Security-Policy" content="${escaped}" />`
+  const cleaned = html.replace(
+    /<meta\s+[^>]*http-equiv\s*=\s*(?:"Content-Security-Policy"|'Content-Security-Policy'|Content-Security-Policy)[^>]*>\s*/gi,
+    '',
+  )
+  if (/<meta\s+[^>]*charset\b[^>]*>/i.test(cleaned)) {
+    return cleaned.replace(/<meta\s+[^>]*charset\b[^>]*>/i, (match) => `${match}\n    ${metaTag}`)
+  }
+  if (/<head(?:\s[^>]*)?>/i.test(cleaned)) {
+    return cleaned.replace(/<head(?:\s[^>]*)?>/i, (match) => `${match}\n    ${metaTag}`)
+  }
+  return `${metaTag}\n${cleaned}`
+}

@@ -1,4 +1,5 @@
-import { getRnnoiseGlueSource, getWasmBytes, RNNOISE_AUTO_GATE, RNNOISE_GATE } from './RnnoiseProcessor'
+import createRNNWasmModuleSync from '@jitsi/rnnoise-wasm/dist/rnnoise-sync.js'
+import { getWasmBytes, RNNOISE_AUTO_GATE, RNNOISE_GATE } from './RnnoiseProcessor'
 import { AutoGate, GATE_RMS_SCALE } from './autoGate'
 import { processRnnoiseOfflineFrames, RNNOISE_FRAME_SIZE as FRAME_SIZE } from './rnnoiseOfflineFrames'
 
@@ -27,9 +28,7 @@ interface GlueOptions {
 }
 
 async function createModule(): Promise<RnnoiseModule> {
-  const factory = new Function(`${getRnnoiseGlueSource()}\nreturn createRNNWasmModuleSync`)() as (
-    options: GlueOptions
-  ) => RnnoiseModule
+  const factory = createRNNWasmModuleSync as unknown as (options: GlueOptions) => RnnoiseModule
 
   const wasmModule = await WebAssembly.compile(getWasmBytes() as BufferSource)
   const glueImports: WasmImports = {}
