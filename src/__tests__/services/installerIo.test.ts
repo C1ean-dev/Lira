@@ -83,8 +83,11 @@ $notify = [Action]{
   if ($script:first) {
     $script:first = $false
     $before = [LiraUpdateIO]::FilesCopied
-    [Threading.Thread]::Sleep(350)
-    $script:copiedDuringProgress = [LiraUpdateIO]::FilesCopied - $before
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    do {
+      [Threading.Thread]::Sleep(25)
+      $script:copiedDuringProgress = [LiraUpdateIO]::FilesCopied - $before
+    } while ($script:copiedDuringProgress -le 0 -and $sw.ElapsedMilliseconds -lt 5000)
   }
 }
 [LiraUpdateIO]::CopyTree($source, $destination, $entries, [string[]]@($request.Directories), $notify)
