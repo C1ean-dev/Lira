@@ -6,30 +6,106 @@ import { ellipsoid, named, sweptWing, voxelLine } from './voxelSculpt'
 
 type EnergyColors = readonly [core: string, mid: string, edge: string]
 
+// Motimon desenhado em grade 2x mais fina (voxel 0,0625): corpo alto e
+// macio de fantasminha, saia ondulada de protuberâncias na base, bracinhos
+// curtos com garrinhas escuras e olhos grandes marrom-escuros, como na
+// folha de referência do anime.
 export function createMotimonVoxelRig() {
-  const pink = '#EFA8C5'
-  const shade = '#D482A7'
-  const light = '#FAD0E1'
-  const body = ellipsoid(new VoxelGrid(), [0, 3.15, 0], [5.05, 3.55, 4.35], pink)
-  ellipsoid(body, [0.2, 5.65, -0.15], [3.55, 2.55, 3.42], light)
-  ellipsoid(body, [0, 2.4, 2.9], [3.18, 2.03, 2.21], pink)
+  const pink = '#F6B7CD'
+  const pinkLight = '#FBD9E6'
+  const pinkMid = '#F09FBE'
+  const pinkDark = '#E483A9'
+  const claw = '#6E5A64'
+  const eyeOutline = '#3E1E2E'
+  const eyeDark = '#4A2438'
+  const eyeBrown = '#6E3549'
+  const pupil = '#160A10'
+  const white = '#FFFFFF'
+  const mouthDark = '#7E2A44'
+  const tongue = '#E85D75'
 
-  for (const side of [-1, 1]) {
-    ellipsoid(body, [side * 4.28, 1.15, -0.2], [1.55, 1.28, 1.97], shade)
-    ellipsoid(body, [side * 2.35, 0.85, 3.78], [1.65, 1.15, 1.45], pink)
-    ellipsoid(body, [side * 2.82, 0.85, -3.33], [1.63, 1.15, 1.72], shade)
-    voxelLine(body, [side * 4.0, 2.4, 0.7], [side * 5.13, 3.1, 1.55], pink, 1.06)
-    ellipsoid(body, [side * 2.55, 4.25, 3.85], [0.95, 1.16, 0.78], '#50364E')
-    body.set(side * 2, 5, 4, '#FFF2F7').set(side * 3, 4, 4, '#714969')
-    body.set(side * 3, 3, 4, '#DC8BAE')
+  // z da superfície frontal do corpo em (x, y), a partir dos elipsoides.
+  const frontZ = (x: number, y: number): number => {
+    const main = 8.5 * Math.sqrt(Math.max(0, 1 - (x / 8.5) ** 2 - ((y - 12.5) / 10.5) ** 2))
+    const lower = 9 * Math.sqrt(Math.max(0, 1 - (x / 9) ** 2 - ((y - 6) / 6) ** 2))
+    const belly = 6 + 4 * Math.sqrt(Math.max(0, 1 - (x / 5) ** 2 - ((y - 7) / 4) ** 2))
+    return Math.round(Math.max(main, lower, belly))
   }
-  body.box(-1, 2, 4, 1, 2, 4, '#77364F').set(0, 1, 4, '#A85378')
 
-  const jaw = new VoxelGrid().box(-1, 0, 1, 1, 0, 2, '#A85479').set(0, 0, 2, '#E997B9')
+  const body = ellipsoid(new VoxelGrid(), [0, 12.5, 0], [8.5, 10.5, 8.5], pink)
+  ellipsoid(body, [0, 6, 0], [9, 6, 9], pink)
+  ellipsoid(body, [0, 7, 6], [5, 4, 4], pink)
+  // luz suave no topo/frente e sombra na base
+  ellipsoid(body, [0, 18, 1], [5, 4.5, 5], pinkLight)
+  ellipsoid(body, [0, 2.2, 0], [8.6, 2.6, 8.6], pinkMid)
+
+  // saia ondulada: protuberâncias ao redor da base (ele "anda" sobre elas)
+  for (let i = 0; i < 9; i++) {
+    const angle = (i / 9) * Math.PI * 2 + 0.35
+    const x = Math.cos(angle) * 7.4
+    const z = Math.sin(angle) * 7.2
+    ellipsoid(body, [x, 1.1, z], [2.5, 1.9, 2.5], i % 2 ? pinkMid : pink)
+  }
+
+  // bracinhos curtos inclinados para baixo/fora, com 3 garrinhas escuras
+  for (const side of [-1, 1] as const) {
+    voxelLine(body, [side * 7.2, 10.5, 0.5], [side * 11.2, 7.8, 1.6], pink, 2.1)
+    ellipsoid(body, [side * 11.4, 7.6, 1.7], [2, 1.8, 2], pink)
+    for (const spread of [-1, 0, 1]) {
+      voxelLine(
+        body,
+        [side * 12.4, 7.2, 1.7 + spread * 1.3],
+        [side * 13.6, 6.2, 1.7 + spread * 1.7],
+        claw,
+        0.65,
+      )
+    }
+  }
+
+  // olhos grandes e redondos marrom-escuros, pupila e brilhos
+  for (const side of [-1, 1] as const) {
+    const cx = side * 3.8
+    const rows: Array<[number, number]> = [
+      [17, 1],
+      [16, 2],
+      [15, 2.4],
+      [14, 2.4],
+      [13, 2],
+      [12, 1],
+    ]
+    for (const [y, half] of rows) {
+      for (let dx = -Math.floor(half); dx <= Math.floor(half); dx++) {
+        const x = Math.round(cx + dx)
+        const edge = Math.abs(dx) >= half - 0.5 || y === 17 || y === 12
+        const color = edge ? eyeOutline : y >= 15 ? eyeDark : eyeBrown
+        body.set(x, y, frontZ(x, y), color)
+      }
+    }
+    const px = Math.round(cx)
+    for (const y of [13, 14, 15]) body.set(px, y, frontZ(px, y), pupil)
+    body.set(px - side, 16, frontZ(px - side, 16), white)
+    body.set(px + side, 13, frontZ(px + side, 13), white)
+  }
+
+  // narizinho saliente entre os olhos e a boca
+  ellipsoid(body, [0, 11.8, frontZ(0, 12) - 0.3], [1.2, 0.9, 1], pinkLight)
+
+  // boca aberta e feliz: interior escuro com língua vermelha
+  for (let x = -2; x <= 2; x++) {
+    body.set(x, 10, frontZ(x, 10), Math.abs(x) <= 1 ? mouthDark : pinkDark)
+    body.set(x, 9, frontZ(x, 9), Math.abs(x) <= 1 ? tongue : mouthDark)
+  }
+  body.set(0, 8, frontZ(0, 8), pinkDark)
+
+  const jaw = new VoxelGrid()
+  ellipsoid(jaw, [0, 2, 2.4], [3.4, 1.6, 2.2], pink)
+  jaw.box(-2, 3, 1, 2, 3, 3, tongue)
 
   return createRoundVoxelRig({
     body,
     jaw,
+    voxelSize: 0.0625,
+    groundLift: -0.03125,
     bubbleColors: ['#FFFFFF', '#FBCFE8', '#F472B6'],
     bubbleTravel: 7.5,
   })
