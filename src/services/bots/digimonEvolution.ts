@@ -27,6 +27,21 @@ export const STAT_LABELS: Record<DigimonStatKey, string> = {
   spe: 'SPE',
 }
 
+/**
+ * Emoção que cada foco de `/train` alimenta: ofensa (ATK/SPA) é Fúria,
+ * defesa (DEF/SPD) é Harmonia, vida (HP) é Luz e velocidade (SPE) é Sombra.
+ */
+export const TRAINING_EMOTION_BY_STAT: Record<DigimonStatKey, DigimonEmotion> = {
+  hp: 'light',
+  atk: 'fury',
+  def: 'harmony',
+  spa: 'fury',
+  spd: 'harmony',
+  spe: 'shadow',
+}
+
+export const TRAINING_EMOTION_GAIN = 8
+
 export interface FoodItemEffect {
   emotion: DigimonEmotion
   emotionGain: number

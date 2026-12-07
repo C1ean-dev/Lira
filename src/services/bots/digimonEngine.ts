@@ -34,6 +34,8 @@ import {
   EMOTION_META,
   STAT_KEYS,
   STAT_LABELS,
+  TRAINING_EMOTION_BY_STAT,
+  TRAINING_EMOTION_GAIN,
   evaluateEvolutionRoutes,
   findFoodItem,
   findShopItem,
@@ -782,7 +784,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               {
                 name: 'Cuidado, Treino & Dark Digivolution',
                 value:
-                  'Use `/care` (cooldown 5 min): `alimentar` usa comidas dos 4 elementos compradas na `/shop`, `descansar` reduz -20 Estresse (mas trava o Digimon por 5 min) e `carinho` aumenta +10 Vínculo. `/train <stat>` consome **1 carga** (ganha +1 por nível), não dá XP, respeita o teto `valor_base + ABI × 2` e gera **+8 Fúria** e **+30 Estresse**. Treinar com Estresse ≥ 70 (ou ficar 3 min em chamada com Estresse ≥ 80) gera **Erros de Cuidado** e abre **Dark Digivolution**.',
+                  'Use `/care` (cooldown 5 min): `alimentar` usa comidas dos 4 elementos compradas na `/shop`, `descansar` reduz -20 Estresse (mas trava o Digimon por 5 min) e `carinho` aumenta +10 Vínculo. `/train <stat>` consome **1 carga** (ganha +1 por nível), não dá XP, respeita o teto `valor_base + ABI × 2` e gera **+8 da emoção do atributo** (HP Luz, ATK/SPA Fúria, DEF/SPD Harmonia, SPE Sombra) e **+30 Estresse**. Treinar com Estresse ≥ 70 (ou ficar 3 min em chamada com Estresse ≥ 80) gera **Erros de Cuidado** e abre **Dark Digivolution**.',
                 inline: false,
               },
               {
@@ -2192,7 +2194,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             {
               title: `Treinamento — ${formatDigimonDisplayName(species, selected)}`,
               description:
-                `Cada sessão consome **1 carga de treino** (disponíveis: **${selected.trainingCharges}**), aumenta até **+3** até o teto (**IV + ABI × 2**), gera **0 XP**, **+8 Fúria** e **+30 Estresse**.\n` +
+                `Cada sessão consome **1 carga de treino** (disponíveis: **${selected.trainingCharges}**), aumenta até **+3** até o teto (**IV + ABI × 2**), gera **0 XP**, **+8 da emoção do atributo** e **+30 Estresse**.\n` +
                 (selected.stress >= 100
                   ? `**Bloqueado:** Estresse máximo (**100/100**). Reduza com \`/care\`.\n`
                   : selected.stress >= 70
@@ -2201,11 +2203,12 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
                 `Escolha o foco em \`/train <hp|atk|def|spa|spd|spe>\`:`,
               color: selected.stress >= 70 ? '#fa5252' : BOT_ACCENT_COLOR,
               actions: [
-                { id: 'train-atk', label: 'ATK', command: '/train atk', variant: 'secondary', autoSubmit: true },
-                { id: 'train-spa', label: 'SPA', command: '/train spa', variant: 'secondary', autoSubmit: true },
-                { id: 'train-spe', label: 'SPE', command: '/train spe', variant: 'secondary', autoSubmit: true },
-                { id: 'train-def', label: 'DEF', command: '/train def', variant: 'secondary', autoSubmit: true },
-                { id: 'train-hp', label: 'HP', command: '/train hp', variant: 'secondary', autoSubmit: true },
+                { id: 'train-hp', label: 'HP (+8 Luz)', command: '/train hp', variant: 'secondary', autoSubmit: true },
+                { id: 'train-atk', label: 'ATK (+8 Fúria)', command: '/train atk', variant: 'secondary', autoSubmit: true },
+                { id: 'train-def', label: 'DEF (+8 Harmonia)', command: '/train def', variant: 'secondary', autoSubmit: true },
+                { id: 'train-spa', label: 'SPA (+8 Fúria)', command: '/train spa', variant: 'secondary', autoSubmit: true },
+                { id: 'train-spd', label: 'SPD (+8 Harmonia)', command: '/train spd', variant: 'secondary', autoSubmit: true },
+                { id: 'train-spe', label: 'SPE (+8 Sombra)', command: '/train spe', variant: 'secondary', autoSubmit: true },
               ],
             },
             now + 1,
@@ -2271,7 +2274,8 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       selected.trainingCharges -= 1
       selected.trainedStats[statArg] = currentTrained + gained
       adjustStress(selected, 30)
-      applyEmotionDelta(selected, { fury: 8 })
+      const trainingEmotion = TRAINING_EMOTION_BY_STAT[statArg]
+      applyEmotionDelta(selected, { [trainingEmotion]: TRAINING_EMOTION_GAIN })
       if (overloaded) {
         selected.careMistakes += 1
         applyEmotionDelta(selected, { shadow: 14 })
@@ -2281,8 +2285,8 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       saveDigibotProfileState(resolvedTamerId, state)
 
       const warningLine = overloaded
-        ? `\n**Sobrecarga!** Você forçou demais seu Digimon — **Erro de Cuidado +1** (total: ${selected.careMistakes}, Sombra +14, Estresse ${selected.stress}/100).`
-        : `\nEstresse atual: **${selected.stress}/100** • Fúria +8 • 0 XP`
+        ? `\n**Sobrecarga!** Você forçou demais seu Digimon — **Erro de Cuidado +1** (total: ${selected.careMistakes}, ${EMOTION_META[trainingEmotion].label} +${TRAINING_EMOTION_GAIN}, Sombra +14, Estresse ${selected.stress}/100).`
+        : `\nEstresse atual: **${selected.stress}/100** • ${EMOTION_META[trainingEmotion].label} +${TRAINING_EMOTION_GAIN} • 0 XP`
 
       replies.push(
         makeBotReply(

@@ -44,6 +44,8 @@ import {
   EMOTION_META,
   STAT_KEYS,
   STAT_LABELS,
+  TRAINING_EMOTION_BY_STAT,
+  TRAINING_EMOTION_GAIN,
   evaluateEvolutionRoutes,
   formatRouteHint,
   getDominantEmotion,
@@ -1007,7 +1009,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     <span className="px-1.5 py-0.5 rounded bg-lira-amber/15 border border-lira-amber/40 text-lira-amber font-bold">
                       Cargas: {selectedDigimon.trainingCharges}
                     </span>
-                    <span>0 XP • +8 Fúria • +30 Estresse</span>
+                    <span>0 XP • +{TRAINING_EMOTION_GAIN} emoção do atributo • +30 Estresse</span>
                   </div>
                 </div>
                 {isSelectedLocked ? (
@@ -1044,7 +1046,12 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                       <RpgCooldownButton
                         key={statKey}
                         label={STAT_LABELS[statKey]}
-                        sublabel={atCap ? `Teto ${cur}/${cap}` : `${cur}/${cap} (+${Math.min(3, cap - cur)})`}
+                        sublabel={
+                          atCap
+                            ? `Teto ${cur}/${cap}`
+                            : `${cur}/${cap} • +${TRAINING_EMOTION_GAIN} ${EMOTION_META[TRAINING_EMOTION_BY_STAT[statKey]].label}`
+                        }
+                        title={`Treinar ${STAT_LABELS[statKey]} (+${Math.min(3, cap - cur)}) • +${TRAINING_EMOTION_GAIN} ${EMOTION_META[TRAINING_EMOTION_BY_STAT[statKey]].label} • +30 Estresse`}
                         variant={selectedDigimon.stress >= 70 ? 'danger' : 'secondary'}
                         disabled={
                           isSelectedLocked ||
