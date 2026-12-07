@@ -29,6 +29,9 @@ interface VoxelBipedOptions {
   mouth: Point
   chest: Point
   grip: Point
+  // Rigs desenhados em grade mais fina (voxel menor, coordenadas maiores)
+  // usam propScale > 1 para os props manterem o tamanho no mundo.
+  propScale?: number
   onActionChange?: (action: VoxelDigimonAction) => void
   special: (
     parent: THREE.Group,
@@ -39,8 +42,9 @@ interface VoxelBipedOptions {
 
 export function createVoxelBipedRig(
   build: (body: THREE.Group, addPart: AddPart) => VoxelBipedParts,
-  { voxelSize, mouth, chest, grip, onActionChange, special }: VoxelBipedOptions
+  { voxelSize, mouth, chest, grip, propScale = 1, onActionChange, special }: VoxelBipedOptions
 ): VoxelRigController {
+  const propSize = voxelSize * propScale
   const root = new THREE.Group()
   const body = new THREE.Group()
   root.add(body)
@@ -58,21 +62,21 @@ export function createVoxelBipedRig(
   const parts = build(body, addPart)
   const { torso, head, jaw, arms, legs = [], wings, tail } = parts
   const [leftArm, rightArm] = arms
-  const meat = buildMeatMesh(material, voxelSize)
+  const meat = buildMeatMesh(material, propSize)
   meat.position.set(...mouth).multiplyScalar(voxelSize)
   meat.rotation.z = 0.2
   head.add(meat)
 
-  const bar = buildBarbellMesh(material, voxelSize * 1.35)
+  const bar = buildBarbellMesh(material, propSize * 1.35)
   const barBase = new THREE.Vector3(...grip).multiplyScalar(voxelSize)
   torso.add(bar)
 
-  const shield = buildShieldMesh(createShieldMaterial(), voxelSize * 1.35)
+  const shield = buildShieldMesh(createShieldMaterial(), propSize * 1.35)
   shield.position.set(...chest).multiplyScalar(voxelSize)
   body.add(shield)
 
   const effects = new THREE.Group()
-  const particles = createVoxelParticlePool(voxelSize)
+  const particles = createVoxelParticlePool(propSize)
   const animateSpecial = special(effects, parts, particles)
   root.add(effects, particles.group)
   const particleOrigin = new THREE.Vector3()
