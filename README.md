@@ -16,6 +16,12 @@
 
 Ambiente virtual para coworking, reuniões e interação em tempo real, integrando interface gráfica em pixel art 2D a chamadas de voz e vídeo descentralizadas via WebRTC. O sistema conta com processamento avançado de áudio em tempo real (DeepFilterNet, RNNoise e DSP clássico), isolamento acústico por zonas, compartilhamento de tela em alta definição, editor interativo de espaços com drag-and-drop livre, chat com gaveta redimensionável, sistema de presença e notificações nativas.
 
+<p align="center">
+  <img src="docs/assets/readme/hero.gif" alt="Tour rápido pelo Lira: lobby, espaço com zonas, chat, quadro branco e Digimon" width="880">
+</p>
+
+<p align="center"><em>Do lobby ao espaço em segundos: zonas acústicas, chat, quadro branco e seu Digimon parceiro.</em></p>
+
 
 
 ---
@@ -171,6 +177,10 @@ Para executar apenas a suíte unitária, use `npm test`.
 
 ### 2. Espaços Virtuais, Zonas Acústicas e Câmera
 
+<p align="center">
+  <img src="docs/assets/readme/espaco-vila.png" alt="Espaço Vila friends com zonas demarcadas e avatar" width="880">
+</p>
+
 
 
 - **Isolamento por Zonas**: Conexão automática de áudio e vídeo restrita aos participantes posicionados dentro do perímetro da mesma sala ou mesa demarcada.
@@ -249,6 +259,10 @@ Para executar apenas a suíte unitária, use `npm test`.
 
 ### 4. Comunicação, Chat Drawer e Mensagens Diretas
 
+<p align="center">
+  <img src="docs/assets/readme/chat.png" alt="Chat com canais dentro do espaço" width="880">
+</p>
+
 
 
 - **Gaveta de Chat Redimensionável**:
@@ -274,6 +288,13 @@ Para executar apenas a suíte unitária, use `npm test`.
 
 
 ### 5. Presença, Status, Notificações Nativas e Companheiros
+
+<p align="center">
+  <img src="docs/assets/readme/digimon-parceiro.png" alt="Digimon parceiro com nível, vínculo e Bits" width="440">
+  <img src="docs/assets/readme/loja-digimon.png" alt="Loja do Digimon com itens e preços em Bits" width="440">
+</p>
+
+<p align="center"><em>Seu Digimon parceiro evolui com você — e a loja tem itens para cuidar dele.</em></p>
 
 
 
@@ -356,6 +377,19 @@ Para executar apenas a suíte unitária, use `npm test`.
 ---
 
 
+
+## Capturas de Tela
+
+<p align="center">
+  <img src="docs/assets/readme/lobby.png" alt="Lobby com salas disponíveis e salvas" width="440">
+  <img src="docs/assets/readme/quadro-branco.png" alt="Quadro branco colaborativo" width="440">
+</p>
+
+<p align="center">
+  <img src="docs/assets/readme/perfil.png" alt="Perfil do usuário com bio e avatar" width="440">
+</p>
+
+<p align="center"><em>Lobby de salas, quadro branco colaborativo e perfil personalizável.</em></p>
 
 ## Funcionamento da Conexão P2P (WebRTC)
 
