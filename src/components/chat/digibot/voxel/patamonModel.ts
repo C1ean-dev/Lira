@@ -41,6 +41,8 @@ const PALETTE = {
   mouthDark: '#8E2B2B',
   mouthLine: '#C46A3A',
   tongue: '#F27D9B',
+  cheek: '#F49B84',
+  cheekSoft: '#F8BEA6',
 } as const
 
 function buildPatamonBodyMesh(material: THREE.Material): THREE.Mesh {
@@ -90,6 +92,23 @@ function buildPatamonBodyMesh(material: THREE.Material): THREE.Mesh {
     if (prev === undefined || cell.z > prev) maxZByXY.set(key, cell.z)
   }
   const frontZ = (x: number, y: number) => maxZByXY.get(`${x},${y}`) ?? 0
+
+  // Bochechas levemente rosadas: blush sutil nas laterais do focinho,
+  // abaixo dos olhos (pintado antes para os olhos nunca serem cobertos)
+  for (const side of [-1, 1] as const) {
+    const cx = side * 8.6
+    const cy = 9.2
+    for (let y = 7; y <= 11; y++) {
+      for (let x = Math.round(cx - 3); x <= Math.round(cx + 3); x++) {
+        const d = ((x - cx) / 2.1) ** 2 + ((y - cy) / 1.5) ** 2
+        if (d > 1 || !maxZByXY.has(`${x},${y}`)) continue
+        const color = d <= 0.42 ? PALETTE.cheek : PALETTE.cheekSoft
+        const z = frontZ(x, y)
+        g.set(x, y, z, color)
+        g.set(x, y, z - 1, color)
+      }
+    }
+  }
 
   // Olhos azuis enormes e redondos: contorno escuro, íris em gradiente,
   // pupila e dois brilhos (detalhe dos modelos DSR/Encounters)
