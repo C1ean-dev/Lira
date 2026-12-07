@@ -44,6 +44,8 @@ import {
   EMOTION_META,
   STAT_KEYS,
   STAT_LABELS,
+  TRAINING_EMOTION_BY_STAT,
+  TRAINING_EMOTION_GAIN,
   evaluateEvolutionRoutes,
   formatRouteHint,
   getDominantEmotion,
@@ -987,8 +989,9 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                           onClick={() => runCommand(`/care alimentar ${food.id}`, 'care')}
                           className="px-2 py-1 rounded-md border border-lira-quiet bg-lira-surface/80 hover:border-lira-online text-[10px] font-semibold text-lira-ink disabled:opacity-40 transition-colors"
                         >
-                          {food.name} (x{qty}) • +{effect.emotionGain} {EMOTION_META[effect.emotion].label} • +
-                          {effect.statGain} {STAT_LABELS[effect.stat]}
+                          {food.name} (x{qty}) • +{effect.emotionGain} {EMOTION_META[effect.emotion].label} • -
+                          {effect.emotionLoss} {EMOTION_META[effect.oppositeEmotion].label} • +{effect.statGain}{' '}
+                          {STAT_LABELS[effect.stat]}
                         </button>
                       )
                     })}
@@ -1007,7 +1010,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     <span className="px-1.5 py-0.5 rounded bg-lira-amber/15 border border-lira-amber/40 text-lira-amber font-bold">
                       Cargas: {selectedDigimon.trainingCharges}
                     </span>
-                    <span>0 XP • +8 Fúria • +30 Estresse</span>
+                    <span>0 XP • +{TRAINING_EMOTION_GAIN} emoção do atributo • +30 Estresse</span>
                   </div>
                 </div>
                 {isSelectedLocked ? (
@@ -1043,8 +1046,13 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     return (
                       <RpgCooldownButton
                         key={statKey}
-                        label={STAT_LABELS[statKey]}
-                        sublabel={atCap ? `Teto ${cur}/${cap}` : `${cur}/${cap} (+${Math.min(3, cap - cur)})`}
+                        label={atCap ? STAT_LABELS[statKey] : `${STAT_LABELS[statKey]} ${cur}/${cap}`}
+                        sublabel={
+                          atCap
+                            ? `Teto ${cur}/${cap}`
+                            : `+${TRAINING_EMOTION_GAIN} ${EMOTION_META[TRAINING_EMOTION_BY_STAT[statKey]].label}`
+                        }
+                        title={`Treinar ${STAT_LABELS[statKey]} (+${Math.min(3, cap - cur)}) • +${TRAINING_EMOTION_GAIN} ${EMOTION_META[TRAINING_EMOTION_BY_STAT[statKey]].label} • +30 Estresse`}
                         variant={selectedDigimon.stress >= 70 ? 'danger' : 'secondary'}
                         disabled={
                           isSelectedLocked ||

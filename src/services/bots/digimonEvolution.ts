@@ -27,9 +27,27 @@ export const STAT_LABELS: Record<DigimonStatKey, string> = {
   spe: 'SPE',
 }
 
+/**
+ * Emoção que cada foco de `/train` alimenta: ofensa (ATK/SPA) é Fúria,
+ * defesa (DEF/SPD) é Harmonia, vida (HP) é Luz e velocidade (SPE) é Sombra.
+ */
+export const TRAINING_EMOTION_BY_STAT: Record<DigimonStatKey, DigimonEmotion> = {
+  hp: 'light',
+  atk: 'fury',
+  def: 'harmony',
+  spa: 'fury',
+  spd: 'harmony',
+  spe: 'shadow',
+}
+
+export const TRAINING_EMOTION_GAIN = 8
+
 export interface FoodItemEffect {
   emotion: DigimonEmotion
   emotionGain: number
+  /** Emoção oposta que a comida reduz (ganha uma, perde a outra). */
+  oppositeEmotion: DigimonEmotion
+  emotionLoss: number
   stat: DigimonStatKey
   statGain: number
   stressDelta: number
@@ -63,7 +81,6 @@ export interface DigibotShopItem {
   price: number
   kind: 'egg' | 'catalyst' | 'consumable' | 'food' | 'tool'
   description: string
-  emotionBoost?: Partial<Record<DigimonEmotion, number>>
   foodEffect?: FoodItemEffect
   useEffect?: ShopConsumableEffect
   /** Texto de ajuda exibido quando o item não tem efeito direto de uso (ex.: Rede de Captura). */
@@ -101,8 +118,7 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['esperanca', 'hope', 'ovo esperanca', 'pegasusmon'],
     price: 80,
     kind: 'catalyst',
-    description: 'Catalisador de Luz (+15 Luz) que guia Patamon para Pegasusmon.',
-    emotionBoost: { light: 15 },
+    description: 'Catalisador que guia Patamon para Pegasusmon.',
   },
   {
     id: 'digi_egg_courage',
@@ -110,8 +126,7 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['coragem', 'courage', 'flamedramon'],
     price: 80,
     kind: 'catalyst',
-    description: 'Catalisador de Fúria (+15 Fúria) que desbloqueia Veemon → Flamedramon.',
-    emotionBoost: { fury: 15 },
+    description: 'Catalisador que guia Veemon para Flamedramon.',
   },
   {
     id: 'digi_egg_friendship',
@@ -119,8 +134,7 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['amizade', 'friendship', 'raidramon'],
     price: 80,
     kind: 'catalyst',
-    description: 'Catalisador de Harmonia (+15 Harmonia) que desbloqueia Veemon → Raidramon.',
-    emotionBoost: { harmony: 15 },
+    description: 'Catalisador que guia Veemon para Raidramon.',
   },
   {
     id: 'digi_egg_miracles',
@@ -128,8 +142,7 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['milagres', 'miracles', 'magnamon'],
     price: 180,
     kind: 'catalyst',
-    description: 'Catalisador dourado (+20 Luz) que desbloqueia Magnamon a partir da linha do Veemon.',
-    emotionBoost: { light: 20 },
+    description: 'Catalisador dourado que guia a linha do Veemon para Magnamon.',
   },
   {
     id: 'metal_chip',
@@ -137,8 +150,7 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['chip metal', 'cibernetico', 'metal', 'andromon', 'machinedramon'],
     price: 120,
     kind: 'catalyst',
-    description: 'Interferência mecânica que desbloqueia rotas cibernéticas (Andromon / Machinedramon).',
-    emotionBoost: { harmony: 8, fury: 8 },
+    description: 'Catalisador mecânico que guia para rotas cibernéticas (Andromon / Machinedramon).',
   },
   {
     id: 'dark_chip',
@@ -146,8 +158,7 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['chip sombrio', 'sombrio', 'dark', 'virus'],
     price: 60,
     kind: 'catalyst',
-    description: 'Força Dark Digivolution sem depender de erros de cuidado (+20 Sombra).',
-    emotionBoost: { shadow: 20 },
+    description: 'Catalisador que força Dark Digivolution sem depender de erros de cuidado.',
   },
   {
     id: 'omega_crest',
@@ -155,8 +166,7 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['omega', 'brasao omega', 'omnimon', 'omegamon'],
     price: 300,
     kind: 'catalyst',
-    description: 'Catalisador lendário que permite WarGreymon ou MetalGarurumon alcançarem Omnimon.',
-    emotionBoost: { light: 20 },
+    description: 'Catalisador lendário que guia WarGreymon ou MetalGarurumon para Omnimon.',
   },
   {
     id: 'calm_berry',
@@ -173,9 +183,8 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['fruta solar', 'comida luz', 'luz', 'light', 'solar'],
     price: 30,
     kind: 'food',
-    description: 'Comida de Luz: -15 Estresse, +5 Vínculo, +10 Luz e +1 SPA.',
-    emotionBoost: { light: 10 },
-    foodEffect: { emotion: 'light', emotionGain: 10, stat: 'spa', statGain: 1, stressDelta: -15, bondDelta: 5 },
+    description: 'Comida de Luz: -15 Estresse, +5 Vínculo, +10 Luz, -10 Sombra e +1 SPA.',
+    foodEffect: { emotion: 'light', emotionGain: 10, oppositeEmotion: 'shadow', emotionLoss: 10, stat: 'spa', statGain: 1, stressDelta: -15, bondDelta: 5 },
   },
   {
     id: 'food_fury',
@@ -183,9 +192,8 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['carne rubra', 'comida furia', 'furia', 'fury', 'carne'],
     price: 30,
     kind: 'food',
-    description: 'Comida de Fúria: -15 Estresse, +5 Vínculo, +10 Fúria e +1 ATK.',
-    emotionBoost: { fury: 10 },
-    foodEffect: { emotion: 'fury', emotionGain: 10, stat: 'atk', statGain: 1, stressDelta: -15, bondDelta: 5 },
+    description: 'Comida de Fúria: -15 Estresse, +5 Vínculo, +10 Fúria, -10 Harmonia e +1 ATK.',
+    foodEffect: { emotion: 'fury', emotionGain: 10, oppositeEmotion: 'harmony', emotionLoss: 10, stat: 'atk', statGain: 1, stressDelta: -15, bondDelta: 5 },
   },
   {
     id: 'food_harmony',
@@ -193,9 +201,8 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['bolinho harmonico', 'comida harmonia', 'harmonia', 'harmony', 'bolinho'],
     price: 30,
     kind: 'food',
-    description: 'Comida de Harmonia: -15 Estresse, +5 Vínculo, +10 Harmonia e +1 HP.',
-    emotionBoost: { harmony: 10 },
-    foodEffect: { emotion: 'harmony', emotionGain: 10, stat: 'hp', statGain: 1, stressDelta: -15, bondDelta: 5 },
+    description: 'Comida de Harmonia: -15 Estresse, +5 Vínculo, +10 Harmonia, -10 Fúria e +1 HP.',
+    foodEffect: { emotion: 'harmony', emotionGain: 10, oppositeEmotion: 'fury', emotionLoss: 10, stat: 'hp', statGain: 1, stressDelta: -15, bondDelta: 5 },
   },
   {
     id: 'food_shadow',
@@ -203,9 +210,8 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['cogumelo sombrio', 'comida sombra', 'sombra', 'shadow', 'cogumelo'],
     price: 30,
     kind: 'food',
-    description: 'Comida de Sombra: -15 Estresse, +5 Vínculo, +10 Sombra e +1 SPE.',
-    emotionBoost: { shadow: 10 },
-    foodEffect: { emotion: 'shadow', emotionGain: 10, stat: 'spe', statGain: 1, stressDelta: -15, bondDelta: 5 },
+    description: 'Comida de Sombra: -15 Estresse, +5 Vínculo, +10 Sombra, -10 Luz e +1 SPE.',
+    foodEffect: { emotion: 'shadow', emotionGain: 10, oppositeEmotion: 'light', emotionLoss: 10, stat: 'spe', statGain: 1, stressDelta: -15, bondDelta: 5 },
   },
   {
     id: 'capture_net',

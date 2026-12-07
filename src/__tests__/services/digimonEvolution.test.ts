@@ -19,6 +19,7 @@ import {
 import {
   DIGIBOT_SHOP_CATEGORIES,
   DIGIBOT_SHOP_ITEMS,
+  TRAINING_EMOTION_BY_STAT,
   getShopItemById,
   pickAnomalyDropItem,
   pickNextEvolution,
@@ -280,6 +281,111 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       skipDescriptionFetch: true,
     })
     expect(treeReply[0].botEmbed?.title).toContain('Teia Evolutiva')
+  })
+
+  it('catalisadores só guiam a rota, sem bônus de elemento (comidas cuidam das emoções)', async () => {
+    const catalysts = DIGIBOT_SHOP_ITEMS.filter((item) => item.kind === 'catalyst')
+    expect(catalysts.length).toBeGreaterThan(0)
+    for (const item of catalysts) {
+      expect(item.description).not.toMatch(/\+\d+\s*(Luz|Fúria|Harmonia|Sombra)/)
+    }
+    // Comidas continuam sendo a fonte de emoção da loja: ganha uma, perde a oposta
+    const opposite = { light: 'shadow', shadow: 'light', fury: 'harmony', harmony: 'fury' } as const
+    for (const food of DIGIBOT_SHOP_ITEMS.filter((item) => item.kind === 'food')) {
+      expect(food.foodEffect?.emotionGain).toBe(10)
+      expect(food.foodEffect?.emotionLoss).toBe(10)
+      expect(food.foodEffect?.oppositeEmotion).toBe(opposite[food.foodEffect!.emotion])
+    }
+
+    resetDigibotProfileState('u-cat')
+    await processDigibotMessage({
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'cat-pick',
+      senderId: 'u-cat',
+      senderName: 'TK',
+      content: '/pick patamon',
+      now: 1000,
+      rng: () => 0.5,
+      skipDescriptionFetch: true,
+    })
+    const tamer = getDigibotProfileState('u-cat').tamers['u-cat']
+    const patamon = tamer.digimons[0]
+    tamer.bits = 500
+    const emotionsBefore = { ...patamon.emotions }
+
+    await processDigibotMessage({
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'cat-buy',
+      senderId: 'u-cat',
+      senderName: 'TK',
+      content: '/buy digi_egg_hope',
+      now: 2000,
+      skipDescriptionFetch: true,
+    })
+    await processDigibotMessage({
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'cat-equip',
+      senderId: 'u-cat',
+      senderName: 'TK',
+      content: '/catalyst digi_egg_hope',
+      now: 3000,
+      skipDescriptionFetch: true,
+    })
+    expect(patamon.equippedCatalyst).toBe('digi_egg_hope')
+    expect(patamon.emotions).toEqual(emotionsBefore)
+  })
+
+  it('treinamento alimenta a emoção do atributo (HP Luz, ATK/SPA Fúria, DEF/SPD Harmonia, SPE Sombra)', async () => {
+    expect(TRAINING_EMOTION_BY_STAT).toEqual({
+      hp: 'light',
+      atk: 'fury',
+      def: 'harmony',
+      spa: 'fury',
+      spd: 'harmony',
+      spe: 'shadow',
+    })
+
+    resetDigibotProfileState('u-train-emo')
+    await processDigibotMessage({
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'te-pick',
+      senderId: 'u-train-emo',
+      senderName: 'Mimi',
+      content: '/pick agumon',
+      now: 1000,
+      rng: () => 0.5,
+      skipDescriptionFetch: true,
+    })
+    const mon = getDigibotProfileState('u-train-emo').tamers['u-train-emo'].digimons[0]
+    mon.emotions = { light: 10, fury: 10, harmony: 10, shadow: 10 }
+    mon.trainingCharges = 10
+    for (const key of Object.keys(mon.ivs) as Array<keyof typeof mon.ivs>) mon.ivs[key] = 31
+
+    const train = async (stat: string, now: number) => {
+      mon.stress = 0
+      return processDigibotMessage({
+        channelId: DIGIBOT_CHANNEL_ID,
+        messageId: `te-${stat}`,
+        senderId: 'u-train-emo',
+        senderName: 'Mimi',
+        content: `/train ${stat}`,
+        now,
+        skipDescriptionFetch: true,
+      })
+    }
+
+    const hpReply = await train('hp', 2000)
+    expect(hpReply[0].content).toContain('Luz +8')
+    expect(mon.emotions).toEqual({ light: 18, fury: 10, harmony: 10, shadow: 10 })
+
+    await train('def', 3000)
+    expect(mon.emotions).toEqual({ light: 18, fury: 10, harmony: 18, shadow: 10 })
+
+    await train('spe', 4000)
+    expect(mon.emotions).toEqual({ light: 18, fury: 10, harmony: 18, shadow: 18 })
+
+    await train('spa', 5000)
+    expect(mon.emotions).toEqual({ light: 18, fury: 18, harmony: 18, shadow: 18 })
   })
 
   it('adds care mistake when neglected with extreme stress across 3 call ticks', async () => {

@@ -1145,6 +1145,7 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(tamer.bits).toBe(40) // 100 - 30 - 30
 
     const lightBefore = mon.emotions.light
+    const shadowBefore = mon.emotions.shadow
     const bondBefore = mon.bond
     const feedLight = await processDigibotMessage({
       channelId: DIGIBOT_CHANNEL_ID,
@@ -1159,6 +1160,8 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(mon.stress).toBe(25) // -15
     expect(mon.bond).toBe(bondBefore + 5)
     expect(mon.emotions.light).toBe(lightBefore + 10)
+    expect(mon.emotions.shadow).toBe(Math.max(0, shadowBefore - 10))
+    expect(feedLight[0].content).toContain('Sombra -10')
     expect(mon.trainedStats.spa).toBe(5) // +1 clamped to 5
     expect(tamer.inventory['food_light']).toBeUndefined()
 
