@@ -241,6 +241,8 @@ jobs:
           LIRA_WINDOWS_UPDATE_PUBLIC_KEYS: ${{ vars.LIRA_WINDOWS_UPDATE_PUBLIC_KEYS }}
           VITE_TURN_CREDENTIALS_URL: ${{ secrets.VITE_TURN_CREDENTIALS_URL }}
           VITE_METERED_TURN_CREDENTIALS_URL: ${{ secrets.VITE_METERED_TURN_CREDENTIALS_URL }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           $keys = node scripts/windows-update-signing.mjs check-keys
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

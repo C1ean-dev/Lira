@@ -1,0 +1,137 @@
+import { describe, expect, it, vi } from 'vitest'
+import { reconcileAccount, type AccountData, type AccountItem, type AccountRepository, type Checkpoints } from '../../services/accountSync/reconcile'
+
+function makeRepository() {
+  let nextRevision = 0
+  const entries = new Map<string, { payload: AccountItem; revision: string }>()
+  const repository: AccountRepository = {
+    async list() { return new Map([...entries].map(([key, item]) => [key, item.revision])) },
+    async read(key, revision) {
+      const entry = entries.get(key)
+      return entry?.revision === revision ? structuredClone(entry) : null
+    },
+    async write(key, revision, payload) {
+      if ((entries.get(key)?.revision ?? null) !== revision) return null
+      const savedRevision = `revision-${++nextRevision}`
+      entries.set(key, { revision: savedRevision, payload: structuredClone(payload) })
+      return savedRevision
+    },
+  }
+  return { repository, entries }
+}
+
+function makeDevice(repository: AccountRepository, seed: Record<string, AccountItem> = {}) {
+  const items = new Map(Object.entries(seed))
+  const checkpoints: Checkpoints = {}
+  const local: AccountData = {
+    keys: () => [...items.keys()],
+    supports: () => true,
+    async read(key) { return items.get(key) ?? null },
+    async restore(key, item) {
+      if (item === null) items.delete(key)
+      else items.set(key, item)
+      return true
+    },
+    async preserveConflict(key, item) {
+      items.set(`${key}-copy`, item)
+      return true
+    },
+  }
+  return {
+    items, local,
+    sync: (isCurrent = () => true) => reconcileAccount(local, repository, checkpoints, isCurrent, (key, checkpoint) => {
+      checkpoints[key] = checkpoint
+    }),
+  }
+}
+
+describe('account synchronization', () => {
+  it('restores existing data to a new installation and uploads distinct maps', async () => {
+    const { repository } = makeRepository()
+    const original = makeDevice(repository, {
+      profile: { id: 'existing-player', name: 'Pilar' },
+      preferences: { theme: 'nature' },
+      'friend:ana': { name: 'Ana' },
+      'space:east': { roomCode: 'code-123' },
+    })
+    await expect(original.sync()).resolves.toBe(true)
+
+    const reinstalled = makeDevice(repository, {
+      profile: { id: 'new-player', name: 'Player' },
+      'space:west': { roomCode: 'code-456' },
+    })
+    await expect(reinstalled.sync()).resolves.toBe(true)
+    expect(Object.fromEntries(reinstalled.items)).toEqual({ ...Object.fromEntries(original.items), 'space:west': { roomCode: 'code-456' } })
+    await original.sync()
+    expect(original.items.get('space:west')).toEqual(reinstalled.items.get('space:west'))
+  })
+
+  it('propagates offline deletions and keeps changes to independent items', async () => {
+    const { repository, entries } = makeRepository()
+    const first = makeDevice(repository, { 'friend:ana': { id: 'ana' }, 'space:east': { name: 'Antigo' } })
+    const second = makeDevice(repository)
+    await first.sync()
+    await second.sync()
+
+    first.items.delete('friend:ana')
+    second.items.set('space:east', { name: 'Novo' })
+    await second.sync()
+    await first.sync()
+    await second.sync()
+    expect(entries.get('friend:ana')?.payload).toBeNull()
+    expect(second.items.has('friend:ana')).toBe(false)
+    expect(first.items.get('space:east')).toEqual({ name: 'Novo' })
+  })
+
+  it('preserves both versions when two devices edit the same map', async () => {
+    const { repository } = makeRepository()
+    const first = makeDevice(repository, { 'space:east': { name: 'Original' } })
+    const second = makeDevice(repository)
+    await first.sync()
+    await second.sync()
+
+    first.items.set('space:east', { name: 'Primeira alteração' })
+    second.items.set('space:east', { name: 'Segunda alteração' })
+    await first.sync()
+    await second.sync()
+    expect(second.items.get('space:east')).toEqual({ name: 'Primeira alteração' })
+    expect(second.items.get('space:east-copy')).toEqual({ name: 'Segunda alteração' })
+    await second.sync()
+    await first.sync()
+    expect(first.items.get('space:east-copy')).toEqual(second.items.get('space:east-copy'))
+  })
+
+  it('retries after a concurrent write and leaves edits made during a download in place', async () => {
+    const { repository } = makeRepository()
+    const device = makeDevice(repository, { profile: { name: 'Local' } })
+    const write = vi.spyOn(repository, 'write').mockResolvedValueOnce(null)
+    await expect(device.sync()).resolves.toBe(false)
+    await expect(device.sync()).resolves.toBe(true)
+    expect(write).toHaveBeenCalledTimes(2)
+
+    const revision = (await repository.list()).get('profile')!
+    await repository.write('profile', revision, { name: 'Nuvem' })
+    const read = repository.read
+    vi.spyOn(repository, 'read').mockImplementationOnce(async (key, version) => {
+      device.items.set(key, { name: 'Editado durante o download' })
+      return read(key, version)
+    })
+    await expect(device.sync()).resolves.toBe(false)
+    await expect(device.sync()).resolves.toBe(true)
+    expect(device.items.get('profile')).toEqual({ name: 'Editado durante o download' })
+  })
+
+  it('does not apply a download completed after sign-out', async () => {
+    const { repository } = makeRepository()
+    await repository.write('profile', null, { name: 'Na conta' })
+    const device = makeDevice(repository)
+    let current = true
+    const read = repository.read
+    vi.spyOn(repository, 'read').mockImplementationOnce(async (key, revision) => {
+      current = false
+      return read(key, revision)
+    })
+    await expect(device.sync(() => current)).resolves.toBe(false)
+    expect(device.items.has('profile')).toBe(false)
+  })
+})
