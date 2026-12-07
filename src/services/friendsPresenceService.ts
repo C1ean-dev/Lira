@@ -175,7 +175,6 @@ export class FriendsPresenceService {
   }
 
   public connectFriendsNetwork() {
-    if (this.network) return
     if (typeof window === 'undefined' || typeof RTCPeerConnection === 'undefined') return
     const userId = getLocalUserId()
     if (!isUserId(userId)) return

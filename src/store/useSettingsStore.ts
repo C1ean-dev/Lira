@@ -31,15 +31,20 @@ interface SettingsStore extends GraphicsSettings {
 const preferences = createStoredState(SETTINGS_STORAGE_KEY, graphicsSettingsSchema, {})
 const saved = preferences.getState()
 
+const defaultGraphics = {
+  targetFps: 0,
+  showFpsCounter: false,
+  enableCulling: true,
+  moveSpeed: 8.0,
+  showNameTags: true,
+  lightingEnabled: true,
+  lightingMode: 'day' as const,
+}
+
 export const useSettingsStore = create<SettingsStore>((set, get) => ({
-  targetFps: saved.targetFps ?? 0,
-  showFpsCounter: saved.showFpsCounter ?? false,
-  enableCulling: saved.enableCulling ?? true,
-  moveSpeed: saved.moveSpeed ?? 8.0,
+  ...defaultGraphics,
+  ...saved,
   currentFps: 60,
-  showNameTags: saved.showNameTags ?? true,
-  lightingEnabled: saved.lightingEnabled ?? true,
-  lightingMode: saved.lightingMode ?? 'day',
 
   setTargetFps: (fps: number) => {
     set({ targetFps: fps })
@@ -77,4 +82,14 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 
 function saveSettings(partial: Partial<GraphicsSettings>) {
   preferences.setState(graphicsSettingsSchema.parse(partial))
+}
+
+export function readAccountGraphics() {
+  return preferences.getState()
+}
+
+export function restoreAccountGraphics(value: unknown) {
+  const saved = graphicsSettingsSchema.parse(value)
+  preferences.setState(saved, true)
+  useSettingsStore.setState({ ...defaultGraphics, ...saved })
 }

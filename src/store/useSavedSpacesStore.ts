@@ -216,6 +216,71 @@ function resolveActiveSpaceId(spaces: SavedSpace[]): string | null {
   return spaces.some(space => space.id === savedActiveId) ? savedActiveId : spaces[0]?.id ?? null
 }
 
+const accountMapCache = new WeakMap<SavedSpace, Promise<SpaceSummary & { mapData: StoredMapData }>>()
+
+export function readAccountSpace(spaceId: string) {
+  const space = useSavedSpacesStore.getState().getSpaceById(spaceId)
+  if (!space) return Promise.resolve(null)
+  const cached = accountMapCache.get(space)
+  if (cached) return cached
+  const pending = (async () => {
+    const mapData = space.mapLoaded === false
+      ? await activeAdapter?.loadMap(spaceId)
+      : compressMapDataForStorage(space.mapData)
+    if (!mapData) throw new Error('Não foi possível ler o mapa salvo.')
+    return { ...toSpaceSummary(space), mapData }
+  })()
+  accountMapCache.set(space, pending)
+  void pending.catch(() => accountMapCache.delete(space))
+  return pending
+}
+
+export async function restoreAccountSpace(id: string, value: unknown, canRestore: () => boolean): Promise<boolean> {
+  const state = useSavedSpacesStore.getState()
+  const original = state.getSpaceById(id)
+  if (value === null && !original) return true
+  const replacement = value === null ? undefined : parseSpaceRecords([value], false, true).spaces[0]
+  if (value !== null && (!replacement || replacement.id !== id || !savedSpaceSchema.parse(value).mapData)) {
+    throw new Error('Mapa da conta inválido.')
+  }
+
+  const adapter = activeAdapter
+  if (adapter) {
+    await flushPendingSpaceSaves()
+    if (!canRestore() || useSavedSpacesStore.getState().getSpaceById(id) !== original) return false
+    const saved = replacement
+      ? await adapter.saveSpace(toSpaceSummary(replacement), compressMapDataForStorage(replacement.mapData))
+      : await adapter.deleteSpace(id)
+    if (!saved) throw new Error('Não foi possível restaurar o mapa neste dispositivo.')
+
+    const latest = useSavedSpacesStore.getState().getSpaceById(id)
+    if (!canRestore() || latest !== original) {
+      // Local edits may have happened while the native write was in progress.
+      const previous = await readAccountSpace(id)
+      if (previous) await adapter.saveSpace(previous, previous.mapData)
+      else await adapter.deleteSpace(id)
+      return false
+    }
+  } else {
+    if (!canRestore()) return false
+    const remaining = state.savedSpaces.filter(space => space.id !== id)
+    if (replacement) remaining.push(replacement)
+    savedSpaceStorage.setState([...unreadableSpaces, ...serializeSpacesForStorage(remaining)], true)
+  }
+
+  if (!replacement && id === vilaFriendsSpace.id) vilaFriendsPreference.setState({ removed: true })
+  if (replacement && id === vilaFriendsSpace.id) vilaFriendsPreference.setState({ removed: false, roomCode: replacement.roomCode })
+  const current = useSavedSpacesStore.getState()
+  const spaces = current.savedSpaces.filter(space => space.id !== id)
+  if (replacement) {
+    const position = current.savedSpaces.findIndex(space => space.id === id)
+    spaces.splice(position < 0 ? spaces.length : position, 0, replacement)
+  }
+  useSavedSpacesStore.setState({ savedSpaces: spaces })
+  if (!spaces.some(space => space.id === current.activeSpaceId)) current.setActiveSpaceId(spaces[0]?.id ?? null)
+  return true
+}
+
 const initial = loadSavedSpaces(typeof window === 'undefined' ? [] : savedSpaceStorage.getState() ?? [])
 let unreadableSpaces = initial.unreadableSpaces
 

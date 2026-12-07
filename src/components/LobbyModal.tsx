@@ -98,6 +98,10 @@ export const LobbyModal: React.FC<Props> = ({
   const [onlineFriendsCount, setOnlineFriendsCount] = useState(0)
 
   useEffect(() => {
+    setUserName(current => current.trim() === localPlayer.name ? current : localPlayer.name || '')
+  }, [localPlayer.name])
+
+  useEffect(() => {
     const updateOnlineCount = () => {
       const svc = FriendsPresenceService.getInstance()
       let count = 0

@@ -21,7 +21,7 @@ const AVAILABLE_ROOMS_KEY = 'lira_available_rooms'
 const FRIENDS_STORAGE_KEY = 'lira_friends_list'
 const FRIEND_PROFILES_STORAGE_KEY = 'lira_friend_profiles'
 
-interface SavedProfile {
+export interface SavedProfile {
   id?: string
   name?: string
   profilePicture?: string
@@ -908,6 +908,51 @@ export const useGameStore = create<GameStore>((set, get) => ({
 }))
 
 export const getLocalUserId = (): string => getPlayerUserId(useGameStore.getState().localPlayer)
+
+export function readAccountProfile(): SavedProfile {
+  const { id, name, profilePicture, profile, avatar, status, statusText, statusEmoji } = loadSavedProfile()
+  return { id, name, profilePicture, profile, avatar, status, statusText, statusEmoji }
+}
+
+export function restoreAccountProfile(value: unknown): boolean {
+  const { id, name, profilePicture, profile, avatar, status, statusText, statusEmoji } = playerSchema.parse(value)
+  if (!isUserId(id)) throw new Error('Identificador do perfil inválido.')
+  const state = useGameStore.getState()
+  if (state.roomId && id !== getLocalUserId()) return false
+  const saved = { id, name, profilePicture, profile, avatar, status, statusText, statusEmoji }
+  profilePreferences.setState(saved, true)
+  useGameStore.setState({ localPlayer: {
+    ...state.localPlayer,
+    ...(state.roomId ? {} : { id }),
+    gameId: id,
+    name: name || 'Player',
+    profilePicture: profilePicture || '',
+    profile: resolveProfile(profile),
+    avatar: { ...DEFAULT_AVATAR, ...avatar },
+    ...sanitizePresence(saved, { allowManualAway: true }),
+  } })
+  return true
+}
+
+export function restoreAccountFriend(id: string, value: unknown): void {
+  const { friends, friendProfiles } = useGameStore.getState()
+  const nextProfiles = { ...friendProfiles }
+  const nextFriends = value === null ? friends.filter(friend => friend !== id) : [...new Set([...friends, id])]
+  if (value === null) delete nextProfiles[id]
+  else {
+    const profile = friendProfileSchema.parse(value)
+    if (profile.id !== id) throw new Error('Identificador do contato inválido.')
+    const local = Object.prototype.hasOwnProperty.call(friendProfiles, id) ? friendProfiles[id] : undefined
+    const { identityKey, identityKeyFingerprint, identityKeyVerified, lastSeen } = local ?? {}
+    Object.defineProperty(nextProfiles, id, {
+      value: { ...profile, identityKey, identityKeyFingerprint, identityKeyVerified, lastSeen: lastSeen ?? 0 },
+      enumerable: true, configurable: true, writable: true,
+    })
+  }
+  friendsPreferences.setState(nextFriends, true)
+  friendProfilesPreferences.setState(nextProfiles, true)
+  useGameStore.setState({ friends: nextFriends, friendProfiles: nextProfiles })
+}
 
 registerReportContext('room', () => {
   const state = useGameStore.getState()
