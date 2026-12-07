@@ -20,7 +20,7 @@ async function start() {
       </ErrorBoundary>
     </React.StrictMode>,
   )
-  if (import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) {
+  if (!/^(off|disabled|false)$/i.test(import.meta.env.VITE_ACCOUNT_SYNC_URL?.trim() || '')) {
     void import('./services/accountSync').then(({ startAccountSync }) => startAccountSync()).catch(error => {
       console.warn('[Account] Failed to initialize account sync:', error)
     })

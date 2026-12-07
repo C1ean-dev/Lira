@@ -2,25 +2,18 @@ import { createClient, type Session } from '@supabase/supabase-js'
 import { create } from 'zustand'
 import { z } from 'zod'
 import { getLocalStorage } from '../../store/persistedState'
+import { DEFAULT_ACCOUNT_SYNC_URL, PROXY_ACCOUNT_KEY, resolveAccountSyncConfig } from './config'
 import { localAccountData, watchAccountData } from './localData'
 import { reconcileAccount, type AccountItem, type AccountRepository } from './reconcile'
 
-const databaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
-const publicKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
+export { DEFAULT_ACCOUNT_SYNC_URL, PROXY_ACCOUNT_KEY, resolveAccountSyncConfig }
+
 const metadataKey = 'lira_account_sync_v1'
 const pageSize = 100
 const refreshInterval = 45_000
 
-function getServerUrl(): string | undefined {
-  if (!databaseUrl || !publicKey?.startsWith('sb_publishable_')) return undefined
-  try {
-    const url = new URL(databaseUrl)
-    if (url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) return url.origin
-  } catch { /* An invalid URL disables account sync. */ }
-}
-
-const serverUrl = getServerUrl()
-export const accountSyncAvailable = !!serverUrl
+const accountConfig = resolveAccountSyncConfig(import.meta.env)
+export const accountSyncAvailable = !!accountConfig
 type Database = {
   public: {
     Tables: {
@@ -43,9 +36,9 @@ type Database = {
 let client: ReturnType<typeof createClient<Database>> | undefined
 
 export function getAccountClient() {
-  if (!serverUrl || !publicKey) throw new Error('Sincronização de contas indisponível nesta versão.')
-  client ??= createClient<Database>(serverUrl, publicKey, {
-    auth: { detectSessionInUrl: false },
+  if (!accountConfig) throw new Error('Sincronização de contas indisponível nesta versão.')
+  client ??= createClient<Database>(accountConfig.url, accountConfig.key, {
+    auth: { detectSessionInUrl: false, storageKey: 'lira_account_auth_v1' },
     global: {
       fetch: (input, init) => {
         const timeout = AbortSignal.timeout(15_000)

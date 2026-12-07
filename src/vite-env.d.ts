@@ -14,6 +14,9 @@ declare module 'virtual:lira-asset-atlases' {
 interface ImportMetaEnv {
   readonly VITE_TURN_CREDENTIALS_URL?: string
   readonly VITE_METERED_TURN_CREDENTIALS_URL?: string
+  readonly VITE_ACCOUNT_SYNC_URL?: string
+  readonly VITE_SUPABASE_URL?: string
+  readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string
 }
 
 declare module '@jitsi/rnnoise-wasm/dist/rnnoise-sync.js' {

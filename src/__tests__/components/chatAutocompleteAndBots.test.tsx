@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatDrawer } from '../../components/ChatDrawer'
 import { BotEmbedCard } from '../../components/chat/BotEmbedCard'
 import { PersonalDigibotModal } from '../../components/chat/digibot/PersonalDigibotModal'
-import { BotsIntegrationsTab } from '../../components/settings/BotsIntegrationsTab'
 import { useChatStore } from '../../store/useChatStore'
 import { useGameStore } from '../../store/useGameStore'
 import { DIGIBOT_ID } from '../../utils/roomChannels'
@@ -37,7 +36,7 @@ vi.mock('../../services/friendsPresenceService', () => ({
   },
 }))
 
-describe('Chat autocomplete (@ and /), BotEmbedCard, and BotsIntegrationsTab', () => {
+describe('Chat autocomplete (@ and /) and BotEmbedCard', () => {
   beforeEach(() => {
     useGameStore.setState({
       roomId: 'ROOM-BOT-UI',
@@ -166,19 +165,6 @@ describe('Chat autocomplete (@ and /), BotEmbedCard, and BotsIntegrationsTab', (
 
     fireEvent.click(screen.getByRole('button', { name: 'Dica' }))
     expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ command: '/hint', autoSubmit: true }))
-  })
-
-  it('points room owners and guests to the personal DigiBot panel', () => {
-    render(<BotsIntegrationsTab />)
-    expect(screen.getByText(/Meus Digimons/)).toBeTruthy()
-    expect(useChatStore.getState().channels.some(channel => channel.botId === DIGIBOT_ID)).toBe(false)
-    expect(screen.queryByRole('button', { name: /adicionar bot/i })).toBeNull()
-    expect(mockSendRoomChannels).not.toHaveBeenCalled()
-
-    cleanup()
-    useGameStore.setState({ isOwner: false })
-    render(<BotsIntegrationsTab />)
-    expect(screen.getByText(/Meus Digimons/)).toBeTruthy()
   })
 
   it('toggles channel mute from ChatDrawer header and displays busy mention-only badge', () => {

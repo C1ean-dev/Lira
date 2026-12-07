@@ -151,8 +151,6 @@ export function getChannelMenu(
     note:
       channel?.type === 'zone'
         ? 'Este canal acompanha a sala em que você está.'
-        : channel?.type === 'bot'
-        ? 'Gerencie este bot em Configurações → Bots & Integrações.'
         : undefined,
   }
 }

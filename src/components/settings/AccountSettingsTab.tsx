@@ -1,5 +1,10 @@
 import { useState, type FormEvent } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import { accountSyncAvailable, getAccountClient, syncAccountNow, useAccountSync } from '../../services/accountSync'
+import { useGameStore } from '../../store/useGameStore'
+import { useSavedSpacesStore } from '../../store/useSavedSpacesStore'
+import { useProfileModalStore } from '../../store/useProfileModalStore'
+import { useDigibotState } from '../../hooks/useDigibotState'
 
 type Mode = 'sign-in' | 'sign-up' | 'confirm' | 'forgot' | 'verify-recovery' | 'new-password'
 
@@ -17,6 +22,11 @@ const field = 'w-full rounded-md border border-lira-rule bg-lira-surface px-3 py
 const link = 'text-sm text-lira-accent underline underline-offset-4'
 
 function authError(error: unknown): string {
+  const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined
+  const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message : ''
+  if (status === 503 || /Account sync unavailable/i.test(message)) {
+    return 'A sincronização de contas ainda não está configurada no servidor. Tente novamente em breve.'
+  }
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
   switch (code) {
     case 'invalid_credentials': return 'Confira o e-mail e a senha e tente novamente.'
@@ -37,8 +47,15 @@ export function AccountSettingsTab() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [token, setToken] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const playerName = useGameStore(s => s.localPlayer.name)
+  const friendsCount = useGameStore(s => s.friends.length)
+  const savedSpacesCount = useSavedSpacesStore(s => s.savedSpaces.length)
+  const notesCount = useProfileModalStore(s => Object.keys(s.notes).length)
+  const { tamer } = useDigibotState()
+  const digimonsCount = tamer?.digimons.length ?? 0
   const needsToken = mode === 'confirm' || mode === 'verify-recovery'
   const needsPassword = mode === 'sign-in' || mode === 'sign-up' || mode === 'new-password'
 
@@ -46,6 +63,7 @@ export function AccountSettingsTab() {
     setMode(next)
     setPassword('')
     setToken('')
+    setShowPassword(false)
     setError('')
   }
 
@@ -114,7 +132,7 @@ export function AccountSettingsTab() {
   return (
     <section className="space-y-4 rounded-xl border border-lira-rule bg-lira-ground p-4 text-lira-ink" aria-label="Conta e sincronização">
       <h3 className="font-display text-base font-bold">Conta e sincronização</h3>
-      <p className="text-xs text-lira-muted">Recupere seu perfil, espaços salvos, amizades e preferências visuais depois de reinstalar o Lira.</p>
+      <p className="text-xs text-lira-muted">Crie uma conta ou entre para salvar e recuperar seu perfil, amizades, mapas salvos, Digimons, notas e preferências mesmo depois de desinstalar e apagar tudo.</p>
       {!accountSyncAvailable ? (
         <p className="text-sm text-lira-muted">A sincronização de contas está indisponível nesta versão.</p>
       ) : account && mode !== 'new-password' ? (
@@ -137,19 +155,65 @@ export function AccountSettingsTab() {
             <p className="text-xs text-lira-muted">Digite o código enviado por e-mail.</p>
           ) : null}
           {mode !== 'new-password' && (
-            <label className="block space-y-1 text-xs">E-mail
-              <input className={field} type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} />
-            </label>
+            <div className="space-y-1">
+              <label htmlFor="account-email" className="block text-xs">E-mail</label>
+              <input
+                id="account-email"
+                name="email"
+                className={field}
+                type="email"
+                autoComplete="username"
+                spellCheck={false}
+                enterKeyHint={needsPassword || needsToken ? 'next' : 'done'}
+                required
+                value={email}
+                onChange={event => setEmail(event.target.value)}
+              />
+            </div>
           )}
           {needsPassword && (
-            <label className="block space-y-1 text-xs">{mode === 'new-password' ? 'Nova senha' : 'Senha'}
-              <input className={field} type="password" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} minLength={mode === 'sign-in' ? undefined : 8} required value={password} onChange={event => setPassword(event.target.value)} />
-            </label>
+            <div className="space-y-1">
+              <label htmlFor="account-password" className="block text-xs">{mode === 'new-password' ? 'Nova senha' : 'Senha'}</label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="account-password"
+                  name="password"
+                  className={field}
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
+                  enterKeyHint={needsToken ? 'next' : 'done'}
+                  minLength={mode === 'sign-in' ? undefined : 8}
+                  required
+                  value={password}
+                  onChange={event => setPassword(event.target.value)}
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword(prev => !prev)}
+                  className="shrink-0 rounded-md border border-lira-rule bg-lira-surface p-2 text-lira-muted hover:border-lira-accent hover:text-lira-ink"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                </button>
+              </div>
+            </div>
           )}
           {needsToken && (
-            <label className="block space-y-1 text-xs">Código
-              <input className={field} inputMode="numeric" autoComplete="one-time-code" required value={token} onChange={event => setToken(event.target.value)} />
-            </label>
+            <div className="space-y-1">
+              <label htmlFor="account-token" className="block text-xs">Código</label>
+              <input
+                id="account-token"
+                name="token"
+                className={field}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                enterKeyHint="done"
+                required
+                value={token}
+                onChange={event => setToken(event.target.value)}
+              />
+            </div>
           )}
           <button type="submit" disabled={busy} className={button}>{busy ? 'Aguarde…' : labels[mode]}</button>
           <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -168,6 +232,16 @@ export function AccountSettingsTab() {
         </form>
       )}
       {error && <p className="text-sm text-lira-amber" role="alert">{error}</p>}
+      <div className="space-y-2 rounded-lg border border-dashed border-lira-rule/70 bg-lira-surface/60 p-3">
+        <p className="text-xs font-bold text-lira-ink">Dados incluídos na sincronização</p>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
+          <div><dt className="text-lira-muted">Perfil</dt><dd className="font-bold text-lira-ink truncate">{playerName || 'Player'}</dd></div>
+          <div><dt className="text-lira-muted">Amigos</dt><dd className="font-bold text-lira-ink">{friendsCount}</dd></div>
+          <div><dt className="text-lira-muted">Mapas salvos</dt><dd className="font-bold text-lira-ink">{savedSpacesCount}</dd></div>
+          <div><dt className="text-lira-muted">Digimons</dt><dd className="font-bold text-lira-ink">{digimonsCount}</dd></div>
+          <div><dt className="text-lira-muted">Notas privadas</dt><dd className="font-bold text-lira-ink">{notesCount}</dd></div>
+        </dl>
+      </div>
     </section>
   )
 }
