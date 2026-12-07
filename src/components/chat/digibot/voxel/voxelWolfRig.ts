@@ -45,8 +45,13 @@ export function createVoxelWolfRig(
   size: number,
   energy: readonly [core: string, mid: string, tip: string],
   build: (body: THREE.Group, add: AddPart) => WolfParts,
-  projectile?: QuadrupedProjectile
+  projectile?: QuadrupedProjectile,
+  // Rigs desenhados em grade mais fina (voxel menor, coordenadas maiores)
+  // usam propScale > 1 para os props manterem o tamanho no mundo.
+  options?: { propScale?: number }
 ): VoxelRigController {
+  const propScale = options?.propScale ?? 1
+  const propSize = size * propScale
   const root = new THREE.Group()
   const body = new THREE.Group()
   root.add(body)
@@ -60,25 +65,25 @@ export function createVoxelWolfRig(
   })
   if (wings) material.metalness = 0.16
 
-  const meat = buildMeatMesh(material, size)
+  const meat = buildMeatMesh(material, propSize)
   meat.position.set(...(mouth ?? [0, 0, arms ? 6.5 : 9.6])).multiplyScalar(size)
   meat.rotation.z = 0.32
   head.add(meat)
-  const bar = buildBarbellMesh(material, size * 1.13)
+  const bar = buildBarbellMesh(material, propSize * 1.13)
   hips.add(bar)
-  const shield = buildShieldMesh(createShieldMaterial(), size * 1.2)
+  const shield = buildShieldMesh(createShieldMaterial(), propSize * 1.2)
   shield.position.set(...(guard ?? [0, arms ? 14.6 : 10.5, 14.6])).multiplyScalar(size)
   body.add(shield)
   const [core, mid, tip] = energy
   const breathMaterial = createEnergyMaterial(tip, 0.9)
   const breath = projectile
     ? buildVoxelMesh(projectile.grid.toCells(), breathMaterial, size)
-    : buildEnergyOrbMesh(breathMaterial, size, { core, mid, tip })
+    : buildEnergyOrbMesh(breathMaterial, propSize, { core, mid, tip })
   // Icicles are narrow and long. Fox Fire blooms as a wider flame.
   const breathWidth = projectile ? 1 : wings ? 0.64 : 1.12
   const breathLength = projectile ? 1 : wings ? 2.3 : 1.5
   root.add(breath)
-  const particles = createVoxelParticlePool(size)
+  const particles = createVoxelParticlePool(propSize)
   root.add(particles.group)
 
   const origin = new THREE.Vector3()
@@ -169,17 +174,17 @@ export function createVoxelWolfRig(
         bar.visible = time < repsEnd
         poseArms(-(0.55 + effort * 0.62) * rearUp)
         if (arms) {
-          arms[0].localToWorld(origin.set(0, -6.4 * size, 4.7 * size))
+          arms[0].localToWorld(origin.set(0, -6.4 * propSize, 4.7 * propSize))
           bar.position.copy(hips.worldToLocal(origin))
           bar.position.x = 0
-          bar.position.z += 2.1 * size
+          bar.position.z += 2.1 * propSize
         } else if (frontGrip) {
           front[0].localToWorld(origin.set(...frontGrip).multiplyScalar(size))
           bar.position.copy(hips.worldToLocal(origin))
           bar.position.x = 0
-          bar.position.z += 1.15 * size
+          bar.position.z += 1.15 * propSize
         } else {
-          bar.position.set(0, size * (-1.8 + effort * 3.8), size * (12 + effort * 1.6))
+          bar.position.set(0, propSize * (-1.8 + effort * 3.8), propSize * (12 + effort * 1.6))
         }
         bar.rotation.z = hips.rotation.z
         for (let rep = 0; rep < 4; rep++) {
@@ -203,7 +208,7 @@ export function createVoxelWolfRig(
         rear[0].rotation.x = rear[1].rotation.x = 0.45 * stride
         jaw.rotation.x = 0.47 * stride
         poseArms(-1.07 * stride, 0.32 * stride)
-        if (crossed(0.56)) particles.spawnSlashSparks(1, 0.23, size * 12, size * 14)
+        if (crossed(0.56)) particles.spawnSlashSparks(1, 0.23, propSize * 12, propSize * 14)
         break
       }
       case 'defend': {
