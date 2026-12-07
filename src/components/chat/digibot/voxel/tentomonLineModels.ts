@@ -317,24 +317,6 @@ interface InsectDesign {
   spin: number
 }
 
-const MEGA_KABUTERIMON: InsectDesign = {
-  tier: 'ultimate',
-  voxelSize: 0.078,
-  legLength: 8.5,
-  shoulder: 5.55,
-  shellHeight: 6.1,
-  shell: '#B74050',
-  shellShade: '#6A2F46',
-  bodyColor: '#573D55',
-  limbColor: '#823548',
-  hornColor: '#ACA6AE',
-  metalEdge: '#E0C9AD',
-  eyeColor: '#F0C267',
-  wingColor: '#BBABD2',
-  energy: ['#FFFBEB', '#FBBF24', '#DC2626'],
-  spin: 3,
-}
-
 const HERCULES_KABUTERIMON: InsectDesign = {
   tier: 'mega',
   voxelSize: 0.076,
@@ -733,5 +715,267 @@ export function createKabuterimonVoxelRig() {
     },
   )
 }
-export const createMegaKabuterimonVoxelRig = () => createInsectRig(MEGA_KABUTERIMON)
+// MegaKabuterimon (vermelho) desenhado em grade 2x mais fina (voxel
+// 0,03), fiel à referência composta oficial (arte do Reference Book +
+// modelos DSR, Encounters, New Century e Adventure PSP): chifre
+// vermelho gigante em garfo/tridente, cabeça vermelha de focinho
+// alongado com boca enorme de presas e língua, peito musculoso rosado,
+// abdômen de costelas brancas com placa pélvica em V, carapaça vermelha
+// em cúpula com domo ciano no topo, quatro braços vermelhos segmentados
+// com garras azul-escuras enormes e pés azuis grandes de três dedos.
+export function createMegaKabuterimonVoxelRig() {
+  const size = 0.027
+  const red = '#C1272D'
+  const redLight = '#E0443A'
+  const redShadow = '#8E1B26'
+  const redDark = '#5E1220'
+  const muscle = '#D96A72'
+  const muscleLight = '#E88A90'
+  const muscleShadow = '#B44A56'
+  const bone = '#F2EAD8'
+  const boneShadow = '#C4B393'
+  const clawBlue = '#27356E'
+  const clawBlueLight = '#3D519E'
+  const clawDark = '#141D42'
+  const cyan = '#57D6E8'
+  const cyanLight = '#B2F2FA'
+  const mouthDark = '#6E1220'
+  const tongue = '#D95F7E'
+  const fang = '#FFF6E0'
+  const ink = '#2A0E14'
+  const wingCream = '#EFE3C2'
+
+  // tronco: peito musculoso rosado, costelas brancas e placa em V
+  const torsoGrid = ellipsoid(new VoxelGrid(), [0, 20, 0], [9.6, 7, 6.6], muscle)
+  ellipsoid(torsoGrid, [0, 22.5, 2], [8.2, 5.2, 5.2], muscleLight)
+  for (const side of [-1, 1]) {
+    ellipsoid(torsoGrid, [side * 4.6, 20.5, 4.8], [4.4, 4.8, 2.8], muscleLight)
+    ellipsoid(torsoGrid, [side * 10.4, 23, 0.6], [3.8, 4.4, 4.2], muscle)
+    ellipsoid(torsoGrid, [side * 10.8, 24.8, 1.4], [2.8, 2.6, 3], muscleLight)
+  }
+  voxelLine(torsoGrid, [0, 16.5, 6.8], [0, 24.5, 6.4], muscleShadow, 0.6)
+  // abdômen de costelas brancas segmentadas
+  for (let i = 0; i < 4; i++) {
+    const y = 8 + i * 2.8
+    ellipsoid(torsoGrid, [0, y, 1.8], [6.2 - Math.abs(i - 1.5) * 0.45, 1.65, 4.2], i % 2 ? boneShadow : bone)
+    voxelLine(torsoGrid, [-5.6, y - 1.35, 5.2], [5.6, y - 1.35, 5.2], redDark, 0.5)
+  }
+  voxelLine(torsoGrid, [0, 6.5, 6], [0, 17, 6.6], boneShadow, 0.55)
+  // quadril vermelho e placa pélvica branca em V
+  ellipsoid(torsoGrid, [0, 2.5, 0], [7.6, 4.6, 5.8], red)
+  ellipsoid(torsoGrid, [0, 0.5, 1.4], [5.8, 3.2, 4.6], redShadow)
+  for (const side of [-1, 1]) {
+    voxelLine(torsoGrid, [side * 5.6, 5.2, 5], [0, -0.6, 6.2], bone, 1.5)
+    voxelLine(torsoGrid, [side * 5.6, 5.2, 5], [side * 2.8, 2.2, 6], bone, 1.1)
+  }
+  torsoGrid.set(0, -1.6, 6.2, bone)
+  // carapaça em cúpula nas costas, até a metade das coxas
+  ellipsoid(torsoGrid, [0, 13, -7.5], [14.2, 20, 8.6], redShadow)
+  ellipsoid(torsoGrid, [0, 17, -8.6], [11.6, 15.5, 7], red)
+  ellipsoid(torsoGrid, [0, 23, -8], [9, 9.5, 6.4], redLight)
+  voxelLine(torsoGrid, [0, -5, -14.6], [0, 26, -14.2], redDark, 0.85)
+  for (const side of [-1, 1]) {
+    voxelLine(torsoGrid, [side * 6.5, -3, -13.6], [side * 7.5, 22, -13], redDark, 0.6)
+    voxelLine(torsoGrid, [side * 11.8, 0, -10.5], [side * 12, 18, -10], redDark, 0.6)
+  }
+  // domo ciano no topo da carapaça, atrás da cabeça
+  ellipsoid(torsoGrid, [0, 32.5, -5], [7.4, 4.8, 7.2], cyan)
+  ellipsoid(torsoGrid, [-1.8, 35, -3.2], [3.8, 2.4, 4], cyanLight)
+
+  // cabeça vermelha de focinho alongado, boca enorme e presas
+  const head = ellipsoid(new VoxelGrid(), [0, 4, -1], [8.8, 7.2, 8.4], red)
+  ellipsoid(head, [0, 7, 0.4], [6.2, 3.8, 6], redLight)
+  ellipsoid(head, [0, 0.6, 6], [6, 4.8, 7], red)
+  ellipsoid(head, [0, 2.6, 7.6], [4, 3, 4.4], redLight)
+  // espinho pequeno no topo traseiro da cabeça
+  voxelLine(head, [0, 8.6, -3.4], [0, 13.4, -6.4], red, 1.35)
+  voxelLine(head, [0, 13.4, -6.4], [0, 15.2, -7.6], redShadow, 0.7)
+  for (const side of [-1, 1]) {
+    // respiradouros laterais da cabeça
+    for (let i = 0; i < 3; i++) {
+      head.box(side * 6.9, 5.8 - i * 2, 1.8, side * 6.9, 6.5 - i * 2, 5.2, redDark)
+    }
+    // crista sobre os olhos e olhos escuros com brilho vermelho
+    voxelLine(head, [side * 3.4, 6.2, 6.4], [side * 6.6, 5.2, 4.6], redShadow, 1.1)
+    ellipsoid(head, [side * 5.4, 3.4, 6.2], [1.35, 1.6, 1.3], ink)
+    head.set(side * 5.1, 4.2, 7.3, '#E8382A')
+    // bochechas musculosas
+    ellipsoid(head, [side * 6.4, -0.6, 2.6], [2.6, 3.6, 3.6], muscle)
+  }
+  // boca aberta: interior escuro, língua e presas superiores
+  ellipsoid(head, [0, -3, 7.4], [5.7, 4.2, 4.4], mouthDark)
+  ellipsoid(head, [0, -4.6, 8.6], [2.5, 1.9, 3.4], tongue)
+  for (const side of [-1, 1]) {
+    voxelLine(head, [side * 3.9, -0.4, 9.4], [side * 4.1, -3.6, 10], fang, 0.62)
+    voxelLine(head, [side * 1.7, -0.2, 10], [side * 1.8, -2.4, 10.4], fang, 0.48)
+  }
+  const jaw = ellipsoid(new VoxelGrid(), [0, 0, 2.4], [4, 1.8, 4.6], redShadow)
+  ellipsoid(jaw, [0, 1, 4.6], [2.2, 1.2, 3], tongue)
+  for (const side of [-1, 1]) {
+    voxelLine(jaw, [side * 3.3, 0.9, 6], [side * 3.5, 3.6, 6.6], fang, 0.58)
+    voxelLine(jaw, [side * 1.4, 1, 6.8], [side * 1.5, 3, 7.2], fang, 0.44)
+  }
+
+  // chifre gigante em garfo: haste longa e duas pontas com farpas
+  const horn = new VoxelGrid()
+  const stem: Array<[number, number, number, number]> = [
+    [0, 4.5, 7.5, 3.3],
+    [0, 8.5, 10.6, 2.8],
+    [0, 12.5, 12.6, 2.35],
+    [0, 16.5, 13.6, 2],
+    [0, 19.5, 14, 1.85],
+  ]
+  for (let i = 0; i < stem.length - 1; i++) {
+    voxelLine(horn, stem[i].slice(0, 3) as [number, number, number], stem[i + 1].slice(0, 3) as [number, number, number], i % 2 ? red : redLight, stem[i][3])
+  }
+  for (const side of [-1, 1]) {
+    const prong: Array<[number, number, number, number]> = [
+      [0, 19.5, 14, 2],
+      [side * 5.6, 23, 14.2, 1.8],
+      [side * 9.4, 27.5, 14.2, 1.45],
+      [side * 11.2, 32.5, 14, 1],
+      [side * 11.8, 36.5, 13.8, 0.5],
+    ]
+    for (let i = 0; i < prong.length - 1; i++) {
+      voxelLine(horn, prong[i].slice(0, 3) as [number, number, number], prong[i + 1].slice(0, 3) as [number, number, number], i % 2 ? red : redLight, prong[i][3])
+    }
+    // farpas internas do garfo
+    voxelLine(horn, [side * 6.8, 24.8, 14.2], [side * 4.4, 28.2, 14.2], red, 0.85)
+    voxelLine(horn, [side * 9.8, 29.5, 14.2], [side * 7.6, 32.4, 14.2], red, 0.72)
+  }
+  // espinho central pequeno entre as pontas
+  voxelLine(horn, [0, 19.5, 14], [0, 25, 14.1], red, 1.1)
+  voxelLine(horn, [0, 25, 14.1], [0, 27.8, 14.1], redLight, 0.6)
+
+  // braços vermelhos segmentados com garras azul-escuras enormes
+  const arm = (side: number, upper: boolean) => {
+    const grid = new VoxelGrid()
+    const elbow: [number, number, number] = upper ? [side * 11, -8, 2.5] : [side * 10.5, -8.5, 3.5]
+    const wrist: [number, number, number] = upper ? [side * 18, -17, 6.5] : [side * 16.5, -16.5, 7.5]
+    ellipsoid(grid, [0, 0, 0], [3.6, 3.8, 3.8], muscle)
+    // segmentos alternados do braço
+    const segments = 4
+    for (let i = 0; i < segments; i++) {
+      const t0 = i / segments
+      const t1 = (i + 1) / segments
+      const a: [number, number, number] = [elbow[0] * t0, elbow[1] * t0, elbow[2] * t0]
+      const b: [number, number, number] = [elbow[0] * t1, elbow[1] * t1, elbow[2] * t1]
+      voxelLine(grid, a, b, i % 2 ? redShadow : red, 2.85 - i * 0.2)
+      const c: [number, number, number] = [
+        elbow[0] + (wrist[0] - elbow[0]) * t0,
+        elbow[1] + (wrist[1] - elbow[1]) * t0,
+        elbow[2] + (wrist[2] - elbow[2]) * t0,
+      ]
+      const d: [number, number, number] = [
+        elbow[0] + (wrist[0] - elbow[0]) * t1,
+        elbow[1] + (wrist[1] - elbow[1]) * t1,
+        elbow[2] + (wrist[2] - elbow[2]) * t1,
+      ]
+      voxelLine(grid, c, d, i % 2 ? red : redShadow, 2.5 - i * 0.18)
+    }
+    ellipsoid(grid, elbow, [2.9, 2.9, 2.9], redShadow)
+    ellipsoid(grid, wrist, [4, 3.2, 4.2], clawBlue)
+    ellipsoid(grid, [wrist[0], wrist[1] + 1.6, wrist[2] + 0.6], [2.7, 1.8, 2.8], clawBlueLight)
+    // quatro dedos-garra azuis longos e curvos
+    for (const spread of [-3.9, -1.3, 1.3, 3.9]) {
+      const base: [number, number, number] = [wrist[0] + spread, wrist[1] - 1.8, wrist[2] + 2.6]
+      const mid: [number, number, number] = [wrist[0] + spread * 1.55 + side * 1.4, wrist[1] - 6.8, wrist[2] + 6]
+      const tip: [number, number, number] = [wrist[0] + spread * 1.6 + side * 1.4, wrist[1] - 13, wrist[2] + 9]
+      voxelLine(grid, base, mid, clawBlue, 1.42)
+      voxelLine(grid, mid, tip, clawDark, 0.88)
+    }
+    // garra do polegar para dentro
+    voxelLine(
+      grid,
+      [wrist[0] - side * 3, wrist[1] - 1, wrist[2] + 1.8],
+      [wrist[0] - side * 6.8, wrist[1] - 5.8, wrist[2] + 5.6],
+      clawDark,
+      0.82,
+    )
+    return grid
+  }
+
+  // pernas vermelhas segmentadas com pés azuis enormes
+  const leg = (side: number) => {
+    const grid = new VoxelGrid()
+    const knee: [number, number, number] = [side * 4, -15.5, 4.4]
+    const ankle: [number, number, number] = [side * 1.2, -28, -0.4]
+    ellipsoid(grid, [0, -2.5, 0], [5, 7, 5.4], red)
+    ellipsoid(grid, [side * 1, -6, 2.6], [3.8, 5, 3.4], redLight)
+    voxelLine(grid, [0, -3, 0.6], knee, red, 4.3)
+    for (const t of [0.32, 0.58, 0.84]) {
+      ellipsoid(
+        grid,
+        [knee[0] * t, -3 + (knee[1] + 3) * t, 0.6 + (knee[2] - 0.6) * t],
+        [3.55 - t * 0.5, 1.1, 3.55 - t * 0.5],
+        redShadow,
+      )
+    }
+    ellipsoid(grid, knee, [3.6, 3.4, 3.8], redShadow)
+    voxelLine(grid, knee, ankle, red, 3.2)
+    for (const t of [0.3, 0.55, 0.8]) {
+      ellipsoid(
+        grid,
+        [knee[0] + (ankle[0] - knee[0]) * t, knee[1] + (ankle[1] - knee[1]) * t, knee[2] + (ankle[2] - knee[2]) * t],
+        [2.65 - t * 0.4, 1, 2.65 - t * 0.4],
+        redShadow,
+      )
+    }
+    ellipsoid(grid, ankle, [3.4, 2.6, 3.8], clawBlue)
+    // três dedos azuis longos para a frente e um esporão atrás
+    for (const toe of [-4.7, 0, 4.7]) {
+      const base: [number, number, number] = [ankle[0] + toe, -29.8, 3]
+      const mid: [number, number, number] = [ankle[0] + toe * 1.5, -30.6, 9.6]
+      const tip: [number, number, number] = [ankle[0] + toe * 1.8, -30.3, 16.6 - Math.abs(toe) * 0.8]
+      voxelLine(grid, base, mid, clawBlue, 2.2)
+      voxelLine(grid, mid, tip, clawDark, 1.45)
+    }
+    voxelLine(grid, [ankle[0], -29.6, -2], [ankle[0] - side * 1, -30.2, -7.6], clawDark, 1.35)
+    return grid
+  }
+
+  // pontas de asa creme recolhidas sob a carapaça, espiando atrás
+  const wingTip = (side: number) => {
+    const grid = new VoxelGrid()
+    for (let i = 0; i <= 7; i++) {
+      const chord = Math.round(3.6 * Math.sin((i / 7) * Math.PI * 0.9))
+      grid.box(side * i * 0.5, -i * 1.15 - chord, -i * 0.8, side * i * 0.5, -i * 1.15, -i * 0.8, wingCream)
+      grid.set(side * i * 0.5, -i * 1.15, -i * 0.8, redShadow)
+    }
+    return grid
+  }
+
+  return createVoxelBipedRig(
+    (root, add) => {
+      const torso = add(root, [0, 33, 0], torsoGrid)
+      const h = add(torso, [0, 28, 3.2], head)
+      named(add(h, [0, 0, 0], horn), 'heavy-horn')
+      for (const side of [-1, 1]) {
+        named(add(torso, [side * 9.4, 13.5, 1.6], arm(side, false)), 'middle-claw')
+      }
+      return {
+        torso,
+        head: h,
+        jaw: add(h, [0, -6.2, 3.8], jaw),
+        arms: [
+          named(add(torso, [10.8, 22.5, 1.4], arm(1, true)), 'upper-claw'),
+          named(add(torso, [-10.8, 22.5, 1.4], arm(-1, true)), 'upper-claw'),
+        ],
+        legs: [add(root, [7, 33.5, 0], leg(1)), add(root, [-7, 33.5, 0], leg(-1))],
+        wings: [
+          add(torso, [10.5, 10, -11], wingTip(1)),
+          add(torso, [-10.5, 10, -11], wingTip(-1)),
+        ],
+      }
+    },
+    {
+      voxelSize: size,
+      propScale: 2.6,
+      mouth: [0, -3.5, 12.5],
+      chest: [0, 52, 9],
+      grip: [0, 6, 14],
+      special: insectSpecial(size * 2.6, ['#FFFBEB', '#FBBF24', '#DC2626'], 3),
+    },
+  )
+}
 export const createHerculesKabuterimonVoxelRig = () => createInsectRig(HERCULES_KABUTERIMON)
