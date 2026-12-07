@@ -6,30 +6,146 @@ import { ellipsoid, named, voxelLine } from './voxelSculpt'
 
 type EnergyColors = readonly [core: string, mid: string, edge: string]
 
+// Tanemon desenhado em grade 2x mais fina (voxel 0,0625), fiel à folha
+// de referência do anime: bulbo verde-oliva com máscara creme grande na
+// frente, olhos vermelhos redondos, boca em ω, duas folhas enormes
+// arqueadas como orelhas com pontas caídas e quatro pezinhos creme com
+// garrinhas cinza.
 export function createTanemonVoxelRig() {
-  const mint = '#D7E7CA'
-  const shade = '#A2BA8B'
-  const body = ellipsoid(new VoxelGrid(), [0, 3.1, -0.25], [4.45, 3.63, 3.95], mint)
-  ellipsoid(body, [0, 2.65, 2.28], [3.4, 2.25, 2.07], '#E9EED6')
-  ellipsoid(body, [0, 6.08, -0.35], [2.14, 1.04, 1.7], '#8FB57B')
-  for (const side of [-1, 1]) {
-    ellipsoid(body, [side * 3.57, 0.85, 2.47], [1.68, 1.25, 1.65], shade)
-    ellipsoid(body, [side * 3.05, 0.85, -3.65], [1.52, 1.29, 1.65], shade)
-    body.set(side * 4, 0, 3, '#B8C9A0').set(side * 4, 0, -4, '#B8C9A0')
-    ellipsoid(body, [side * 2.05, 3.92, 3.66], [1.03, 1.25, 0.83], '#3A3E43')
-    body.set(side * 2, 4, 4, '#434449').set(side * 2, 5, 4, '#F7FFF4')
-    body.set(side * 3, 2, 4, '#C7D9AE')
-    voxelLine(body, [side * 0.35, 6.45, -0.35], [side * 2.57, 8.4, -1.4], '#4F865F', 1.25)
-    ellipsoid(body, [side * 3.25, 8.65, -1.92], [1.98, 0.98, 1.35], '#78A665')
-    voxelLine(body, [side * 2.15, 8.45, -1.5], [side * 5.31, 9.0, -3.15], '#8ABF71', 1.06)
-    body.set(side * 5, 9, -3, '#A9C783')
+  const green = '#ACC65A'
+  const greenLight = '#C6DB7E'
+  const greenDark = '#8AA844'
+  const leaf = '#A9C25A'
+  const leafUnder = '#8FAE46'
+  const cream = '#FFF6E3'
+  const creamShade = '#F0DFBB'
+  const eyeOutline = '#4A0A16'
+  const eyeDark = '#7E0F22'
+  const eyeRed = '#A31630'
+  const eyeBright = '#C1273D'
+  const pupil = '#2A050B'
+  const white = '#FFFFFF'
+  const mouthLine = '#7A4A3A'
+  const tongue = '#E87A7A'
+  const blush = '#F6C6B8'
+  const claw = '#5A5560'
+
+  // z da superfície frontal em (x, y), a partir dos elipsoides do corpo
+  // e da máscara creme.
+  const frontZ = (x: number, y: number): number => {
+    const main = 9 * Math.sqrt(Math.max(0, 1 - (x / 10) ** 2 - ((y - 8) / 8) ** 2))
+    const lower = 9.5 * Math.sqrt(Math.max(0, 1 - (x / 10.5) ** 2 - ((y - 5) / 5.5) ** 2))
+    const mask = 5.5 + 5 * Math.sqrt(Math.max(0, 1 - (x / 8.5) ** 2 - ((y - 7) / 6.5) ** 2))
+    const arc = 5 + 4 * Math.sqrt(Math.max(0, 1 - ((Math.abs(x) - 4) / 4.5) ** 2 - ((y - 11) / 3.5) ** 2))
+    return Math.round(Math.max(main, lower, mask, arc))
   }
-  body.box(-1, 2, 4, 1, 2, 4, '#725055')
-  const jaw = new VoxelGrid().box(-1, 0, 1, 1, 0, 2, '#935F67').set(0, 0, 2, '#D3A2A3')
+
+  // bulbo verde-oliva, achatado embaixo e afunilando para o caule no topo
+  const body = ellipsoid(new VoxelGrid(), [0, 8, 0], [10, 8, 9], green)
+  ellipsoid(body, [0, 5, 0], [10.5, 5.5, 9.5], green)
+  ellipsoid(body, [0, 13.5, -0.5], [7, 3.5, 6], green)
+  ellipsoid(body, [0, 2, 0], [10.2, 2.4, 9.2], greenDark)
+
+  // máscara creme grande cobrindo a frente, com os dois arcos no topo
+  ellipsoid(body, [0, 7, 5.5], [8.5, 6.5, 5], cream)
+  for (const side of [-1, 1] as const) {
+    ellipsoid(body, [side * 4, 11, 5], [4.5, 3.5, 4], cream)
+  }
+
+  // quatro pezinhos creme nos cantos da base, com 3 garrinhas cinza
+  for (const side of [-1, 1] as const) {
+    for (const front of [1, -1] as const) {
+      ellipsoid(body, [side * 7.5, 1.2, front * 5.8], [3, 1.6, 3.2], cream)
+      ellipsoid(body, [side * 7.5, 0.6, front * 7], [2.6, 1, 2.2], creamShade)
+      for (const spread of [-1, 0, 1]) {
+        voxelLine(
+          body,
+          [side * 7.5 + spread * 1.6, 0.9, front * 7.8],
+          [side * 7.5 + spread * 1.9, 0.3, front * 9.6],
+          claw,
+          0.62,
+        )
+      }
+    }
+  }
+
+  // caule central subindo do topo do bulbo
+  ellipsoid(body, [0, 15.5, -0.5], [3, 2, 2.8], greenDark)
+  voxelLine(body, [0, 15, -0.5], [0, 19.5, -1], green, 2.1)
+  voxelLine(body, [0, 17, 0.6], [0, 19.5, 0.2], greenLight, 1.1)
+
+  // duas folhas enormes arqueadas como orelhas, pontas caídas e onduladas
+  for (const side of [-1, 1] as const) {
+    const blade: Array<[number, number, number, number, number, number]> = [
+      // x, y, z, rx, ry, rz ao longo do arco da folha
+      [1.5, 20, -1, 2.8, 3.4, 1.4],
+      [4.5, 22.5, -1.2, 3.4, 4, 1.4],
+      [8, 23.8, -1.4, 3.8, 4, 1.3],
+      [11.5, 23, -1.6, 3.4, 3.6, 1.25],
+      [14, 21, -1.8, 2.4, 3, 1.1],
+      [15.3, 18, -2, 1.3, 2.4, 0.9],
+      [15.8, 15.8, -2.1, 0.8, 1.6, 0.7],
+    ]
+    for (const [x, y, z, rx, ry, rz] of blade) {
+      ellipsoid(body, [side * x, y, z], [rx, ry, rz], leaf)
+      // face inferior mais escura e luz na borda de cima
+      ellipsoid(body, [side * x, y - ry * 0.55, z + 0.4], [rx * 0.85, ry * 0.45, rz * 0.9], leafUnder)
+    }
+    // nervura central escura seguindo o arco
+    for (let i = 0; i < blade.length - 1; i++) {
+      const [x1, y1, z1, , , rz1] = blade[i]
+      const [x2, y2, z2, , , rz2] = blade[i + 1]
+      voxelLine(body, [side * x1, y1, z1 + rz1], [side * x2, y2, z2 + rz2], greenDark, 0.55)
+    }
+    body.set(side * 16, 14.5, -2.1, leafUnder)
+  }
+
+  // olhos grandes e redondos vermelho-escuros, pupila e brilho
+  for (const side of [-1, 1] as const) {
+    const cx = side * 4.6
+    const rows: Array<[number, number]> = [
+      [13, 1.5],
+      [12, 2.5],
+      [11, 2.5],
+      [10, 2.5],
+      [9, 2.5],
+      [8, 2.5],
+      [7, 1.5],
+    ]
+    for (const [y, half] of rows) {
+      for (let dx = -Math.floor(half); dx <= Math.floor(half); dx++) {
+        const x = Math.round(cx + dx)
+        const edge = Math.abs(dx) >= half - 0.5 || y === 13 || y === 7
+        const color = edge ? eyeOutline : y >= 12 ? eyeDark : y >= 10 ? eyeRed : eyeBright
+        body.set(x, y, frontZ(x, y), color)
+      }
+    }
+    const px = Math.round(cx)
+    for (const y of [10, 11]) body.set(px, y, frontZ(px, y), pupil)
+    body.set(px - side, 12, frontZ(px - side, 12), white)
+    body.set(px + side, 8, frontZ(px + side, 8), white)
+    // bochecha levemente rosada
+    const bx = side * 8
+    body.set(bx, 7, frontZ(bx, 7), blush)
+    body.set(bx, 6, frontZ(bx, 6), blush)
+  }
+
+  // boca em ω (dois arcos, como na folha)
+  const mouth: Array<[number, number]> = [
+    [-3, 7], [-2, 6], [-1, 6], [0, 7],
+    [1, 6], [2, 6], [3, 7],
+  ]
+  for (const [x, y] of mouth) body.set(x, Math.round(y), frontZ(x, Math.round(y)), mouthLine)
+
+  const jaw = new VoxelGrid()
+  ellipsoid(jaw, [0, 0, 1.2], [3, 1.4, 1.9], cream)
+  jaw.box(-2, 2, 1, 2, 2, 3, tongue)
 
   return createRoundVoxelRig({
     body,
     jaw,
+    voxelSize: 0.0625,
+    groundLift: -0.03125,
     bubbleColors: ['#FFFFFF', '#BBF7D0', '#22C55E'],
     bubbleTravel: 7.5,
   })
