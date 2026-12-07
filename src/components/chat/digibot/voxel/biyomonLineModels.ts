@@ -488,6 +488,294 @@ export function createBiyomonVoxelRig() {
   )
 }
 
+// Birdramon desenhado em grade 2x mais fina (voxel 0,038), fiel à arte do
+// Reference Book e aos modelos DSR/Encounters (frente/lado/costas): ave de
+// fogo laranja/vermelha de pescoço longo, cabeça pequena com focinho creme
+// cheio de dentes afiados (sem bico), olhos azuis, duas antenas longas de
+// chama saindo da cabeça, asas enormes de penas flamejantes com pontas
+// amarelas, cauda longa de penas de fogo e pernas pálidas com garras
+// enormes cor de marfim.
+const BIRDRAMON_FINE = {
+  flame: '#F06414',
+  flameLight: '#FA9340',
+  flamePale: '#FFB45C',
+  flameDeep: '#C23327',
+  flameDark: '#9F2A20',
+  yellow: '#FFC93C',
+  yellowPale: '#FFE099',
+  cream: '#F7D9C4',
+  creamShade: '#EDB894',
+  claw: '#FFF0D0',
+  clawShade: '#E8CF9E',
+  eyeDeep: '#14649E',
+  eye: '#2FA8DD',
+  eyeLight: '#9BE7F7',
+  pupil: '#0B1E2A',
+  outline: '#4A1E14',
+  white: '#FFFFFF',
+  mouth: '#8E2A1E',
+  tongue: '#D94F30',
+} as const
+
+type BirdPoint = readonly [number, number, number]
+
+/** Pena de chama achatada de `from` até `to`, largura no plano xy. */
+function birdramonFeather(
+  g: VoxelGrid,
+  from: BirdPoint,
+  to: BirdPoint,
+  baseColor: string,
+  midColor: string,
+  tipColor: string,
+  width: number
+) {
+  const dx = to[0] - from[0]
+  const dy = to[1] - from[1]
+  const length = Math.hypot(dx, dy) || 1
+  const px = -dy / length
+  const py = dx / length
+  const steps = 34
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    const x = from[0] + dx * t
+    const y = from[1] + dy * t
+    const z = from[2] + (to[2] - from[2]) * t
+    const w = width * Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.98)) ** 0.75 * (1 - t * 0.6)
+    const color = t > 0.82 ? tipColor : t > 0.5 ? midColor : baseColor
+    for (let o = -w; o <= w; o += 0.5) {
+      for (let dz = -1; dz <= 1; dz++) {
+        if (Math.abs(o) > w - 0.4 && dz !== 0) continue
+        g.set(Math.round(x + px * o), Math.round(y + py * o), Math.round(z + dz), color)
+      }
+    }
+  }
+}
+
+function buildBirdramonTorso(): VoxelGrid {
+  const g = new VoxelGrid()
+  // Corpo de ave, peito cheio e pescoço subindo para a cabeça
+  ellipsoid(g, [0, 7, -1], [7.6, 9.4, 7.2], BIRDRAMON_FINE.flame)
+  ellipsoid(g, [0, 5.6, 3.4], [5.9, 7.6, 4.4], BIRDRAMON_FINE.flameLight)
+  ellipsoid(g, [0, 0.6, 0.4], [6.6, 4.6, 6], BIRDRAMON_FINE.flameDeep)
+  ellipsoid(g, [0, 13.6, 0.8], [5.6, 6.2, 5.2], BIRDRAMON_FINE.flame)
+  voxelLine(g, [0, 12, 1.4], [0, 20.4, 3.4], BIRDRAMON_FINE.flame, 3.9)
+  voxelLine(g, [0, 13, 3.8], [0, 20.2, 5.6], BIRDRAMON_FINE.flameLight, 2.7)
+  // Tufos de chama espetados no peito e nas costas
+  for (const side of [-1, 0, 1]) {
+    birdramonFeather(g, [side * 2.6, 9.5, 5.6], [side * 4.4, 2.6, 7], BIRDRAMON_FINE.flameLight, BIRDRAMON_FINE.flamePale, BIRDRAMON_FINE.yellow, 2.5)
+    birdramonFeather(g, [side * 3.2, 11, -6.4], [side * 5.6, 3.4, -9.4], BIRDRAMON_FINE.flame, BIRDRAMON_FINE.flameLight, BIRDRAMON_FINE.yellow, 2.7)
+  }
+  return g
+}
+
+function buildBirdramonHead(): VoxelGrid {
+  const g = new VoxelGrid()
+  // Crânio pequeno e alongado, focinho creme comprido com dentes
+  ellipsoid(g, [0, 3.4, -0.6], [4.7, 4.9, 5.4], BIRDRAMON_FINE.flame)
+  ellipsoid(g, [0, 5.6, -1.6], [3.9, 3.4, 4.2], BIRDRAMON_FINE.flameLight)
+  ellipsoid(g, [0, 1.6, 3.8], [3.5, 2.9, 4.6], BIRDRAMON_FINE.cream)
+  ellipsoid(g, [0, 0.7, 7.6], [2.7, 2.1, 2.9], BIRDRAMON_FINE.cream)
+  ellipsoid(g, [0, 2.9, 6.4], [2.9, 1.7, 2.6], BIRDRAMON_FINE.creamShade)
+  // Narinas no topo do focinho
+  for (const side of [-1, 1]) {
+    g.set(side * 1.4, 2.4, 9.6, BIRDRAMON_FINE.outline)
+  }
+  // Dentes superiores afiados pendendo do focinho
+  for (const [x, z, len] of [[-2.4, 6.2, 2.6], [-1.2, 8.2, 3.2], [0, 9.6, 2.4], [1.2, 8.2, 3.2], [2.4, 6.2, 2.6]] as const) {
+    voxelLine(g, [x, -0.4, z], [x, -0.4 - len, z + 0.3], BIRDRAMON_FINE.white, 0.72)
+  }
+  for (const side of [-1, 1] as const) {
+    // Olho azul vivo na lateral da cabeça, sob a crista de chama
+    const cx = side * 4.1
+    for (let y = 1.6; y <= 6.4; y += 0.5) {
+      for (let z = 0.2; z <= 5; z += 0.5) {
+        const d = ((z - 2.6) / 2.2) ** 2 + ((y - 4) / 2.3) ** 2
+        if (d <= 1) {
+          const color = d > 0.72
+            ? BIRDRAMON_FINE.outline
+            : y >= 4.8
+              ? BIRDRAMON_FINE.eyeDeep
+              : y >= 3.2
+                ? BIRDRAMON_FINE.eye
+                : BIRDRAMON_FINE.eyeLight
+          g.set(cx, Math.round(y), Math.round(z), color)
+          g.set(cx - side, Math.round(y), Math.round(z), color)
+        }
+      }
+    }
+    g.set(cx, 4, 3, BIRDRAMON_FINE.pupil)
+    g.set(cx, 5, 2, BIRDRAMON_FINE.white)
+    // Sobrancelha de chama e tufo da bochecha varrendo para trás
+    birdramonFeather(g, [side * 3.6, 6.2, 3.4], [side * 5.6, 8.6, -3.4], BIRDRAMON_FINE.flameLight, BIRDRAMON_FINE.flamePale, BIRDRAMON_FINE.yellow, 1.9)
+    birdramonFeather(g, [side * 4, 1.4, -0.6], [side * 6.4, -1.8, -6.8], BIRDRAMON_FINE.flame, BIRDRAMON_FINE.flameLight, BIRDRAMON_FINE.yellow, 2.2)
+    // Antena longa de chama saindo do topo, ondulando para trás com
+    // ponta bifurcada (marca do Birdramon nas vistas de lado/costas)
+    const path: Array<[number, number, number]> = [
+      [side * 1.6, 7.6, -1.8],
+      [side * 2.4, 11.4, -3.6],
+      [side * 2.1, 15.2, -6.4],
+      [side * 3.2, 18.6, -9.8],
+      [side * 5.2, 21, -13],
+    ]
+    for (let i = 0; i < path.length - 1; i++) {
+      const t = i / (path.length - 1)
+      voxelLine(g, path[i], path[i + 1], t > 0.6 ? BIRDRAMON_FINE.flamePale : BIRDRAMON_FINE.flameLight, 1.45 - 0.65 * t)
+    }
+    voxelLine(g, path[4], [side * 8.2, 23.4, -16.4], BIRDRAMON_FINE.yellow, 0.62)
+    voxelLine(g, path[4], [side * 4.2, 24.6, -15.6], BIRDRAMON_FINE.yellowPale, 0.55)
+  }
+  // Crista central de chamas entre as antenas
+  birdramonFeather(g, [0, 7.2, -2.4], [0, 14.6, -8.6], BIRDRAMON_FINE.flame, BIRDRAMON_FINE.flameLight, BIRDRAMON_FINE.yellow, 2.4)
+  return g
+}
+
+function buildBirdramonJaw(): VoxelGrid {
+  const g = new VoxelGrid()
+  // Mandíbula creme com dentes inferiores e língua vermelha
+  ellipsoid(g, [0, -0.6, 3.6], [2.9, 1.6, 4.6], BIRDRAMON_FINE.creamShade)
+  ellipsoid(g, [0, -1.1, 7.2], [2.1, 1.2, 2.4], BIRDRAMON_FINE.cream)
+  g.box(-2, 0, 1, 2, 0, 6, BIRDRAMON_FINE.tongue)
+  for (const [x, z] of [[-1.8, 6.8], [0, 8.6], [1.8, 6.8]] as const) {
+    voxelLine(g, [x, 0.2, z], [x, 2, z + 0.2], BIRDRAMON_FINE.white, 0.62)
+  }
+  return g
+}
+
+function buildBirdramonWing(side: number): VoxelGrid {
+  const g = new VoxelGrid()
+  // Braço da asa subindo para fora, coberto de penas de cobertura
+  voxelLine(g, [0, 0, 0], [side * 13, 9.5, -1.6], BIRDRAMON_FINE.flame, 3.4)
+  voxelLine(g, [side * 13, 9.5, -1.6], [side * 27, 15.5, -4.6], BIRDRAMON_FINE.flameLight, 2.5)
+  voxelLine(g, [side * 27, 15.5, -4.6], [side * 35, 18.6, -7.4], BIRDRAMON_FINE.flamePale, 1.7)
+  // Penas primárias longas em leque, pontas amarelas de chama
+  const primaries: Array<[number, number, number, number]> = [
+    // [baseX, baseY, tipX, tipY]
+    [32, 17.6, 43, 13.5],
+    [27.5, 15.8, 41.5, 6.5],
+    [23, 13.8, 39, -0.5],
+    [18.5, 11.6, 35.5, -7],
+    [14, 9.4, 31, -12.5],
+    [10, 7.2, 25.5, -16.5],
+    [6, 4.8, 19.5, -19],
+  ]
+  for (const [bx, by, tx, ty] of primaries) {
+    birdramonFeather(
+      g,
+      [side * bx, by, -3.4 - bx * 0.09],
+      [side * tx, ty, -6.4 - tx * 0.1],
+      BIRDRAMON_FINE.flame,
+      BIRDRAMON_FINE.flameLight,
+      BIRDRAMON_FINE.yellow,
+      4.6
+    )
+  }
+  // Coberturas em duas fileiras sobre a base das primárias
+  for (let index = 0; index < 7; index++) {
+    const bx = 5 + index * 4.6
+    const by = 3.4 + index * 2.05
+    birdramonFeather(g, [side * bx, by + 3.4, -1.2], [side * (bx + 8.5), by - 3.6, -4.4], BIRDRAMON_FINE.flameLight, BIRDRAMON_FINE.flamePale, BIRDRAMON_FINE.yellowPale, 3.6)
+    birdramonFeather(g, [side * bx, by + 6.4, -0.4], [side * (bx + 6.4), by + 0.6, -3], BIRDRAMON_FINE.flamePale, BIRDRAMON_FINE.yellow, BIRDRAMON_FINE.yellowPale, 2.9)
+  }
+  // Ombro flamejante
+  ellipsoid(g, [side * 1.6, 1.6, -0.6], [4.6, 4.8, 4], BIRDRAMON_FINE.flameLight)
+  birdramonFeather(g, [side * 0.6, 4.4, -2.6], [side * 3.4, 11.5, -7.6], BIRDRAMON_FINE.flame, BIRDRAMON_FINE.flamePale, BIRDRAMON_FINE.yellow, 2.6)
+  return g
+}
+
+function buildBirdramonLeg(side: number): VoxelGrid {
+  const g = new VoxelGrid()
+  // Coxa de penas de chama, canela pálida e pé enorme com garras marfim
+  ellipsoid(g, [0, -2.4, 0], [4.4, 5.6, 4.4], BIRDRAMON_FINE.flame)
+  birdramonFeather(g, [side * 2.4, -0.6, -2.8], [side * 4.6, -9.6, -6.4], BIRDRAMON_FINE.flame, BIRDRAMON_FINE.flameLight, BIRDRAMON_FINE.yellow, 2.7)
+  voxelLine(g, [0, -5.6, 0.4], [0, -11.6, 1.2], BIRDRAMON_FINE.cream, 2)
+  ellipsoid(g, [0, -13.2, 2.6], [3.9, 2.1, 4.6], BIRDRAMON_FINE.cream)
+  for (const toe of [-1, 0, 1]) {
+    const spread = toe * 3.9
+    const reach = 11.4 - Math.abs(toe) * 1.6
+    voxelLine(g, [toe * 1.9, -13.6, 5], [spread, -14.4, reach - 3.4], BIRDRAMON_FINE.cream, 1.65)
+    voxelLine(g, [spread, -14.4, reach - 3.4], [spread * 1.14, -15, reach], BIRDRAMON_FINE.claw, 1.25)
+    voxelLine(g, [spread * 1.14, -15, reach], [spread * 1.2, -15.4, reach + 2.6], BIRDRAMON_FINE.clawShade, 0.8)
+  }
+  // Garra traseira curva
+  voxelLine(g, [0, -13.8, -1.2], [0, -14.8, -4.6], BIRDRAMON_FINE.creamShade, 1.4)
+  voxelLine(g, [0, -14.8, -4.6], [0, -15.4, -7.6], BIRDRAMON_FINE.claw, 0.95)
+  return g
+}
+
+function buildBirdramonTail(): VoxelGrid {
+  const g = new VoxelGrid()
+  // Cauda longa de penas de chama fluindo para trás e para baixo
+  for (const ray of [-2, -1, 0, 1, 2]) {
+    const spread = ray * 6.4
+    const drop = -10.5 - (2 - Math.abs(ray)) * 2.6
+    birdramonFeather(
+      g,
+      [ray * 1.5, 0, 0],
+      [spread, drop, -24 + Math.abs(ray) * 2.4],
+      BIRDRAMON_FINE.flameDeep,
+      BIRDRAMON_FINE.flame,
+      BIRDRAMON_FINE.yellow,
+      2.6
+    )
+  }
+  return g
+}
+
+export function createBirdramonFineVoxelRig() {
+  const size = 0.038
+  const meteor = new VoxelGrid()
+  meteor
+    .box(-3, -2, -3, 3, 2, 3, '#FDBA74')
+    .box(-2, -3, -2, 2, 3, 2, '#DC2626')
+    .box(-2, -2, 3, 2, 2, 5, '#FFFBEB')
+
+  return createVoxelBipedRig(
+    (body, add) => {
+      const torso = add(body, [0, 15.4, 0], buildBirdramonTorso())
+      const head = add(torso, [0, 20.2, 3.6], buildBirdramonHead())
+      const shoulder = (side: number) => {
+        const g = new VoxelGrid()
+        birdramonFeather(g, [0, 0, 0], [side * 3.4, -7.6, -4.2], BIRDRAMON_FINE.flame, BIRDRAMON_FINE.flameLight, BIRDRAMON_FINE.yellow, 2.6)
+        return named(add(torso, [side * 6.2, 12.6, -0.8], g), 'shoulder-plumage')
+      }
+      return {
+        torso,
+        head,
+        jaw: add(head, [0, -1.7, 0.6], buildBirdramonJaw()),
+        arms: [shoulder(1), shoulder(-1)],
+        legs: [
+          add(body, [5.2, 16.5, 0.4], buildBirdramonLeg(1)),
+          add(body, [-5.2, 16.5, 0.4], buildBirdramonLeg(-1)),
+        ],
+        wings: [
+          named(add(torso, [5.4, 14.6, -3.4], buildBirdramonWing(1)), 'meteor-wing'),
+          named(add(torso, [-5.4, 14.6, -3.4], buildBirdramonWing(-1)), 'meteor-wing'),
+        ],
+        tail: add(torso, [0, 3.4, -6.2], buildBirdramonTail()),
+      }
+    },
+    {
+      voxelSize: size,
+      propScale: 2,
+      mouth: [0, 0.4, 11.4],
+      chest: [0, 12, 9.6],
+      grip: [0, 4, 9.2],
+      special: createVoxelBipedProjectile({
+        grid: meteor,
+        size: size * 2,
+        colors: ['#FFFBEB', '#FDBA74', '#DC2626'],
+        joint: 'torso',
+        origins: [
+          [0.24, 0.48, 0.56],
+          [-0.24, 0.48, 0.56],
+        ],
+        range: 0.92,
+        spin: 4,
+      }),
+    }
+  )
+}
+
 interface AvianDesign {
   tier: 'champion' | 'ultimate' | 'mega'
   voxelSize: number
@@ -502,25 +790,6 @@ interface AvianDesign {
   energy: EnergyColors
   origins: [number, number, number][]
   spin: number
-}
-
-const BIRDRAMON: AvianDesign = {
-  tier: 'champion',
-  voxelSize: 0.076,
-  primary: '#E56A2D',
-  secondary: '#FA9340',
-  deep: '#9F3830',
-  belly: '#FFB45C',
-  beak: '#F3B954',
-  crest: '#FFE099',
-  claw: '#564354',
-  eye: '#72C5DA',
-  energy: ['#FFFBEB', '#FDBA74', '#DC2626'],
-  origins: [
-    [0.24, 0.48, 0.56],
-    [-0.24, 0.48, 0.56],
-  ],
-  spin: 4,
 }
 
 const GARUDAMON: AvianDesign = {
@@ -776,6 +1045,6 @@ function createAvianVoxelRig(d: AvianDesign) {
   )
 }
 
-export const createBirdramonVoxelRig = () => createAvianVoxelRig(BIRDRAMON)
+export const createBirdramonVoxelRig = () => createBirdramonFineVoxelRig()
 export const createGarudamonVoxelRig = () => createAvianVoxelRig(GARUDAMON)
 export const createPhoenixmonVoxelRig = () => createAvianVoxelRig(PHOENIXMON)
