@@ -2703,9 +2703,6 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         addInventoryItem(tamer, selected.equippedCatalyst, 1)
       }
       selected.equippedCatalyst = item.id
-      if (item.emotionBoost) {
-        applyEmotionDelta(selected, item.emotionBoost)
-      }
       saveDigibotProfileState(resolvedTamerId, state)
       replies.push(
         makeBotReply(

@@ -282,6 +282,55 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     expect(treeReply[0].botEmbed?.title).toContain('Teia Evolutiva')
   })
 
+  it('catalisadores só guiam a rota, sem bônus de elemento (comidas cuidam das emoções)', async () => {
+    const catalysts = DIGIBOT_SHOP_ITEMS.filter((item) => item.kind === 'catalyst')
+    expect(catalysts.length).toBeGreaterThan(0)
+    for (const item of catalysts) {
+      expect(item.description).not.toMatch(/\+\d+\s*(Luz|Fúria|Harmonia|Sombra)/)
+    }
+    // Comidas continuam sendo a fonte de emoção da loja
+    for (const food of DIGIBOT_SHOP_ITEMS.filter((item) => item.kind === 'food')) {
+      expect(food.foodEffect?.emotionGain).toBe(10)
+    }
+
+    resetDigibotProfileState('u-cat')
+    await processDigibotMessage({
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'cat-pick',
+      senderId: 'u-cat',
+      senderName: 'TK',
+      content: '/pick patamon',
+      now: 1000,
+      rng: () => 0.5,
+      skipDescriptionFetch: true,
+    })
+    const tamer = getDigibotProfileState('u-cat').tamers['u-cat']
+    const patamon = tamer.digimons[0]
+    tamer.bits = 500
+    const emotionsBefore = { ...patamon.emotions }
+
+    await processDigibotMessage({
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'cat-buy',
+      senderId: 'u-cat',
+      senderName: 'TK',
+      content: '/buy digi_egg_hope',
+      now: 2000,
+      skipDescriptionFetch: true,
+    })
+    await processDigibotMessage({
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'cat-equip',
+      senderId: 'u-cat',
+      senderName: 'TK',
+      content: '/catalyst digi_egg_hope',
+      now: 3000,
+      skipDescriptionFetch: true,
+    })
+    expect(patamon.equippedCatalyst).toBe('digi_egg_hope')
+    expect(patamon.emotions).toEqual(emotionsBefore)
+  })
+
   it('adds care mistake when neglected with extreme stress across 3 call ticks', async () => {
     resetDigibotProfileState('u-neg')
     await processDigibotMessage({
