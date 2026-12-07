@@ -4,195 +4,9 @@ import { buildVoxelMesh, VoxelGrid } from './voxelBuilder'
 import { buildEnergyOrbMesh, createEnergyMaterial, type VoxelParticlePool } from './voxelProps'
 import { ellipsoid, named, voxelLine } from './voxelSculpt'
 
-const ivory = '#F5F0DF'
-const silver = '#B5CADA'
-const steel = '#6D829F'
-const gold = '#E5AC42'
-const bronze = '#A06D32'
-const cyan = '#83DAFA'
-const navy = '#283C67'
-const blue = '#4091C9'
-const lavender = '#8273C2'
-const crimson = '#9D3657'
-const skin = '#DCA583'
-const hair = '#E8C273'
-
-interface AngelDesign {
-  size: number
-  armor: string
-  ridge: string
-  shadow: string
-  cloth: string
-  trim: string
-  face: string
-  feathers: readonly [light: string, main: string, tips: string]
-  wingPairs: number
-  staff?: boolean
-  blade?: boolean
-}
-
-const seraphimon: AngelDesign = {
-  size: 0.078, armor: '#B3C3DA', ridge: '#F2F6FC', shadow: '#546E94', cloth: navy, trim: gold, face: navy,
-  feathers: ['#FFEAB2', '#EDC468', '#B57930'], wingPairs: 5,
-}
-
-function torsoGrid(design: AngelDesign) {
-  const { armor, ridge, shadow, cloth, trim } = design
-  const grid = new VoxelGrid()
-    .box(-3, 0, -2, 3, 5, 2, cloth)
-    .box(-4, 4, -2, 4, 9, 2, armor)
-    .box(-3, 5, 3, 3, 9, 3, ridge)
-    .box(-2, 3, 3, 2, 5, 3, armor)
-    .box(-3, 1, 3, 3, 2, 3, shadow)
-    .box(-2, -1, 3, 2, 1, 3, ridge)
-    .box(-1, -3, 3, 1, -1, 3, cloth)
-    .box(-2, 9, -1, 2, 11, 1, design.face)
-    .box(0, 2, 4, 0, 7, 4, trim)
-    .box(-2, 6, 4, 2, 6, 4, trim)
-    .set(0, 6, 4, design.staff ? crimson : ivory)
-  for (const side of [-1, 1]) {
-    grid.box(side * 3, 3, 2, side * 4, 5, 3, shadow)
-    grid.box(side * 4, 8, -2, side * 4, 9, 1, trim)
-    grid.set(side * 2, 7, 3, armor)
-    grid.set(side * 2, 4, 3, shadow)
-    if (design.staff) {
-      voxelLine(grid, [side * 3, 8, 4], [side, 2, 4], '#4383BB')
-      voxelLine(grid, [side, 2, 4], [side * 2, -2, 4], '#4383BB')
-    } else {
-      voxelLine(grid, [side * 4, 8, 3], [side, 4, 4], trim, 1)
-      grid.set(side * 3, 7, 4, ridge)
-    }
-  }
-  return grid
-}
-
-function helmetGrid(design: AngelDesign) {
-  const { armor, ridge, shadow, trim, face } = design
-  const grid = new VoxelGrid()
-    .box(-3, 1, -2, 3, 5, 2, armor)
-    .box(-2, 5, -2, 2, 6, 3, ridge)
-    .box(-2, 0, 2, 2, 2, 3, face)
-    .box(-2, 3, 3, 2, 4, 3, navy)
-    .box(-2, 4, 4, 2, 4, 4, shadow)
-    .box(-1, 5, 4, 1, 6, 4, ridge)
-    .box(0, 4, 5, 0, 7, 5, trim)
-    .set(0, 6, 5, ivory)
-  for (const side of [-1, 1]) {
-    grid.clear(side * 3, 5, -2)
-    grid.box(side * 3, 2, 0, side * 3, 5, 3, shadow)
-    grid.set(side, 3, 3, design.staff ? '#6D9FCD' : cyan)
-    grid.box(side * 3, 5, -1, side * 4, 6, 0, armor)
-    grid.box(side * 4, 6, -2, side * 4, 7, -1, ridge)
-    grid.set(side * 4, 8, -2, trim)
-    if (design.staff) {
-      grid.box(side * 2, -4, -3, side * 3, 2, -2, hair)
-      grid.set(side * 3, -5, -3, gold)
-    } else if (design.blade) {
-      grid.box(side * 3, 2, -2, side * 3, 5, -1, lavender)
-    } else {
-      grid.box(side * 3, 0, 1, side * 3, 2, 3, gold)
-      voxelLine(grid, [side * 2, 4, 4], [side * 4, 6, 1], gold)
-      voxelLine(grid, [side * 4, 6, 1], [side * 5, 8, -1], ridge)
-    }
-  }
-  return grid
-}
-
-function armGrid(design: AngelDesign, side: number) {
-  const { armor, ridge, shadow, cloth, trim } = design
-  const upperArm = design.staff ? skin : cloth
-  const grid = new VoxelGrid()
-    .box(-1, -4, -1, 1, 1, 1, upperArm)
-    .box(-1, -1, -2, 1, 1, 2, armor)
-    .box(side, 0, -2, side * 2, 2, 1, ridge)
-    .box(-1, -7, -1, 1, -4, 1, armor)
-    .box(-1, -7, 2, 1, -5, 2, ridge)
-    .box(-1, -6, 2, 1, -6, 2, trim)
-    .box(-1, -8, 0, 1, -7, 1, shadow)
-  if (side === 1 && design.staff) {
-    grid.box(1, -13, 2, 1, 4, 2, bronze)
-    grid.box(1, -12, 3, 1, 3, 3, gold)
-    grid.box(-2, 3, 2, 4, 3, 2, gold)
-    grid.box(0, 2, 2, 2, 5, 2, gold)
-    grid.set(1, 6, 2, '#FFE5A1').set(1, 4, 3, '#F4C15A')
-  }
-  if (side === 1 && design.blade) {
-    grid.box(-1, -5, 3, 1, -3, 3, gold)
-    voxelLine(grid, [1, -4, 4], [1, -4, 13], '#81DFFF', 1.3)
-    voxelLine(grid, [1, -4, 6], [1, -4, 14], '#E0FCFE')
-  }
-  return grid
-}
-
-function legGrid(design: AngelDesign, side: number) {
-  const { armor, ridge, shadow, cloth, trim } = design
-  return new VoxelGrid()
-    .box(-2, -4, -2, 2, 0, 1, cloth)
-    .box(-1, -7, -1, 1, -4, 1, armor)
-    .box(-1, -6, 2, 1, -3, 2, ridge)
-    .box(-2, -8, -1, 2, -7, 3, shadow)
-    .box(-2, -8, 2, 2, -7, 4, armor)
-    .box(-1, -7, 4, 1, -7, 4, ridge)
-    .box(side * 2, -6, 0, side * 2, -4, 1, trim)
-}
-
-function wingGrid(design: AngelDesign, side: number, row: number) {
-  const [light, main, tips] = design.feathers
-  const grid = new VoxelGrid()
-  const fan = (design.wingPairs - 1) * 0.5 - row
-  const reach = 13 - Math.round(Math.abs(fan) * 0.9)
-  for (let x = 0; x <= reach; x++) {
-    const ratio = x / reach
-    const y = Math.round(fan * (1 + 4.25 * ratio) + Math.sin(Math.PI * ratio) * 1.75)
-    const z = -Math.round(1.4 * ratio ** 2) - row
-    const chord = Math.max(0, Math.round((3.6 - Math.abs(fan) * 0.45) * Math.sin(Math.PI * ratio)))
-    grid.box(side * x, y - chord, z, side * x, y, z, main)
-    grid.set(side * x, y, z, light)
-    if (x <= 3) grid.set(side * x, y - 1, z + 1, main)
-    if (x > 3 && x % 2 === 0) {
-      voxelLine(grid, [side * x, y - 1, z + 1], [side * (x - 1), y - chord - 1, z], tips)
-    }
-  }
-  return grid
-}
-
 type Special = (
   effects: THREE.Group, parts: VoxelBipedParts, particles: VoxelParticlePool
 ) => (time: number, previous: number) => number
-
-function createAngelRig(design: AngelDesign, special: Special) {
-  return createVoxelBipedRig((body, add) => {
-    const torso = add(body, [0, 8.5, 0], torsoGrid(design))
-    const head = add(torso, [0, 10.5, 0], helmetGrid(design))
-    const jaw = add(head, [0, 0.25, 1.4], new VoxelGrid()
-      .box(-1, -1, 0, 1, 0, 1, design.face)
-      .box(-1, -1, 2, 1, -1, 2, design.shadow))
-    const fan = (side: number) => {
-      const anchor = new THREE.Group()
-      anchor.position.set(side * 2.2, 7.4, -3.5).multiplyScalar(design.size)
-      torso.add(anchor)
-      for (let row = 0; row < design.wingPairs; row++) {
-        named(add(anchor, [0, 0, 0], wingGrid(design, side, row)), 'holy-feather-wing')
-      }
-      return anchor
-    }
-    return {
-      torso, head, jaw,
-      arms: [
-        add(torso, [4.6, 8.4, 0.2], armGrid(design, 1)),
-        add(torso, [-4.6, 8.4, 0.2], armGrid(design, -1)),
-      ],
-      legs: [add(body, [2.9, 8.5, 0], legGrid(design, 1)), add(body, [-2.9, 8.5, 0], legGrid(design, -1))],
-      wings: [fan(1), fan(-1)],
-    }
-  }, {
-    voxelSize: design.size,
-    mouth: [0, 0.6, 6.2],
-    chest: [0, 14.3, 9.4],
-    grip: [0, 4, 9.1],
-    special,
-  })
-}
 
 function animateBlessing(
   { arms, torso, wings }: VoxelBipedParts,
@@ -790,8 +604,249 @@ export function createMagnaAngemonVoxelRig() {
   })
 }
 
+// Seraphimon redesenhado em grade 2x mais fina (voxel 0,0415), a
+// partir de referencia composta (arte oficial + modelos DSR e
+// Encounters): armadura prateada brilhante com placas azuis reais e
+// filetes dourados, elmo com dois chifres prateados altos, mascara
+// azul escondendo o rosto e estrela dourada na testa, ombreiras
+// azuis com emblema de asa dourado, saiote de placas prateadas,
+// tabardo dourado longo com runas vermelhas ate os tornozelos e
+// dez asas douradas de penas (cinco pares).
+const seraSize = 0.0415
+const royalBlue = '#2456C8'
+const royalBlueDark = '#173A8A'
+const royalBlueLight = '#4E7FE0'
+const seraGold = '#E8B400'
+const seraGoldLight = '#FFD94D'
+const seraGoldDark = '#9A7200'
+const wingGold = '#F5C542'
+const wingGoldLight = '#FFE08A'
+const wingGoldShadow = '#D9A52E'
+const wingGoldTip = '#B57F14'
+const maskBlue = '#2A4DA8'
+const maskDark = '#101F4D'
+const tabardGold = '#D9A514'
+const tabardDark = '#B8860B'
+const runeRed = '#B81F24'
+const eyeGlow = '#7FE3FF'
+
+function seraTorsoGrid() {
+  const grid = new VoxelGrid()
+  // Pelve, abdomen e peitoral de placas prateadas
+  ellipsoid(grid, [0, 1, 0], [6.5, 4, 4.5], armorSilver)
+  ellipsoid(grid, [0, 11, 0], [5.6, 5, 4.1], armorSilver)
+  ellipsoid(grid, [0, 18, 0], [7.6, 5.6, 5.1], armorSilver)
+  for (const side of [-1, 1]) {
+    ellipsoid(grid, [side * 3.6, 19, 3], [3.6, 3.3, 2.7], armorLight)
+    ellipsoid(grid, [side * 7.7, 14, 0], [2.2, 4.5, 4], armorDark)
+    // Filete azul sob os peitorais e nas laterais do abdomen
+    voxelLine(grid, [side * 6.4, 15.2, 3.4], [side * 1.2, 13.4, 5], royalBlue, 0.85)
+    voxelLine(grid, [side * 5.4, 11, 3.2], [side * 5.8, 7, 3], royalBlueDark, 0.8)
+  }
+  grid.box(0, 13.5, 4.9, 0, 21, 5.5, armorDark)
+  // Chevrons dourados com runas no peito e medalhao central
+  for (const zSign of [1, -1]) {
+    voxelLine(grid, [-5.6, 20.6, zSign * 4.6], [0, 16.4, zSign * 5.6], seraGold, 1.05)
+    voxelLine(grid, [5.6, 20.6, zSign * 4.6], [0, 16.4, zSign * 5.6], seraGold, 1.05)
+    voxelLine(grid, [-4.2, 14.6, zSign * 4.9], [0, 11.6, zSign * 5.4], seraGold, 0.9)
+    voxelLine(grid, [4.2, 14.6, zSign * 4.9], [0, 11.6, zSign * 5.4], seraGold, 0.9)
+  }
+  ellipsoid(grid, [0, 18.6, 5.6], [1.5, 1.5, 0.8], seraGold)
+  ellipsoid(grid, [0, 18.6, 6.2], [0.85, 0.85, 0.55], royalBlueLight)
+  // Gola alta prateada com filete dourado
+  grid.box(-2.8, 22, -2.8, 2.8, 25.6, 2.8, armorSilver)
+  grid.box(-3.2, 22, -3.2, 3.2, 23.2, 3.2, seraGold)
+  // Cinto dourado escuro com fivela azul
+  ellipsoid(grid, [0, 5.6, 0], [7, 2.3, 5], seraGoldDark)
+  ellipsoid(grid, [0, 5.6, 4.7], [1.9, 1.9, 1.1], seraGold)
+  ellipsoid(grid, [0, 5.6, 5.4], [1.1, 1.1, 0.7], royalBlue)
+  // Saiote de placas prateadas em camadas (laterais e costas)
+  for (const [y, rx, rz] of [[3.2, 7.6, 5.6], [0.6, 8.2, 6.1], [-2, 8.7, 6.5]] as const) {
+    ellipsoid(grid, [0, y, -0.4], [rx, 1.7, rz], armorSilver)
+    ellipsoid(grid, [0, y - 1.5, -0.4], [rx + 0.25, 0.55, rz + 0.25], seraGold)
+  }
+  for (const side of [-1, 1]) {
+    ellipsoid(grid, [side * 7.9, -3.4, 0.6], [1.9, 3.4, 4.4], armorSilver)
+    ellipsoid(grid, [side * 8.6, -6.2, 0.6], [1.2, 1.6, 3.6], seraGoldDark)
+  }
+  // Tabardo dourado longo na frente, com runas vermelhas
+  for (let y = 4.6; y >= -16.6; y -= 1) {
+    const half = y > -12 ? 2.7 : 2.7 - (-12 - y) * 0.16
+    grid.box(-half, y - 0.55, 4.7, half, y + 0.55, 5.5, tabardGold)
+    grid.box(-half, y - 0.55, 5.5, -half + 0.6, y + 0.55, 5.85, tabardDark)
+    grid.box(half - 0.6, y - 0.55, 5.5, half, y + 0.55, 5.85, tabardDark)
+  }
+  grid.box(-1.6, -17.6, 4.7, 1.6, -16.6, 5.5, tabardDark)
+  // Runas vermelhas em duas colunas ao longo do tabardo
+  const runes: ReadonlyArray<readonly [number, number]> = [
+    [-1.2, 2.4], [1.1, 1.2], [-0.9, -0.6], [1.3, -2], [-1.3, -3.6],
+    [0.9, -5.2], [-1.1, -6.8], [1.2, -8.4], [-1.2, -10], [1, -11.6],
+    [-0.9, -13.2], [1.1, -14.8],
+  ]
+  for (const [x, y] of runes) {
+    grid.box(x - 0.42, y - 0.32, 5.85, x + 0.42, y + 0.32, 6.05, runeRed)
+    grid.box(x - 0.16, y - 0.62, 5.85, x + 0.16, y + 0.62, 6.05, runeRed)
+  }
+  ellipsoid(grid, [0, 4.4, 5.6], [1.3, 1.3, 0.7], seraGoldLight)
+  return grid
+}
+
+function seraHeadGrid() {
+  const grid = new VoxelGrid()
+  // Mascara azul escondendo o rosto, com brilho discreto nos olhos
+  ellipsoid(grid, [0, -0.6, 1.2], [4.2, 4.1, 3.8], maskBlue)
+  ellipsoid(grid, [0, -3.4, 1.7], [2.9, 2.1, 2.9], maskDark)
+  grid.box(-3.4, 1.6, 4.2, 3.4, 2.6, 4.9, maskDark)
+  for (const side of [-1, 1]) {
+    ellipsoid(grid, [side * 1.9, 1.9, 4.85], [0.75, 0.5, 0.35], eyeGlow)
+  }
+  // Elmo prateado: cupula, protecoes laterais e queixo pontudo
+  ellipsoid(grid, [0, 5.4, -0.5], [5.3, 4.7, 5.3], armorSilver)
+  ellipsoid(grid, [0, 7.8, -0.5], [4.2, 2.6, 4.4], armorLight)
+  for (const side of [-1, 1]) {
+    ellipsoid(grid, [side * 4.6, 0.6, 0.4], [1.25, 3.6, 3.9], armorSilver)
+    ellipsoid(grid, [side * 5.4, 0.6, 0.4], [0.6, 2.2, 2.6], armorLight)
+    grid.set(side * 5.8, -1.8, 0.4, seraGold)
+    // Chifres prateados altos curvando para cima e para tras
+    voxelLine(grid, [side * 4.4, 5.5, -0.6], [side * 5.4, 9.5, -1.2], armorLight, 1.5)
+    voxelLine(grid, [side * 5.4, 9.5, -1.2], [side * 5.9, 13.4, -2], armorLight, 0.8)
+    voxelLine(grid, [side * 5.9, 13.4, -2], [side * 6.1, 15.6, -2.6], armorSilver, 0.45)
+    ellipsoid(grid, [side * 4.4, 5.2, -0.6], [1.5, 1.1, 1.5], seraGold)
+  }
+  voxelLine(grid, [0, -4.6, 3.6], [0, -6.4, 2.6], armorSilver, 1)
+  // Placa frontal azul com estrela dourada na testa
+  ellipsoid(grid, [0, 5.6, 3.9], [2.5, 3, 1.7], royalBlue)
+  grid.box(-0.45, 4.2, 5.4, 0.45, 7.4, 5.8, seraGoldLight)
+  grid.box(-1.5, 5.35, 5.4, 1.5, 6.25, 5.8, seraGoldLight)
+  ellipsoid(grid, [0, 5.8, 5.9], [0.55, 0.55, 0.4], '#FFFFFF')
+  // Crista central prateada com filete dourado
+  grid.box(-0.65, 8.8, -3.8, 0.65, 10, 3.2, armorLight)
+  grid.box(-0.65, 10, -1.8, 0.65, 10.9, 1.6, seraGold)
+  return grid
+}
+
+function seraArmGrid(side: number) {
+  const grid = new VoxelGrid()
+  // Ombreira azul grande com emblema de asa dourado
+  ellipsoid(grid, [side * 1.9, 1.8, 0], [4.4, 3.2, 4.7], royalBlue)
+  ellipsoid(grid, [side * 1.9, 3.8, 0], [3.7, 1.7, 4], royalBlueLight)
+  ellipsoid(grid, [side * 1.9, -0.9, 0], [4.5, 0.8, 4.8], seraGold)
+  voxelLine(grid, [side * 5.9, 2.6, -2.4], [side * 6.1, 1.2, 0.6], seraGoldLight, 0.75)
+  voxelLine(grid, [side * 6.1, 1.2, 0.6], [side * 5.9, 2.4, 2.8], seraGoldLight, 0.65)
+  ellipsoid(grid, [side * 6.1, 0.2, 0.4], [0.55, 1, 1.3], seraGold)
+  voxelLine(grid, [side * 0.4, 3.4, 4.3], [side * 3.4, 1.8, 4.5], seraGoldLight, 0.7)
+  voxelLine(grid, [side * 0.6, 1.4, 4.5], [side * 3.2, 0.4, 4.3], seraGold, 0.6)
+  // Braco: manga preta, vambrace azul com filetes dourados
+  ellipsoid(grid, [0, -4.5, 0], [3, 6, 3], undersuitBlack)
+  ellipsoid(grid, [0, -12.5, 0.3], [3.35, 5.9, 3.35], royalBlue)
+  ellipsoid(grid, [0, -12.5, 2.6], [2.3, 4.6, 1.5], royalBlueLight)
+  for (const y of [-8.4, -16.6]) ellipsoid(grid, [0, y, 0.3], [3.55, 0.7, 3.55], seraGold)
+  voxelLine(grid, [side * 3.1, -9.5, 1.6], [side * 3.3, -15.5, 1.9], seraGoldLight, 0.6)
+  // Mao escura com dedos e anel dourado no pulso
+  ellipsoid(grid, [0, -17.6, 0.3], [3.2, 0.9, 3.2], seraGold)
+  ellipsoid(grid, [0, -19.6, 0.6], [2.5, 3, 2.7], undersuitBlack)
+  for (const x of [-1.6, 0, 1.6]) {
+    voxelLine(grid, [x, -21.4, 1.8], [x, -24, 2.2], undersuitBlack, 0.72)
+  }
+  voxelLine(grid, [-side * 2.2, -19.8, 1.6], [-side * 3.1, -22.2, 2.4], undersuitBlack, 0.72)
+  return grid
+}
+
+function seraLegGrid(side: number) {
+  const grid = new VoxelGrid()
+  // Coxa de placa prateada e joelho dourado
+  ellipsoid(grid, [0, -1, 0], [4, 3.6, 4.1], armorSilver)
+  ellipsoid(grid, [0, -6.5, 0], [3.7, 7, 3.9], armorSilver)
+  ellipsoid(grid, [0, -6.5, 3.1], [2.6, 5.4, 1.4], armorLight)
+  ellipsoid(grid, [0, -12.6, 1.6], [2.9, 2.9, 2.9], seraGold)
+  ellipsoid(grid, [0, -12.6, 3.9], [1.3, 1.3, 0.9], seraGoldLight)
+  // Canela prateada com placa frontal azul e filete dourado
+  ellipsoid(grid, [0, -15.6, 0], [3.1, 3.6, 3.3], armorSilver)
+  ellipsoid(grid, [0, -15.6, 2.7], [2.2, 3.4, 1.3], royalBlue)
+  voxelLine(grid, [0, -13, 3.9], [0, -18, 3.9], seraGoldLight, 0.55)
+  // Sapato azul com biqueira prateada e sola escura
+  grid.box(-3.1, -19, -2.6, 3.1, -16.9, 5.6, royalBlue)
+  grid.box(-2.5, -19, 5.6, 2.5, -17.7, 7.2, armorLight)
+  grid.box(-3.1, -19, -2.6, 3.1, -19, 7.2, undersuitBlack)
+  grid.box(-2.6, -16.9, 4.6, 2.6, -16.3, 5.8, seraGold)
+  // Peninha branca no tornozelo externo
+  voxelLine(grid, [side * 3.2, -16.4, -1.6], [side * 5.6, -13.6, -3.4], armorLight, 0.85)
+  voxelLine(grid, [side * 3.2, -17.2, -1.2], [side * 5.2, -15.2, -3.8], featherWhite, 0.7)
+  return grid
+}
+
+function seraWingGrid(side: number, row: number) {
+  const grid = new VoxelGrid()
+  const shapes = [
+    { reach: 27, rise: 17, droop: 0, chord: 10 },
+    { reach: 30, rise: 10, droop: 1, chord: 11 },
+    { reach: 29, rise: 3, droop: 4, chord: 11 },
+    { reach: 26, rise: -3, droop: 10, chord: 10 },
+    { reach: 21, rise: -7, droop: 15, chord: 9 },
+  ] as const
+  const { reach, rise, droop, chord: chordMax } = shapes[row]
+  for (let x = 0; x <= reach; x++) {
+    const t = x / reach
+    const top = Math.round(rise * t ** 0.85 - droop * t ** 1.6 + Math.sin(t * Math.PI) * 2)
+    const chord = Math.max(1, Math.round(chordMax * Math.sin(Math.PI * (0.1 + 0.78 * t)) ** 0.85))
+    let bottom = top - chord
+    if (t > 0.45 && x % 5 === 2) bottom += 3
+    if (t > 0.78 && x % 5 === 0) bottom += 2
+    const z = -Math.round(6.5 * t * t) - row * 2
+    for (let y = bottom; y <= top; y++) {
+      const frac = (y - bottom) / Math.max(1, top - bottom)
+      const color = y === top ? wingGoldLight
+        : frac < 0.28 ? (t > 0.78 ? wingGoldTip : wingGoldShadow)
+        : frac < 0.42 ? wingGoldShadow
+        : wingGold
+      grid.set(side * x, y, z, color)
+      if (x < reach * 0.72 && frac > 0.35) grid.set(side * x, y, z - 1, wingGoldShadow)
+    }
+    if (x % 3 === 0 && x > 2) {
+      voxelLine(grid, [side * x, top - 1, z + 1], [side * (x - 2), bottom + 2, z + 1], wingGoldShadow)
+    }
+  }
+  return grid
+}
+
+function createSeraphimonRig(special: Special) {
+  return createVoxelBipedRig((body, add) => {
+    const torso = add(body, [0, 19.5, 0], seraTorsoGrid())
+    const head = add(torso, [0, 24.5, 0], seraHeadGrid())
+    const jaw = add(head, [0, -3.6, 1.7], new VoxelGrid()
+      .box(-2.4, -1.3, -0.6, 2.4, 0.3, 2.2, maskDark))
+    const fan = (side: number) => {
+      const anchor = new THREE.Group()
+      anchor.position.set(side * 2.5, 19, -4.5).multiplyScalar(seraSize)
+      torso.add(anchor)
+      for (let row = 0; row < 5; row++) {
+        named(add(anchor, [0, [5, 2, -1, -4.5, -8][row], -row * 1.5], seraWingGrid(side, row)), 'holy-feather-wing')
+      }
+      return anchor
+    }
+    return {
+      torso, head, jaw,
+      arms: [
+        add(torso, [-9.8, 20, 0], seraArmGrid(-1)),
+        add(torso, [9.8, 20, 0], seraArmGrid(1)),
+      ],
+      legs: [
+        add(body, [4.4, 19.5, 0], seraLegGrid(1)),
+        add(body, [-4.4, 19.5, 0], seraLegGrid(-1)),
+      ],
+      wings: [fan(1), fan(-1)],
+    }
+  }, {
+    voxelSize: seraSize,
+    mouth: [0, -2.2, 6.5],
+    chest: [0, 38, 9],
+    grip: [0, 3, 11],
+    special,
+  })
+}
+
 export function createSeraphimonVoxelRig() {
-  return createAngelRig(seraphimon, (effects, parts, particles) => {
+  return createSeraphimonRig((effects, parts, particles) => {
     const colors = ['#FFFCE9', '#F2CB6B', '#D98737'] as const
     const material = createEnergyMaterial(colors[2])
     const firstOrb = buildEnergyOrbMesh(material, 0.038, { core: colors[0], mid: colors[1], tip: colors[2] })
