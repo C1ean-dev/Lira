@@ -220,8 +220,12 @@ if __name__ == '__main__':
     const suites = testSuites()
     const unitSuite = suites.find(suite => suite.name === 'unit')!
     const coreBrowserSuite = suites.find(suite => suite.name === 'core:browser')!
+    const systemE2eSuite = suites.find(suite => suite.name === 'system:e2e')!
     expect(unitSuite.args).toContain(`--maxWorkers=${unitMaxWorkers()}`)
     expect(coreBrowserSuite.args).toContain('--test-concurrency=1')
+    expect(systemE2eSuite.args).toContain('--test-concurrency=1')
+    expect(systemE2eSuite.args.some(arg => arg.endsWith('scripts/system-single.e2e.test.mjs') || arg.endsWith('scripts\\system-single.e2e.test.mjs'))).toBe(true)
+    expect(systemE2eSuite.args.some(arg => arg.endsWith('scripts/system.e2e.test.mjs') || arg.endsWith('scripts\\system.e2e.test.mjs'))).toBe(true)
 
     const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'))
     expect(scripts.test).not.toContain('--maxWorkers=8')

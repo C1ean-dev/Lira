@@ -7,7 +7,7 @@ import { localSystem } from './e2e/local-system.mjs'
 test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
   skip: process.env.LIRA_RUN_SYSTEM_E2E !== '1', timeout: 600000,
 }, async t => {
-  const system = await localSystem()
+  const system = await localSystem({ suite: 'system' })
   const [ana, bruno] = system.users.map(user => user.page)
   const nativeSpacesBefore = await readFile('src/data/nativeSpaces.json')
   const { version: packageVersion } = JSON.parse(await readFile('package.json', 'utf8'))
@@ -156,7 +156,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
     })
     await step('criar uma sala pelo editor sincroniza a zona e os dois entram pelo mapa 2D', async () => {
       await ana.getByRole('button', { name: 'Editar Espaço', exact: true }).click()
-      await ana.getByRole('button', { name: 'Zonas', exact: true }).click()
+      await ana.getByRole('tab', { name: 'Zonas', exact: true }).click()
       await ana.getByPlaceholder('Ex: Sala de Reunião / Forja Medieval').fill('Sala E2E')
       await ana.getByRole('checkbox', { name: /Construir Paredes nesta Zona/ }).uncheck()
       const canvas = await ana.locator('main canvas').first().boundingBox()
@@ -181,7 +181,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       for (const page of [ana, bruno]) {
         await page.getByTitle('Expandir Chamada (Modo Grade)', { exact: true }).click()
         await call(page).getByTitle(/Supressor de Ruído Ativo|Aguardando microfone|Carregando RNNoise/).click()
-        await call(page).getByRole('button', { name: 'Supressor desligado', exact: true }).click()
+        await page.getByRole('button', { name: 'Supressor desligado', exact: true }).click()
         await page.getByTitle('Desmutar Microfone (M)', { exact: true }).click()
         await page.getByTitle('Ligar Câmera (V)', { exact: true }).click()
       }
@@ -226,7 +226,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       }
       const liveView = theater ?? call(bruno)
       await liveView.getByRole('button', { name: 'Informações da transmissão' }).first().click()
-      const panel = liveView.getByRole('region', { name: 'Estatísticas da transmissão' })
+      const panel = bruno.getByRole('region', { name: 'Estatísticas da transmissão' })
       await panel.getByText('640 × 360', { exact: true }).waitFor()
       await panel.getByText(/^[1-9]\d*(?:\.\d+)? (?:kbps|Mbps)$/).waitFor()
       await panel.getByRole('button', { name: 'Fechar estatísticas' }).click()
@@ -246,7 +246,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await ana.getByTitle('Desmutar Microfone (M)', { exact: true }).click()
       await bruno.waitForFunction(async () => (await window.liraE2E.audio()).some(row => row.source === 'voice' && row.rms > .005))
       await call(ana).getByTitle('Opções da Transmissão (Ao Vivo)', { exact: true }).click()
-      await call(ana).getByRole('button', { name: 'Encerrar transmissão', exact: true }).click()
+      await ana.getByRole('button', { name: 'Encerrar transmissão', exact: true }).click()
       await bruno.waitForFunction(() => !window.liraE2E.snapshot().peers[0].isScreenSharing)
       await bruno.waitForFunction(() => window.liraE2E.playback().some(video => video.width > 0 && video.height !== 360 && video.frames > 5))
     })
@@ -262,7 +262,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
           row.type === 'inbound-rtp' && row.kind === 'video' && row.connectionId !== oldId && row.codec === 'video/VP8' &&
           row.frameWidth === 640 && row.framesDecoded > 5), replaced, { timeout: 60000 })
         await call(ana).getByTitle('Opções da Transmissão (Ao Vivo)', { exact: true }).click()
-        await call(ana).getByRole('button', { name: 'Encerrar transmissão', exact: true }).click()
+        await ana.getByRole('button', { name: 'Encerrar transmissão', exact: true }).click()
         await bruno.waitForFunction(() => !window.liraE2E.snapshot().peers[0].isScreenSharing)
       } finally {
         await bruno.evaluate(() => window.liraE2E.useRtpOnly(false))
@@ -272,7 +272,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
     await step('trocar os motores mantém áudio e identifica qualquer fallback', async () => {
       for (const [label, mode, status] of [['RNNoise Rust', 'rnnoise-rust', 'rnnoise-rust'], ['RNNoise C', 'rnnoise', 'rnnoise']]) {
         await call(ana).getByTitle(/Ativar \/ Configurar Supressor de Ruído|Supressor de Ruído Ativo/).click()
-        await call(ana).getByRole('button', { name: new RegExp(`^${label} (C|Rust)`) }).click()
+        await ana.getByRole('button', { name: new RegExp(`^${label} (C|Rust)`) }).click()
         await ana.waitForFunction(({ mode, status }) => {
           const media = window.liraE2E.snapshot().media
           return media.noiseEnabled && media.noiseMode === mode && (!status || media[status] === 'ready')
@@ -292,12 +292,12 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
         } else if (status) assert.equal(media[status], 'ready')
       }
       await call(ana).getByTitle(/Supressor de Ruído Ativo|fallback/).click()
-      await call(ana).getByRole('button', { name: /^RNNoise C C/ }).click()
+      await ana.getByRole('button', { name: /^RNNoise C C/ }).click()
       await ana.waitForFunction(() => window.liraE2E.snapshot().media.rnnoise === 'ready')
     })
     await step('configurações da sala e chat da zona são compartilhados', async () => {
       await call(ana).getByTitle('Gerenciar Usuários com Permissão de Entrada', { exact: true }).click()
-      await ana.getByRole('button', { name: 'Geral & Identificação', exact: true }).click()
+      await ana.getByRole('tab', { name: 'Geral & Identificação', exact: true }).click()
       await ana.getByPlaceholder('Ex: Sala de Reunião Alpha / Diretoria').fill('Sala final E2E')
       await ana.getByPlaceholder('Ex: Bem-vindo à Sala Executiva! Por favor, mantenha o microfone no mudo.').fill('Bem-vindos ao teste E2E.')
       await ana.getByRole('button', { name: 'Salvar Configurações', exact: true }).click()
@@ -344,13 +344,13 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await ana.reload({ waitUntil: 'domcontentloaded' })
       await ana.getByRole('tab', { name: /^Salas Salvas/ }).click()
       await ana.getByText('Escritório E2E', { exact: true }).waitFor()
-      await ana.getByTitle('Entrar neste Espaço', { exact: true }).click()
+      await ana.getByText('Escritório E2E', { exact: true }).locator('xpath=ancestor::*[.//button[@title="Entrar neste Espaço"]][1]').getByTitle('Entrar neste Espaço', { exact: true }).click()
       await ana.getByRole('button', { name: 'Mapa 2D', exact: true }).waitFor({ timeout: 60000 })
       await ana.waitForFunction(() => window.liraE2E.snapshot().zones.some(zone => zone.name === 'Sala final E2E'))
       await leave(bruno)
       await bruno.getByRole('tab', { name: /Salas Disponíveis/ }).click()
       await bruno.getByText('Escritório E2E', { exact: true }).waitFor()
-      await bruno.getByRole('button', { name: 'Entrar', exact: true, disabled: false }).click()
+      await bruno.getByText('Escritório E2E', { exact: true }).locator('xpath=ancestor::*[.//button[normalize-space()="Entrar"]][1]').getByRole('button', { name: 'Entrar', exact: true, disabled: false }).click()
       await bruno.waitForFunction(() => window.liraE2E.snapshot().peers.length === 1, null, { timeout: 60000 })
       await bruno.getByRole('button', { name: 'Abrir quadro branco' }).click()
       await bruno.waitForFunction(() => window.liraE2E.snapshot().board.some(element => element.text === 'Plano compartilhado E2E'))

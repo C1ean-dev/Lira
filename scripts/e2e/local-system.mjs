@@ -16,10 +16,17 @@ async function freePort() {
   return port
 }
 
-export async function localSystem() {
+export function resolveE2eOutput(suite = 'system', envOutput = process.env.LIRA_E2E_OUTPUT) {
+  const safeSuite = suite === 'single' ? 'single' : 'system'
+  const configured = typeof envOutput === 'string' ? envOutput.trim() : ''
+  if (configured) return path.resolve(configured, safeSuite)
+  return path.resolve(safeSuite === 'single' ? '.scratch/e2e-single' : '.scratch/e2e-system')
+}
+
+export async function localSystem({ suite = 'system' } = {}) {
   process.env.VITEST = '1'
   const { createServer } = await import('vite')
-  const output = path.resolve(process.env.LIRA_E2E_OUTPUT || '.scratch/e2e-system')
+  const output = resolveE2eOutput(suite)
   await mkdir(output, { recursive: true })
   await Promise.all(['report.json', 'trace-0.zip', 'trace-1.zip', 'failure-0.png', 'failure-1.png', 'diagnostics-0.json', 'diagnostics-1.json']
     .map(name => rm(path.join(output, name), { force: true })))

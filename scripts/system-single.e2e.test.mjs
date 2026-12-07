@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { localSystem } from './e2e/local-system.mjs'
 
 // Fluxos de um único usuário que o system.e2e.test.mjs (dois usuários com
@@ -11,9 +12,9 @@ import { localSystem } from './e2e/local-system.mjs'
 test('um usuário usa perfil, configurações e Digimons pela interface', {
   skip: process.env.LIRA_RUN_SYSTEM_E2E !== '1', timeout: 600000,
 }, async t => {
-  process.env.LIRA_E2E_OUTPUT ??= '.scratch/e2e-single'
-  const system = await localSystem()
+  const system = await localSystem({ suite: 'single' })
   const ana = system.users[0].page
+  const settingsPath = path.join(system.users[0].native.userData, 'app-system-settings.json')
   const steps = []
   let failed = true
   async function step(name, run) {
@@ -48,6 +49,8 @@ test('um usuário usa perfil, configurações e Digimons pela interface', {
       await ana.getByRole('tab', { name: 'Sistema & Inicialização', exact: true }).click()
       await ana.getByRole('switch', { name: 'Manter rodando nos ícones ocultos ao fechar (X)', exact: true }).click()
       await ana.waitForFunction(async expected => (await window.electronAPI.getAppSettings()).closeToTray === expected, !before.closeToTray)
+      const persisted = JSON.parse(await readFile(settingsPath, 'utf8'))
+      assert.equal(persisted.closeToTray, !before.closeToTray)
       await ana.getByLabel('Fechar configurações', { exact: true }).click()
       await ana.getByRole('dialog', { name: 'Configurações do Espaço' }).waitFor({ state: 'hidden' })
     })
@@ -91,6 +94,7 @@ test('um usuário usa perfil, configurações e Digimons pela interface', {
       await ana.reload({ waitUntil: 'domcontentloaded' })
       await ana.getByLabel('Seu Nickname').waitFor()
       assert.equal((await ana.evaluate(() => window.electronAPI.getAppSettings())).closeToTray, settingsBefore.closeToTray)
+      assert.equal(JSON.parse(await readFile(settingsPath, 'utf8')).closeToTray, settingsBefore.closeToTray)
       await ana.getByRole('tab', { name: /^Salas Salvas/ }).click()
       await ana.getByText('Espaço Solo E2E', { exact: true }).waitFor()
       await ana.getByRole('tab', { name: 'Conectar', exact: true }).click()
