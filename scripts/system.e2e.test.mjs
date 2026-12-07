@@ -126,7 +126,8 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await ana.getByRole('button', { name: 'Participantes Online', exact: true }).click()
       await ana.getByTitle('Ações e Permissões do Usuário', { exact: true }).click()
       await ana.getByRole('button', { name: 'Adicionar aos Amigos', exact: true }).click()
-      await ana.getByRole('heading', { name: /Pessoas no Espaço/ }).locator('../../..').getByRole('button').click()
+      await ana.getByRole('button', { name: 'Participantes Online', exact: true }).click()
+      await ana.getByRole('heading', { name: /Pessoas no Espaço/ }).waitFor({ state: 'hidden' })
       // A solicitação abre a conversa do remetente; o destinatário deve abri-la.
       await bruno.getByRole('button', { name: 'Abrir Chat e Canais', exact: true }).click()
       await bruno.getByRole('region', { name: 'No espaço', exact: true }).getByRole('button', { name: /Ana E2E/ }).click()
@@ -136,7 +137,13 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await bruno.getByPlaceholder('Mensagem para @Ana E2E...').fill('Mensagem privada E2E.')
       await bruno.getByPlaceholder('Mensagem para @Ana E2E...').press('Enter')
       await ana.getByText('Mensagem privada E2E.', { exact: true }).waitFor()
-      for (const page of [ana, bruno]) await page.getByTitle('Fechar chat', { exact: true }).click()
+      for (const page of [ana, bruno]) {
+        const localDmAlert = page.getByRole('alert').filter({ hasText: 'Sincronização local de DMs indisponível' })
+        if (await localDmAlert.isVisible().catch(() => false)) {
+          await localDmAlert.getByRole('button', { name: 'Dispensar alerta', exact: true }).click()
+        }
+        await page.getByTitle('Fechar chat', { exact: true }).click()
+      }
     })
     await step('quadro permite desenhar, sincroniza e preserva ao reabrir', async () => {
       for (const page of [ana, bruno]) {
