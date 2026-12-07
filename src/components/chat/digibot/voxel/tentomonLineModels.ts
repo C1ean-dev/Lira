@@ -111,134 +111,190 @@ export function createMotimonVoxelRig() {
   })
 }
 
+// Tentomon desenhado em grade 2x mais fina (voxel 0,0335), fiel à folha
+// de referência do anime: carapaça vermelha com manchas cinza e espinho
+// no topo, olhos ovais verde-lima, antenas laranja onduladas como raios,
+// mandíbulas cinza segmentadas, abdômen bege segmentado e três pares de
+// patas vermelhas com garras cinza.
 export function createTentomonVoxelRig() {
-  const size = 0.067
-  const shellRed = '#D74245'
-  const redShadow = '#9B3342'
-  const redLight = '#F4665D'
-  const plum = '#51495B'
-  const ink = '#332E41'
-  const gray = '#A9A2B1'
-  const ivory = '#E6D8D0'
+  const size = 0.0335
+  const red = '#DE3A4C'
+  const redLight = '#F0566A'
+  const redShadow = '#B02A3E'
+  const redDark = '#8E2436'
+  const gray = '#7E8894'
+  const grayLight = '#9AA3AE'
+  const grayDark = '#565E68'
+  const tan = '#C2A257'
+  const tanLight = '#DCC078'
+  const tanShadow = '#85682C'
+  const lime = '#B9D92E'
+  const limeLight = '#D8EE6B'
+  const limeShadow = '#8FBF2A'
+  const orange = '#F59A1B'
+  const yellow = '#FFC21F'
+  const ink = '#2B2329'
+  const wingPale = '#C9CFDA'
 
-  const body = ellipsoid(new VoxelGrid(), [0, 4.65, 0.05], [4.1, 5.15, 3.15], plum)
-  const abdomen = [
-    { height: 7.3, width: 3.4, depth: 2.6 },
-    { height: 5.25, width: 3.6, depth: 2.7 },
-    { height: 3.15, width: 3.25, depth: 2.62 },
-    { height: 1.15, width: 2.65, depth: 2.32 },
-  ]
-  for (const { height, width, depth } of abdomen) {
-    ellipsoid(body, [0, height - 0.42, depth], [width, 1.25, 1.15], '#C58E45')
-    ellipsoid(body, [0, height, depth + 0.28], [width - 0.24, 1.0, 1.25], '#F0C46B')
+  // corpo/abdômen bege segmentado, visível na frente abaixo da cabeça
+  const body = ellipsoid(new VoxelGrid(), [0, 9, 0], [7.8, 9.5, 6.8], tan)
+  ellipsoid(body, [0, 12, 2.6], [6.9, 6.4, 5], tanLight)
+  for (const y of [3.5, 7, 10.5, 14]) {
+    ellipsoid(body, [0, y, 4.6], [6.5 - Math.abs(y - 9) * 0.22, 0.85, 3.2], tanShadow)
   }
+  voxelLine(body, [0, 1, 6.8], [0, 15, 7.4], tanShadow, 0.55)
 
-  const carapace = ellipsoid(new VoxelGrid(), [0, 4.9, -2.55], [5.65, 5.75, 3.85], shellRed)
-  const spots = [[2.85, 8.2, 1.42], [4.05, 5, 1.45], [2.25, 2.1, 1.37]]
-  for (const { x, y, z } of carapace.toCells()) {
-    if (z > -2) continue
-    if (x === 0 && z < -3) {
-      carapace.set(x, y, z, '#632A3B')
-    } else if (spots.some(([sx, sy, radius]) => (Math.abs(x) - sx) ** 2 + (y - sy) ** 2 <= radius ** 2)) {
-      carapace.set(x, y, z, ink)
-    } else if (y <= 2) {
-      carapace.set(x, y, z, redShadow)
-    }
+  // carapaça: cúpula vermelha atrás/acima, manchas cinza e espinhos
+  const carapace = ellipsoid(new VoxelGrid(), [0, 14, -5], [13, 14, 9], red)
+  ellipsoid(carapace, [0, 19, -4], [10.5, 9.5, 7.6], redLight)
+  ellipsoid(carapace, [0, 4.5, -5.5], [11.5, 5, 8], redShadow)
+  // costura central nas costas
+  for (let y = 3; y <= 25; y++) {
+    const t = (y - 14) / 14
+    const z = Math.round(-5 - 9 * Math.sqrt(Math.max(0, 1 - t * t)))
+    carapace.set(0, y, z, redDark)
   }
-
-  const head = ellipsoid(new VoxelGrid(), [0, 2.7, 0.35], [5.25, 4.3, 4.25], shellRed)
-  ellipsoid(head, [0, 3.7, 1.55], [4.45, 2.9, 3.12], redLight)
-  ellipsoid(head, [0, -0.05, 2.35], [3.1, 1.85, 2.02], plum)
   for (const side of [-1, 1]) {
-    ellipsoid(head, [side * 2.95, 2.75, 3.6], [2.16, 2.66, 1.91], ink)
-    ellipsoid(head, [side * 3.06, 2.75, 4.19], [1.87, 2.27, 1.62], '#43975D')
-    ellipsoid(head, [side * 3.13, 3.1, 4.72], [1.56, 1.82, 1.22], '#7DDC84')
-    head.set(side * 3, 4, 6, '#D2F5AF').set(side * 4, 3, 6, '#9DEC9F')
-    voxelLine(head, [side * 0.95, -0.2, 3.8], [side * 2.8, 0.05, 5.0], gray, 1.09)
-    voxelLine(head, [side * 2.8, 0.05, 5.0], [side * 3.15, 1.25, 5.45], ivory)
+    // três manchas cinza redondas de cada lado
+    ellipsoid(carapace, [side * 9.2, 20, -6], [2.6, 3.4, 3.4], gray)
+    ellipsoid(carapace, [side * 10.4, 12.5, -7.5], [2.6, 3.6, 3.6], gray)
+    ellipsoid(carapace, [side * 8.8, 5.5, -9], [2.4, 3, 3.2], gray)
+    ellipsoid(carapace, [side * 10.2, 21, -5.4], [1.4, 1.8, 1.8], grayLight)
+    // espinhos cinza nos cantos frontais superiores
+    voxelLine(carapace, [side * 9.5, 23.5, -2], [side * 10.6, 26.6, -2.8], gray, 1.35)
+    voxelLine(carapace, [side * 10.6, 26.6, -2.8], [side * 10.9, 27.8, -3.2], grayDark, 0.8)
   }
-  const jaw = ellipsoid(new VoxelGrid(), [0, -0.08, 1], [1.55, 0.75, 1.82], ink)
-    .set(0, 0, 2, '#7E4353')
+  // espinho cônico cinza no topo central
+  voxelLine(carapace, [0, 26.8, -5], [0, 30, -5.5], gray, 2)
+  voxelLine(carapace, [0, 30, -5.5], [0, 31.8, -5.8], grayDark, 0.95)
 
+  // cabeça vermelha com olhos ovais verde-lima enormes
+  const head = ellipsoid(new VoxelGrid(), [0, 2, 2], [10.5, 8.5, 8], red)
+  ellipsoid(head, [0, 5.5, 3.5], [8.6, 5.4, 6.4], redLight)
+  ellipsoid(head, [0, -4.5, 3], [8.8, 3.6, 6.6], redShadow)
+  for (const side of [-1, 1]) {
+    ellipsoid(head, [side * 5.6, 2.6, 7.6], [3.9, 5.4, 3.4], limeShadow)
+    ellipsoid(head, [side * 5.6, 3, 8.6], [3.5, 5, 2.8], lime)
+    ellipsoid(head, [side * 4.9, 5.6, 10.2], [1.7, 2.2, 1.2], limeLight)
+    head.set(side * 4, 7, 10.6, '#F4FAD0').set(side * 5, 7.6, 10.2, '#F4FAD0')
+    // mandíbulas cinza segmentadas abaixo dos olhos
+    for (let i = 0; i < 3; i++) {
+      voxelLine(
+        head,
+        [side * (2.6 + i * 0.5), -3.4 - i * 1.7, 8.6 - i * 0.4],
+        [side * (6.4 - i * 0.4), -3.8 - i * 1.7, 8.2 - i * 0.4],
+        i % 2 ? grayDark : gray,
+        1.05,
+      )
+    }
+  }
+  // marquinhas pretas entre os olhos
+  for (const side of [-1, 1]) {
+    head.box(side > 0 ? 1 : -2, 1, 10, side > 0 ? 2 : -1, 1, 10, ink)
+    head.box(side > 0 ? 1 : -2, -1, 10, side > 0 ? 2 : -1, -1, 10, ink)
+  }
+  const jaw = ellipsoid(new VoxelGrid(), [0, 0, 1.5], [3.4, 1.5, 3.4], tan)
+    .set(0, 0, 4, tanShadow)
+
+  // antenas laranja onduladas como raios
   const antenna = (side: number) => {
-    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side, 2.5, 0], plum, 1.1)
-    voxelLine(grid, [side, 2.5, 0], [side * 2.8, 4.05, -0.9], ink)
-    voxelLine(grid, [side * 2.8, 4.05, -0.9], [side * 4.4, 4.2, -1.1], ink)
-    grid.set(side * 5, 4, -1, plum)
+    const grid = new VoxelGrid()
+    const points: Array<[number, number, number]> = [
+      [0, 0, 0],
+      [side * 1.6, 4.5, -0.4],
+      [side * 4.6, 7.5, -0.8],
+      [side * 3.4, 11.5, -1.2],
+      [side * 6.4, 15, -1.6],
+      [side * 10.5, 17.5, -2],
+      [side * 13.5, 20.5, -2.4],
+    ]
+    for (let i = 0; i < points.length - 1; i++) {
+      voxelLine(grid, points[i], points[i + 1], i >= 4 ? yellow : orange, 0.82 - i * 0.07)
+    }
     return grid
   }
+  // patas dianteiras: segmento vermelho longo e uma garra cinza grande
   const foreleg = (side: number) => {
-    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 2.4, 0.25, 2.15], plum, 1.42)
-    ellipsoid(grid, [side * 2.5, 0.2, 2.4], [1.63, 1.38, 1.64], gray)
-    voxelLine(grid, [side * 2.65, 0.18, 2.6], [side * 3.25, 1.32, 4.2], gray, 1.15)
-    voxelLine(grid, [side * 3.25, 1.32, 4.2], [side * 2.65, 2.6, 4.5], ivory)
+    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 5.5, -2.5, 2.5], red, 2.7)
+    ellipsoid(grid, [side * 6, -3, 3], [3, 2.8, 3], redLight)
+    voxelLine(grid, [side * 6, -3, 3], [side * 9, -8, 5], red, 2.9)
+    voxelLine(grid, [side * 9, -8, 5], [side * 10.4, -11, 6], gray, 2.1)
+    voxelLine(grid, [side * 10.4, -11, 6], [side * 11.2, -14, 6.6], grayDark, 1.15)
     return grid
   }
+  // patas do meio: bracinhos curtos com mãozinha de dedos cinza
   const middleLeg = (side: number) => {
-    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 2.25, -2.4, 1.7], plum, 1.3)
-    ellipsoid(grid, [side * 2.35, -2.8, 2.05], [1.65, 1.55, 1.52], gray)
-    for (const finger of [-1, 0, 1]) {
-      voxelLine(grid, [side * 2 + finger, -3.2, 2.95], [side * 2 + finger, -4.15, 3.85], ivory)
+    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 4.5, -3.5, 2.5], red, 2.3)
+    ellipsoid(grid, [side * 5.2, -4.2, 3.2], [2.7, 2.4, 2.7], redLight)
+    for (const finger of [-1.8, -0.6, 0.6, 1.8]) {
+      voxelLine(
+        grid,
+        [side * 5.2 + finger, -5.8, 4.6],
+        [side * 5.6 + finger * 1.25, -9, 5.8],
+        gray,
+        0.85,
+      )
+      grid.set(Math.round(side * 5.6 + finger * 1.25), -10, 6, grayDark)
     }
-    grid.set(side, -2, 3, ivory)
     return grid
   }
+  // patas traseiras: perna vermelha e pé com quatro dedos cinza
   const hindleg = (side: number) => {
-    const grid = voxelLine(new VoxelGrid(), [0, 0, -0.35], [side * 0.75, -2.9, 0.1], plum, 1.43)
-    voxelLine(grid, [side * 0.75, -2.9, 0.1], [side * 0.5, -5.15, 0.9], plum, 1.22)
-    ellipsoid(grid, [side * 0.3, -5.23, 1.53], [1.9, 1.27, 2.05], gray)
-    for (const toe of [-1, 0, 1]) {
-      voxelLine(grid, [toe, -5.1, 2.6], [toe * 2, -6, 4.0 - Math.abs(toe)], ivory)
+    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 2.5, -5, 1], red, 3.1)
+    voxelLine(grid, [side * 2.5, -5, 1], [side * 3.2, -9.5, 2], redShadow, 2.8)
+    ellipsoid(grid, [side * 3.4, -10.4, 2.6], [3.4, 1.8, 3.6], red)
+    for (const toe of [-2.6, -0.9, 0.9, 2.6]) {
+      voxelLine(grid, [side * 3.4 + toe, -11.4, 4.6], [side * 3.8 + toe * 1.4, -12, 7.8], gray, 0.9)
+      grid.set(Math.round(side * 3.8 + toe * 1.45), -12, 9, grayDark)
     }
-    grid.set(side * 2, -5, 1, ivory)
+    voxelLine(grid, [side * 1, -11.2, 0.5], [side * 0.2, -11.6, -2.6], gray, 0.85)
     return grid
   }
+  // asas translúcidas recolhidas sob a carapaça, só espiando atrás
   const wing = (side: number) => {
     const grid = new VoxelGrid()
-    for (let offset = 0; offset <= 7; offset++) {
-      const rise = Math.floor(offset * 0.63)
-      const chord = 3 - Math.floor(offset / 3)
-      const depth = -Math.floor(offset / 3)
-      grid.box(side * offset, rise - chord, depth, side * offset, rise, depth, '#C3BCD7')
-      grid.set(side * offset, rise, depth, '#827994')
-      if (chord > 1) grid.set(side * offset, rise - chord + 1, depth, '#A599B8')
+    for (let i = 0; i <= 6; i++) {
+      const chord = Math.round(3.2 * Math.sin((i / 6) * Math.PI * 0.92))
+      grid.box(side * i * 0.55, -i * 0.85 - chord, -i, side * i * 0.55, -i * 0.85, -i, wingPale)
+      grid.set(side * i * 0.55, -i * 0.85, -i, grayLight)
     }
     return grid
   }
 
   return createVoxelBipedRig(
     (root, add) => {
-      const torso = add(root, [0, 6.5, 0], body)
-      const h = add(torso, [0, 8.1, 0.65], head)
+      const torso = add(root, [0, 12, 0], body)
+      const h = add(torso, [0, 15, 3], head)
       named(add(torso, [0, 0, 0], carapace), 'spotted-carapace')
       for (const side of [-1, 1]) {
-        add(h, [side * 2.5, 5.52, 0.15], antenna(side))
-        named(add(torso, [side * 3.45, 7.0, 0.35], foreleg(side)), 'hooked-foreleg')
+        add(h, [side * 3.5, 8.5, 5], antenna(side))
+        named(add(torso, [side * 8.6, 15, 3.5], foreleg(side)), 'hooked-foreleg')
       }
       return {
         torso,
         head: h,
-        jaw: add(h, [0, -0.7, 3.2], jaw),
+        jaw: add(h, [0, -6.5, 6], jaw),
         arms: [
-          named(add(torso, [3.65, 4.3, 0.3], middleLeg(1)), 'middle-hand'),
-          named(add(torso, [-3.65, 4.3, 0.3], middleLeg(-1)), 'middle-hand'),
+          named(add(torso, [9.2, 7.5, 2.5], middleLeg(1)), 'middle-hand'),
+          named(add(torso, [-9.2, 7.5, 2.5], middleLeg(-1)), 'middle-hand'),
         ],
         legs: [
-          named(add(root, [2.45, 6.5, 0.1], hindleg(1)), 'clawed-hindleg'),
-          named(add(root, [-2.45, 6.5, 0.1], hindleg(-1)), 'clawed-hindleg'),
+          named(add(root, [5.2, 12.5, 0], hindleg(1)), 'clawed-hindleg'),
+          named(add(root, [-5.2, 12.5, 0], hindleg(-1)), 'clawed-hindleg'),
         ],
         wings: [
-          add(torso, [3.4, 7.25, -3.6], wing(1)),
-          add(torso, [-3.4, 7.25, -3.6], wing(-1)),
+          add(torso, [8.5, 15, -9], wing(1)),
+          add(torso, [-8.5, 15, -9], wing(-1)),
         ],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.05, 6.3],
-      chest: [0, 10.9, 8.2],
-      grip: [0, 3.5, 7.0],
-      special: insectSpecial(size, ['#FEF08A', '#38BDF8', '#2563EB'], 4),
+      propScale: 2,
+      mouth: [0, -4, 13],
+      chest: [0, 10, 9],
+      grip: [0, 1, 9],
+      special: insectSpecial(size * 2, ['#FEF08A', '#38BDF8', '#2563EB'], 4),
     }
   )
 }
