@@ -151,84 +151,250 @@ export function createTanemonVoxelRig() {
   })
 }
 
+// Palmon desenhada em grade 2x mais fina (voxel 0,036), fiel à folha de
+// referência do anime: corpo verde-pálido amarelado, cabeça redonda grande
+// com olhos verde-escuros enormes e sorriso largo com presinhas, flor de
+// pétalas magenta caídas como chapéu com centro amarelo e gavinha
+// laranja-vermelha enrolada em espiral, braços-folha longos e planos com
+// nervuras terminando em 3 garras (faixa roxa, ponta verde), pernas de
+// raiz com pés espalhados e caudinha de folha nas costas.
 export function createPalmonVoxelRig() {
-  const size = 0.072
-  const green = '#6FA35D'
-  const darkGreen = '#427A59'
-  const pale = '#C3D28B'
-  const petal = '#D96898'
-  const petalLight = '#F8A8C2'
-  const violet = '#805276'
+  const size = 0.036
+  const body = '#C9D67C'
+  const bodyLight = '#DCE89A'
+  const bodyShade = '#A9BC5E'
+  const leafArm = '#B7C96B'
+  const vein = '#8FA84C'
+  const petal = '#D12E7E'
+  const petalLight = '#E85A9E'
+  const petalDark = '#A81E63'
+  const centerYellow = '#F7D038'
+  const stamen = '#F59E0B'
+  const spiral = '#E8501E'
+  const spiralTip = '#C93A12'
+  const eyeDark = '#0B3D24'
+  const eyeGreen = '#146B3E'
+  const eyeBright = '#2E9E63'
+  const white = '#FFFFFF'
+  const mouthDark = '#7A3B4F'
+  const mouthPink = '#F2A7B8'
+  const blush = '#F2A7B8'
+  const clawPurple = '#8B3FA0'
+  const clawGreen = '#3E9B4F'
 
-  const torso = ellipsoid(new VoxelGrid(), [0, 3.65, -0.15], [3.5, 4.2, 2.9], green)
-  ellipsoid(torso, [0, 3.15, 1.9], [2.65, 3.05, 1.57], pale)
-  const head = ellipsoid(new VoxelGrid(), [0, 2.45, 0], [4.55, 4.22, 3.92], green)
-  ellipsoid(head, [0, 0.9, 2.45], [3.23, 2.07, 2.0], '#A6B874')
-  const flower = ellipsoid(new VoxelGrid(), [0, 6.1, -0.15], [2.79, 1.35, 2.51], darkGreen)
-  for (let index = 0; index < 6; index++) {
-    const angle = index * Math.PI / 3 + Math.PI / 6
-    const x = Math.cos(angle)
-    const z = Math.sin(angle)
-    voxelLine(flower, [x * 0.8, 6.88, z * 0.8], [x * 3.64, 8.12, z * 3.85], petal, 1.48)
-    ellipsoid(flower, [x * 4.35, 8.35, z * 4.42], [1.39, 1.12, 1.42], petalLight)
-    flower.set(x * 4.6, 9, z * 4.7, '#FFC3CB')
+  // torso curto e rechonchudo, barriga mais clara
+  const torso = ellipsoid(new VoxelGrid(), [0, 6, 0], [7.4, 7, 6], body)
+  ellipsoid(torso, [0, 4.5, 3.4], [6, 5.5, 3.4], bodyLight)
+  ellipsoid(torso, [0, 0.5, 0], [7.6, 2.6, 5.8], bodyShade)
+  // marquinhas ovais na coluna (vista de costas da folha)
+  for (const y of [3, 6, 9]) {
+    torso.set(0, y, -6, vein)
+    torso.set(0, y + 1, -6, vein)
   }
-  ellipsoid(flower, [0, 7.77, 0], [1.7, 1.06, 1.7], '#A94972')
-  voxelLine(flower, [0, 8.2, 0.1], [0.35, 9.8, 0.75], '#E6A654', 1.03)
-  flower.set(1, 10, 1, '#F8D988').set(0, 10, 0, '#F8D988')
+  // caudinha de folha e espinhos nas costas
+  voxelLine(torso, [0, 2.5, -5], [0, 4.5, -11], leafArm, 1.7)
+  voxelLine(torso, [0, 4.5, -11], [0, 6, -14.5], leafArm, 1.0)
+  torso.set(0, 6, -15, vein)
+  voxelLine(torso, [0, 8, -5.5], [0, 10, -8], bodyShade, 0.9)
+  voxelLine(torso, [0, 11, -5], [0, 12.5, -7], bodyShade, 0.8)
 
-  for (const side of [-1, 1]) {
-    ellipsoid(head, [side * 2.42, 2.95, 3.32], [1.16, 1.53, 0.97], '#433247')
-    head.set(side * 2, 4, 4, '#FCFBEA').set(side * 2, 2, 4, '#A86880')
-    voxelLine(head, [side * 3.13, 1, 3.65], [side * 4.53, 1.85, 1.5], darkGreen, 1.06)
-    head.set(side * 3, 1, 4, pale)
+  // cabeça redonda grande
+  const head = ellipsoid(new VoxelGrid(), [0, 5, 0], [11, 9, 9], body)
+  ellipsoid(head, [0, 1.5, 4.8], [8, 4.5, 4.8], bodyLight)
+  ellipsoid(head, [0, -1.5, 1], [8, 3, 7], bodyShade)
+
+  const frontZ = (x: number, y: number): number => {
+    const main = 9 * Math.sqrt(Math.max(0, 1 - (x / 11) ** 2 - ((y - 5) / 9) ** 2))
+    const muzzle = 4.8 + 4.8 * Math.sqrt(Math.max(0, 1 - (x / 8) ** 2 - ((y - 1.5) / 4.5) ** 2))
+    return Math.round(Math.max(main, muzzle))
   }
 
+  // olhos bem grandes, redondos e brilhantes, com olhar doce
+  for (const side of [-1, 1] as const) {
+    const cx = side * 4.9
+    const cy = 4.9
+    for (let dy = -4; dy <= 4; dy++) {
+      for (let dx = -4; dx <= 4; dx++) {
+        const d = Math.sqrt((dx / 3.6) ** 2 + (dy / 3.9) ** 2)
+        if (d > 1) continue
+        const x = Math.round(cx + dx)
+        const y = Math.round(cy + dy)
+        const color = dy >= 2 ? eyeDark : dy >= -1 ? eyeGreen : eyeBright
+        head.set(x, y, frontZ(x, y), color)
+      }
+    }
+    const px = Math.round(cx)
+    // brilho principal grande (2x2) e brilhozinho inferior
+    for (const [hx, hy] of [[px - side, 6], [px - side * 2, 6], [px - side, 7], [px - side * 2, 7]] as const) {
+      head.set(hx, hy, frontZ(hx, hy), white)
+    }
+    head.set(px + side * 2, 3, frontZ(px + side * 2, 3), white)
+    head.set(px + side, 2, frontZ(px + side, 2), white)
+    // cílios curtinhos no canto externo superior
+    head.set(px + side * 4, 7, frontZ(px + side * 4, 7), eyeDark)
+    head.set(px + side * 4, 8, frontZ(px + side * 4, 8), eyeDark)
+  }
+
+  // bochechas levemente rosadas, discretas sob os olhos
+  for (const side of [-1, 1] as const) {
+    for (const dx of [-1, 0, 1]) {
+      const x = side * 7 + dx
+      head.set(x, 0, frontZ(x, 0), blush)
+    }
+    head.set(side * 7, -1, frontZ(side * 7, -1), blush)
+  }
+
+  // sorrisinho fofo em arco, pequeno e suave, sem dentes
+  const smile: Array<[number, number]> = [
+    [-4, 1], [-3, 0], [-2, -1], [-1, -1], [0, -1],
+    [1, -1], [2, -1], [3, 0], [4, 1],
+  ]
+  for (const [x, y] of smile) {
+    head.set(x, y, frontZ(x, y), mouthDark)
+  }
+  // linguinha rosa discreta sob o centro do sorriso
+  head.set(-1, -2, frontZ(-1, -2), mouthPink)
+  head.set(0, -2, frontZ(0, -2), mouthPink)
+  head.set(1, -2, frontZ(1, -2), mouthPink)
+
+  // flor: pétalas magenta caídas como chapéu ao redor do topo da cabeça
+  const flower = new VoxelGrid()
+  const petalAt = (angle: number, droop: number, length: number) => {
+    const dx = Math.sin(angle)
+    const dz = Math.cos(angle)
+    // cadeia de elipsoides achatados do centro para fora e para baixo
+    const steps: Array<[number, number, number, number]> = [
+      // distância, y, largura, espessura
+      [2.5, 13.2, 3.0, 1.6],
+      [5.5, 13.0, 3.2, 1.5],
+      [8.5, 12.0, 3.2, 1.4],
+      [11, 10.2, 3.4, 1.3],
+      [length, 10.2 - droop, 2.4, 1.1],
+    ]
+    for (const [dist, y, w, t] of steps) {
+      ellipsoid(flower, [dx * dist, y, dz * dist], [Math.abs(dz) * w + 1.2, t, Math.abs(dx) * w + 1.2], petal)
+      ellipsoid(flower, [dx * dist, y - t * 0.8, dz * dist], [Math.abs(dz) * w * 0.85 + 1, t * 0.6, Math.abs(dx) * w * 0.85 + 1], petalDark)
+    }
+    voxelLine(flower, [dx * 3, 14.2, dz * 3], [dx * length, 11 - droop, dz * length], petalLight, 0.55)
+    // ponta clara e ondulada
+    ellipsoid(flower, [dx * (length + 1.4), 9.6 - droop, dz * (length + 1.4)], [1.5, 1.1, 1.5], petalLight)
+  }
+  // pétala frontal apontando para a testa, laterais e traseiras
+  petalAt(0, 3.4, 12)
+  petalAt(1.05, 4.2, 12.5)
+  petalAt(-1.05, 4.2, 12.5)
+  petalAt(2.1, 3.6, 12)
+  petalAt(-2.1, 3.6, 12)
+  petalAt(Math.PI, 2.8, 11.5)
+
+  // centro amarelo em estrela com estames
+  ellipsoid(flower, [0, 12.8, 0], [4.6, 1.7, 4.6], centerYellow)
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4
+    voxelLine(flower, [Math.sin(a) * 2, 13.4, Math.cos(a) * 2], [Math.sin(a) * 5.2, 13.2, Math.cos(a) * 5.2], centerYellow, 0.75)
+  }
+  for (const [x, z] of [[-1.6, 1], [1.6, 1], [0, -1.4], [-1, -0.6], [1, -0.6]] as const) {
+    voxelLine(flower, [x, 13.6, z], [x * 1.5, 15.6, z * 1.5], stamen, 0.65)
+    flower.set(Math.round(x * 1.5), 16, Math.round(z * 1.5), spiral)
+  }
+
+  // gavinha laranja subindo e enrolando em espiral
+  voxelLine(flower, [0, 13.8, -0.5], [0.4, 18, -0.5], centerYellow, 1.15)
+  voxelLine(flower, [0.4, 18, -0.5], [0.8, 20.4, -0.5], stamen, 1.1)
+  const spiralPts: Array<[number, number]> = []
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 14
+    const a = Math.PI * 0.5 + t * Math.PI * 1.85
+    const r = 3.4 - t * 2.0
+    spiralPts.push([0.8 + Math.cos(a) * r + r, 23.2 + Math.sin(a) * r])
+  }
+  for (let i = 0; i < spiralPts.length - 1; i++) {
+    const [x1, y1] = spiralPts[i]
+    const [x2, y2] = spiralPts[i + 1]
+    voxelLine(flower, [x1, y1, -0.5], [x2, y2, -0.5], i > 9 ? spiralTip : spiral, 1.15 - i * 0.035)
+  }
+
+  // braço-folha longo e plano com nervuras, 3 garras na ponta
   const vineArm = (side: number) => {
-    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 1.55, -3.25, 0.3], green, 1.28)
-    voxelLine(grid, [side * 1.55, -3.25, 0.3], [side * 1.9, -5.5, 1.85], darkGreen, 1.22)
+    const grid = new VoxelGrid()
+    // lâmina da folha: larga no meio, afinando nas pontas, levemente curvada
+    for (let i = 0; i <= 17; i++) {
+      const t = i / 17
+      const y = -i
+      const x = side * (Math.sin(t * Math.PI * 0.62) * 3.4)
+      const half = 1.8 + Math.sin(Math.min(1, t * 1.25) * Math.PI) * 3.4
+      const z = Math.sin(t * Math.PI) * 1.1
+      ellipsoid(grid, [x, y, z], [half, 1.5, 1.15], leafArm)
+    }
+    // nervura central e nervuras laterais na frente da folha
+    for (let i = 1; i <= 16; i++) {
+      const t = i / 17
+      const x = side * (Math.sin(t * Math.PI * 0.62) * 3.4)
+      const z = Math.sin(t * Math.PI) * 1.1 + 1.15
+      grid.set(Math.round(x), -i, Math.round(z), vein)
+      if (i % 3 === 0) {
+        voxelLine(grid, [x, -i, z], [x + side * 2.6, -i - 1.6, z - 0.5], vein, 0.42)
+        voxelLine(grid, [x, -i, z], [x - side * 2.6, -i - 1.6, z - 0.5], vein, 0.42)
+      }
+    }
+    // 3 garras longas: faixa roxa na base, ponta verde afiada
+    const tipX = side * 3.3
     for (const finger of [-1, 0, 1]) {
-      voxelLine(grid, [side * 1.9 + finger, -5.1, 1.65], [side * 2.05 + finger * 1.44, -7.55, 3.7 - Math.abs(finger)], violet, 1.02)
-      grid.set(side * 2.05 + finger * 1.44, -8, 3.75 - Math.abs(finger), '#AD758F')
+      const fx = tipX + finger * 2.9
+      voxelLine(grid, [tipX + finger * 1.8, -15.5, 0.5], [fx, -17.8, 1.1], clawPurple, 1.35)
+      voxelLine(grid, [fx, -17.8, 1.1], [fx + finger * 0.7, -19.2, 1.9], clawGreen, 0.9)
+      grid.set(Math.round(fx + finger * 0.8), -19.9, 2, clawGreen)
     }
     return grid
   }
+
+  // perna de raiz com pé espalhado
   const rootFoot = (side: number) => {
-    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 0.6, -5.1, 0.2], darkGreen, 1.35)
-    ellipsoid(grid, [side * 0.63, -5.15, 1.15], [1.86, 1.33, 2.05], green)
-    for (const toe of [-1, 0, 1]) voxelLine(grid, [toe, -5, 1.67], [toe * 2, -6, 4 - Math.abs(toe)], pale)
+    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 0.8, -7, 0.2], body, 2.5)
+    ellipsoid(grid, [side * 0.9, -8.5, 0.8], [3.4, 2.2, 3.8], body)
+    ellipsoid(grid, [side * 0.9, -9.3, 1.6], [3.6, 1.4, 4], bodyShade)
+    for (const toe of [-1.6, -0.55, 0.55, 1.6]) {
+      voxelLine(grid, [side * 0.9 + toe * 1.4, -9.6, 3.6], [side * 0.9 + toe * 2.1, -10.4, 7.6 - Math.abs(toe)], body)
+      grid.set(Math.round(side * 0.9 + toe * 2.1), -10.3, Math.round(8 - Math.abs(toe)), bodyShade)
+    }
+    voxelLine(grid, [side * 0.9, -9.6, -2.4], [side * 1.2, -10.4, -5.4], body)
     return grid
   }
 
   return createVoxelBipedRig(
-    (body, add) => {
-      const t = add(body, [0, 6.5, 0], torso)
-      const h = add(t, [0, 7.15, 0.4], head)
+    (bodyGroup, add) => {
+      const t = add(bodyGroup, [0, 10.5, 0], torso)
+      const h = add(t, [0, 12.5, 0.6], head)
       named(add(h, [0, 0, 0], flower), 'hibiscus')
-      const jaw = add(h, [0, -0.2, 2.65], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, pale).set(0, 0, 2, '#A95876'))
+      const jaw = add(
+        h,
+        [0, -0.6, 5.4],
+        ellipsoid(new VoxelGrid(), [0, -0.4, 1.6], [4.4, 1.7, 2.6], bodyLight).box(-1, 0, 2, 1, 0, 3, mouthPink)
+      )
       return {
         torso: t,
         head: h,
         jaw,
         arms: [
-          named(add(t, [3.0, 5.45, 0.2], vineArm(1)), 'vine-claws'),
-          named(add(t, [-3.0, 5.45, 0.2], vineArm(-1)), 'vine-claws'),
+          named(add(t, [8, 10, 0.4], vineArm(1)), 'vine-claws'),
+          named(add(t, [-8, 10, 0.4], vineArm(-1)), 'vine-claws'),
         ],
-        legs: [add(body, [1.95, 6.5, 0], rootFoot(1)), add(body, [-1.95, 6.5, 0], rootFoot(-1))],
+        legs: [add(bodyGroup, [4.2, 10.5, 0], rootFoot(1)), add(bodyGroup, [-4.2, 10.5, 0], rootFoot(-1))],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.5, 7.8],
-      chest: [0, 9.8, 9.0],
-      grip: [0, 3.2, 8.0],
+      propScale: 2,
+      mouth: [0, 1, 9.5],
+      chest: [0, 16.5, 7.5],
+      grip: [0, 6, 13],
       special: createVoxelBipedProjectile({
         grid: new VoxelGrid()
           .box(-2, 0, -1, 2, 0, 2, '#4ADE80')
           .box(0, -2, -1, 0, 2, 2, '#22C55E')
           .set(-2, 1, 2, '#A855F7')
           .set(2, -1, 2, '#A855F7'),
-        size,
+        size: size * 2,
         colors: ['#DCFCE7', '#4ADE80', '#9333EA'],
         joint: 'hand',
         origins: [[0, -0.35, 0.35]],
