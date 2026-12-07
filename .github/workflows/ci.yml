@@ -92,6 +92,71 @@ jobs:
           path: ${{ runner.temp }}/lira-ci-tree.txt
           if-no-files-found: error
 
+  test-e2e-single:
+    name: System E2E Tests (single user)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Install dependencies
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      # Single-user E2E flows (profile, settings, Digimon store, space, persistence).
+      - name: Run single-user system E2E tests
+        run: xvfb-run -a npm run test:e2e:single
+
+      - name: Upload single-user E2E failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-single-diagnostics
+          path: .scratch/e2e-single
+          if-no-files-found: ignore
+
+  test-e2e-two-users:
+    name: System E2E Tests (two users)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Install dependencies
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      # Two-user E2E flows (room lobby, P2P data/media, editor, whiteboard, persistence) on loopback WebRTC.
+      - name: Run two-user system E2E tests
+        run: xvfb-run -a npx cross-env LIRA_RUN_SYSTEM_E2E=1 node --test --test-force-exit scripts/system.e2e.test.mjs
+
+      - name: Upload two-user E2E failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-two-users-diagnostics
+          path: .scratch/e2e-system
+          if-no-files-found: ignore
+
   test-installer-windows:
     name: Windows Installer Tests
     runs-on: windows-latest

@@ -1,13 +1,18 @@
 # Testes E2E do Lira
 
+## Suítes disponíveis
+
+Com as dependências do projeto instaladas:
+
+- `npm run test:e2e`: executa em sequência (`--test-concurrency=1`) a suíte de um usuário (`scripts/system-single.e2e.test.mjs`) e a suíte de dois usuários (`scripts/system.e2e.test.mjs`).
+- `npm run test:e2e:single`: executa apenas a suíte de um usuário (perfil, avatar, configurações persistidas em `app-system-settings.json`, Digimons, criação de espaço solo e recarregamento).
+- `npm run test:e2e:visible`: executa `npm run test:e2e` com janelas visíveis (`LIRA_E2E_HEADED=1`).
+
+A execução combinada (`npm run test:e2e`) também faz parte de `npm run test:all` / `npm run teste:all`.
+
 ## Percurso com dois usuários
 
-Com as dependências do projeto instaladas, execute `npm run test:e2e`. A suíte
-usa o Electron instalado pelo projeto e prepara o processo principal e o preload
-do Lira ao iniciar. Não é necessário abrir manualmente o aplicativo nem usar
-microfone, câmera e tela reais.
-
-A suíte também faz parte de `npm run test:all` / `npm run teste:all`.
+A suíte de dois usuários (`scripts/system.e2e.test.mjs`) usa o Electron instalado pelo projeto e prepara o processo principal e o preload do Lira ao iniciar. Não é necessário abrir manualmente o aplicativo nem usar microfone, câmera e tela reais.
 
 Por padrão, a execução não abre janelas. Para acompanhar as duas sessões na tela,
 execute `npm run test:e2e:visible`. Esse atalho ativa a flag de ambiente
@@ -62,10 +67,22 @@ Nenhum desses resultados depende de capturar dispositivos pessoais.
 
 ## Relatórios e diagnóstico
 
-Os resultados ficam em `.scratch/e2e-system/`:
+Por padrão, cada suíte grava seus resultados em uma pasta separada:
+
+- Suíte de um usuário (`npm run test:e2e:single`): `.scratch/e2e-single/`
+- Suíte de dois usuários (`scripts/system.e2e.test.mjs`): `.scratch/e2e-system/`
+
+Quando `LIRA_E2E_OUTPUT` está definido (por exemplo, `LIRA_E2E_OUTPUT=.scratch/meu-e2e npm run test:e2e`), cada suíte grava em um subdiretório próprio dentro do caminho informado:
+
+- Suíte de um usuário: `<LIRA_E2E_OUTPUT>/single/`
+- Suíte de dois usuários: `<LIRA_E2E_OUTPUT>/system/`
+
+Assim, os relatórios, traces e capturas de falha de ambas as suítes são preservados na execução combinada (`npm run test:e2e`), inclusive quando a primeira suíte falha.
+
+Em cada pasta de saída ficam:
 
 - `report.json`: versão do Electron, processos, perfis e resultado das etapas; a execução para na primeira falha.
-- `trace-0.zip` e `trace-1.zip`: ações, DOM e fontes dos dois perfis.
+- `trace-0.zip` e `trace-1.zip`: ações, DOM e fontes dos perfis iniciados.
 - `failure-0.png`, `failure-1.png` e `diagnostics-*.json`: contexto da falha.
 - `microphone.wav`: entrada sintética reproduzível.
 
@@ -73,8 +90,10 @@ Os resultados ficam em `.scratch/e2e-system/`:
 RNNoise não é contabilizado como processamento ativo do DeepFilterNet. O teste
 exige que a interface informe a troca e que a chamada continue recebendo áudio.
 
-Para inspecionar: `npx playwright show-trace .scratch/e2e-system/trace-0.zip`.
-Defina `LIRA_E2E_OUTPUT` para outro diretório de relatórios.
+Para inspecionar os traces:
+
+- `npx playwright show-trace .scratch/e2e-single/trace-0.zip`
+- `npx playwright show-trace .scratch/e2e-system/trace-0.zip`
 
 ## Verificações complementares
 

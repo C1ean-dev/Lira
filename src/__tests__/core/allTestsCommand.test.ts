@@ -29,6 +29,9 @@ describe('complete local test command', () => {
     }
     expect(scripts['test:migration']).toBe('python scripts/test_migrate_individual_library.py')
     expect(scripts['test:core:browser']).toContain('scripts/chat-scroll.browser.test.mjs')
+    expect(scripts['test:e2e']).toContain('scripts/system-single.e2e.test.mjs')
+    expect(scripts['test:e2e:single']).toContain('LIRA_RUN_SYSTEM_E2E=1')
+    expect(scripts['test:e2e:single']).toContain('scripts/system-single.e2e.test.mjs')
   })
 
   it('keeps transcription tests independent of previous application builds', () => {
