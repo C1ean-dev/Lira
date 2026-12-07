@@ -5,9 +5,16 @@ import { resolveE2eOutput } from '../../../scripts/e2e/local-system.mjs'
 
 describe('system E2E output directory isolation', () => {
   it('uses distinct default directories for single-user and two-user suites', () => {
-    expect(resolveE2eOutput('single', '')).toBe(path.resolve('.scratch/e2e-single'))
-    expect(resolveE2eOutput('system', '')).toBe(path.resolve('.scratch/e2e-system'))
-    expect(resolveE2eOutput(undefined, undefined)).toBe(path.resolve('.scratch/e2e-system'))
+    const previous = process.env.LIRA_E2E_OUTPUT
+    delete process.env.LIRA_E2E_OUTPUT
+    try {
+      expect(resolveE2eOutput('single', '')).toBe(path.resolve('.scratch/e2e-single'))
+      expect(resolveE2eOutput('system', '')).toBe(path.resolve('.scratch/e2e-system'))
+      expect(resolveE2eOutput(undefined, undefined)).toBe(path.resolve('.scratch/e2e-system'))
+    } finally {
+      if (previous === undefined) delete process.env.LIRA_E2E_OUTPUT
+      else process.env.LIRA_E2E_OUTPUT = previous
+    }
   })
 
   it('places each suite in its own subdirectory when LIRA_E2E_OUTPUT is set', () => {
@@ -18,6 +25,16 @@ describe('system E2E output directory isolation', () => {
     expect(singleDir).toBe(path.resolve(customRoot, 'single'))
     expect(systemDir).toBe(path.resolve(customRoot, 'system'))
     expect(singleDir).not.toBe(systemDir)
+
+    const previous = process.env.LIRA_E2E_OUTPUT
+    process.env.LIRA_E2E_OUTPUT = customRoot
+    try {
+      expect(resolveE2eOutput('single')).toBe(path.resolve(customRoot, 'single'))
+      expect(resolveE2eOutput('system')).toBe(path.resolve(customRoot, 'system'))
+    } finally {
+      if (previous === undefined) delete process.env.LIRA_E2E_OUTPUT
+      else process.env.LIRA_E2E_OUTPUT = previous
+    }
   })
 
   it('keeps both E2E suites isolated without mutating LIRA_E2E_OUTPUT', () => {
