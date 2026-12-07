@@ -600,7 +600,10 @@ function feedDigimonWithItem(
   tamer.lastCareAt = now
   adjustStress(digimon, effect.stressDelta)
   adjustBond(digimon, effect.bondDelta)
-  applyEmotionDelta(digimon, { [effect.emotion]: effect.emotionGain })
+  applyEmotionDelta(digimon, {
+    [effect.emotion]: effect.emotionGain,
+    [effect.oppositeEmotion]: -effect.emotionLoss,
+  })
 
   const statCap = getStatTrainingCap(digimon, effect.stat)
   const currentStat = digimon.trainedStats[effect.stat] ?? 0
@@ -617,7 +620,7 @@ function feedDigimonWithItem(
   return (
     `Você alimentou **${species.name}** com **${foodItem.name}**! ` +
     `Estresse **${digimon.stress}/100**, Vínculo **${digimon.bond}/100** ` +
-    `(${EMOTION_META[effect.emotion].label} +${effect.emotionGain}${statNote}).`
+    `(${EMOTION_META[effect.emotion].label} +${effect.emotionGain}, ${EMOTION_META[effect.oppositeEmotion].label} -${effect.emotionLoss}${statNote}).`
   )
 }
 
@@ -784,7 +787,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               {
                 name: 'Cuidado, Treino & Dark Digivolution',
                 value:
-                  'Use `/care` (cooldown 5 min): `alimentar` usa comidas dos 4 elementos compradas na `/shop`, `descansar` reduz -20 Estresse (mas trava o Digimon por 5 min) e `carinho` aumenta +10 Vínculo. `/train <stat>` consome **1 carga** (ganha +1 por nível), não dá XP, respeita o teto `valor_base + ABI × 2` e gera **+8 da emoção do atributo** (HP Luz, ATK/SPA Fúria, DEF/SPD Harmonia, SPE Sombra) e **+30 Estresse**. Treinar com Estresse ≥ 70 (ou ficar 3 min em chamada com Estresse ≥ 80) gera **Erros de Cuidado** e abre **Dark Digivolution**.',
+                  'Use `/care` (cooldown 5 min): `alimentar` usa comidas dos 4 elementos compradas na `/shop` (cada uma dá +10 da sua emoção e -10 da oposta: Luz↔Sombra, Fúria↔Harmonia), `descansar` reduz -20 Estresse (mas trava o Digimon por 5 min) e `carinho` aumenta +10 Vínculo. `/train <stat>` consome **1 carga** (ganha +1 por nível), não dá XP, respeita o teto `valor_base + ABI × 2` e gera **+8 da emoção do atributo** (HP Luz, ATK/SPA Fúria, DEF/SPD Harmonia, SPE Sombra) e **+30 Estresse**. Treinar com Estresse ≥ 70 (ou ficar 3 min em chamada com Estresse ≥ 80) gera **Erros de Cuidado** e abre **Dark Digivolution**.',
                 inline: false,
               },
               {

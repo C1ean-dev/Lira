@@ -45,6 +45,9 @@ export const TRAINING_EMOTION_GAIN = 8
 export interface FoodItemEffect {
   emotion: DigimonEmotion
   emotionGain: number
+  /** Emoção oposta que a comida reduz (ganha uma, perde a outra). */
+  oppositeEmotion: DigimonEmotion
+  emotionLoss: number
   stat: DigimonStatKey
   statGain: number
   stressDelta: number
@@ -180,8 +183,8 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['fruta solar', 'comida luz', 'luz', 'light', 'solar'],
     price: 30,
     kind: 'food',
-    description: 'Comida de Luz: -15 Estresse, +5 Vínculo, +10 Luz e +1 SPA.',
-    foodEffect: { emotion: 'light', emotionGain: 10, stat: 'spa', statGain: 1, stressDelta: -15, bondDelta: 5 },
+    description: 'Comida de Luz: -15 Estresse, +5 Vínculo, +10 Luz, -10 Sombra e +1 SPA.',
+    foodEffect: { emotion: 'light', emotionGain: 10, oppositeEmotion: 'shadow', emotionLoss: 10, stat: 'spa', statGain: 1, stressDelta: -15, bondDelta: 5 },
   },
   {
     id: 'food_fury',
@@ -189,8 +192,8 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['carne rubra', 'comida furia', 'furia', 'fury', 'carne'],
     price: 30,
     kind: 'food',
-    description: 'Comida de Fúria: -15 Estresse, +5 Vínculo, +10 Fúria e +1 ATK.',
-    foodEffect: { emotion: 'fury', emotionGain: 10, stat: 'atk', statGain: 1, stressDelta: -15, bondDelta: 5 },
+    description: 'Comida de Fúria: -15 Estresse, +5 Vínculo, +10 Fúria, -10 Harmonia e +1 ATK.',
+    foodEffect: { emotion: 'fury', emotionGain: 10, oppositeEmotion: 'harmony', emotionLoss: 10, stat: 'atk', statGain: 1, stressDelta: -15, bondDelta: 5 },
   },
   {
     id: 'food_harmony',
@@ -198,8 +201,8 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['bolinho harmonico', 'comida harmonia', 'harmonia', 'harmony', 'bolinho'],
     price: 30,
     kind: 'food',
-    description: 'Comida de Harmonia: -15 Estresse, +5 Vínculo, +10 Harmonia e +1 HP.',
-    foodEffect: { emotion: 'harmony', emotionGain: 10, stat: 'hp', statGain: 1, stressDelta: -15, bondDelta: 5 },
+    description: 'Comida de Harmonia: -15 Estresse, +5 Vínculo, +10 Harmonia, -10 Fúria e +1 HP.',
+    foodEffect: { emotion: 'harmony', emotionGain: 10, oppositeEmotion: 'fury', emotionLoss: 10, stat: 'hp', statGain: 1, stressDelta: -15, bondDelta: 5 },
   },
   {
     id: 'food_shadow',
@@ -207,8 +210,8 @@ export const DIGIBOT_SHOP_ITEMS: readonly DigibotShopItem[] = [
     aliases: ['cogumelo sombrio', 'comida sombra', 'sombra', 'shadow', 'cogumelo'],
     price: 30,
     kind: 'food',
-    description: 'Comida de Sombra: -15 Estresse, +5 Vínculo, +10 Sombra e +1 SPE.',
-    foodEffect: { emotion: 'shadow', emotionGain: 10, stat: 'spe', statGain: 1, stressDelta: -15, bondDelta: 5 },
+    description: 'Comida de Sombra: -15 Estresse, +5 Vínculo, +10 Sombra, -10 Luz e +1 SPE.',
+    foodEffect: { emotion: 'shadow', emotionGain: 10, oppositeEmotion: 'light', emotionLoss: 10, stat: 'spe', statGain: 1, stressDelta: -15, bondDelta: 5 },
   },
   {
     id: 'capture_net',

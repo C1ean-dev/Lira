@@ -289,9 +289,12 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
     for (const item of catalysts) {
       expect(item.description).not.toMatch(/\+\d+\s*(Luz|Fúria|Harmonia|Sombra)/)
     }
-    // Comidas continuam sendo a fonte de emoção da loja
+    // Comidas continuam sendo a fonte de emoção da loja: ganha uma, perde a oposta
+    const opposite = { light: 'shadow', shadow: 'light', fury: 'harmony', harmony: 'fury' } as const
     for (const food of DIGIBOT_SHOP_ITEMS.filter((item) => item.kind === 'food')) {
       expect(food.foodEffect?.emotionGain).toBe(10)
+      expect(food.foodEffect?.emotionLoss).toBe(10)
+      expect(food.foodEffect?.oppositeEmotion).toBe(opposite[food.foodEffect!.emotion])
     }
 
     resetDigibotProfileState('u-cat')

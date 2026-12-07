@@ -989,8 +989,9 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                           onClick={() => runCommand(`/care alimentar ${food.id}`, 'care')}
                           className="px-2 py-1 rounded-md border border-lira-quiet bg-lira-surface/80 hover:border-lira-online text-[10px] font-semibold text-lira-ink disabled:opacity-40 transition-colors"
                         >
-                          {food.name} (x{qty}) • +{effect.emotionGain} {EMOTION_META[effect.emotion].label} • +
-                          {effect.statGain} {STAT_LABELS[effect.stat]}
+                          {food.name} (x{qty}) • +{effect.emotionGain} {EMOTION_META[effect.emotion].label} • -
+                          {effect.emotionLoss} {EMOTION_META[effect.oppositeEmotion].label} • +{effect.statGain}{' '}
+                          {STAT_LABELS[effect.stat]}
                         </button>
                       )
                     })}
