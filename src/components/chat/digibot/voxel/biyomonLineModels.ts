@@ -6,43 +6,182 @@ import { ellipsoid, named, sweptWing, voxelLine } from './voxelSculpt'
 
 type EnergyColors = readonly [core: string, mid: string, edge: string]
 
-export function createYokomonVoxelRig() {
-  const pink = '#E88DB8'
-  const light = '#F8BCD9'
-  const shade = '#BF6799'
-  const petal = '#6AABDF'
-  const body = ellipsoid(new VoxelGrid(), [0, 3.8, 0], [4.55, 3.9, 4.1], pink)
-  ellipsoid(body, [0, 2.6, 2.25], [3.62, 2.38, 2.25], light)
-  ellipsoid(body, [0, 7.3, -0.3], [2.8, 1.12, 2.45], '#77A36D')
+// Yokomon desenhado em grade 2x mais fina (voxel 0,0625), fiel à folha de
+// referência oficial do Adventure (frente/lado/costas + detalhe do olho):
+// bulbo rosa-pálido afunilando no caule, flor azul de pétalas caídas como
+// chapéu com estrelas amarelas, gavinha laranja enrolada e estames amarelos
+// no centro, olhos verdes grandes com cílios pontudos e 8 raizinhas na base.
+const YOKOMON = {
+  body: '#F7B8D4',
+  bodyLight: '#FBD9E8',
+  bodyShade: '#EE9CC2',
+  root: '#F2A3C6',
+  petal: '#3355C8',
+  petalLight: '#5B83E8',
+  petalDeep: '#24408C',
+  star: '#F7E08A',
+  stamen: '#F2C230',
+  curl: '#F06414',
+  curlTip: '#D63A12',
+  eyeDark: '#1E9E4A',
+  eye: '#35C759',
+  eyeLight: '#8FE8A0',
+  pupil: '#10240F',
+  outline: '#1E3A24',
+  white: '#FFFFFF',
+  mouth: '#A63A5E',
+  tongue: '#F06A8A',
+} as const
 
+/** z da superfície frontal do bulbo em (x, y). */
+function yokomonFrontZ(x: number, y: number): number {
+  const main = 8.5 * Math.sqrt(Math.max(0, 1 - (x / 9.5) ** 2 - ((y - 8) / 8) ** 2))
+  const cheek = 3 + 5.5 * Math.sqrt(Math.max(0, 1 - (x / 7.5) ** 2 - ((y - 6.5) / 5.5) ** 2))
+  return Math.round(Math.max(main, cheek))
+}
+
+function buildYokomonBody(): VoxelGrid {
+  const g = new VoxelGrid()
+  // Bulbo redondo e macio, afunilando para o caule no topo (silhueta da folha)
+  ellipsoid(g, [0, 8, 0], [9.5, 8, 8.5], YOKOMON.body)
+  ellipsoid(g, [0, 6.5, 3], [7.5, 5.5, 5.5], YOKOMON.bodyLight)
+  ellipsoid(g, [0, 2.5, 0], [8, 2.8, 7], YOKOMON.bodyShade)
+  ellipsoid(g, [0, 14.5, 0], [5, 3.5, 4.5], YOKOMON.body)
+  ellipsoid(g, [0, 17, 0], [2.6, 2.6, 2.4], YOKOMON.bodyShade)
+
+  // 8 raizinhas ao redor da base (anotação da folha); as duas da frente
+  // são mais longas e levantam a ponta, como bracinhos.
   for (let index = 0; index < 8; index++) {
-    const angle = index * Math.PI / 4
-    const x = Math.cos(angle)
-    const z = Math.sin(angle)
-    const reaches = index % 2 === 0 ? 6.1 : 5.55
-    voxelLine(body, [x * 2, 1.2, z * 2], [x * 4.2, 1, z * 4.2], shade, 1.05)
-    voxelLine(body, [x * 4.2, 1, z * 4.2], [x * reaches, 0.4, z * reaches], pink)
-    body.set(x * reaches, 0, z * reaches, light)
-
-    const tip = index % 2 === 0 ? 4.2 : 3.55
-    voxelLine(body, [x * 1.1, 8.0, z * 1.1 - 0.3], [x * 3, 9.35, z * 3 - 0.3], '#597EB7', 1.18)
-    voxelLine(body, [x * 2.35, 8.75, z * 2.35 - 0.3], [x * tip, 10.25, z * tip - 0.3], petal, 1.08)
-    body.set(x * tip, 10.75, z * tip - 0.3, '#B8DFF0')
+    const angle = (index + 0.5) * Math.PI / 4
+    const dx = Math.sin(angle)
+    const dz = Math.cos(angle)
+    const arm = dz > 0.6
+    const reach = arm ? 9.6 : 8.4
+    voxelLine(g, [dx * 5, 2, dz * 4.6], [dx * 7.4, 0.9, dz * 6.9], YOKOMON.root, 1.15)
+    voxelLine(g, [dx * 7.4, 0.9, dz * 6.9], [dx * reach, arm ? 1.6 : 0.4, dz * reach * 0.93], YOKOMON.body, 0.8)
+    g.set(Math.round(dx * reach), arm ? 2 : 0, Math.round(dz * reach * 0.93), YOKOMON.bodyLight)
   }
-  ellipsoid(body, [0, 8.65, -0.2], [1.65, 0.85, 1.65], '#F3D583')
-  body.set(0, 9, 0, '#FFEEAD')
 
-  for (const side of [-1, 1]) {
-    ellipsoid(body, [side * 2.1, 4.15, 3.9], [1.04, 1.55, 0.98], '#473255')
-    body.set(side * 2, 3, 5, '#6CA6D8').set(side * 2, 4, 5, '#473255')
-      .set(side * 2, 5, 4, '#FFF5FC').set(side * 3, 2, 4, '#DE75A5')
+  // Flor: 6 pétalas azuis caídas como chapéu, pontas apontando para baixo,
+  // estrela amarela perto da base de cada pétala (vistas da folha).
+  for (let petalIndex = 0; petalIndex < 6; petalIndex++) {
+    const angle = (petalIndex + 0.5) * Math.PI / 3
+    const dx = Math.sin(angle)
+    const dz = Math.cos(angle)
+    const px = Math.cos(angle)
+    const pz = -Math.sin(angle)
+    for (let step = 0; step <= 24; step++) {
+      const t = step / 24
+      const r = 1.2 + 12.2 * t
+      const y = 19.6 - 1.2 * t - 4.6 * t * t
+      const halfWidth = 4.3 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.95)) ** 0.8 * (1 - t * 0.38)
+      for (let o = -halfWidth; o <= halfWidth; o += 0.5) {
+        const x = Math.round(dx * r + px * o)
+        const z = Math.round(dz * r + pz * o)
+        const edge = Math.abs(o) > halfWidth - 0.6
+        const top = t < 0.3 && Math.abs(o) < 1.1
+          ? YOKOMON.star
+          : edge || t > 0.82
+            ? YOKOMON.petalLight
+            : YOKOMON.petal
+        g.set(x, Math.round(y), z, top)
+        g.set(x, Math.round(y) - 1, z, YOKOMON.petalDeep)
+      }
+    }
   }
-  body.box(-1, 2, 4, 1, 2, 4, '#813754')
-  const jaw = new VoxelGrid().box(-1, 0, 1, 1, 0, 2, '#9C466B').set(0, 0, 2, '#E994B4')
+  ellipsoid(g, [0, 19.6, 0], [3.1, 1.7, 3.1], YOKOMON.petalDeep)
 
+  // Estames amarelos enrolados ao redor do centro
+  for (let index = 0; index < 5; index++) {
+    const angle = (index + 0.5) * Math.PI * 2 / 5
+    const dx = Math.sin(angle)
+    const dz = Math.cos(angle)
+    const points: Array<[number, number, number]> = [
+      [dx * 0.8, 20.2, dz * 0.8],
+      [dx * 2.2, 21.8, dz * 2.2],
+      [dx * 4.2, 22.6, dz * 4.2],
+      [dx * 5.8, 22.2, dz * 5.8],
+      [dx * 6.5, 21.2, dz * 6.5],
+      [dx * 6.2, 20.3, dz * 6.2],
+      [dx * 5.4, 20.1, dz * 5.4],
+    ]
+    for (let i = 0; i < points.length - 1; i++) {
+      voxelLine(g, points[i], points[i + 1], YOKOMON.stamen, 0.5)
+    }
+  }
+
+  // Gavinha laranja central subindo e enrolando em espiral (marca do Yokomon)
+  const curlPath: Array<[number, number, number]> = [
+    [0, 19.8, 0],
+    [0.2, 21.8, 0],
+    [0.7, 23.8, 0],
+    [1.6, 25.4, 0],
+  ]
+  for (let step = 1; step <= 20; step++) {
+    const t = step / 20
+    const a = -Math.PI / 2 + t * Math.PI * 1.85
+    const radius = 2.6 - 1.9 * t
+    curlPath.push([1.6 + Math.cos(a) * radius + 0.4, 25.4 + 2.6 + Math.sin(a) * radius, 0])
+  }
+  for (let i = 0; i < curlPath.length - 1; i++) {
+    const t = i / (curlPath.length - 1)
+    voxelLine(g, curlPath[i], curlPath[i + 1], t > 0.75 ? YOKOMON.curlTip : YOKOMON.curl, 0.85 - 0.35 * t)
+  }
+
+  // Olhos verdes grandes com gradiente, pupila, brilho e cílios pontudos
+  // em cima e embaixo (detalhe do olho na folha).
+  for (const side of [-1, 1] as const) {
+    const cx = side * 4.4
+    for (let y = 6; y <= 11; y++) {
+      for (let x = Math.round(cx - 3); x <= Math.round(cx + 3); x++) {
+        if (((x - cx) / 2.7) ** 2 + ((y - 8.3) / 2.7) ** 2 <= 1) {
+          const edge = ((x - cx) / 2.7) ** 2 + ((y - 8.3) / 2.7) ** 2 > 0.72
+          const color = edge
+            ? YOKOMON.outline
+            : y >= 10
+              ? YOKOMON.eyeDark
+              : y >= 7
+                ? YOKOMON.eye
+                : YOKOMON.eyeLight
+          g.set(x, y, yokomonFrontZ(x, y), color)
+          g.set(x, y, yokomonFrontZ(x, y) - 1, color)
+        }
+      }
+    }
+    const px = Math.round(cx)
+    for (const y of [7, 8, 9]) { g.set(px, y, yokomonFrontZ(px, y), YOKOMON.pupil); g.set(px - side, y, yokomonFrontZ(px - side, y), YOKOMON.pupil) }
+    g.set(px - side, 10, yokomonFrontZ(px - side, 10), YOKOMON.white)
+    g.set(px - side * 2, 9, yokomonFrontZ(px - side * 2, 9), YOKOMON.white)
+    g.set(px + side, 6, yokomonFrontZ(px + side, 6), YOKOMON.white)
+    // cílios pontudos: um para cima, um para baixo, no centro do olho
+    g.set(px, 11, yokomonFrontZ(px, 11), YOKOMON.outline)
+    g.set(px, 12, yokomonFrontZ(px, 12), YOKOMON.outline)
+    g.set(px, 5, yokomonFrontZ(px, 5), YOKOMON.outline)
+  }
+
+  // Boquinha pequena em sorriso
+  for (const [x, y] of [[-2, 5], [-1, 4], [0, 4], [1, 4], [2, 5]] as const) {
+    g.set(x, y, yokomonFrontZ(x, y), YOKOMON.mouth)
+  }
+
+  return g
+}
+
+function buildYokomonLowerJaw(): VoxelGrid {
+  const g = new VoxelGrid()
+  // Queixo arredondado sob a boca (coordenadas 2x; âncora do rig inalterada)
+  ellipsoid(g, [0, -2, 0.5], [4.5, 1.8, 3], YOKOMON.body)
+  ellipsoid(g, [0, -3, 0.8], [3.2, 1.1, 2.4], YOKOMON.bodyShade)
+  g.box(-2, 0, -1, 2, 0, 1, YOKOMON.tongue)
+  return g
+}
+
+export function createYokomonVoxelRig() {
   return createRoundVoxelRig({
-    body,
-    jaw,
+    body: buildYokomonBody(),
+    jaw: buildYokomonLowerJaw(),
+    voxelSize: 0.0625,
+    groundLift: -0.03125,
     bubbleColors: ['#FFFFFF', '#FBCFE8', '#EC4899'],
     bubbleTravel: 7.5,
   })
