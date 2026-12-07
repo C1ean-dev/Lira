@@ -14,6 +14,7 @@ vi.mock('../../services/friendsPresenceService', () => ({
 }))
 
 import { reconcileAccount, type AccountData, type AccountItem, type AccountRepository, type Checkpoints } from '../../services/accountSync/reconcile'
+import { DEFAULT_ACCOUNT_SYNC_URL, PROXY_ACCOUNT_KEY, resolveAccountSyncConfig } from '../../services/accountSync/config'
 import { localAccountData, watchAccountData } from '../../services/accountSync/localData'
 import { restoreAccountProfile, useGameStore } from '../../store/useGameStore'
 import { useSavedSpacesStore } from '../../store/useSavedSpacesStore'
@@ -159,6 +160,58 @@ describe('account synchronization', () => {
     })
     await expect(device.sync(() => current)).resolves.toBe(false)
     expect(device.items.has('profile')).toBe(false)
+  })
+})
+
+describe('resolveAccountSyncConfig', () => {
+  it('defaults to the hosted lira-signaling /account proxy with no Supabase keys in client', () => {
+    expect(DEFAULT_ACCOUNT_SYNC_URL).toBe('https://p01--lira--tj9yvq5j5cgs.code.run/account')
+    expect(resolveAccountSyncConfig({})).toEqual({
+      url: 'https://p01--lira--tj9yvq5j5cgs.code.run/account',
+      key: PROXY_ACCOUNT_KEY,
+      mode: 'proxy',
+    })
+  })
+
+  it('supports custom proxy URLs, local http endpoints, and explicit opt-out', () => {
+    expect(resolveAccountSyncConfig({ VITE_ACCOUNT_SYNC_URL: 'https://custom.example/account/' })).toEqual({
+      url: 'https://custom.example/account',
+      key: PROXY_ACCOUNT_KEY,
+      mode: 'proxy',
+    })
+    expect(resolveAccountSyncConfig({ VITE_ACCOUNT_SYNC_URL: 'http://127.0.0.1:9000/account' })).toEqual({
+      url: 'http://127.0.0.1:9000/account',
+      key: PROXY_ACCOUNT_KEY,
+      mode: 'proxy',
+    })
+    expect(resolveAccountSyncConfig({ VITE_ACCOUNT_SYNC_URL: 'http://remote.example/account' })).toBeUndefined()
+    expect(resolveAccountSyncConfig({ VITE_ACCOUNT_SYNC_URL: 'https://user:pass@example.com/account' })).toBeUndefined()
+    expect(resolveAccountSyncConfig({ VITE_ACCOUNT_SYNC_URL: 'off' })).toBeUndefined()
+    expect(resolveAccountSyncConfig({ VITE_ACCOUNT_SYNC_URL: 'disabled' })).toBeUndefined()
+  })
+
+  it('uses direct Supabase mode only when a valid publishable key is configured, never a secret key', () => {
+    expect(
+      resolveAccountSyncConfig({
+        VITE_SUPABASE_URL: 'https://demo.supabase.co/extra',
+        VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_123',
+      }),
+    ).toEqual({
+      url: 'https://demo.supabase.co',
+      key: 'sb_publishable_123',
+      mode: 'direct',
+    })
+
+    expect(
+      resolveAccountSyncConfig({
+        VITE_SUPABASE_URL: 'https://demo.supabase.co',
+        VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_secret_nope',
+      }),
+    ).toEqual({
+      url: DEFAULT_ACCOUNT_SYNC_URL,
+      key: PROXY_ACCOUNT_KEY,
+      mode: 'proxy',
+    })
   })
 })
 

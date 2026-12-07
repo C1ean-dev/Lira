@@ -14,7 +14,7 @@ beforeAll(() => {
   }
 })
 
-const { mockAccountSyncState, mockSyncAccountNow } = vi.hoisted(() => ({
+const { mockAccountSyncState, mockSyncAccountNow, mockSignInWithPassword } = vi.hoisted(() => ({
   mockAccountSyncState: {
     email: null as string | null,
     status: 'signed-out' as const,
@@ -22,6 +22,7 @@ const { mockAccountSyncState, mockSyncAccountNow } = vi.hoisted(() => ({
     recoveringPassword: false,
   },
   mockSyncAccountNow: vi.fn(async () => {}),
+  mockSignInWithPassword: vi.fn(async () => ({ data: {}, error: null as unknown })),
 }))
 
 vi.mock('../../services/accountSync', () => ({
@@ -29,7 +30,7 @@ vi.mock('../../services/accountSync', () => ({
   getAccountClient: () => ({
     auth: {
       signUp: vi.fn(),
-      signInWithPassword: vi.fn(),
+      signInWithPassword: mockSignInWithPassword,
       resetPasswordForEmail: vi.fn(),
       updateUser: vi.fn(),
       verifyOtp: vi.fn(),
@@ -150,5 +151,22 @@ describe('Settings modal Bots removal & Account sync tab', () => {
 
     await user.click(hideBtn)
     expect(passwordInput.type).toBe('password')
+  })
+
+  it('shows a clear Portuguese message when the signaling proxy returns 503', async () => {
+    const user = userEvent.setup()
+    mockSignInWithPassword.mockResolvedValueOnce({
+      data: {},
+      error: { status: 503, message: 'Account sync unavailable' },
+    })
+
+    render(<AccountSettingsTab />)
+
+    await user.type(screen.getByLabelText('E-mail'), 'ana@example.com')
+    await user.type(screen.getByLabelText('Senha'), 'password123')
+    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe('A sincronização de contas ainda não está configurada no servidor. Tente novamente em breve.')
   })
 })

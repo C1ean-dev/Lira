@@ -22,6 +22,11 @@ const field = 'w-full rounded-md border border-lira-rule bg-lira-surface px-3 py
 const link = 'text-sm text-lira-accent underline underline-offset-4'
 
 function authError(error: unknown): string {
+  const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined
+  const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message : ''
+  if (status === 503 || /Account sync unavailable/i.test(message)) {
+    return 'A sincronização de contas ainda não está configurada no servidor. Tente novamente em breve.'
+  }
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
   switch (code) {
     case 'invalid_credentials': return 'Confira o e-mail e a senha e tente novamente.'
