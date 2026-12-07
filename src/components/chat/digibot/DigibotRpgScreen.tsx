@@ -1045,11 +1045,11 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     return (
                       <RpgCooldownButton
                         key={statKey}
-                        label={STAT_LABELS[statKey]}
+                        label={atCap ? STAT_LABELS[statKey] : `${STAT_LABELS[statKey]} ${cur}/${cap}`}
                         sublabel={
                           atCap
                             ? `Teto ${cur}/${cap}`
-                            : `${cur}/${cap} • +${TRAINING_EMOTION_GAIN} ${EMOTION_META[TRAINING_EMOTION_BY_STAT[statKey]].label}`
+                            : `+${TRAINING_EMOTION_GAIN} ${EMOTION_META[TRAINING_EMOTION_BY_STAT[statKey]].label}`
                         }
                         title={`Treinar ${STAT_LABELS[statKey]} (+${Math.min(3, cap - cur)}) • +${TRAINING_EMOTION_GAIN} ${EMOTION_META[TRAINING_EMOTION_BY_STAT[statKey]].label} • +30 Estresse`}
                         variant={selectedDigimon.stress >= 70 ? 'danger' : 'secondary'}
