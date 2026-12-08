@@ -10,6 +10,12 @@ PKG="com.lira.app.mobile"
 ACTIVITY="com.lira.app.MainActivity"
 LOG="android-smoke-logcat.txt"
 
+MAPPING="android/app/build/outputs/mapping/release/mapping.txt"
+if [ -f "$MAPPING" ]; then
+  echo "== Mapping R8 (ContextCompat / plugin)"
+  grep -E "ContextCompat|com\.getcapacitor\.plugin\." "$MAPPING" | head -20 || true
+fi
+
 echo "== Instalando $APK"
 adb install -r "$APK" || exit 1
 
