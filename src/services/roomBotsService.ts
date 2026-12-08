@@ -7,8 +7,8 @@ import { getBotDefinition } from './bots/botRegistry'
 const NOT_OWNER = 'Só o dono do espaço pode adicionar ou remover bots.'
 
 export function canManageRoomBots(): boolean {
-  const { roomId, isOwner } = useGameStore.getState()
-  return !!roomId && isOwner
+  const { roomId, isHost, isOwner } = useGameStore.getState()
+  return !!roomId && (isHost || isOwner)
 }
 
 export function getInstalledBotIds(channels: Channel[]): string[] {

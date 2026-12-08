@@ -8,8 +8,8 @@ import { sanitizeRoomCode } from '../utils/roomCode'
 const NOT_OWNER = 'Só o dono do espaço cria ou altera canais.'
 
 export function canManageRoomChannels(): boolean {
-  const { roomId, isOwner } = useGameStore.getState()
-  return !!roomId && isOwner
+  const { roomId, isHost, isOwner } = useGameStore.getState()
+  return !!roomId && (isHost || isOwner)
 }
 
 const findSavedSpace = (roomCode: string) => {
