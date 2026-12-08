@@ -30,7 +30,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version-file: '.node-version'
-          cache: 'npm'
+
+      - name: Restore npm cache (read-only in PRs; main saves it)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.npm
+          key: node-cache-${{ runner.os }}-x64-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            node-cache-${{ runner.os }}-x64-npm-
 
       - name: Setup Java
         uses: actions/setup-java@v4

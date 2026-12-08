@@ -141,7 +141,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .scratch/build-cache
-          key: build-cache-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
+          key: build-cache-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}
           restore-keys: |
             build-cache-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
 
