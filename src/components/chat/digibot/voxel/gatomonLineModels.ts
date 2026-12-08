@@ -152,65 +152,178 @@ export function createNyaromonVoxelRig() {
   })
 }
 
+// Salamon desenhado em grade 2x mais fina (voxel 0,0485), fiel à folha
+// de referência do anime: pelo creme, olhos azuis, bochechas
+// rosadas redondas, focinho pequeno com narizinho triangular, orelhas
+// longuíssimas caídas de pontas afiadas e coleira dourada com runas
+// (sem sino nem emblema pendurado).
 export function createSalamonVoxelRig() {
-  const fur = '#F6E9D1'
-  const shade = '#C9AE98'
-  const gold = '#DFA845'
-  const goldHighlight = '#F8DA7D'
-  const hips = ellipsoid(new VoxelGrid(), [0, 0.55, 0], [3.63, 3.38, 5.87], fur)
-  ellipsoid(hips, [0, -0.87, 0.05], [3.31, 2.53, 5.28], shade)
-  ellipsoid(hips, [0, 1.91, 4.12], [3.33, 3.45, 2.72], fur)
+  const cream = '#FBF3DF'
+  const creamLight = '#FFF9EC'
+  const creamShade = '#EBD9B8'
+  const earShade = '#F3E3C2'
+  const gold = '#D9A83C'
+  const goldLight = '#F2CE6B'
+  const goldDark = '#A97A24'
+  const pink = '#F2A0B5'
+  const nose = '#8A6A72'
+  const mouthLine = '#9A5A68'
+  const tongue = '#F08CA8'
+  const eyeOutline = '#1E2A4A'
+  const eyeDeep = '#2B4C9B'
+  const eyeBlue = '#3E74D6'
+  const eyeBright = '#7FB2F0'
+  const pupil = '#101828'
+  const white = '#FFFFFF'
+
+  // corpo pequeno de quadrúpede, peito erguido e garupa redonda
+  const hips = ellipsoid(new VoxelGrid(), [0, 1.1, 0], [7.3, 6.8, 11.7], cream)
+  ellipsoid(hips, [0, 3.8, 8.2], [6.7, 6.9, 5.4], cream)
+  ellipsoid(hips, [0, 2.6, -9.5], [6.6, 6.2, 4.6], cream)
+
+  // coleira dourada larga e justa ao redor do pescoço (faixa horizontal
+  // no plano XZ, seguindo o contorno do pescoço, sem pendurar como
+  // colar), com runas gravadas na face externa frontal e lateral
   const collar = new VoxelGrid()
-  for (const z of [0, 1]) voxelRing(collar, [0, 0, z], [3.45, 3.62], z === 0 ? gold : goldHighlight)
-  collar.set(0, -4, 1, '#A97337').set(1, -3, 2, '#FFF0A4').set(-2, -2, 2, '#AB7437')
+  for (let y = -2; y <= 2; y++) {
+    const layer = y === 2 ? goldLight : y === -2 ? goldDark : gold
+    for (let x = -8; x <= 8; x++) {
+      for (let z = -7; z <= 7; z++) {
+        const r = Math.sqrt((x / 7.3) ** 2 + (z / 6.6) ** 2)
+        if (r > 0.72 && r <= 1.03) collar.set(x, y, z, layer)
+      }
+    }
+  }
+  for (let i = 0; i < 24; i++) {
+    const angle = (i / 24) * Math.PI * 2
+    if (Math.sin(angle) > -0.35 && i % 2 === 0) {
+      collar.set(Math.cos(angle) * 7.5, 0, Math.sin(angle) * 6.8, goldDark)
+    }
+  }
 
-  const head = ellipsoid(new VoxelGrid(), [0, 2.22, 0], [4.34, 4.23, 3.91], fur)
-  ellipsoid(head, [0, 0.37, 3.2], [3.33, 2.14, 2.71], '#FFF3DE')
-  ellipsoid(head, [0, 1.19, 5.23], [1.32, 1.04, 1.04], '#453C4C')
-  head.set(0, 2, 5, '#807184').box(-1, -1, 5, 1, -1, 5, '#936573')
+  // cabeça grande e redonda, bochechas largas e focinho pequeno
+  const head = ellipsoid(new VoxelGrid(), [0, 4.4, 0], [9.2, 8.6, 8.2], creamLight)
+  ellipsoid(head, [0, 0.6, 2], [8.7, 5.6, 7.1], creamLight)
+  ellipsoid(head, [0, -0.6, 6.4], [5.1, 3.7, 3.7], cream)
+  ellipsoid(head, [0, 9.8, -1], [7.4, 3.6, 6.8], creamLight)
+
+  // z da superfície frontal em (x, y), a partir dos elipsoides da cabeça
+  const frontZ = (x: number, y: number): number => {
+    const main = 8.2 * Math.sqrt(Math.max(0, 1 - (x / 9.2) ** 2 - ((y - 4.4) / 8.6) ** 2))
+    const cheek = 7.1 * Math.sqrt(Math.max(0, 1 - (x / 8.7) ** 2 - ((y - 0.6) / 5.6) ** 2)) + 2
+    const muzzle = 3.7 * Math.sqrt(Math.max(0, 1 - (x / 5.1) ** 2 - ((y + 0.6) / 3.7) ** 2)) + 6.4
+    return Math.round(Math.max(main, cheek, muzzle))
+  }
+
+  // olhos azuis de tamanho natural, íris em gradiente, pupila e brilhos
   for (const side of sides) {
-    ellipsoid(head, [side * 2.78, 2.66, 3.02], [1.49, 1.73, 1.15], '#423649')
-    head.set(side * 3, 2, 4, '#6375A8').set(side * 2, 2, 4, '#859DCC')
-    head.set(side * 2, 3, 4, '#272438').set(side * 2, 4, 4, '#FFF9ED')
-    head.set(side * 3, 0, 4, '#E4ABA2')
+    const cx = side * 4
+    const rows: Array<[number, number]> = [
+      [7, 1], [6, 2], [5, 2], [4, 2], [3, 1],
+    ]
+    for (const [y, half] of rows) {
+      for (let dx = -Math.floor(half); dx <= Math.floor(half); dx++) {
+        const x = Math.round(cx + dx)
+        const edge = Math.abs(dx) >= half - 0.5 || y === 7 || y === 3
+        const color = edge ? eyeOutline : y >= 6 ? eyeDeep : y >= 5 ? eyeBlue : eyeBright
+        head.set(x, y, frontZ(x, y), color)
+      }
+    }
+    const px = Math.round(cx)
+    for (const y of [4, 5]) head.set(px, y, frontZ(px, y), pupil)
+    head.set(px - side, 6, frontZ(px - side, 6), white)
+    head.set(px + side, 4, frontZ(px + side, 4), white)
+
+    // bochecha rosada redonda, centrada sob o olho e alinhada nos
+    // dois lados (centro inteiro espelhado), pintada na superfície
+    // frontal da cabeça para acompanhar a curvatura do rosto
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const d = (dx / 2.2) ** 2 + (dy / 1.7) ** 2
+        if (d > 1) continue
+        const x = side * 5 + dx
+        const y = dy
+        head.set(x, y, frontZ(x, y), d > 0.55 ? '#F6C3D0' : pink)
+      }
+    }
   }
 
+  // narizinho triangular e boquinha pequena sorrindo
+  head.set(0, 2, frontZ(0, 2), nose)
+  head.set(-1, 1, frontZ(-1, 1), nose)
+  head.set(1, 1, frontZ(1, 1), nose)
+  head.set(0, 1, frontZ(0, 1), nose)
+  const smile: Array<[number, number]> = [[-2, -1], [-1, -2], [0, -2], [1, -2], [2, -1]]
+  for (const [x, y] of smile) head.set(x, y, frontZ(x, y), mouthLine)
+
+  // orelhas longuíssimas caídas, achatadas, de pontas afiadas,
+  // descendo ao lado do rosto até perto do chão
   const ear = (side: number) => {
-    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 1.22, -3.1, 0.25], shade, 1.52)
-    ellipsoid(g, [side * 1.21, -2.7, 0.31], [1.73, 3.07, 1.43], '#E7C99C')
-    voxelLine(g, [side * 0.82, -0.78, 1.32], [side * 1.48, -4.54, 1.42], '#C58D83')
+    const g = new VoxelGrid()
+    const segments: Array<[number, number, number, number, number, number]> = [
+      // x, y, z, rx, ry, rz do topo à ponta
+      [0.6, 0, 0, 3.4, 3.2, 1.9],
+      [2.2, -3.4, 0.4, 3.5, 3.6, 1.8],
+      [3.1, -7.4, 0.7, 3.3, 3.8, 1.7],
+      [3.5, -11.4, 0.9, 3, 3.8, 1.6],
+      [3.6, -15.2, 1, 2.6, 3.6, 1.5],
+      [3.5, -18.6, 1, 2, 3.2, 1.3],
+      [3.3, -21.4, 1, 1.2, 2.4, 1.1],
+    ]
+    for (const [x, y, z, rx, ry, rz] of segments) {
+      ellipsoid(g, [side * x, y, z], [rx, ry, rz], cream)
+    }
+    // face interna levemente sombreada
+    for (const [x, y, z, rx, ry] of [
+      [2.2, -3.4, 2, 2.2, 2.8],
+      [3.1, -7.4, 2.2, 2.1, 3],
+      [3.5, -11.4, 2.3, 1.9, 3],
+      [3.6, -15.2, 2.3, 1.6, 2.8],
+      [3.5, -18.6, 2.1, 1.2, 2.4],
+    ] as Array<[number, number, number, number, number]>) {
+      ellipsoid(g, [side * x, y, z], [rx, ry, 0.7], earShade)
+    }
+    g.set(side * 3.2, -23.4, 1, cream)
     return g
   }
-  const paw = (front: boolean) => {
-    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [0, -3.76, front ? 0.36 : -0.62], fur, 1.52)
-    ellipsoid(g, [0, -4.57, 1.1], [1.69, 1.43, 2.29], '#E6D0AC')
-    g.box(-1, -6, 0, 1, -6, 2, shade)
-    for (const x of [-1, 0, 1]) g.set(x, -5, 3 - Math.abs(x), '#FBEDD2')
-    return g
-  }
-  const tail = voxelLine(new VoxelGrid(), [0, 0, 0], [0.55, 1.75, -3.48], shade, 1.12)
-  voxelLine(tail, [0.55, 1.75, -3.48], [0.75, 3.5, -4.02], '#E6C69A', 1.09)
-  tail.set(1, 4, -4, fur)
-  const howl = voxelRing(new VoxelGrid(), [0, 0, 0], [2.5, 2.5], goldHighlight)
-  voxelRing(howl, [0, 0, -3], [1.5, 1.5], '#FFFFFF')
 
-  return createVoxelWolfRig(0.097, ['#FFFFFF', '#FCE29B', gold], (body, add) => {
-    const hip = add(body, [0, 6.5, -2.65], hips)
-    const face = add(hip, [0, 4.05, 4.13], head)
-    named(add(hip, [0, 1.84, 4.86], collar), 'neck-holy-ring').rotation.x = -0.27
-    for (const side of sides) named(add(face, [side * 3.3, 4.05, -0.68], ear(side)), 'floppy-ear')
+  // pernas curtas com patas grandes e dedinhos marcados
+  const paw = (front: boolean) => {
+    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [0, -9.5, front ? 0.7 : -1.2], cream, 3)
+    ellipsoid(g, [0, -11.2, 1.6], [3.4, 2.6, 4.4], creamLight)
+    g.box(-3, -13, -1, 3, -13, 4, creamShade)
+    for (const x of [-2, 0, 2]) {
+      voxelLine(g, [x, -10.6, 5.6], [x, -12.6, 5.2], creamShade)
+    }
+    return g
+  }
+
+  // rabinho curto curvando para cima
+  const tail = voxelLine(new VoxelGrid(), [0, 0, 0], [0.6, 2.4, -4.2], cream, 2)
+  voxelLine(tail, [0.6, 2.4, -4.2], [0.9, 4.6, -5], creamLight, 1.6)
+
+  const howl = voxelRing(new VoxelGrid(), [0, 0, 0], [5, 5], goldLight)
+  voxelRing(howl, [0, 0, -6], [3, 3], '#FFFFFF')
+
+  return createVoxelWolfRig(0.0485, ['#FFFFFF', '#FCE29B', gold], (body, add) => {
+    const hip = add(body, [0, 13.5, -5.3], hips)
+    const face = add(hip, [0, 8.1, 8.26], head)
+    named(add(hip, [0, 4.2, 9.2], collar), 'neck-holy-ring').rotation.x = 0.12
+    for (const side of sides) named(add(face, [side * 6.6, 8.1, -1.4], ear(side)), 'floppy-ear')
+    const jawGrid = ellipsoid(new VoxelGrid(), [0, 0, 3.2], [4.4, 1.7, 4.6], cream)
+    jawGrid.box(-2, 1, 3, 2, 1, 5, tongue)
     return {
       hips: hip,
       head: face,
-      jaw: add(face, [0, -1.32, 2.09], ellipsoid(new VoxelGrid(), [0, 0, 1.6], [2.27, 0.9, 2.45], '#EDDDC6')),
-      front: [add(hip, [2.32, 0, 3.4], paw(true)), add(hip, [-2.32, 0, 3.4], paw(true))],
-      rear: [add(hip, [2.18, 0, -3.88], paw(false)), add(hip, [-2.18, 0, -3.88], paw(false))],
-      tail: add(hip, [0, 1.18, -4.7], tail),
-      mouth: [0, -0.8, 6.09],
-      frontGrip: [0, -3.6, 2.5],
-      guard: [0, 8.9, 10.8],
+      jaw: add(face, [0, -3.4, 4.2], jawGrid),
+      front: [add(hip, [4.6, 0, 6.8], paw(true)), add(hip, [-4.6, 0, 6.8], paw(true))],
+      rear: [add(hip, [4.4, 0, -7.8], paw(false)), add(hip, [-4.4, 0, -7.8], paw(false))],
+      tail: add(hip, [0, 2.4, -11.5], tail),
+      mouth: [0, -1.6, 12.2],
+      frontGrip: [0, -7.2, 5],
+      guard: [0, 17.8, 21.6],
     }
-  }, { grid: howl, anchor: [0, 10.1, 9.3], travel: 0.59 })
+  }, { grid: howl, anchor: [0, 20.2, 18.6], travel: 0.59 }, { propScale: 2 })
 }
 
 export function createGatomonVoxelRig() {
