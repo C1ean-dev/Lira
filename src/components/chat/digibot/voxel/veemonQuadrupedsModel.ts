@@ -372,4 +372,183 @@ export function createImperialdramonVoxelRig() {
   }, { propScale: 2 })
 }
 
-export const createRaidramonVoxelRig = () => createQuadrupedRig(false)
+// Raidramon (Lighdramon) refeito em grade 2x mais fina a partir da folha
+// de referencia do anime + arte oficial: corpo quadrupede de armadura
+// PRETA (o sprite antigo era azul), lamina-relampago prateada/amarela na
+// testa, crista e orelhas azuis, olhos vermelhos, tres espinhos-relampago
+// pretos nas costas, paineis vermelhos luminosos nos ombros, friso amarelo
+// em zigue-zague nos flancos, patas enormes com garras brancas e cauda
+// azul longa e pontuda.
+export function createRaidramonVoxelRig() {
+  const size = 0.045
+  const colors = ['#F2FBFF', '#7FD4FF', '#2B6FE0'] as const
+  const armorBlack = '#24272F'
+  const armorDark = '#14161C'
+  const armorGray = '#3B424E'
+  const armorLight = '#5A6472'
+  const crestBlue = '#1E86C8'
+  const crestLight = '#45B2E8'
+  const crestDark = '#14639A'
+  const bladeSilver = '#E8EEF2'
+  const bladeShade = '#A9B8C4'
+  const boltYellow = '#F7C948'
+  const panelRed = '#C22E2E'
+  const panelOrange = '#F07B2D'
+  const panelGlow = '#FFD23F'
+  const snoutWhite = '#EDF1F2'
+  const clawWhite = '#F4F6F4'
+  const eyeRed = '#D7263D'
+  const pupil = '#160608'
+  const mouthDark = '#6E1B1B'
+  const sides = [1, -1] as const
+
+  return createVoxelWolfRig(size, colors, (body, add) => {
+    // tronco de armadura preta, peito alto e placa dorsal
+    const bodyGrid = ellipsoid(new VoxelGrid(), [0, 1, 2], [7.2, 6.6, 19], armorBlack)
+    ellipsoid(bodyGrid, [0, 2.5, 14], [7.6, 7.6, 7], armorBlack)
+    ellipsoid(bodyGrid, [0, 2, -12], [7.8, 7.2, 8], armorBlack)
+    ellipsoid(bodyGrid, [0, 7, 1], [6.2, 3, 12.5], armorGray)
+    ellipsoid(bodyGrid, [0, 7.8, 10], [5.4, 2.4, 5.5], armorLight)
+    ellipsoid(bodyGrid, [0, -4.8, 3], [5, 3, 10], armorDark)
+    for (const side of sides) {
+      // ombreiras e quadris
+      ellipsoid(bodyGrid, [side * 6.6, 3.5, 14], [3.2, 4.6, 5], armorGray)
+      ellipsoid(bodyGrid, [side * 6.8, 3.5, -12], [3.4, 5, 5.5], armorGray)
+      // friso amarelo em zigue-zague ao longo do flanco
+      const zig: Array<[number, number]> = [[14, 3.4], [10, 0.6], [6, 3.4], [2, 0.6], [-2, 3.4], [-6, 0.6], [-10, 3.2]]
+      for (let i = 0; i < zig.length - 1; i++) {
+        voxelLine(bodyGrid, [side * 7.3, zig[i][1], zig[i][0]], [side * 7.3, zig[i + 1][1], zig[i + 1][0]], boltYellow, 0.55)
+      }
+      // marquinhas amarelas no ombro
+      bodyGrid.set(side * 7.6, 6.4, 13, boltYellow)
+      bodyGrid.set(side * 7.6, 5.4, 14.4, boltYellow)
+    }
+    const hips = add(body, [0, 13.5, -8], bodyGrid)
+
+    // tres espinhos-relampago pretos nas costas (Blue Thunder)
+    const spikeAt = (z: number, height: number) => {
+      const g = new VoxelGrid()
+      ellipsoid(g, [0, 0, 0], [2.6, 1.8, 3.2], armorGray)
+      voxelLine(g, [0, 0.5, 0.5], [0, height * 0.45, -1.5], armorBlack, 1.55)
+      voxelLine(g, [0, height * 0.45, -1.5], [0, height * 0.62, 0.8], armorBlack, 1.05)
+      voxelLine(g, [0, height * 0.62, 0.8], [0, height, -2.6], armorDark, 0.5)
+      voxelLine(g, [0, 1.5, 1.8], [0, height * 0.5, 0.2], armorLight, 0.45)
+      named(add(hips, [0, 7.6, z], g), 'lightning-spike')
+    }
+    spikeAt(11, 13.5)
+    spikeAt(2, 16)
+    spikeAt(-8, 13)
+
+    // cabeca: mascara preta, crista azul, lamina-relampago, focinho branco
+    const headGrid = ellipsoid(new VoxelGrid(), [0, 2, 0], [5.6, 5.2, 6], armorBlack)
+    ellipsoid(headGrid, [0, 5.2, 1.5], [4.6, 2.8, 4.6], armorBlack)
+    ellipsoid(headGrid, [0, 0.4, 6.8], [3.4, 2.6, 5.2], armorDark)
+    ellipsoid(headGrid, [0, -0.6, 9.6], [2.9, 1.9, 3.4], armorGray)
+    ellipsoid(headGrid, [0, 1.6, 9.8], [2.5, 1.4, 3], armorDark)
+    // crista azul atras da cabeca
+    ellipsoid(headGrid, [0, 3.5, -5.5], [3.6, 4, 2.4], crestBlue)
+    for (const side of sides) {
+      // orelha azul pontuda varrendo para cima e para tras
+      voxelLine(headGrid, [side * 3.4, 5.5, -1], [side * 5, 11, -4.5], crestBlue, 1.1)
+      voxelLine(headGrid, [side * 5, 11, -4.5], [side * 5.8, 16, -7.5], crestLight, 0.7)
+      voxelLine(headGrid, [side * 3.2, 4.5, -3.5], [side * 6.4, 1, -8.5], crestDark, 1.2)
+      voxelLine(headGrid, [side * 2, 1, -6], [side * 3.6, -3.5, -10.5], crestBlue, 1.05)
+      // espeto preto da bochecha
+      voxelLine(headGrid, [side * 4.6, 0.5, 2.5], [side * 8.6, -0.5, -2.5], armorBlack, 1.15)
+      // olho vermelho sob a sobrancelha da mascara
+      voxelLine(headGrid, [side * 3.8, 5.4, 5], [side * 5.6, 4.8, 2.6], armorGray, 0.7)
+      for (const dy of [-0.55, 0.55]) {
+        for (const dz of [-0.9, 0, 0.9]) {
+          headGrid.set(side * 5.25, 3.4 + dy, 4.2 + dz, eyeRed)
+        }
+      }
+      headGrid.set(side * 5.5, 3.6, 4.4, pupil)
+            // marquinha amarela sob o olho e narina
+      headGrid.set(side * 4.9, 1.4, 6.4, boltYellow)
+      headGrid.set(side * 1.9, 0.8, 12.2, pupil)
+      // presas superiores
+      voxelLine(headGrid, [side * 2.6, -2, 10.6], [side * 2.6, -5, 10.2], clawWhite, 0.55)
+      headGrid.set(side * 1.2, -2.8, 12, clawWhite)
+    }
+    // lamina-relampago: prata com borda amarela em zigue-zague, para frente/cima
+    voxelLine(headGrid, [0, 6.5, 4.5], [0, 11, 9], bladeSilver, 1.25)
+    voxelLine(headGrid, [0, 11, 9], [0, 12.6, 6.8], bladeSilver, 1)
+    voxelLine(headGrid, [0, 12.6, 6.8], [0, 18.5, 13.5], bladeSilver, 0.62)
+    voxelLine(headGrid, [0, 5.2, 5.5], [0, 9.4, 9.6], boltYellow, 0.75)
+    voxelLine(headGrid, [0, 9.4, 9.6], [0, 11.2, 7.6], boltYellow, 0.62)
+    voxelLine(headGrid, [0, 11.2, 7.6], [0, 16.6, 13.2], boltYellow, 0.4)
+    voxelLine(headGrid, [0, 7.8, 3.6], [0, 12, 8], bladeShade, 0.5)
+    const head = add(hips, [0, 8.5, 22], headGrid)
+
+    const jawGrid = ellipsoid(new VoxelGrid(), [0, -1, 4.5], [3.6, 1.7, 5.5], armorDark)
+    ellipsoid(jawGrid, [0, -1.6, 8.5], [2.4, 1.1, 2.6], armorGray)
+    jawGrid.box(-2, 0.3, 2, 2, 0.3, 8.5, mouthDark)
+    jawGrid.box(-1.2, 0.5, 4.5, 1.2, 0.5, 8.8, '#C96A7E')
+    for (const side of sides) {
+      voxelLine(jawGrid, [side * 2.4, 0, 9.2], [side * 2.4, 2.2, 9.4], clawWhite, 0.45)
+    }
+    const jaw = add(head, [0, -2.8, 2], jawGrid)
+
+    // pernas pretas; dianteiras com painel vermelho luminoso no ombro,
+    // traseiras com placa cinza segmentada na coxa; garras brancas enormes
+    const leg = (side: number, rear: boolean) => {
+      const g = ellipsoid(new VoxelGrid(), [0, -4.2, rear ? -1 : 0],
+        rear ? [5, 6, 6.4] : [4.3, 5.8, 4.8], armorBlack)
+      ellipsoid(g, [0, -9.4, 0.8], [3.5, 3.8, 3.9], armorBlack)
+      ellipsoid(g, [0, -12.1, 3.6], [4.2, 1.4, 6], armorDark)
+      ellipsoid(g, [0, -11.2, 4.6], [3.2, 1, 4.2], armorGray)
+      for (const x of [-2.9, 0, 2.9]) {
+        voxelLine(g, [x, -11.9, 8], [x * 1.15, -12.3, 12.6], clawWhite, 1)
+        voxelLine(g, [x * 1.15, -12.3, 12.6], [x * 1.24, -12.5, 14], snoutWhite, 0.5)
+      }
+      if (!rear) {
+        // painel vermelho do ombro com luzes laranja/amarelas
+        ellipsoid(g, [side * 4, -3.4, 0.6], [1.1, 3.6, 2.5], panelRed)
+        ellipsoid(g, [side * 4.7, -3.4, 0.6], [0.7, 2.9, 1.8], panelOrange)
+        for (const y of [-1.6, -3.4, -5.2]) g.set(side * 5.3, y, 0.6, panelGlow)
+        voxelLine(g, [side * 3.4, -6.8, -2], [side * 5.8, -3.2, -8.5], armorBlack, 1.1)
+      } else {
+        // placa cinza segmentada da coxa
+        ellipsoid(g, [side * 4.4, -3.8, -1.2], [1, 3.8, 3.2], armorLight)
+        for (const y of [-1.8, -3.8, -5.8]) {
+          voxelLine(g, [side * 5.3, y, -3.6], [side * 5.3, y, 1.2], armorDark, 0.4)
+        }
+        voxelLine(g, [side * 4, -5.6, -4], [side * 6.4, -2.4, -8.5], armorBlack, 1)
+      }
+      return g
+    }
+
+    // cauda azul longa e pontuda curvando para o lado e subindo
+    const tailGrid = new VoxelGrid()
+    const tailPath: Array<[number, number, number, number, string]> = [
+      [0, 0, -3, 4, crestDark], [2, -1.4, -11, 3.5, crestBlue],
+      [5.5, -1.8, -19, 2.8, crestBlue], [9, -0.2, -26, 2, crestBlue],
+      [12, 2.2, -32, 1.3, crestLight],
+    ]
+    for (const [x, y, z, r, color] of tailPath) {
+      ellipsoid(tailGrid, [x, y, z], [r, r, 4], color)
+    }
+    voxelLine(tailGrid, [12, 2.2, -32], [15.5, 6.5, -37], crestLight, 0.55)
+    voxelLine(tailGrid, [0, 2.4, -4], [6.4, 0.6, -22.5], crestLight, 0.6)
+
+    return {
+      hips, head, jaw,
+      front: [add(hips, [5.9, 0, 15], leg(1, false)), add(hips, [-5.9, 0, 15], leg(-1, false))],
+      rear: [add(hips, [6.1, 0, -12], leg(1, true)), add(hips, [-6.1, 0, -12], leg(-1, true))],
+      tail: add(hips, [0, 3.4, -17.5], tailGrid),
+      frontGrip: [0, -11.5, 11],
+      mouth: [0, -1, 14],
+      guard: [0, 16, 27],
+    }
+  }, {
+    // Lightning Blade: relampago azul/branco saindo da lamina da testa
+    grid: new VoxelGrid()
+      .box(-1.6, 2.4, -4, 0.4, 4.4, 2, '#2B6FE0')
+      .box(-0.4, 0.4, 0, 1.6, 2.4, 5, '#7FD4FF')
+      .box(-0.4, -1.6, 4, 0.4, 0.4, 9, '#B7F7FF')
+      .box(-0.4, -3.6, 8, 0.4, -1.6, 14, '#2B6FE0')
+      .set(0, -4.6, 15, '#F2FBFF'),
+    anchor: [0, 30, 30],
+    travel: 1.05,
+  }, { propScale: 2 })
+}
