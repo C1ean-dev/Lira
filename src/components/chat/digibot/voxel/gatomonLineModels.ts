@@ -15,41 +15,138 @@ export {
 
 const sides = [1, -1] as const
 
+// Nyaromon desenhado em grade 2x mais fina (voxel 0,0625), fiel à folha
+// de referência do anime: cabeça redonda de amarelo vivo, orelhas de gato
+// pontudas, olhos vermelho-escuros enormes com pupila preta, boca em
+// zigue-zague e cauda longa e fina amarela com listras roxas e ponta roxa.
 export function createNyaromonVoxelRig() {
-  const fur = '#F7DA86'
-  const honey = '#D8A750'
-  const cream = '#FFF1C4'
-  const violet = '#875098'
-  const body = ellipsoid(new VoxelGrid(), [0, 3.86, 0.75], [5.12, 4.0, 4.13], fur)
-  ellipsoid(body, [0, 2.15, 1.25], [4.4, 2.34, 3.5], honey)
-  ellipsoid(body, [0, 2.19, 3.23], [3.8, 2.03, 2.28], cream)
-  ellipsoid(body, [0, 5.73, 1.1], [4.28, 2.42, 3.21], '#FFE6A0')
-  voxelLine(body, [0, 2.3, -2.63], [1.65, 2.72, -5.9], honey, 1.33)
-  voxelLine(body, [1.65, 2.72, -5.9], [3.55, 4.75, -7.35], fur, 1.3)
-  voxelLine(body, [3.55, 4.75, -7.35], [3.43, 6.1, -7.1], violet, 1.26)
-  voxelLine(body, [3.16, 4.26, -7.1], [3.9, 4.77, -7.67], '#AE71B2', 1.07)
-  body.set(3, 6, -7, '#BD83BD')
+  const yellow = '#F6DC3C'
+  const yellowLight = '#FBE873'
+  const yellowShade = '#E3B62E'
+  const innerEar = '#E8A83E'
+  const violet = '#8E5FB8'
+  const violetDark = '#74479E'
+  const eyeOutline = '#3D0A12'
+  const eyeDark = '#6E1220'
+  const eyeRed = '#9E1B30'
+  const eyeBright = '#C22A42'
+  const pupil = '#160409'
+  const white = '#FFFFFF'
+  const mouthLine = '#7A4A1E'
+  const tongue = '#E87A9A'
 
-  for (const side of sides) {
-    ellipsoid(body, [side * 2.79, 4.16, 4.06], [1.62, 1.7, 1.16], '#59415A')
-    body.box(side * 2, 3, 5, side * 3, 4, 5, '#AE4568')
-    body.set(side * 2, 3, 5, '#E986A0').set(side * 2, 4, 5, '#552C55')
-    body.set(side * 2, 5, 5, '#FFF7E0').set(side * 4, 4, 4, '#724E63')
-    body.box(side * 3, 2, 4, side * 4, 2, 4, '#EFB5A1')
+  // z da superfície frontal em (x, y), a partir dos elipsoides da cabeça
+  const frontZ = (x: number, y: number): number => {
+    const main = 9.5 * Math.sqrt(Math.max(0, 1 - (x / 11.5) ** 2 - ((y - 8) / 8.5) ** 2))
+    const lower = 9.5 * Math.sqrt(Math.max(0, 1 - (x / 10.5) ** 2 - ((y - 5.5) / 5) ** 2)) + 1
+    return Math.round(Math.max(main, lower))
   }
-  body.set(0, 3, 5, '#A76478').box(-1, 1, 5, 1, 1, 5, '#7B4557')
 
-  const ear = (side: 1 | -1) => new VoxelGrid()
-    .box(-1, -1, -1, 1, 0, 1, honey)
-    .box(0, 0, -1, side * 2, 1, 1, fur)
-    .box(side, 1, -1, side * 2, 2, 0, '#FFE3A0')
-    .set(side * 2, 3, 0, fur)
-    .set(side, 0, 1, '#D28F9F').set(side * 2, 1, 1, '#EFADC0')
+  // cabeça redonda e larga, achatada embaixo, luz no topo e sombra na base
+  const body = ellipsoid(new VoxelGrid(), [0, 8, 0], [11.5, 8.5, 9.5], yellow)
+  ellipsoid(body, [0, 5.5, 1], [10.5, 5, 8.5], yellow)
+  ellipsoid(body, [0, 1.2, 0], [9.5, 1.4, 8], yellowShade)
+
+  // orelhas de gato pontudas no topo, levemente inclinadas para fora,
+  // face interna laranja sombreada
+  for (const side of [-1, 1] as const) {
+    const ear: Array<[number, number, number, number, number, number]> = [
+      // x, y, z, rx, ry, rz da base à ponta
+      [6.8, 14, -0.5, 4.6, 3.4, 2.2],
+      [7.6, 16.2, -0.5, 3.8, 3, 2],
+      [8.3, 18.2, -0.5, 2.7, 2.5, 1.7],
+      [8.9, 19.9, -0.5, 1.6, 1.9, 1.4],
+      [9.4, 21.2, -0.5, 0.7, 1.2, 1],
+    ]
+    for (const [x, y, z, rx, ry, rz] of ear) {
+      ellipsoid(body, [side * x, y, z], [rx, ry, rz], yellow)
+    }
+    // interior da orelha, na face da frente
+    ellipsoid(body, [side * 7.6, 16.2, 1.3], [2, 2.4, 0.8], innerEar)
+    ellipsoid(body, [side * 8.3, 18.2, 1.1], [1.2, 1.7, 0.7], innerEar)
+    body.set(side * 9.5, 22.2, -0.5, yellow)
+  }
+
+  // cauda longa e fina saindo das costas, curvando para o lado e para
+  // cima: amarela com listras roxas e o trecho final todo roxo
+  const tailPath: Array<[number, number, number]> = [
+    [0, 4, -8], [-2.5, 3.2, -11.5], [-5.5, 3.4, -14], [-8.5, 4.6, -15.5],
+    [-11, 6.8, -16], [-12.5, 9.5, -15.5], [-13, 12.5, -14.5], [-12.8, 15, -13.5],
+  ]
+  for (let i = 0; i < tailPath.length - 1; i++) {
+    const [x1, y1, z1] = tailPath[i]
+    const [x2, y2, z2] = tailPath[i + 1]
+    const steps = 14
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps
+      const along = (i + t) / (tailPath.length - 1)
+      // listras: bandas roxas ao longo da cauda; ponta final toda roxa
+      const band = Math.floor(along * 9)
+      const color = along > 0.78 ? violet : band % 2 === 1 ? violet : yellow
+      ellipsoid(
+        body,
+        [x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, z1 + (z2 - z1) * t],
+        [1.55, 1.55, 1.55],
+        color,
+      )
+    }
+  }
+  ellipsoid(body, [-12.8, 15.8, -13.2], [1.5, 1.9, 1.5], violetDark)
+
+  // olhos enormes vermelho-escuros, canto superior externo pontudo,
+  // íris em gradiente, pupila preta grande e dois brilhos
+  for (const side of [-1, 1] as const) {
+    const cx = side * 5
+    const rows: Array<[number, number]> = [
+      [13, 1.5],
+      [12, 2.5],
+      [11, 3],
+      [10, 3],
+      [9, 3],
+      [8, 2.5],
+      [7, 1.5],
+    ]
+    for (const [y, half] of rows) {
+      for (let dx = -Math.floor(half); dx <= Math.floor(half); dx++) {
+        const x = Math.round(cx + dx)
+        const edge = Math.abs(dx) >= half - 0.5 || y === 13 || y === 7
+        const color = edge ? eyeOutline : y >= 12 ? eyeDark : y >= 10 ? eyeRed : eyeBright
+        body.set(x, y, frontZ(x, y), color)
+      }
+    }
+    // ponta externa do olho (olhar de gato)
+    const tipX = Math.round(cx + side * 4)
+    body.set(tipX, 12, frontZ(tipX, 12), eyeOutline)
+    const px = Math.round(cx)
+    for (const y of [9, 10, 11]) body.set(px, y, frontZ(px, y), pupil)
+    body.set(px + side, 10, frontZ(px + side, 10), pupil)
+    body.set(px - side, 12, frontZ(px - side, 12), white)
+    body.set(px + side * 2, 8, frontZ(px + side * 2, 8), white)
+  }
+
+  // boca em zigue-zague (o "W" característico), baixa na frente
+  const mouth: Array<[number, number]> = [
+    [-6.5, 5.6], [-3.2, 3.9], [0, 5.6], [3.2, 3.9], [6.5, 5.6],
+  ]
+  for (let i = 0; i < mouth.length - 1; i++) {
+    const [x1, y1] = mouth[i]
+    const [x2, y2] = mouth[i + 1]
+    for (let step = 0; step <= 8; step++) {
+      const x = Math.round(x1 + ((x2 - x1) * step) / 8)
+      const y = Math.round(y1 + ((y2 - y1) * step) / 8)
+      body.set(x, y, frontZ(x, y), mouthLine)
+    }
+  }
+
+  const jaw = new VoxelGrid()
+  ellipsoid(jaw, [0, 0, 1.2], [3.4, 1.4, 2], yellowShade)
+  jaw.box(-2, 2, 1, 2, 2, 3, tongue)
 
   return createRoundVoxelRig({
     body,
-    jaw: new VoxelGrid().box(-1, -1, 1, 1, -1, 3, cream).set(0, -1, 3, '#BD7285'),
-    ears: ear,
+    jaw,
+    voxelSize: 0.0625,
+    groundLift: -0.03125,
     bubbleColors: ['#FFFFFF', '#F5C3F2', '#BA75B9'],
     bubbleTravel: 7.5,
   })
