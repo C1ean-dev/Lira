@@ -313,52 +313,158 @@ function createDragonRig(d: DragonDesign) {
   })
 }
 
+// DemiVeemon desenhado em grade 2x mais fina (voxel 0,0515), fiel à
+// folha de referência oficial do anime (frente/lado/costas): bebê azul de
+// cabeça enorme, máscara branca com capuz azul e bico central na testa,
+// orelhas longas que sobem e dobram para fora como chifres de bobo com
+// ponta em zigue-zague, olhos vermelhos enormes ovais, boca em ω,
+// barriga branca, bracinhos curtos, pés grandes achatados e cauda longa
+// achatada em forma de nadadeira atrás.
 export function createDemiVeemonVoxelRig() {
-  const size = 0.103
+  const size = 0.0515
   const colors = ['#F9FCFF', '#68CEF8', '#3768C2'] as const
+  const blueBody = '#2E6BC4'
+  const blueDark = '#1F4E96'
+  const blueLight = '#5B9BE0'
+  const faceWhite = '#FFFFFF'
+  const bellyWhite = '#F4F8FC'
+  const eyeOutline = '#2A0E14'
+  const eyeDeep = '#7E1220'
+  const eyeRed = '#C1272D'
+  const eyeBright = '#E85D5D'
+  const pupil = '#160608'
+  const mouthLine = '#7A3B47'
+  const tongue = '#F08CA8'
+  const sides = [1, -1] as const
+
   return createVoxelBipedRig((body, add) => {
-    const bodyGrid = ellipsoid(new VoxelGrid(), [0, 2.2, 0], [2.7, 3, 2.25], cobalt)
-    ellipsoid(bodyGrid, [0, 1.95, 1.7], [1.9, 2.2, 1.3], pale)
-    const torso = add(body, [0, 2.5, 0], bodyGrid)
-    const headGrid = ellipsoid(new VoxelGrid(), [0, 3.25, -0.2], [4, 3.65, 3.9], blue)
-    ellipsoid(headGrid, [0, 1.9, 2.9], [3.3, 2.05, 2.25], pale)
-    headGrid.set(0, 2, 5, cobalt)
-    voxelLine(headGrid, [0, 5, 0], [0, 8, 1], blue, 1.15)
-    headGrid.set(0, 9, 1, '#77BAED')
-    for (const side of [-1, 1]) {
-      headGrid.clear(side * 3, 5, -3)
-      headGrid.box(side * 2, 2, 4, side * 3, 4, 4, dark)
-      headGrid.set(side * 2, 2, 4, '#BD5869')
-      headGrid.set(side * 2, 4, 4, pale)
-      headGrid.set(side * 3, 4, -3, cobalt)
+    // corpinho pequeno e redondo, barriga branca oval na frente
+    const bodyGrid = ellipsoid(new VoxelGrid(), [0, 2.5, 0], [5.4, 5.5, 4.6], blueBody)
+    ellipsoid(bodyGrid, [0, 5.5, 0.5], [4.6, 3.4, 4], blueBody)
+    ellipsoid(bodyGrid, [0, 1.6, 2.7], [3.9, 4.3, 2.8], bellyWhite)
+    ellipsoid(bodyGrid, [0, 3.4, 3.4], [3.2, 2.6, 2], faceWhite)
+    const torso = add(body, [0, 5, 0], bodyGrid)
+
+    // cabeça enorme: capuz azul por cima, máscara branca na frente
+    const headGrid = ellipsoid(new VoxelGrid(), [0, 3, 0], [8.6, 7.6, 7.8], blueBody)
+    ellipsoid(headGrid, [0, 0.6, 3.4], [7.7, 5.9, 5.3], faceWhite)
+    ellipsoid(headGrid, [0, -2.2, 4.2], [6.2, 3.6, 4.4], faceWhite)
+    // capuz azul cobrindo o topo e as laterais, com bico central na testa
+    ellipsoid(headGrid, [0, 7.6, -0.6], [8.3, 3.8, 7.5], blueBody)
+    ellipsoid(headGrid, [0, 6.4, 2], [7.9, 2.9, 6.2], blueBody)
+    ellipsoid(headGrid, [0, 8.9, -0.6], [6.6, 3.1, 6.3], blueBody)
+    for (const side of sides) {
+      ellipsoid(headGrid, [side * 7.4, 2.4, 0.6], [2.2, 4.6, 5.4], blueBody)
+      // espeto azul na bochecha, apontando para fora e para trás
+      voxelLine(headGrid, [side * 7.8, -0.6, 1.6], [side * 10.4, -1.9, -0.4], blueBody, 1.15)
+      voxelLine(headGrid, [side * 9.2, -1.2, 0.6], [side * 10.4, -1.9, -0.4], blueDark, 0.75)
     }
-    const head = add(torso, [0, 4.1, 0.25], headGrid)
-    for (const side of [-1, 1]) {
+    // bico central do capuz descendo entre os olhos
+    voxelLine(headGrid, [0, 7.8, 5.2], [0, 5.2, 7.4], blueBody, 1.45)
+    voxelLine(headGrid, [0, 6, 6.8], [0, 4.2, 8], blueBody, 0.85)
+
+    const frontZ = (x: number, y: number): number => {
+      const face = 5.3 * Math.sqrt(Math.max(0, 1 - (x / 7.7) ** 2 - ((y - 0.6) / 5.9) ** 2)) + 3.4
+      const lower = 4.4 * Math.sqrt(Math.max(0, 1 - (x / 6.2) ** 2 - ((y + 2.2) / 3.6) ** 2)) + 4.2
+      return Math.round(Math.max(face, lower))
+    }
+
+    // olhos vermelhos enormes e ovais, íris em gradiente, pupila e brilhos
+    for (const side of sides) {
+      const cx = side * 3.7
+      const rows: Array<[number, number]> = [
+        [5, 1], [4, 2], [3, 2], [2, 2], [1, 2], [0, 2], [-1, 1],
+      ]
+      for (const [y, half] of rows) {
+        for (let dx = -half; dx <= half; dx++) {
+          const x = Math.round(cx + dx)
+          const edge = Math.abs(dx) >= half || y === 5 || y === -1
+          const color = edge ? eyeOutline : y >= 3 ? eyeDeep : y >= 1 ? eyeRed : eyeBright
+          headGrid.set(x, y, frontZ(x, y), color)
+        }
+      }
+      for (const y of [1, 2, 3]) headGrid.set(Math.round(cx), y, frontZ(Math.round(cx), y), pupil)
+      headGrid.set(Math.round(cx) - side, 3, frontZ(Math.round(cx) - side, 3), faceWhite)
+      headGrid.set(Math.round(cx) + side, 0, frontZ(Math.round(cx) + side, 0), faceWhite)
+    }
+
+    // boquinha em ω com linguinha rosa no centro
+    const mouth: Array<[number, number]> = [
+      [-2, -4], [-1, -4], [0, -3], [1, -4], [2, -4],
+    ]
+    for (const [x, y] of mouth) headGrid.set(x, y, frontZ(x, y), mouthLine)
+
+    const head = add(torso, [0, 9.5, 0.5], headGrid)
+
+    // orelhas longas que sobem e dobram para fora, ponta em zigue-zague,
+    // achatadas na frente/trás como na folha de referência
+    for (const side of sides) {
       const ear = new VoxelGrid()
-      voxelLine(ear, [0, 0, 0], [side * 2, 1, -2], blue, 1.1)
-      voxelLine(ear, [side * 2, 1, -2], [side * 3, 2, -4], '#77BAED')
-      named(add(head, [side * 2.75, 4, -1], ear), 'swept-ear')
+      const segments: Array<[number, number, number, number, number, number, string]> = [
+        // x, y, z, rx, ry, rz, cor — da base à ponta
+        [0, 0, 0, 2.9, 3.4, 1.9, blueBody],
+        [0.6, 3.6, -0.3, 2.6, 3.4, 1.8, blueBody],
+        [1.6, 6.6, -0.6, 2.4, 3.1, 1.7, blueBody],
+        [3.2, 8.4, -0.9, 2.4, 2.5, 1.6, blueBody],
+        [5, 8.6, -1.2, 2.4, 2.1, 1.5, blueBody],
+        [6.6, 7.4, -1.5, 2.1, 1.8, 1.4, blueDark],
+        [7.9, 8.2, -1.8, 1.7, 1.4, 1.2, blueDark],
+      ]
+      for (const [x, y, z, rx, ry, rz, color] of segments) {
+        ellipsoid(ear, [side * x, y, z], [rx, ry, rz], color)
+      }
+      voxelLine(ear, [side * 7.9, 8.2, -1.8], [side * 9.6, 9.4, -2.2], blueDark, 0.85)
+      named(add(head, [side * 4.8, 8.4, -1], ear), 'swept-ear')
     }
-    const jaw = add(head, [0, 0.25, 1.15], new VoxelGrid()
-      .box(-2, -1, 0, 2, 0, 2, pale)
-      .box(-1, -1, 2, 1, 0, 3, pale)
-      .set(0, 0, 2, '#9D566B'))
-    const paw = () => new VoxelGrid().box(-1, -2, -1, 1, 0, 1, cobalt)
-      .box(-1, -2, 1, 1, -1, 2, blue)
-    const arm = () => new VoxelGrid().box(0, -2, 0, 0, 0, 1, blue).set(0, -2, 2, silver)
-    const tail = add(torso, [0, 1.3, -2.3], new VoxelGrid()
-      .box(-1, 0, -2, 1, 1, 0, cobalt)
-      .box(0, 1, -4, 0, 2, -2, blue))
+
+    const jawGrid = ellipsoid(new VoxelGrid(), [0, -0.4, 2], [3.9, 1.6, 3.6], faceWhite)
+    jawGrid.box(-1.5, 0.5, 3, 1.5, 0.5, 4.6, tongue)
+    const jaw = add(head, [0, -5.1, 2], jawGrid)
+
+    // bracinhos curtos azuis com mãozinha redonda
+    const arm = (side: number) => {
+      const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 1.8, -4.2, 1.2], blueBody, 1.9)
+      ellipsoid(g, [side * 2.2, -5.2, 1.8], [2, 1.9, 2.1], blueBody)
+      ellipsoid(g, [side * 2.2, -4.2, 2.6], [1.5, 1.2, 1.2], blueLight)
+      return g
+    }
+
+    // perninhas curtas com pés grandes achatados e dedinhos marcados
+    const paw = () => {
+      const g = ellipsoid(new VoxelGrid(), [0, 1.6, 0], [2.7, 3.1, 2.7], blueBody)
+      ellipsoid(g, [0, -1.2, 2.4], [3.7, 1.8, 5.1], blueBody)
+      ellipsoid(g, [0, -0.4, 3.2], [2.6, 1, 3.2], blueLight)
+      for (const x of [-2.2, 0, 2.2]) {
+        voxelLine(g, [x, -0.6, 6.8], [x, -2, 6.2], blueDark)
+      }
+      return g
+    }
+
+    // cauda longa achatada em nadadeira, varrendo para trás e subindo na ponta
+    const tailGrid = new VoxelGrid()
+    const tailPath: Array<[number, number, number, number, number]> = [
+      // x, y, z, ry, rz
+      [0, 0, 0, 2.6, 3.4], [0, -0.8, -5, 2.4, 3.6], [0, -0.6, -10, 2.1, 3.6],
+      [0, 0.8, -14.5, 1.7, 3.2], [0, 2.8, -18, 1.2, 2.6],
+    ]
+    for (const [x, y, z, ry, rz] of tailPath) {
+      ellipsoid(tailGrid, [x, y, z], [1.5, ry, rz], blueBody)
+    }
+    voxelLine(tailGrid, [0, 2.8, -18], [0, 5.2, -21.5], blueDark, 0.9)
+    ellipsoid(tailGrid, [0, 0.4, -8], [1.7, 1.2, 5.5], blueLight)
+    const tail = add(torso, [0, 1.6, -4], tailGrid)
+
     return {
       torso, head, jaw, tail,
-      arms: [add(torso, [2.6, 2.2, 0.3], arm()), add(torso, [-2.6, 2.2, 0.3], arm())],
-      legs: [add(body, [1.8, 2.5, 0.2], paw()), add(body, [-1.8, 2.5, 0.2], paw())],
+      arms: [add(torso, [5.5, 4.4, 1.6], arm(1)), add(torso, [-5.5, 4.4, 1.6], arm(-1))],
+      legs: [add(body, [3.7, 2.5, 1], paw()), add(body, [-3.7, 2.5, 1], paw())],
     }
   }, {
     voxelSize: size,
-    mouth: [0, 0.25, 7.6],
-    chest: [0, 7.3, 9.2],
-    grip: [0, 1.8, 5.8],
+    propScale: 2,
+    mouth: [0, 0.5, 15.2],
+    chest: [0, 14.6, 18.4],
+    grip: [0, 3.6, 11.6],
     special: (effects, { head, jaw, arms }, particles) => {
       const bubble = buildEnergyOrbMesh(createEnergyMaterial(colors[2], 0.82), 0.089, {
         core: colors[0], mid: colors[1], tip: colors[2],
