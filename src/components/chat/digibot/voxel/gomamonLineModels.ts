@@ -165,82 +165,257 @@ export function createBukamonVoxelRig() {
   })
 }
 
+// Gomamon redesenhado em grade 2x mais fina (voxel 0,0395), fiel à folha
+// de referência do anime: foquinha branca de cabeça grande, olhos
+// verde-amarelados enormes, V roxo na testa, marcas roxas de sobrancelha
+// e bochecha, orelhas pontudas de ponta roxa, crista laranja espetada do
+// topo da cabeça até a nuca, focinho com boca em ω e presinhas, manchas
+// roxas ovais no dorso, nadadeiras brancas com mancha roxa e três garras
+// pretas enormes, cauda longa afunilando e subindo atrás.
 export function createGomamonVoxelRig() {
-  const white = '#EEE9E7'
-  const shadow = '#C1BBCF'
-  const purple = '#856798'
-  const mohawk = '#D97748'
-  const hips = ellipsoid(new VoxelGrid(), [0, 0.75, 1.2], [4.32, 4.02, 7.23], white)
-  ellipsoid(hips, [0, -1.45, 1.22], [3.72, 2.17, 6.17], shadow)
-  voxelLine(hips, [0, 4.16, -2.1], [0, 4.55, 5.6], '#C36B4F', 1.12)
-  const head = ellipsoid(new VoxelGrid(), [0, 2.57, -0.09], [5.15, 4.39, 4.35], white)
-  ellipsoid(head, [0, 0.95, 3.35], [3.05, 2.24, 2.56], '#F6EEE7')
-  ellipsoid(head, [0, 1.95, 5.55], [1.21, 0.88, 1.06], '#403544')
-  const crest = new VoxelGrid()
-  for (const [y, z] of [[6.35, 2.6], [7.05, 0.75], [7.23, -1.5], [6.13, -3.35], [5.27, -5.4]]) {
-    voxelLine(crest, [0, y - 1.8, z + 0.52], [0, y + 0.72, z - 1.58], mohawk, 1.15)
-    crest.set(0, y + 1.1, z - 1.6, '#ED9C64')
-  }
+  const fur = '#F7F3EE'
+  const cream = '#FBF6EC'
+  const shade = '#DCE3EE'
+  const purple = '#8E6FB8'
+  const purpleDeep = '#75579E'
+  const crestBase = '#C7431B'
+  const crest = '#E85D1F'
+  const crestTip = '#F58220'
+  const claw = '#211D2B'
+  const outline = '#2A2433'
+  const eyeTop = '#7FA32E'
+  const eyeMid = '#A8C93F'
+  const eyeLow = '#C9DE6B'
+  const pupil = '#141A0E'
+  const white = '#FFFFFF'
+  const mouthLine = '#6E4A4A'
+  const mouthIn = '#7A3B47'
+  const tongue = '#E87A8A'
 
-  for (const side of [-1, 1]) {
-    ellipsoid(head, [side * 3.02, 3.06, 3.2], [1.48, 1.68, 1.17], '#4C4053')
-    head.set(side * 3, 2, 4, '#6DA284').set(side * 3, 3, 4, '#527D69')
-    head.set(side * 2, 4, 4, '#FFF9F0').set(side * 4, 1, 4, purple)
-    voxelLine(head, [side * 3.72, 2.35, 0], [side * 5.55, 2.07, -1.88], shadow, 1.34)
-    voxelLine(head, [side * 4.75, 2.43, -1.37], [side * 5.71, 2.53, -2.2], purple)
-    voxelLine(hips, [side * 3.5, 1.9, 4.06], [side * 3.85, 1.33, 2.86], purple, 1.06)
-    voxelLine(hips, [side * 3.75, 2.25, 0.125], [side * 3.92, 1.25, -1.38], purple)
-    hips.set(side * 3.45, 0.2, -2.85, purple)
-  }
-
-  const flipper = (side: number, front: boolean) => {
-    const reach = front ? 3.65 : 2.8
-    const grid = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 2.03, -2.45, 0.86], white, 1.8)
-    ellipsoid(grid, [side * (reach - 1.04), -2.65, 1.88], [2.13, 1.77, 2.15], shadow)
-    for (const claw of [-1, 0, 1]) {
-      const x = side * (reach - 0.56) + claw
-      voxelLine(grid, [side * (reach - 0.85) + claw, -3, 2.86], [x, -3.18, 3.85 - Math.abs(claw)], '#514455', 1.03)
-      grid.set(x, -4, 4.72 - Math.abs(claw), '#65566C')
+  type Pt = readonly [number, number, number]
+  // lâmina afunilada entre dois pontos (orelhas, espinhos da crista, garras)
+  const blade = (
+    grid: VoxelGrid, from: Pt, to: Pt, width: number,
+    color: string, tipColor: string, flat = 0.6, tipAt = 0.72
+  ) => {
+    const steps = Math.max(2, Math.ceil(2.2 * Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2])))
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const r = Math.max(0.55, width * (1 - t * 0.78))
+      ellipsoid(
+        grid,
+        [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t],
+        [r, r, r * flat],
+        t > tipAt ? tipColor : color
+      )
     }
     return grid
   }
-  const tailFin = voxelLine(new VoxelGrid(), [0, 0, 0], [0, 0.4, -4.67], white, 1.32)
-  for (const side of [-1, 1]) {
-    voxelLine(tailFin, [0, 0.4, -3.25], [side * 2.8, 0.85, -5.72], white, 1.18)
-    voxelLine(tailFin, [side * 2.01, 0.76, -5.23], [side * 3.27, 1.21, -6.46], purple)
+  const repaint = (grid: VoxelGrid, test: (x: number, y: number, z: number) => string | null) => {
+    for (const cell of grid.toCells()) {
+      const color = test(cell.x, cell.y, cell.z)
+      if (color) grid.set(cell.x, cell.y, cell.z, color)
+    }
+    return grid
+  }
+  const inEllipsoid = (x: number, y: number, z: number, c: Pt, r: Pt) =>
+    ((x - c[0]) / r[0]) ** 2 + ((y - c[1]) / r[1]) ** 2 + ((z - c[2]) / r[2]) ** 2 <= 1
+
+  // corpo de foca: peito erguido, dorso afunilando para a cauda
+  const hips = ellipsoid(new VoxelGrid(), [0, 1.5, 0], [8.5, 7, 15], fur)
+  ellipsoid(hips, [0, 3, 9], [8, 6.5, 8], fur)
+  ellipsoid(hips, [0, 5, 13], [6.5, 5, 6], fur)
+  ellipsoid(hips, [0, 1, -11], [7.5, 6, 7], fur)
+  ellipsoid(hips, [0, -3.5, 2], [7, 4, 13], shade)
+  // manchas roxas ovais no dorso e nas laterais da garupa (vista de costas)
+  const spots: Array<[Pt, Pt]> = [
+    [[6.8, 4.8, -4.5], [1.9, 2.2, 3]],
+    [[7.4, 1.2, -10.5], [1.8, 2.1, 2.7]],
+    [[6, 5.8, -12], [1.9, 1.9, 2.6]],
+    [[7.6, -0.8, -3], [1.6, 1.8, 2.4]],
+    [[3.4, 6.8, -13.5], [1.8, 1.7, 2.4]],
+    [[7.1, 3.4, 2], [1.6, 1.9, 2.5]],
+    [[5.2, 6.4, -7.5], [1.7, 1.7, 2.4]],
+  ]
+  repaint(hips, (x, y, z) => {
+    for (const [c, r] of spots) {
+      if (inEllipsoid(Math.abs(x), y, z, c, r)) return purple
+    }
+    return null
+  })
+
+  // cabeça grande e redonda, bochechas e focinho claro
+  const head = ellipsoid(new VoxelGrid(), [0, 4.2, 0], [10.5, 8.6, 9], fur)
+  ellipsoid(head, [0, 9, 2], [7, 4, 7], fur)
+  for (const side of [-1, 1] as const) {
+    ellipsoid(head, [side * 6.5, -0.5, 4.5], [5, 5.5, 5.5], fur)
+  }
+  ellipsoid(head, [0, -1.5, 7], [6.5, 4.5, 5], cream)
+  const frontZ = (x: number, y: number): number => {
+    const skull = 9 * Math.sqrt(Math.max(0, 1 - (x / 10.5) ** 2 - ((y - 4.2) / 8.6) ** 2))
+    const brow = 2 + 7 * Math.sqrt(Math.max(0, 1 - (x / 7) ** 2 - ((y - 9) / 4) ** 2))
+    const cheek = 4.5 + 5.5 * Math.sqrt(Math.max(0, 1 - ((Math.abs(x) - 6.5) / 5) ** 2 - ((y + 0.5) / 5.5) ** 2))
+    const muzzle = 7 + 5 * Math.sqrt(Math.max(0, 1 - (x / 6.5) ** 2 - ((y + 1.5) / 4.5) ** 2))
+    return Math.round(Math.max(skull, brow, cheek, muzzle))
+  }
+  const paintFace = (test: (x: number, y: number) => string | null) => {
+    for (let x = -11; x <= 11; x++) {
+      for (let y = -6; y <= 14; y++) {
+        const color = test(x, y)
+        if (color) head.set(x, y, frontZ(x, y), color)
+      }
+    }
+  }
+  // V roxo da testa, ponta para baixo entre os olhos
+  paintFace((x, y) => (y >= 7.2 && y <= 12 && Math.abs(x) <= (y - 6.8) * 0.6 ? purple : null))
+  for (const side of [-1, 1] as const) {
+    // marca roxa de sobrancelha, inclinada sobre o olho
+    paintFace((x, y) => {
+      const t = (side * x - 3.6) / 5.2
+      return t >= 0 && t <= 1 && Math.abs(y - (10.7 - t * 1.7)) <= 0.72 ? purpleDeep : null
+    })
+    // risco roxo na bochecha, abaixo e para fora do olho
+    paintFace((x, y) => {
+      const t = (side * x - 7.2) / 3.4
+      return t >= 0 && t <= 1 && Math.abs(y - (-0.1 - t * 2)) <= 0.68 ? purple : null
+    })
+    // olho verde-amarelado enorme, contorno preto, pupila e brilhos
+    const cx = side * 5.6
+    paintFace((x, y) => {
+      const d = ((x - cx) / 3.4) ** 2 + ((y - 4.2) / 4.1) ** 2
+      if (d > 1) return null
+      if (d > 0.72) return outline
+      const p = ((x - cx + side * 0.3) / 1.05) ** 2 + ((y - 4.4) / 1.9) ** 2
+      if (p <= 1) return pupil
+      return y >= 6 ? eyeTop : y >= 3.4 ? eyeMid : eyeLow
+    })
+    head.set(Math.round(cx - side * 1.1), 6.4, frontZ(Math.round(cx - side * 1.1), 6.4), white)
+    head.set(Math.round(cx - side * 0.4), 5.6, frontZ(Math.round(cx - side * 0.4), 5.6), white)
+    head.set(Math.round(cx + side * 1.2), 2.2, frontZ(Math.round(cx + side * 1.2), 2.2), white)
+    // orelha pontuda de ponta roxa, interior roxo-claro
+    blade(head, [side * 7.5, 9.5, -0.5], [side * 13, 15.5, -2], 3.1, fur, purple, 0.55, 0.58)
+    blade(head, [side * 8, 10, 0.9], [side * 11.4, 13.8, -0.4], 1.45, '#C4AEDD', purple, 0.4, 0.72)
+  }
+  // narizinho discreto e boca em ω com duas presinhas
+  ellipsoid(head, [0, 0.8, 11], [1.7, 1.15, 1.3], '#EFE0D8')
+  for (const side of [-1, 1] as const) {
+    head.set(side * 0.8, 0.9, frontZ(side * 0.8, 0.9) + 1, '#8A6F6F')
+  }
+  paintFace((x, y) => (inEllipsoid(x, y, 0, [0, -4.8, 0], [2.6, 1.6, 1]) ? mouthIn : null))
+  const omega: Array<[number, number]> = [
+    [-2.6, -3.2], [-1.7, -3.8], [-0.8, -3.5], [0, -3],
+    [0.8, -3.5], [1.7, -3.8], [2.6, -3.2],
+  ]
+  for (const [x, y] of omega) head.set(Math.round(x), Math.round(y), frontZ(Math.round(x), Math.round(y)), mouthLine)
+  for (const tx of [-1, 0, 1]) head.set(tx, -5.7, frontZ(tx, -5.7), tongue)
+  for (const side of [-1, 1] as const) {
+    head.set(side * 2, -4.2, frontZ(side * 2, -4.2), white)
+    head.set(side * 2, -5.1, frontZ(side * 2, -5.1), white)
   }
 
+  // crista laranja espetada: do topo da testa, sobre a cabeça, até a nuca
+  const crestGrid = new VoxelGrid()
+  const crestArc: Array<[number, number, number]> = [
+    // y da base, z da base, altura do espinho
+    [11.5, 6.5, 3.5],
+    [13, 3.5, 5.5],
+    [13.5, 0, 6.5],
+    [12.5, -3.5, 6],
+    [10.5, -7, 5.5],
+    [7.5, -9.5, 5],
+    [4, -11.5, 4.5],
+    [0.5, -12.5, 3.5],
+  ]
+  for (let i = 0; i < crestArc.length - 1; i++) {
+    const [y1, z1] = crestArc[i]
+    const [y2, z2] = crestArc[i + 1]
+    voxelLine(crestGrid, [0, y1 - 1.5, z1], [0, y2 - 1.5, z2], crestBase, 1.7)
+  }
+  crestArc.forEach(([y, z, h], i) => {
+    const lean = -1.2 - i * 0.35
+    blade(crestGrid, [0, y - 1, z], [0, y + h, z + lean], 2.1, crest, crestTip, 1.15, 0.68)
+    for (const side of [-1, 1] as const) {
+      blade(crestGrid, [side * 1.3, y - 1.2, z + 0.6], [side * 2.1, y + h * 0.62, z + lean * 0.7], 1.3, crestBase, crest, 1, 0.7)
+    }
+  })
+
+  // nadadeira com mancha roxa no topo e três garras pretas enormes
+  const flipper = (side: number, front: boolean) => {
+    const grid = new VoxelGrid()
+    const dir = front ? 1 : -1
+    ellipsoid(grid, [side * 1.5, -3, 0], [3.6, 4.5, 4.2], fur)
+    ellipsoid(grid, [side * 3, -5.8, dir * 3], [3.8, 2.6, 4.6], fur)
+    ellipsoid(grid, [side * 4.4, -6.7, dir * 6.5], [4.2, 1.6, 4.8], fur)
+    ellipsoid(grid, [side * 5.2, -6.9, dir * 9.5], [3.9, 1.35, 3.6], cream)
+    repaint(grid, (x, y, z) =>
+      y >= -6.1 && inEllipsoid(x, y, z, [side * 4.6, -5.4, dir * 7.5], [3.7, 2.1, 5]) &&
+      Math.sin(z * 1.1 + side) > -0.85
+        ? purple
+        : null
+    )
+    for (const off of [-3, 0, 3]) {
+      const bx = side * 5.2 + off
+      blade(
+        grid,
+        [bx, -7, dir * 11.5],
+        [bx + off * 0.45, -7.4, dir * (front ? 16.5 : 15.5) - (off === 0 ? 0 : dir * 1.2)],
+        1.55, claw, '#3A3448', 0.85, 0.8
+      )
+    }
+    return grid
+  }
+
+  // cauda longa afunilando, curvando para cima atrás
+  const tailGrid = new VoxelGrid()
+  const tailChain: Array<[Pt, Pt]> = [
+    [[0, 0.5, -3], [3.8, 3.4, 4]],
+    [[0, 2, -7], [3, 2.8, 3.8]],
+    [[0, 4.5, -10.5], [2.2, 2.4, 3.4]],
+    [[0, 8, -13], [1.5, 2.1, 2.6]],
+    [[0, 11.5, -14.5], [0.8, 1.7, 1.8]],
+  ]
+  for (const [c, r] of tailChain) ellipsoid(tailGrid, c, r, fur)
+  repaint(tailGrid, (x, y, z) => (y < -0.5 + (-z - 3) * 0.32 ? shade : null))
+
+  const jawGrid = ellipsoid(new VoxelGrid(), [0, -1, 3], [4.5, 1.8, 4], cream)
+  jawGrid.box(-1, 0.1, 3, 1, 0.1, 5, tongue)
+
   const fishWave = new VoxelGrid()
-    .box(-3, -1, -1, 3, 1, 2, '#38BDF8')
-    .box(-1, 0, 2, 1, 1, 4, '#E0F2FE')
-    .set(-3, 1, 1, '#FACC15')
-    .set(3, -1, 1, '#F472B6')
+    .box(-6, -2, -2, 6, 2, 4, '#38BDF8')
+    .box(-2, 0, 4, 2, 2, 8, '#E0F2FE')
+    .set(-6, 2, 2, '#FACC15')
+    .set(6, -2, 2, '#F472B6')
 
   return createVoxelWolfRig(
-    0.079,
+    0.0395,
     ['#FFFFFF', '#7DD3FC', '#0284C7'],
     (body, add) => {
-      const hGrid = add(body, [0, 4.5, -3.6], hips)
-      const headGroup = add(hGrid, [0, 3.7, 7.85], head)
-      named(add(headGroup, [0, 0, 0], crest), 'dorsal-crest')
-      const jaw = add(headGroup, [0, -0.7, 2.55], ellipsoid(new VoxelGrid(), [0, 0, 1.8], [2.11, 0.84, 2.35], white).set(0, 0, 3, '#B7748A'))
+      const hGrid = add(body, [0, 8.5, -7.2], hips)
+      const headGroup = add(hGrid, [0, 7.4, 15.7], head)
+      named(add(headGroup, [0, 0, 0], crestGrid), 'dorsal-crest')
+      const jaw = add(headGroup, [0, -5, 5], jawGrid)
       const paw = (side: number, front: boolean) => named(
-        add(hGrid, [side * (front ? 2.79 : 2.45), 0, front ? 5.92 : -2.67], flipper(side, front)),
+        add(
+          hGrid,
+          front ? [side * 5.6, 0, 11.8] : [side * 6.5, 0, -11],
+          flipper(side, front)
+        ),
         'clawed-flipper'
       )
       return {
         hips: hGrid,
         head: headGroup,
         jaw,
-        mouth: [0, -0.15, 6.9],
-        guard: [0, 7.85, 12.5],
-        frontGrip: [0, -4.5, 3.6],
+        mouth: [0, -2.5, 12.5],
+        guard: [0, 15.7, 25],
+        frontGrip: [0, -9, 7.2],
         front: [paw(1, true), paw(-1, true)],
         rear: [paw(1, false), paw(-1, false)],
-        tail: add(hGrid, [0, 0.65, -5.45], tailFin),
+        tail: add(hGrid, [0, 2.5, -15], tailGrid),
       }
     },
-    { grid: fishWave, anchor: [0, 5.4, 17.0], travel: 0.6 }
+    { grid: fishWave, anchor: [0, 10.8, 34], travel: 0.6 },
+    { propScale: 2 }
   )
 }
 
