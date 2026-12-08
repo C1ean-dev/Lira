@@ -1466,7 +1466,7 @@ export class PeerManager {
     useGameStore.setState({ hostTransferAvailable: false })
     this.expectedHostKeyFp = null
     this.allowedFailoverHostFingerprints = null
-    this.failoverCandidates.clear()
+    this.failoverCandidates?.clear()
     this.failoverRosterVersion = 0
     this.failoverRosterHostFingerprint = null
     this.failoverRosterBroadcastSeq = 0
@@ -1724,7 +1724,7 @@ export class PeerManager {
     this.lanEndpoint = lanInvite
     this.expectedHostKeyFp = expectedHostKeyFp ?? null
     this.allowedFailoverHostFingerprints = null
-    this.failoverCandidates.clear()
+    this.failoverCandidates?.clear()
     this.failoverRosterVersion = 0
     this.failoverRosterHostFingerprint = null
     this.failoverRosterBroadcastSeq = 0
@@ -2648,7 +2648,8 @@ export class PeerManager {
       if (fingerprint) candidates.push({ peerId: connection.peer, fingerprint })
     }
     candidates.sort((a, b) => a.peerId.localeCompare(b.peerId))
-    const version = ++this.failoverRosterBroadcastSeq
+    const version = (this.failoverRosterBroadcastSeq ?? 0) + 1
+    this.failoverRosterBroadcastSeq = version
     const identity = this.localIdentity ?? await this.ensureLocalIdentity().catch(() => null)
     if (!identity || !this.isHost || this.peer !== owner || this.roomCode !== roomCode ||
       this.isIntentionalDisconnect || version !== this.failoverRosterBroadcastSeq) return
@@ -2822,7 +2823,7 @@ export class PeerManager {
     }
     if (payload.kind === 'failover-roster') {
       if (payload.hostFingerprint !== session.remoteFingerprint) return
-      if (this.failoverRosterHostFingerprint === payload.hostFingerprint && payload.version <= this.failoverRosterVersion) return
+      if (this.failoverRosterHostFingerprint === payload.hostFingerprint && payload.version <= (this.failoverRosterVersion ?? 0)) return
       try {
         const key = await importIdentityPublicKey(session.remoteIdentityPub)
         if (!await verifySignature(key, payload.signature, failoverRosterBytes(roomCode, payload)) || !isCurrent()) return
@@ -2831,6 +2832,7 @@ export class PeerManager {
       }
       this.failoverRosterHostFingerprint = payload.hostFingerprint
       this.failoverRosterVersion = payload.version
+      this.failoverCandidates ??= new Map()
       this.failoverCandidates.clear()
       for (const candidate of payload.candidates) {
         if (candidate.peerId && candidate.peerId !== hostPeerId && !candidate.peerId.startsWith('dj-')) {
@@ -2907,7 +2909,7 @@ export class PeerManager {
       }
     } else if (this.requireFreshHostProof) {
       const authenticatedCandidates = rawCandidates.filter(id =>
-        id === myId ? Boolean(this.localIdentity?.fingerprint && this.failoverCandidates.has(myId)) : this.failoverCandidates.has(id)
+        id === myId ? Boolean(this.localIdentity?.fingerprint && this.failoverCandidates?.has(myId)) : Boolean(this.failoverCandidates?.has(id))
       )
       if (!authenticatedCandidates.length) {
         useGameStore.getState().setConnectionHostId(null)
@@ -2920,7 +2922,7 @@ export class PeerManager {
       allowedFailoverFingerprints = new Set<string>()
       if (this.expectedHostKeyFp) allowedFailoverFingerprints.add(this.expectedHostKeyFp)
       if (this.localIdentity?.fingerprint) allowedFailoverFingerprints.add(this.localIdentity.fingerprint)
-      for (const fp of this.failoverCandidates.values()) allowedFailoverFingerprints.add(fp)
+      for (const fp of this.failoverCandidates?.values() ?? []) allowedFailoverFingerprints.add(fp)
     }
 
     if (plan) {
@@ -2942,7 +2944,7 @@ export class PeerManager {
     this.signalingReconnectTimer = null
 
     this.roomControlSuccessorFingerprint = plan?.targetFingerprint ??
-      this.failoverCandidates.get(candidates[0]) ??
+      this.failoverCandidates?.get(candidates[0]) ??
       this.e2eeSessions?.getSession(candidates[0])?.remoteFingerprint ?? null
     this.roomKnocks = new RoomKnocks()
     useGameStore.setState({ pendingKnocks: [], myKnockStatus: {} })
@@ -4999,7 +5001,7 @@ export class PeerManager {
     if (!this.isHost) {
       const pinned = this.roomControlHostFingerprint
       const allowedFailover = this.allowedFailoverHostFingerprints?.has(fingerprint) ||
-        [...this.failoverCandidates.values()].includes(fingerprint)
+        [...(this.failoverCandidates?.values() ?? [])].includes(fingerprint)
       if ((expectedFingerprint && fingerprint !== expectedFingerprint) ||
         (pinned && fingerprint !== pinned && fingerprint !== this.roomControlSuccessorFingerprint &&
           fingerprint !== expectedFingerprint && !allowedFailover)) {
@@ -6351,7 +6353,7 @@ export class PeerManager {
     this.expectedHostKeyFp = null
     this.requireFreshHostProof = false
     this.allowedFailoverHostFingerprints = null
-    this.failoverCandidates.clear()
+    this.failoverCandidates?.clear()
     this.failoverRosterVersion = 0
     this.failoverRosterHostFingerprint = null
     this.failoverRosterBroadcastSeq = 0
