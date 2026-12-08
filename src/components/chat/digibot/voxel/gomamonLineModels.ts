@@ -5,32 +5,161 @@ import { VoxelGrid } from './voxelBuilder'
 import { ellipsoid, named, voxelLine } from './voxelSculpt'
 import { createVoxelWolfRig } from './voxelWolfRig'
 
+// Bukamon desenhado em grade 2x mais fina (voxel 0,0625), fiel à folha
+// de referência do anime: corpo cinza-arroxeado de cavalo-marinho, cabeça
+// grande com focinho, olhos azuis enormes, presinhas, barriga branca oval,
+// nadadeiras longas pendendo dos lados, cauda curvando para cima atrás e
+// crista de chama laranja varrendo para trás no topo da cabeça.
 export function createBukamonVoxelRig() {
-  const cream = '#F2DEB7'
-  const tan = '#CCAD92'
-  const red = '#C76C55'
-  const body = ellipsoid(new VoxelGrid(), [0, 2.66, -1.28], [3.64, 3.0, 4.98], tan)
-  ellipsoid(body, [0, 4.05, 1.3], [4.36, 4.05, 3.85], cream)
-  ellipsoid(body, [0, 2.52, 3.83], [2.94, 2.29, 2.06], '#F7E8CA')
-  voxelLine(body, [0, 1.9, -3.12], [0, 2.1, -6.2], tan, 1.67)
-  voxelLine(body, [0, 2.1, -6.2], [0, 3.52, -8.12], cream, 1.18)
-  body.set(0, 4, -9, '#DA9776')
-  voxelLine(body, [0, 6.8, 1.52], [0, 8.95, -0.65], red, 1.15)
-  voxelLine(body, [0, 8.56, -0.58], [0, 9.45, -3.36], '#E88D64')
-  body.set(0, 9, -4, '#F1A274')
-  for (const side of [-1, 1]) {
-    ellipsoid(body, [side * 2.31, 4.55, 4.16], [1.3, 1.57, 1.03], '#494250')
-    body.set(side * 2, 4, 5, '#729074').set(side * 2, 5, 5, '#FAF6E8')
-    body.set(side * 3, 2, 4, '#DDAB91')
-    voxelLine(body, [side * 2.63, 1.5, -0.05], [side * 4.5, 1.15, 0.57], tan, 1.14)
-    voxelLine(body, [side * 4.4, 1.12, 0.72], [side * 5.4, 0.6, 1.95], cream)
+  const skin = '#B39A9C'
+  const skinLight = '#C6B1AE'
+  const skinDark = '#977E84'
+  const belly = '#FAF6F0'
+  const bellyShade = '#D5E3EC'
+  const flame = '#F58220'
+  const flameLight = '#FFA62B'
+  const flameDark = '#E85D04'
+  const eyeOutline = '#33262E'
+  const eyeDark = '#0B3D91'
+  const eyeBlue = '#1D6FD1'
+  const eyeBright = '#4FA3E8'
+  const pupil = '#0A1420'
+  const white = '#FFFFFF'
+  const mouthLine = '#6E4A4A'
+  const tongue = '#E87A8A'
+
+  // z da superfície frontal em (x, y), a partir dos elipsoides principais
+  const frontZ = (x: number, y: number): number => {
+    const head = 0.5 + 6.8 * Math.sqrt(Math.max(0, 1 - (x / 8) ** 2 - ((y - 16) / 6.2) ** 2))
+    const snout = 5.2 + 3.2 * Math.sqrt(Math.max(0, 1 - (x / 4.8) ** 2 - ((y - 14.2) / 3.2) ** 2))
+    const brow = -0.5 + 4.8 * Math.sqrt(Math.max(0, 1 - (x / 5) ** 2 - ((y - 19.5) / 2.8) ** 2))
+    return Math.round(Math.max(head, snout, brow))
   }
-  body.box(-1, 2, 5, 1, 2, 5, '#885458')
-  const jaw = new VoxelGrid().box(-1, 0, 1, 1, 0, 3, tan).set(0, 0, 3, '#AF6971')
+
+  // tronco afunilando para a cauda, pescoço curto e cabeça grande
+  const body = ellipsoid(new VoxelGrid(), [0, 7, -0.5], [6.2, 7, 5.8], skin)
+  ellipsoid(body, [0, 4, -3], [5, 4, 5], skin)
+  ellipsoid(body, [0, 11.5, 0], [4.5, 3, 4.5], skin)
+  ellipsoid(body, [0, 16, 0.5], [8, 6.2, 6.8], skin)
+  ellipsoid(body, [0, 19.5, -0.5], [5, 2.8, 4.8], skin)
+  // focinho claro e bochechas
+  ellipsoid(body, [0, 14.2, 5.2], [4.8, 3.2, 3.2], skinLight)
+  for (const side of [-1, 1] as const) {
+    ellipsoid(body, [side * 5.5, 13.5, 3.5], [3, 2.8, 3], skinLight)
+  }
+  // barriga branca oval com sombra azulada embaixo
+  ellipsoid(body, [0, 6, 2.2], [4, 5, 4.2], belly)
+  ellipsoid(body, [0, 2.4, 2], [3.4, 2.2, 3.6], bellyShade)
+
+  // nadadeiras longas e achatadas pendendo dos ombros até o chão,
+  // pontas afiadas (vista frontal da folha)
+  for (const side of [-1, 1] as const) {
+    const flipper: Array<[number, number, number, number, number, number]> = [
+      // x, y, z, rx, ry, rz ao longo da nadadeira
+      [5.5, 10.5, 1, 2.2, 2.6, 1.7],
+      [7, 8, 1.5, 2.4, 3, 1.6],
+      [8.2, 5.5, 2, 2.2, 3, 1.5],
+      [9, 3, 2.4, 1.8, 2.6, 1.3],
+      [9.6, 1.2, 2.6, 1.2, 1.8, 1.1],
+    ]
+    for (const [x, y, z, rx, ry, rz] of flipper) {
+      ellipsoid(body, [side * x, y, z], [rx, ry, rz], skin)
+      ellipsoid(body, [side * (x + 0.4), y - ry * 0.45, z + 0.5], [rx * 0.8, ry * 0.5, rz * 0.85], skinDark)
+    }
+    body.set(side * 10, 0, 2.6, skinDark)
+  }
+
+  // cauda curvando para trás e para cima, ponta afiada
+  const tail: Array<[number, number, number, number, number, number]> = [
+    [0, 4.5, -6.5, 3.4, 3, 3],
+    [0, 4, -9.5, 2.4, 2.4, 2.6],
+    [0, 5, -12, 1.6, 2, 2],
+    [0, 6.8, -13.5, 1.1, 1.8, 1.4],
+    [0, 8.8, -14, 0.7, 1.4, 1],
+  ]
+  for (const [x, y, z, rx, ry, rz] of tail) {
+    ellipsoid(body, [x, y, z], [rx, ry, rz], skin)
+  }
+  body.set(0, 10.5, -14, skinDark)
+
+  // crista de chama laranja: lâmina fina no plano sagital varrendo da
+  // testa para trás e para cima, com línguas de fogo onduladas
+  const flamePath: Array<[number, number, number]> = [
+    // y, z, raio ao longo da chama
+    [21, 3.5, 1.7],
+    [23, 2, 2],
+    [25, 0, 1.9],
+    [26.5, -2.5, 1.6],
+    [27.5, -5, 1.2],
+    [28, -7.5, 0.7],
+  ]
+  for (let i = 0; i < flamePath.length - 1; i++) {
+    const [y1, z1, r1] = flamePath[i]
+    const [y2, z2, r2] = flamePath[i + 1]
+    const steps = Math.max(2, Math.ceil(2 * Math.max(Math.abs(y2 - y1), Math.abs(z2 - z1))))
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps
+      const y = y1 + (y2 - y1) * t
+      const z = z1 + (z2 - z1) * t
+      const r = r1 + (r2 - r1) * t
+      ellipsoid(body, [Math.sin(y * 1.4) * 0.5, y, z], [1.1, r, r], flame)
+      ellipsoid(body, [Math.sin(y * 1.4) * 0.5, y + r * 0.35, z + 0.3], [1.1, r * 0.6, r * 0.6], flameLight)
+    }
+  }
+  // línguas secundárias de fogo nas bordas da crista
+  voxelLine(body, [0, 23.5, 0.5], [0, 25.5, -1.5], flameDark, 0.8)
+  voxelLine(body, [0, 25, -3], [0, 26.8, -5.5], flameDark, 0.7)
+  body.set(0, 28.5, -8.5, flameLight)
+
+  // olhos azuis enormes e redondos, pupila, brilhos e contorno escuro
+  for (const side of [-1, 1] as const) {
+    const cx = side * 4.3
+    const rows: Array<[number, number]> = [
+      [20, 1],
+      [19, 2],
+      [18, 2.5],
+      [17, 2.5],
+      [16, 2],
+      [15, 1],
+    ]
+    for (const [y, half] of rows) {
+      for (let dx = -Math.floor(half); dx <= Math.floor(half); dx++) {
+        const x = Math.round(cx + dx)
+        const edge = (Math.abs(dx) >= half - 0.5 && y >= 17 && y <= 19) || y === 20 || y === 15
+        const color = edge ? eyeOutline : y >= 19 ? eyeDark : y >= 17 ? eyeBlue : eyeBright
+        body.set(x, y, frontZ(x, y), color)
+      }
+    }
+    const px = Math.round(cx)
+    for (const y of [17, 18]) body.set(px, y, frontZ(px, y), pupil)
+    body.set(px - side, 19, frontZ(px - side, 19), white)
+    body.set(px + side, 16, frontZ(px + side, 16), white)
+  }
+
+  // narinas no focinho e sorriso largo com presinhas brancas
+  for (const side of [-1, 1] as const) {
+    body.set(side * 1.5, 15.2, frontZ(side * 1.5, 15.2), skinDark)
+  }
+  const grin: Array<[number, number]> = [
+    [-6, 14], [-5, 13.5], [-4, 13.2], [-3, 13], [-2, 13], [-1, 13],
+    [0, 13], [1, 13], [2, 13], [3, 13], [4, 13.2], [5, 13.5], [6, 14],
+  ]
+  for (const [x, y] of grin) body.set(x, Math.round(y), frontZ(x, Math.round(y)), mouthLine)
+  for (const fx of [-4, -2, 2, 4]) {
+    body.set(fx, 12, frontZ(fx, 12), white)
+    body.set(fx, 11, frontZ(fx, 11), white)
+  }
+
+  // queixo/língua encaixados sob o sorriso (âncora do rig redondo)
+  const jaw = new VoxelGrid()
+  ellipsoid(jaw, [0, 7.2, 0.6], [3.4, 1.6, 2.6], skinLight)
+  jaw.box(-2, 7.8, -0.5, 2, 7.8, 1, tongue)
 
   return createRoundVoxelRig({
     body,
     jaw,
+    voxelSize: 0.0625,
+    groundLift: -0.03125,
     bubbleColors: ['#FFFFFF', '#BAE6FD', '#38BDF8'],
     bubbleTravel: 7.5,
   })
