@@ -176,61 +176,301 @@ function createAscendedRig(design: AscendedDesign) {
   })
 }
 
+// Angewomon desenhada em grade 2x mais fina (voxel 0,0345), fiel à folha
+// de referência do anime + arte oficial + modelo DSR: anja alta e esguia,
+// capacete escuro de bronze cobrindo os olhos com asas brancas laterais,
+// cabelo loiro longo, ornamento dourado no peito, body branco com barriga
+// exposta e cintos marrons, luva branca longa no braço esquerdo, fitas
+// malva longas com runas fluindo dos braços em arco sobre a cabeça, oito
+// asas brancas de penas, bota branca de salto com Holy Ring dourado no
+// tornozelo esquerdo.
 function angewomonWing(side: Side, span: number, rise: number, depth: number) {
-  const wing = featheredWing(side, span, rise, depth, pearlWings)
-  const outline = '#AE744C'
-  const amber = '#FFE1A0'
-  const iris = '#9268AE'
-  const pupil = '#4C325F'
-  const center = Math.round(span * 0.62)
-
-  for (let offset = -2; offset <= 2; offset++) {
-    const x = center + offset
-    const fraction = x / span
-    const top = Math.round(rise * fraction + 2.6 * Math.sin(fraction * Math.PI))
-    const z = Math.round(-0.26 * x)
-    const y = top - Math.max(1, Math.round(depth * 0.4))
-    const tip = Math.abs(offset) === 2
-    const eyeFront = offset === 0 ? z + 1 : z
-    wing.set(side * x, y, eyeFront, tip ? outline : offset === 0 ? pupil : amber)
-    if (!tip) {
-      wing.set(side * x, y - 1, z, offset === 0 ? iris : outline)
-      wing.set(side * x, y + 1, z, offset === 0 ? white : outline)
+  const wing = new VoxelGrid()
+  const light = '#FFFFFF'
+  const base = '#F3EDF4'
+  const shade = '#E9DFEE'
+  for (let x = 0; x <= span; x++) {
+    const t = x / span
+    const top = Math.round(rise * t + 5 * Math.sin(t * Math.PI))
+    const z = Math.round(-0.22 * x)
+    const chord = Math.max(2, Math.round(depth * Math.sin(Math.PI * (0.16 + t * 0.78))))
+    const featherTip = x % 3 === 1 && x > 3 && x < span
+    const bottom = top - chord - (featherTip ? 2 : 0)
+    wing.box(side * x, bottom, z - 1, side * x, top, z, base)
+    wing.set(side * x, top, z, light)
+    wing.set(side * x, bottom, z, shade)
+    if (featherTip) wing.set(side * x, bottom + 2, z, light)
+    // sulcos entre penas
+    if (x % 3 === 0 && x > 2) {
+      for (let y = bottom + 2; y < top - 1; y += 2) wing.set(side * x, y, z, shade)
     }
   }
   return wing
 }
 
 export function createAngewomonVoxelRig() {
-  const rose = '#DA8DAF'
-  const roseLight = '#F6BBD4'
-  const garment = torso('#EFE8E9', '#C3AFC6')
-  ellipsoid(garment, [0, 4.34, 1.71], [3.21, 2.57, 1.47], white)
-  const ribbons = new VoxelGrid()
-  for (const side of [1, -1]) {
-    voxelLine(ribbons, [side * 3.8, 6.31, 0.48], [side * 6.65, 4.64, 0.95], roseLight, 1.14)
-    voxelLine(ribbons, [side * 6.65, 4.64, 0.95], [side * 7.96, 1.49, -0.26], rose, 1.11)
-    const drift = side === 1 ? 5.85 : 10.03
-    voxelLine(ribbons, [side * 7.96, 1.49, -0.26], [side * drift, -2.65, -2.22], roseLight, 1.1)
-    voxelLine(ribbons, [side * drift, -2.65, -2.22], [side * (drift + 1.12), -5.17, -3.63], rose)
-    voxelLine(garment, [side * 2.62, 6.51, 2.05], [0, 2.05, 3.23], rose, 1.08)
+  const size = 0.0345
+  const skin = '#F7DCC4'
+  const skinShade = '#EFC9A8'
+  const white = '#FAF7F2'
+  const whiteShade = '#E4DCE9'
+  const hair = '#F2D24B'
+  const hairLight = '#FBE98A'
+  const hairShade = '#D9B83A'
+  const helm = '#6B5A52'
+  const helmLight = '#97826F'
+  const helmDark = '#453A35'
+  const gold = '#E8C33C'
+  const goldLight = '#F7DC7E'
+  const belt = '#6E4A3A'
+  const beltDark = '#4E3226'
+  const ribbon = '#C48AA8'
+  const ribbonLight = '#DDA9C2'
+  const ribbonDark = '#A96B8C'
+  const lip = '#C47A8A'
+
+  // tronco esguio: quadril de body branco, barriga exposta, peito branco
+  const torsoGrid = ellipsoid(new VoxelGrid(), [0, 1, 0], [4.6, 3.8, 3.2], white)
+  ellipsoid(torsoGrid, [0, -1.6, 0.2], [4.2, 2.2, 3], whiteShade)
+  ellipsoid(torsoGrid, [0, -3.2, 0.9], [3.2, 2, 2.4], white)
+  ellipsoid(torsoGrid, [0, 5.6, 0.3], [3.3, 3.6, 2.6], skin)
+  ellipsoid(torsoGrid, [0, 10.2, 0.2], [4.8, 4.4, 3.2], white)
+  ellipsoid(torsoGrid, [0, 13.8, 0.1], [4.4, 2.2, 2.9], skin)
+  ellipsoid(torsoGrid, [0, 15.6, 0.2], [2.2, 1.8, 2], white) // gola alta
+  // ornamento dourado do peito (duas asas douradas)
+  for (const side of [1, -1] as const) {
+    ellipsoid(torsoGrid, [side * 2.3, 11, 3], [2.6, 2.1, 1.4], gold)
+    ellipsoid(torsoGrid, [side * 2.3, 11.6, 3.8], [1.7, 1.3, 0.8], goldLight)
+    voxelLine(torsoGrid, [side * 3.6, 11.8, 2.9], [side * 5, 13.4, 2.2], gold, 0.9)
+    voxelLine(torsoGrid, [side * 1, 10.2, 3.6], [side * 0.4, 8.6, 3.4], gold, 0.8)
   }
-  garment.set(0, 5, 3, brightGold).set(0, 4, 3, gold)
-  const rightBoot = boot(1, skin, '#D799BB', '#A86891')
-  voxelLine(rightBoot, [0, -7, 1.27], [1, -11, 2.74], roseLight, 1.07)
-  const leftBoot = boot(-1, '#EFE5ED', '#D8BDD5', '#AD81A7')
-  voxelLine(leftBoot, [0, -5, 2], [-1, -3, 1.42], rose, 1.06)
-  return createAscendedRig({
-    body: garment, face: face(skin, '#A97788'), complexion: skin,
-    crown: { name: 'silver-winged-visor', grid: holyHelm(silver, white, '#63566E', '#A47BA9') },
-    hair: longHair('#D8AB60', '#FFE198', 8.4),
-    arms: [arm(1, skin, '#D9BACF', '#EADBE7'), arm(-1, '#EFE4E9', rose, '#F8E9EC')],
-    legs: [rightBoot, leftBoot], bodyAccent: { name: 'pink-ribbons', grid: ribbons },
-    wings: [[15, 12, 5, 2, 0], [14, 5, 5, 0, -0.85], [11, -3, 5, -1, -1.55], [8, -10, 4, -2.5, -2.32]],
-    wingName: 'celestial-feather-wing',
-    wingGrid: angewomonWing,
-    projectile: heavenlyArrow('#FFF4E5', '#F4A7CF'), projectileJoint: 'hand',
-    energy: ['#FFF4E5', '#F4A7CF', '#C77DAF'], origins: [[0.06, -0.53, 0.37]],
+  torsoGrid.set(0, 11, 4, goldLight)
+  // dois cintos marrons na cintura com fivelas
+  for (const y of [7.4, 5.6]) {
+    ellipsoid(torsoGrid, [0, y, 0.3], [3.9, 0.85, 3], belt)
+    torsoGrid.box(-1, Math.round(y), 3, 1, Math.round(y), 3, gold)
+    torsoGrid.set(0, Math.round(y), 4, beltDark)
+  }
+
+  // cabeça: elmo de bronze cobrindo todo o rosto até a boca (olhos e nariz
+  // tapados, só boca e queixo aparecem), asas laterais
+  const head = ellipsoid(new VoxelGrid(), [0, 2, 0], [3.6, 4.4, 3.4], skin)
+  ellipsoid(head, [0, -1.8, 0.9], [2.6, 2, 2.7], skin)
+  head.set(0, -1.6, 4, lip)
+  // capacete de bronze escuro
+  ellipsoid(head, [0, 4.8, -0.2], [4.1, 3.3, 3.9], helm)
+  ellipsoid(head, [0, 3, 2.1], [3.9, 1.9, 2], helm) // viseira sobre os olhos
+  ellipsoid(head, [0, 0.7, 2.2], [3.8, 2.3, 2], helm) // placa frontal até a boca
+  ellipsoid(head, [0, -0.2, 2.6], [3.1, 1.1, 1.7], helm) // borda inferior sobre o nariz
+  for (const side of [1, -1] as const) {
+    ellipsoid(head, [side * 3.3, 0.6, 0.9], [1.1, 2.6, 2.6], helm) // guarda-bochechas
+  }
+  ellipsoid(head, [0, 6.4, 0.4], [3.2, 1.8, 3], helmLight)
+  // desenho de cruz no meio do elmo: haste vertical descendo pela crista
+  // até a borda inferior + travessa horizontal na placa frontal, em dourado
+  // claro sobre o bronze, seguindo a curvatura da superfície
+  const crossVertical: Array<[number, number, number]> = [
+    [0, -0.7, 4.35], [0, 1.2, 4.45], [0, 3.4, 4.35], [0, 5.2, 4.05], [0, 7, 3.35], [0, 8, 2.1],
+  ]
+  for (let i = 0; i < crossVertical.length - 1; i++) {
+    voxelLine(head, crossVertical[i], crossVertical[i + 1], goldLight, 0.72)
+  }
+  const crossHorizontal: Array<[number, number, number]> = [
+    [-2.8, 4.3, 2.75], [-1.8, 4.3, 3.55], [0, 4.3, 3.95], [1.8, 4.3, 3.55], [2.8, 4.3, 2.75],
+  ]
+  for (let i = 0; i < crossHorizontal.length - 1; i++) {
+    voxelLine(head, crossHorizontal[i], crossHorizontal[i + 1], goldLight, 0.72)
+  }
+  head.set(0, 4.3, 4.3, gold) // centro da cruz
+  voxelLine(head, [-3.1, -0.9, 3.7], [3.1, -0.9, 3.7], helmDark, 0.8) // borda inferior do elmo
+  for (const side of [1, -1] as const) {
+    head.set(side * 2, 5, 4, helmDark).set(side * 3, 4, 3, helmDark)
+    // asas brancas do capacete (três penas para cima e para trás)
+    for (const [dx, dy, dz] of [[2.6, 5.4, -1.4], [3.6, 4.4, -2], [4.4, 3, -2.4]] as const) {
+      voxelLine(head, [side * 3.4, 4.6, -0.4], [side * (3.4 + dx), 4.6 + dy, dz], white, 1.15)
+      voxelLine(head, [side * (3.4 + dx * 0.6), 4.6 + dy * 0.62, dz * 0.7],
+        [side * (3.4 + dx), 4.6 + dy, dz], whiteShade, 0.8)
+    }
+  }
+  // cabelo loiro longo: massa nas costas até a cintura + mechas frontais
+  const hairGrid = ellipsoid(new VoxelGrid(), [0, 2.4, -2.7], [3.9, 5.2, 2.1], hair)
+  for (const side of [1, -1] as const) {
+    for (const [x, len] of [[1.6, 24], [3, 22], [4.2, 19]] as const) {
+      voxelLine(hairGrid, [side * x, 3.4, -3.4], [side * (x + 1.6), 3.4 - len, -4.6], hair, 1.5)
+      voxelLine(hairGrid, [side * x, 3.4, -2.6], [side * (x + 1.2), 3.4 - len + 2, -3.6], hairLight, 0.9)
+    }
+    voxelLine(hairGrid, [side * 3.6, 1.6, 1.2], [side * 4.4, -6, 1.4], hair, 1)
+    voxelLine(hairGrid, [side * 3.6, 1.6, 2], [side * 4.3, -5, 2.1], hairShade, 0.65)
+  }
+
+  // braços: esquerdo (x+) com luva branca longa, direito (x-) nu
+  const armGrid = (side: Side) => {
+    const gloved = side === 1
+    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 3, -7, 0.8], skin, 1.9)
+    voxelLine(g, [side * 3, -7, 0.8], [side * 4.4, -14, 1.7], gloved ? white : skin, 1.55)
+    if (gloved) {
+      ellipsoid(g, [side * 3.2, -6.2, 0.9], [2, 1.6, 2], whiteShade) // punho da luva
+      voxelLine(g, [side * 3.4, -8, 2.2], [side * 4.4, -13, 2.9], whiteShade, 0.8)
+    } else {
+      ellipsoid(g, [side * 4.3, -13, 1.6], [1.8, 1.5, 1.8], ribbon) // faixa malva no pulso
+    }
+    ellipsoid(g, [side * 4.6, -15.4, 1.9], [1.5, 2, 1.5], gloved ? white : skin)
+    for (const dx of [-1, 0, 1]) {
+      voxelLine(g, [side * 4.6 + dx, -16.8, 2.2], [side * 4.6 + dx * 1.3, -18.6, 2.8],
+        gloved ? white : skin, 0.65)
+    }
+    return g
+  }
+
+  // pernas longas: esquerda (x+) com meia branca, direita nua com tiras
+  const legGrid = (side: Side) => {
+    const stocking = side === 1
+    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 0.6, -11, 0.4], skin, 2.25)
+    voxelLine(g, [side * 0.6, -11, 0.4], [side * 0.9, -21, 0.3], stocking ? white : skin, 1.8)
+    if (stocking) {
+      voxelLine(g, [side * 0.7, -12, 1.9], [side * 0.9, -20, 1.8], whiteShade, 0.8)
+      ellipsoid(g, [side * 0.6, -11.4, 0.4], [2.1, 1, 2.1], whiteShade) // borda da meia
+    } else {
+      for (const y of [-4.2, -6.8]) ellipsoid(g, [side * 0.25, y, 0.25], [2.45, 0.8, 2.45], belt)
+      g.set(0, -4, 3, gold).set(0, -7, 3, gold)
+    }
+    // bota branca de salto com punho dourado
+    ellipsoid(g, [side * 0.9, -21.6, 0.3], [2.1, 1.1, 2.1], gold)
+    ellipsoid(g, [side * 0.9, -23.4, 1.7], [1.9, 1.5, 3.4], white)
+    voxelLine(g, [side * 0.9, -22.6, 3.4], [side * 0.9, -24.2, 5], whiteShade, 1.1)
+    g.box(Math.round(side * 0.9) - 1, -25, -2, Math.round(side * 0.9) + 1, -23, -1, whiteShade) // salto
+    g.box(Math.round(side * 0.9) - 1, -25, 2, Math.round(side * 0.9) + 1, -25, 5, whiteShade) // sola
+    return g
+  }
+  // Holy Ring dourado no tornozelo esquerdo
+  const ring = new VoxelGrid()
+  for (let i = 0; i < 48; i++) {
+    const a = i * Math.PI / 24
+    ring.set(Math.cos(a) * 2.8, Math.sin(a) * 0.6, Math.sin(a) * 2.8, i % 6 === 0 ? goldLight : gold)
+    ring.set(Math.cos(a) * 2.8, 0.9 + Math.sin(a) * 0.6, Math.sin(a) * 2.8, gold)
+  }
+
+  // fitas malva longas: arco sobre a cabeça + caudas dos pulsos até o chão
+  const ribbons = new VoxelGrid()
+  const archPoints: Array<[number, number, number]> = []
+  for (let i = 0; i <= 24; i++) {
+    const a = Math.PI * (i / 24)
+    archPoints.push([Math.cos(a) * 10.5, 8 + Math.sin(a) * 25, -3.2])
+  }
+  for (let i = 0; i < archPoints.length - 1; i++) {
+    voxelLine(ribbons, archPoints[i], archPoints[i + 1], i % 4 === 2 ? ribbonLight : ribbon, 1.35)
+  }
+  // Fita contínua de cada lado: desce do arco, enrola em espiral sólida ao
+  // redor do antebraço (cotovelo -> pulso) e sai pelo lado de fora do pulso
+  // como cauda longa até perto do chão, sem buracos nem descontinuidades.
+  const ribbonTube = (
+    points: Array<[number, number, number]>, radius: number, color: string,
+  ) => {
+    for (let i = 0; i < points.length - 1; i++) {
+      voxelLine(ribbons, points[i], points[i + 1], color, radius)
+    }
+  }
+  for (const side of [1, -1] as const) {
+    // eixo do antebraço em coordenadas do tronco (cotovelo -> pulso)
+    const elbow: [number, number, number] = [side * 8.2, 7.6, 1]
+    const wrist: [number, number, number] = [side * 9.6, 0.6, 1.9]
+    const axis: [number, number, number] = [
+      wrist[0] - elbow[0], wrist[1] - elbow[1], wrist[2] - elbow[2],
+    ]
+    const axisLen = Math.hypot(...axis)
+    const a = axis.map(v => v / axisLen) as [number, number, number]
+    // base radial: e1 para fora, e2 para a frente (espelhada dos dois lados)
+    const rawOut: [number, number, number] = [side, 0, 0]
+    const dot = rawOut[0] * a[0] + rawOut[1] * a[1] + rawOut[2] * a[2]
+    const out: [number, number, number] = [
+      rawOut[0] - dot * a[0], rawOut[1] - dot * a[1], rawOut[2] - dot * a[2],
+    ]
+    const outLen = Math.hypot(...out)
+    const e1 = out.map(v => v / outLen) as [number, number, number]
+    const e2 = [
+      side * (a[1] * e1[2] - a[2] * e1[1]),
+      side * (a[2] * e1[0] - a[0] * e1[2]),
+      side * (a[0] * e1[1] - a[1] * e1[0]),
+    ] as [number, number, number]
+    // espiral de 2,25 voltas: entra por trás do cotovelo, sai por fora do pulso
+    const wrapRadius = 1.85
+    const spiral: Array<[number, number, number]> = []
+    const turns = 2.25
+    const samples = 160
+    for (let i = 0; i <= samples; i++) {
+      const s = i / samples
+      const t = 0.06 + 0.92 * s
+      const angle = -Math.PI / 2 + s * turns * Math.PI * 2
+      const center: [number, number, number] = [
+        elbow[0] + axis[0] * t, elbow[1] + axis[1] * t, elbow[2] + axis[2] * t,
+      ]
+      spiral.push([
+        center[0] + wrapRadius * (Math.cos(angle) * e1[0] + Math.sin(angle) * e2[0]),
+        center[1] + wrapRadius * (Math.cos(angle) * e1[1] + Math.sin(angle) * e2[1]),
+        center[2] + wrapRadius * (Math.cos(angle) * e1[2] + Math.sin(angle) * e2[2]),
+      ])
+    }
+    // descida do arco até a entrada da espiral, atrás do braço
+    ribbonTube([
+      [side * 10.5, 8, -3.2], [side * 10.9, 7.7, -2.5],
+      [side * 9.8, 7.3, -1.9], spiral[0],
+    ], 1.3, ribbon)
+    // volta enrolada no antebraço, tubo sólido
+    ribbonTube(spiral, 1.0, ribbon)
+    // cauda longa a partir da saída da espiral, por fora do pulso
+    const tailStart = spiral[samples]
+    const tail: Array<[number, number, number]> = [
+      tailStart, [side * 12.1, -3, 1.5], [side * 12.3, -9, 1],
+      [side * 12.5, -15, 0.4], [side * 12.6, -20, -0.2],
+    ]
+    ribbonTube(tail, 1.55, ribbon)
+    // faixa clara contínua na frente da cauda
+    ribbonTube(tail.map(([x, y, z]) => [x, y, z + 1.15] as [number, number, number]),
+      0.75, ribbonLight)
+    // runas escuras sobre a faixa clara, coladas na superfície da cauda
+    for (const [x, y, z] of [[12.2, -5, 2.9], [12.4, -11, 2.3], [12.55, -17, 1.7]] as const) {
+      ribbons.set(Math.round(side * x), y, Math.round(z), ribbonDark)
+      ribbons.set(Math.round(side * x), y - 1, Math.round(z), ribbonDark)
+    }
+    // ponta emplumada da fita
+    for (const [dx, dy] of [[-1.6, -2.8], [0, -3.6], [1.6, -2.8]] as const) {
+      voxelLine(ribbons, [side * 12.6, -20, -0.2], [side * 12.6 + dx, -20 + dy, -0.2], ribbonDark, 1.1)
+    }
+  }
+
+  const arrow = heavenlyArrow('#FFF4E5', '#E8A9C6')
+  return createVoxelBipedRig((body, add) => {
+    const torsoRoot = add(body, [0, 25.5, 0], torsoGrid)
+    const headRoot = add(torsoRoot, [0, 17.6, 0.2], head)
+    add(headRoot, [0, 0, 0], hairGrid)
+    named(add(torsoRoot, [0, 0, 0], ribbons), 'mauve-ribbons')
+    const makeWings = (side: Side) => {
+      const pivot = add(torsoRoot, [side * 3.6, 13.4, -3], new VoxelGrid())
+      const wings: Array<[number, number, number, number, number]> = [
+        [30, 17, 11, 3, 0], [29, 8, 11, 0, -1.6], [25, -2, 10, -3, -3], [19, -12, 9, -6, -4.4],
+      ]
+      for (const [span, rise, depth, y, z] of wings) {
+        named(add(pivot, [0, y, z], angewomonWing(side, span, rise, depth)), 'celestial-feather-wing')
+      }
+      return pivot
+    }
+    const leftLeg = add(body, [2.6, 25.5, 0], legGrid(1))
+    named(add(leftLeg, [0.9, -20.4, 0.3], ring), 'ankle-holy-ring')
+    return {
+      torso: torsoRoot,
+      head: headRoot,
+      jaw: add(headRoot, [0, -2.6, 1.2],
+        ellipsoid(new VoxelGrid(), [0, 0, 1.4], [2.4, 1.1, 2], skin)),
+      arms: [add(torsoRoot, [5.2, 14.6, 0.2], armGrid(1)), add(torsoRoot, [-5.2, 14.6, 0.2], armGrid(-1))],
+      legs: [leftLeg, add(body, [-2.6, 25.5, 0], legGrid(-1))],
+      wings: [makeWings(1), makeWings(-1)],
+    }
+  }, {
+    voxelSize: size, propScale: 2, mouth: [0, -0.6, 7.6], chest: [0, 11, 7], grip: [0, -1, 7.4],
+    special: createVoxelBipedProjectile({
+      grid: arrow, size, colors: ['#FFF4E5', '#F4A7CF', '#C77DAF'],
+      joint: 'hand', origins: [[0.1, -1, 0.7]], range: 0.92,
+    }),
   })
 }
 
