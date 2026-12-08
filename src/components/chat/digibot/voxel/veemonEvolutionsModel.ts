@@ -33,10 +33,6 @@ const flamedramon: DragonDesign = {
   size: 0.086, skin: '#2C539D', belly: '#427AC4', plate: '#233D6F', rim: scarlet, shadow: '#222942', accent: gold,
   style: 'fire', colors: ['#FFF3AF', '#F59A3C', '#D74628'],
 }
-const magnamon: DragonDesign = {
-  size: 0.086, skin: '#2754A4', belly: '#447CC3', plate: gold, rim: '#FDE184', shadow: bronze, accent: aqua,
-  style: 'gold', colors: ['#FFFFEB', '#FFD26C', '#F3973D'],
-}
 
 function torsoGrid(d: DragonDesign) {
   const grid = ellipsoid(new VoxelGrid(), [0, 5, -0.5], [4.45, 5.8, 3.5], d.skin)
@@ -1027,4 +1023,267 @@ export function createPaildramonVoxelRig() {
   })
 }
 export const createFlamedramonVoxelRig = () => createDragonRig(flamedramon)
-export const createMagnamonVoxelRig = () => createDragonRig(magnamon)
+// Magnamon desenhado em grade 2x mais fina (voxel 0,0415), fiel à
+// referência composta oficial (arte do Reference Book + line art das
+// costas do anime + modelos DSR/Cyber Sleuth + Crusader): corpo azul
+// esguio com faixa branca estreita na barriga, armadura dourada de
+// placas angulares, elmo em estrela com espinho central alto, dois
+// espinhos laterais e pontas horizontais nas bochechas, olhos
+// vermelhos, ombreiras triangulares enormes apontando para fora,
+// saiote de placas douradas com placa frontal pontuda, antebraços
+// dourados com mãos azuis grandes de garras prateadas, coxas azuis,
+// grevas douradas enormes com espinho no joelho e pés dourados com
+// dedos segmentados, cauda azul longa e pontuda.
+export function createMagnamonVoxelRig() {
+  const size = 0.0415
+  const colors = ['#FFFFEB', '#FFD26C', '#F3973D'] as const
+  const blueBody = '#1B7FC4'
+  const blueDark = '#12619C'
+  const blueDeep = '#0C4878'
+  const blueLight = '#45A8E4'
+  const goldArmor = '#EFC03C'
+  const goldLight = '#F7D968'
+  const goldPale = '#FCE89A'
+  const goldDark = '#B8860F'
+  const goldDeep = '#8A6208'
+  const bellyWhite = '#F2F7FA'
+  const eyeRed = '#C1272D'
+  const eyeDeep = '#7E1220'
+  const pupil = '#160608'
+  const claw = '#D9DEE6'
+  const clawShade = '#9AA7B8'
+  const sides = [1, -1] as const
+
+  return createVoxelBipedRig((body, add) => {
+    // tronco azul esguio, peitoral dourado e faixa branca na barriga
+    const torsoGrid = ellipsoid(new VoxelGrid(), [0, 1, 0], [5.8, 4.6, 4.4], blueBody)
+    ellipsoid(torsoGrid, [0, 6.4, 0], [4.7, 5.2, 3.9], blueBody)
+    ellipsoid(torsoGrid, [0, 12.2, 0], [6.6, 5.6, 4.7], goldArmor)
+    ellipsoid(torsoGrid, [0, 13.4, 3.4], [4.9, 4.4, 2], goldLight)
+    ellipsoid(torsoGrid, [0, 10.6, 4.4], [3.4, 2.6, 1.4], goldPale)
+    // crista central do peitoral e linhas angulares da placa
+    voxelLine(torsoGrid, [0, 16.4, 4.6], [0, 12.4, 5.6], goldDark, 0.65)
+    for (const side of sides) {
+      voxelLine(torsoGrid, [side * 5.8, 15.4, 3.4], [side * 1.2, 10.2, 5.4], goldDark, 0.55)
+      voxelLine(torsoGrid, [side * 6.2, 11, 3.2], [side * 2.4, 8.6, 4.8], goldDeep, 0.5)
+      // gola dourada subindo ao redor do pescoço
+      ellipsoid(torsoGrid, [side * 3.8, 17, -0.6], [2.6, 2.8, 3.4], goldArmor)
+    }
+    ellipsoid(torsoGrid, [0, 17.4, -1.8], [4.6, 2.6, 3.2], goldArmor)
+    // faixa branca estreita da barriga, do peito ao saiote
+    ellipsoid(torsoGrid, [0, 5.8, 3.4], [1.9, 5.6, 1.7], bellyWhite)
+    ellipsoid(torsoGrid, [0, 9.6, 4.2], [1.7, 2.2, 1.3], bellyWhite)
+    // saiote: placa frontal pontuda com símbolo gravado
+    for (let y = 3; y >= -5; y--) {
+      const half = Math.max(0, Math.round(3.2 - (3 - y) * 0.42))
+      torsoGrid.box(-half, y, 4.2, half, y, 5, y > 0 ? goldArmor : goldLight)
+    }
+    torsoGrid.set(0, 1.4, 5.6, goldDeep).set(0, 0.4, 5.6, goldDeep)
+    torsoGrid.set(0, -0.8, 5.6, goldDeep)
+    for (const side of sides) {
+      // placas laterais do saiote, pontudas e abertas para fora
+      for (let i = 0; i <= 5; i++) {
+        const y = 2.6 - i * 1.15
+        torsoGrid.box(side * (4.6 + i * 0.55), y, 1.8, side * (6.4 + i * 0.55), y + 1.6, 3.4,
+          i % 2 === 0 ? goldArmor : goldDark)
+      }
+      voxelLine(torsoGrid, [side * 6.8, -2.6, 2.6], [side * 8.6, -5.4, 2.2], goldLight, 0.8)
+      // placa traseira do saiote
+      ellipsoid(torsoGrid, [side * 3.4, 0.4, -4], [3, 3.6, 1.6], goldArmor)
+    }
+    const torso = add(body, [0, 20, 0], torsoGrid)
+
+    // ombreiras triangulares enormes (miracle-pauldron), ponta para fora
+    const pauldron = (side: number) => {
+      const g = new VoxelGrid()
+      const span = 14
+      for (let x = 0; x <= span; x++) {
+        const t = x / span
+        const top = Math.round(6.4 - 9.6 * t)
+        const bottom = Math.round(-5.4 - 1.8 * t + 4.6 * t * t)
+        const zBack = -Math.round(x * 0.16)
+        for (let y = bottom; y <= top; y++) {
+          const edge = y >= top - 1 || y <= bottom + 1
+          g.box(side * x, y, zBack - 1, side * x, y, zBack + 1,
+            edge ? goldDark : y > (top + bottom) / 2 ? goldLight : goldArmor)
+        }
+        g.set(side * x, top, zBack + 2, goldPale)
+      }
+      // segunda placa menor sobreposta na frente, perto da raiz
+      for (let x = 0; x <= 9; x++) {
+        const top = Math.round(3.6 - 3.4 * (x / 9))
+        const bottom = Math.round(-3.8 + 2.8 * (x / 9))
+        for (let y = bottom; y <= top; y++) {
+          g.set(side * x, y, 2.6, y >= top - 1 ? goldPale : goldLight)
+        }
+      }
+      // espinho curto no topo da raiz e sulco angular na placa
+      voxelLine(g, [side * 1, 5.4, 0], [side * 2.6, 9, -0.6], goldLight, 0.9)
+      ellipsoid(g, [0, 0, 0], [2.6, 4.6, 3], goldDark)
+      return named(add(torso, [side * 6.2, 15.6, -0.6], g), 'miracle-pauldron')
+    }
+    pauldron(1)
+    pauldron(-1)
+
+    // cabeça: elmo dourado em estrela sobre a cabeça azul
+    const headGrid = ellipsoid(new VoxelGrid(), [0, 3, -0.4], [4.7, 4.8, 4.5], blueBody)
+    ellipsoid(headGrid, [0, 0.8, 3.2], [3.4, 2.8, 3.8], blueBody)
+    // máscara dourada do focinho, pontuda, com queixo em ponta
+    ellipsoid(headGrid, [0, 1.6, 4.2], [3.3, 2.6, 3.2], goldArmor)
+    ellipsoid(headGrid, [0, 3.2, 4.6], [3, 1.8, 2.4], goldArmor)
+    voxelLine(headGrid, [0, 0.6, 6.4], [0, -3.2, 5.2], goldArmor, 1)
+    voxelLine(headGrid, [0, -2.4, 5.4], [0, -5, 4.6], goldLight, 0.55)
+    // placa da testa e sobrancelha angular do elmo
+    ellipsoid(headGrid, [0, 6.6, 2.2], [5, 3.2, 3.4], goldArmor)
+    ellipsoid(headGrid, [0, 8.2, 0.6], [4.4, 2.6, 3.8], goldArmor)
+    for (const side of sides) {
+      voxelLine(headGrid, [side * 0.6, 6.8, 5], [side * 4.6, 5.8, 4.2], goldDark, 0.7)
+      // ponta horizontal da bochecha, a marca do elmo em estrela
+      voxelLine(headGrid, [side * 3.6, 5.2, 1.2], [side * 8.4, 5.6, -0.4], goldArmor, 1.2)
+      voxelLine(headGrid, [side * 6, 5.5, 0.4], [side * 8.4, 5.6, -0.4], goldLight, 0.7)
+      // espinho lateral alto, inclinado para fora
+      voxelLine(headGrid, [side * 2.8, 7.6, 0.4], [side * 5.8, 12.4, -0.4], goldArmor, 1.15)
+      voxelLine(headGrid, [side * 4.9, 10.8, -0.2], [side * 7, 15, -0.8], goldLight, 0.7)
+      // orelha/espinho azul atrás do elmo
+      voxelLine(headGrid, [side * 3.8, 4.6, -2.6], [side * 6.6, 7.8, -4.8], blueBody, 1.1)
+      voxelLine(headGrid, [side * 5.6, 6.8, -4.2], [side * 7.6, 9.6, -5.6], blueDark, 0.7)
+      // olho vermelho em amêndoa sob a sobrancelha, contido
+      const cx = side * 2.7
+      for (const [dx, dy] of [[-1, 0], [0, 0.7], [1, 0], [0, -0.7]] as const) {
+        headGrid.set(cx + side * dx, 4.3 + dy, 5.4 - Math.abs(dx) * 0.5, eyeDeep)
+      }
+      headGrid.set(cx, 4.3, 5.8, eyeRed)
+    }
+    // espinho central altíssimo do elmo
+    ellipsoid(headGrid, [0, 11, 0.2], [1.5, 5.4, 1.9], goldArmor)
+    ellipsoid(headGrid, [0, 14.6, -0.2], [1.05, 3.4, 1.45], goldLight)
+    voxelLine(headGrid, [0, 16.4, -0.4], [0, 19.6, -1], goldLight, 0.45)
+    voxelLine(headGrid, [0, 8.6, 3.4], [0, 13.6, 1.4], goldDark, 0.55)
+    const head = add(torso, [0, 18.6, 0.6], headGrid)
+
+    const jawGrid = ellipsoid(new VoxelGrid(), [0, -0.6, 3], [3, 1.4, 3.8], blueDark)
+    jawGrid.box(-1.2, 0.3, 2.4, 1.2, 0.3, 4.6, '#D96A7E')
+    const jaw = add(head, [0, -1.8, 1.2], jawGrid)
+
+    // braços azuis, antebraço dourado e mão azul grande com garras
+    const arm = (side: number) => {
+      const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 2.2, -6.2, 0.6], blueBody, 2.7)
+      ellipsoid(g, [side * 1.1, -3.2, 0.4], [3, 3.6, 3], blueBody)
+      ellipsoid(g, [side * 1.6, -4.6, 2.2], [2.2, 2.6, 1.6], blueLight)
+      // guarda dourada do antebraço, larga e angular
+      ellipsoid(g, [side * 3.1, -10.8, 1], [4.2, 5.6, 4.2], goldArmor)
+      ellipsoid(g, [side * 3.3, -9.2, 3.6], [3.2, 3.4, 1.8], goldLight)
+      voxelLine(g, [side * 6.6, -7.4, 0.6], [side * 8.4, -4.6, 0.2], goldLight, 0.8)
+      voxelLine(g, [side * 5.8, -13.6, 3.4], [side * 3.4, -8.6, 4.8], goldDeep, 0.5)
+      // mão azul grande com dedos e unhas prateadas curtas nas pontas
+      ellipsoid(g, [side * 3.5, -17, 2], [3.7, 3.4, 3.7], blueBody)
+      ellipsoid(g, [side * 3.5, -15.8, 3.8], [2.8, 2, 2], blueLight)
+      for (const dx of [-2.2, 0, 2.2]) {
+        ellipsoid(g, [side * 3.5 + dx, -20, 3.2], [1.05, 2, 1.3], blueBody)
+        voxelLine(g, [side * 3.5 + dx, -21.6, 3.9], [side * 3.5 + dx, -22.7, 4.5], claw, 0.5)
+        voxelLine(g, [side * 3.5 + dx, -22.7, 4.5], [side * 3.5 + dx, -23.1, 4.8], clawShade, 0.3)
+      }
+      return g
+    }
+
+    // pernas: coxa azul, greva dourada enorme com espinho no joelho
+    const leg = () => {
+      const g = ellipsoid(new VoxelGrid(), [0, -4, 0], [3.9, 5.6, 3.9], blueBody)
+      ellipsoid(g, [0, -2.4, 2.8], [2.8, 3.6, 1.8], blueLight)
+      // greva: placa alta cobrindo a canela inteira
+      ellipsoid(g, [0, -12, 0.4], [4.9, 6.9, 4.9], goldArmor)
+      ellipsoid(g, [0, -11.4, 3.9], [3.4, 5.8, 1.9], goldLight)
+      ellipsoid(g, [0, -8.6, 4.8], [2.4, 3, 1.4], goldPale)
+      for (const side of sides) {
+        voxelLine(g, [side * 4.2, -7, 2.6], [side * 4.6, -15.4, 2.2], goldDark, 0.55)
+        voxelLine(g, [side * 3.4, -16.4, 3.6], [side * 4.8, -13.4, 2.8], goldDeep, 0.5)
+      }
+      // espinho do joelho subindo na frente da coxa
+      voxelLine(g, [0, -6.8, 4.2], [0, -2.2, 5], goldArmor, 1.15)
+      voxelLine(g, [0, -3.6, 4.9], [0, -0.4, 5.2], goldLight, 0.6)
+      // pé dourado grande com dedos segmentados
+      ellipsoid(g, [0, -16.9, 3.2], [4.5, 1.7, 6.8], goldArmor)
+      ellipsoid(g, [0, -16.2, 4.6], [3.6, 1.1, 4.6], goldLight)
+      for (const x of [-2.4, 0, 2.4]) {
+        g.box(x - 0.9, -18.2, 8.2, x + 0.9, -16.4, 9.6, goldLight)
+        g.set(x, -17.6, 9.9, goldDeep)
+      }
+      for (const x of [-1.2, 1.2]) {
+        voxelLine(g, [x, -16, 6.4], [x, -17.4, 9.4], goldDeep, 0.45)
+      }
+      return g
+    }
+
+    // cauda azul longa e pontuda, curvando para o lado atrás
+    const tailGrid = new VoxelGrid()
+    const tailPath: Array<[number, number, number, number, string]> = [
+      [0, 0, -2, 3.1, blueBody], [0.6, -2.4, -8, 2.6, blueBody],
+      [1.8, -4.2, -14, 2, blueBody], [3.6, -4, -20, 1.45, blueDark],
+      [5.6, -2, -25, 0.95, blueDark],
+    ]
+    for (const [x, y, z, r, color] of tailPath) {
+      ellipsoid(tailGrid, [x, y, z], [r, r, 3.4], color)
+    }
+    voxelLine(tailGrid, [5.6, -2, -25], [7.8, 0.4, -29.5], blueDark, 0.55)
+    const tail = add(torso, [0, 0.8, -4.5], tailGrid)
+
+    return {
+      torso, head, jaw, tail,
+      arms: [add(torso, [7.6, 13.4, 0.6], arm(1)), add(torso, [-7.6, 13.4, 0.6], arm(-1))],
+      legs: [add(body, [5.4, 18.5, 0], leg()), add(body, [-5.4, 18.5, 0], leg())],
+    }
+  }, {
+    voxelSize: size,
+    propScale: 2,
+    mouth: [0, 0.5, 11],
+    chest: [0, 24, 10],
+    grip: [0, 2, 12],
+    special: (effects, { torso, head, arms }, particles) => {
+      // Magna Explosion: anel dourado de energia expandindo do peito
+      const grid = new VoxelGrid()
+      for (let x = -7; x <= 7; x++) {
+        for (let y = -7; y <= 7; y++) {
+          const distance = x * x + y * y
+          if (distance >= 33 && distance <= 51) {
+            grid.set(x, y, 0, distance > 42 ? colors[2] : colors[1])
+          }
+          if (distance >= 38 && distance <= 45) grid.set(x, y, 1, colors[0])
+        }
+      }
+      const ring = buildVoxelMesh(grid.toCells(), createEnergyMaterial(colors[2], 0.92), size)
+      effects.add(ring)
+      const orb = buildEnergyOrbMesh(createEnergyMaterial(colors[1], 0.85), 0.089, {
+        core: colors[0], mid: colors[1], tip: colors[2],
+      })
+      effects.add(orb)
+      return (time, previous) => {
+        const charge = THREE.MathUtils.smoothstep(time, 0.08, 0.65)
+        const flight = THREE.MathUtils.smoothstep(time, 0.72, 1.67)
+        const scale = charge * (1 - THREE.MathUtils.smoothstep(time, 1.65, 2.3))
+        torso.rotation.x = -0.16 * scale
+        head.rotation.x = -0.1 * scale
+        arms[0].rotation.x = arms[1].rotation.x = -0.55 * scale
+        arms[0].rotation.z = 0.42 * scale
+        arms[1].rotation.z = -0.42 * scale
+        ring.position.set(0, 1.06, 0.42 + flight * 1.05)
+        ring.rotation.z = time * 1.1
+        const widen = 0.55 + flight * 0.85
+        ring.scale.set(Math.max(0.001, scale * widen), Math.max(0.001, scale * widen),
+          Math.max(0.001, scale))
+        ring.visible = scale > 0.02
+        orb.position.set(0, 1.06, 0.42 + flight * 0.7)
+        orb.rotation.y = time * 6
+        orb.scale.setScalar(Math.max(0.001, charge * (1 - flight) * 1.1))
+        orb.visible = orb.scale.x > 0.02
+        if (ring.visible && Math.floor(previous / 0.14) < Math.floor(time / 0.14)) {
+          particles.spawn(ring.position.x, ring.position.y, ring.position.z,
+            0, 0.26, -0.42, colors[2], 0.39, 0.12)
+        }
+        if (previous <= 1.6 && time > 1.6) {
+          particles.spawnEnergyParticles(ring.position.y, ring.position.z, 8, colors, true)
+        }
+        return scale
+      }
+    },
+  })
+}
