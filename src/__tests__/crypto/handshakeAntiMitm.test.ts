@@ -235,6 +235,36 @@ describe('Phase 1 E2EE Identity & Anti-MITM Handshake', () => {
     expect(res.ok).toBe(false)
     if (!res.ok) expect(res.reason).toBe('host_key_mismatch')
   })
+
+  it('accepts an authenticated failover candidate in expectedFingerprints and rejects an unlisted impostor', async () => {
+    const originalHostId = await createEphemeralIdentityForTests()
+    const survivorHostId = await createEphemeralIdentityForTests()
+    const impostorId = await createEphemeralIdentityForTests()
+    const followerId = await createEphemeralIdentityForTests()
+
+    const allowed = [originalHostId.fingerprint, survivorHostId.fingerprint]
+
+    const impostorMgr = new E2EESessionManager(async () => impostorId)
+    const followerMgr = new E2EESessionManager(async () => followerId)
+    const impostorInit = await impostorMgr.startHandshake('lira-ROOM1-peer-2', 'lira-ROOM1-host')
+    const rejected = await followerMgr.handleHandshake(impostorInit, {
+      localId: 'lira-ROOM1-peer-2',
+      remotePeerId: 'lira-ROOM1-host',
+      expectedFingerprints: allowed,
+    })
+    expect(rejected.ok).toBe(false)
+    if (!rejected.ok) expect(rejected.reason).toBe('host_key_mismatch')
+
+    const survivorMgr = new E2EESessionManager(async () => survivorHostId)
+    const survivorInit = await survivorMgr.startHandshake('lira-ROOM1-peer-2', 'lira-ROOM1-host')
+    const accepted = await followerMgr.handleHandshake(survivorInit, {
+      localId: 'lira-ROOM1-peer-2',
+      remotePeerId: 'lira-ROOM1-host',
+      expectedFingerprints: allowed,
+    })
+    expect(accepted.ok).toBe(true)
+    if (accepted.ok) expect(accepted.session.remoteFingerprint).toBe(survivorHostId.fingerprint)
+  })
 })
 
 describe('Phase 1 Critical Security Fixes', () => {

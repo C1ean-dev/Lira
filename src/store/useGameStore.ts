@@ -788,7 +788,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         ...state.localPlayer,
         isOwner,
         isHost: isOwner,
-        role: isOwner ? ('owner' as UserRole) : ('member' as UserRole),
+        role: isOwner ? ('host' as UserRole) : ('member' as UserRole),
         permissions: isOwner
           ? { canEditMap: true, canManageRoles: true, canMuteOthers: true, canKick: true }
           : { canEditMap: false, canManageRoles: false, canMuteOthers: false, canKick: false },

@@ -245,6 +245,7 @@ const ChatDrawerInner: React.FC = () => {
   const friends = useGameStore((s) => s.friends)
   const friendProfiles = useGameStore((s) => s.friendProfiles)
   const roomId = useGameStore((s) => s.roomId)
+  const isHost = useGameStore((s) => s.isHost)
   const isOwner = useGameStore((s) => s.isOwner)
   const removeFriend = useGameStore((s) => s.removeFriend)
   const isGridCallOpen = useMediaStore((s) => s.isGridCallOpen)
@@ -469,7 +470,7 @@ const ChatDrawerInner: React.FC = () => {
   })
   const activeDmPerson = findActiveChatPerson(people, activeChannel)
 
-  const canManageChannels = !!roomId && isOwner
+  const canManageChannels = !!roomId && (isHost || isOwner)
 
   const isRequestPending = (person: ChatPerson) =>
     [person.contactId, person.playerId, person.name].some(

@@ -59,7 +59,6 @@ const OnlineUsersMenuInner: React.FC = () => {
     remotePlayers,
     roomId,
     roomName,
-    isOwner,
     isHost,
     connectionHostId,
     hostTransferAvailable,
@@ -135,19 +134,12 @@ const OnlineUsersMenuInner: React.FC = () => {
     return z ? z.name : 'Zona Privada'
   }
 
-  const getRoleBadge = (role?: UserRole, isOwnerPlayer?: boolean, isHostPlayer?: boolean) => {
-    if (isOwnerPlayer) {
-      return {
-        label: 'Dono',
-        icon: <Crown className="w-3 h-3 text-lira-amber" />,
-        bg: 'bg-lira-amber/15 text-lira-amber border-lira-amber/40',
-      }
-    }
+  const getRoleBadge = (role?: UserRole, isHostPlayer?: boolean) => {
     if (isHostPlayer) {
       return {
-        label: 'Host de Conexão',
-        icon: <Zap className="w-3 h-3 text-lira-accent" />,
-        bg: 'bg-lira-accent/15 text-lira-accent border-lira-accent/40',
+        label: 'Host',
+        icon: <Crown className="w-3 h-3 text-lira-amber" />,
+        bg: 'bg-lira-amber/15 text-lira-amber border-lira-amber/40',
       }
     }
     if (role === 'admin') {
@@ -272,9 +264,8 @@ const OnlineUsersMenuInner: React.FC = () => {
           </div>
         ) : (
           filteredPlayers.map(({ player, isLocal }) => {
-            const isPlayerOwner = isLocal ? isOwner : (player.isOwner || player.role === 'owner')
-            const isPlayerConnectionHost = connectionHostId ? player.id === connectionHostId : (isLocal ? isHost : (player.isHost ?? false))
-            const roleBadge = getRoleBadge(player.role, isPlayerOwner, isPlayerConnectionHost && !isPlayerOwner)
+            const isPlayerHost = connectionHostId ? player.id === connectionHostId : (isLocal ? isHost : (player.isHost ?? false))
+            const roleBadge = getRoleBadge(player.role, isPlayerHost)
             const playerUserId = getPlayerUserId(player)
             const friendKey = isLocal
               ? undefined
@@ -341,12 +332,6 @@ const OnlineUsersMenuInner: React.FC = () => {
                           {roleBadge.icon}
                           <span>{roleBadge.label}</span>
                         </span>
-                        {isPlayerOwner && isPlayerConnectionHost && (
-                          <span className="text-[8px] font-mono bg-lira-accent/15 text-lira-accent border border-lira-accent/30 px-1 py-0.2 rounded-[4px] font-semibold flex items-center gap-0.5">
-                            <Zap className="w-2.5 h-2.5" />
-                            Host
-                          </span>
-                        )}
                       </div>
                       {resolvedProfile.medals && resolvedProfile.medals.length > 0 && (
                         <div className="mt-1">
@@ -598,16 +583,16 @@ const OnlineUsersMenuInner: React.FC = () => {
                       })()}
                     </div>
 
-                    {(isOwner || isHost) && (
+                    {isHost && (
                       <div className="pt-2 border-t border-dashed border-lira-rule/60 space-y-2">
                         <div className="text-[10px] font-bold uppercase tracking-wider text-lira-muted">
-                          {isOwner ? 'Gerenciar Participante (Dono da Sala)' : 'Host de Conexão'}
+                          Gerenciar Participante (Host)
                         </div>
 
-                        {isOwner && <button
-                          disabled={isPlayerConnectionHost || transferTargetId !== null || !hostTransferAvailable}
+                        <button
+                          disabled={isPlayerHost || transferTargetId !== null || !hostTransferAvailable}
                           onClick={async () => {
-                            if (transferInProgress.current || isPlayerConnectionHost || !hostTransferAvailable) return
+                            if (transferInProgress.current || isPlayerHost || !hostTransferAvailable) return
                             transferInProgress.current = true
                             setTransferTargetId(player.id)
                             setTransferError(null)
@@ -622,22 +607,21 @@ const OnlineUsersMenuInner: React.FC = () => {
                             }
                           }}
                           className={`w-full py-1.5 px-2.5 rounded-[6px] text-xs font-bold border flex items-center justify-between transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                            isPlayerConnectionHost
+                            isPlayerHost
                               ? 'bg-lira-accent/15 text-lira-accent border-lira-accent/40'
                               : 'bg-lira-ground hover:border-lira-accent text-lira-ink border-lira-quiet'
                           }`}
-                          title={isPlayerConnectionHost ? undefined : hostTransferAvailable
-                            ? 'Transfere a conexão da sala para este participante'
-                            : 'Todos os participantes precisam entrar por um convite com a identidade do dono da sala'}
+                          title={isPlayerHost ? undefined : hostTransferAvailable
+                            ? 'Transfere o host da sala para este participante'
+                            : 'Aguardando todos os participantes concluírem a conexão segura'}
                         >
                           <div className="flex items-center gap-1.5">
                             <Zap className="w-3.5 h-3.5 text-lira-accent" />
-                            <span>{transferTargetId === player.id ? 'Transferindo…' : isPlayerConnectionHost ? 'Host de Conexão Ativo' : 'Tornar Host de Conexão'}</span>
+                            <span>{transferTargetId === player.id ? 'Transferindo…' : isPlayerHost ? 'Host Ativo' : 'Tornar Host'}</span>
                           </div>
                           <span className="text-[10px] font-mono text-lira-online">{pingMs}ms</span>
-                        </button>}
+                        </button>
 
-                        {isOwner && <>
                         <div className="flex items-center justify-between gap-1 text-xs">
                           <span className="text-lira-muted">Cargo:</span>
                           <div className="flex gap-1">
@@ -689,7 +673,6 @@ const OnlineUsersMenuInner: React.FC = () => {
                             Expulsar
                           </button>
                         </div>
-                        </>}
                       </div>
                     )}
                   </div>

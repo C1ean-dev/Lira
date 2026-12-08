@@ -38,11 +38,11 @@ beforeEach(() => {
 })
 afterEach(() => { useGameStore.setState(original); vi.restoreAllMocks() })
 const render = () => { controls.index = 0; return renderToStaticMarkup(<OnlineUsersMenu />) }
-const transferButton = (html: string) => (html.match(/<button\b[^>]*>.*?<\/button>/gs) || []).find(button => /Tornar Host|Transferindo|Host de Conexão Ativo/.test(button))!
+const transferButton = (html: string) => (html.match(/<button\b[^>]*>.*?<\/button>/gs) || []).find(button => /Tornar Host|Transferindo|Host Ativo/.test(button))!
 
 describe('manual host transfer controls', () => {
-  it('requires room ownership to offer a manual transfer', () => {
-    useGameStore.setState({ isOwner: false })
+  it('requires being the active host to offer a manual transfer', () => {
+    useGameStore.setState({ isHost: false, isOwner: true })
     expect(transferButton(render())).toBeUndefined()
   })
 
@@ -50,7 +50,7 @@ describe('manual host transfer controls', () => {
     useGameStore.setState({ hostTransferAvailable: false })
     const button = transferButton(render())
     expect(button).toContain('disabled=""')
-    expect(button).toContain('convite com a identidade do dono da sala')
+    expect(button).toContain('conexão segura')
   })
 
   it('shows the pending transfer without announcing an active host or allowing duplicate requests', () => {
@@ -59,7 +59,7 @@ describe('manual host transfer controls', () => {
     const button = transferButton(html)
     expect(button).toContain('Transferindo')
     expect(button).toContain('disabled=""')
-    expect(html).not.toContain('Host de Conexão Ativo')
+    expect(html).not.toContain('Host Ativo')
   })
 
   it('shows a failed transfer and keeps the original host indicator', () => {
@@ -67,17 +67,14 @@ describe('manual host transfer controls', () => {
     const html = render()
     expect(html).toContain('role="alert"')
     expect(html).toContain(controls.failure)
-    expect(transferButton(html)).toContain('Tornar Host de Conexão')
-    expect(html).not.toContain('Host de Conexão Ativo')
+    expect(transferButton(html)).toContain('Tornar Host')
+    expect(html).not.toContain('Host Ativo')
   })
 
-  it('keeps the room owner separate from the confirmed connection host on both screens', () => {
-    const owner = { ...useGameStore.getState().localPlayer, id: 'lira-ROOM-peer-owner', isHost: false }
-    const target = { ...useGameStore.getState().remotePlayers[TARGET], id: HOST, isHost: true, role: 'host' as const }
-    useGameStore.setState({ localPlayer: owner, isHost: false, remotePlayers: { [HOST]: target } })
+  it('uses a single Host role without separating Dono from Host de Conexão', () => {
     const html = render()
-    expect(html.match(/>Dono<\//g)).toHaveLength(1)
-    expect(html).toContain('Host de Conexão')
-    expect(transferButton(html)).toContain('disabled=""')
+    expect(html.match(/>Host<\//g)).toHaveLength(1)
+    expect(html).not.toContain('>Dono<')
+    expect(html).not.toContain('Host de Conexão')
   })
 })

@@ -158,6 +158,7 @@ export class E2EESessionManager {
       remotePeerId: string
       dtls?: DtlsBinding
       expectedFingerprint?: string
+      expectedFingerprints?: readonly string[]
       pinnedIdentityPub?: string
       now?: number
     }
@@ -213,8 +214,13 @@ export class E2EESessionManager {
     }
 
     const remoteFingerprint = await computeKeyFingerprint(payload.identityPub)
+    const allowedFingerprints = ctx.expectedFingerprints?.length
+      ? ctx.expectedFingerprints
+      : ctx.expectedFingerprint
+        ? [ctx.expectedFingerprint]
+        : null
 
-    if (ctx.expectedFingerprint && !constantTimeEqual(remoteFingerprint, ctx.expectedFingerprint)) {
+    if (allowedFingerprints && !allowedFingerprints.some(fp => constantTimeEqual(remoteFingerprint, fp))) {
       return {
         ok: false,
         reason: 'host_key_mismatch',

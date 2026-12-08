@@ -76,7 +76,6 @@ import { decodeAllInvite, decodeDirectInvite, encodeDirectInvite, type DirectInv
 import { loadCloudflareIceServers } from '../../p2p/cloudflareTurn'
 import { loadMeteredIceServers } from '../../p2p/meteredTurn'
 import { createEphemeralIdentityForTests } from '../../crypto/identityStore'
-import { createRoomOwnerProof } from '../../p2p/hostTransferAuth'
 import { E2EESessionManager } from '../../crypto/sessionManager'
 
 class Channel extends EventTarget {
@@ -175,16 +174,11 @@ it('automatically creates a direct room when constructing every server transport
   expect(TestPeer.networkAttempts).toBe(2)
 })
 
-it('preserves the creator identity when a successor host recreates its signaling connection', async () => {
-  const creator = await createEphemeralIdentityForTests()
-  const proof = await createRoomOwnerProof('ROOM', creator)
+it('preserves unified host identity when a host recreates its signaling connection', async () => {
   await host.createRoom('ROOM', original.localPlayer, { connectionMode: 'direct' })
   const manager = host as any
   const oldPeer = manager.peer
-  manager.roomOwnerProof = proof
-  manager.roomOwnerProofPending = null
   manager.currentSignalingTier = 'render'
-  useGameStore.setState(state => ({ isOwner: false, localPlayer: { ...state.localPlayer, isOwner: false } }))
 
   vi.spyOn(TestPeer.prototype as any, '_createServerConnection').mockImplementationOnce(function (this: any) {
     return {
@@ -197,11 +191,10 @@ it('preserves the creator identity when a successor host recreates its signaling
   host.reconnect()
   await vi.advanceTimersByTimeAsync(0)
   expect(manager.peer).not.toBe(oldPeer)
-  expect(useGameStore.getState()).toMatchObject({ isConnected: true, isHost: true, isOwner: false })
+  expect(useGameStore.getState()).toMatchObject({ isConnected: true, isHost: true, isOwner: true })
   const invite = decodeAllInvite(await host.createAllInvite())
-  expect(invite.ownerKeyFp).toBe(creator.fingerprint)
   expect(invite.hostKeyFp).toBe(host.getRoomHostKeyFp())
-  expect(invite.hostKeyFp).not.toBe(invite.ownerKeyFp)
+  expect(invite.ownerKeyFp).toBe(invite.hostKeyFp)
 })
 
 it('keeps a copied complete invitation usable after opening and closing the manual invitation panel', async () => {
@@ -218,7 +211,7 @@ it('keeps a copied complete invitation usable after opening and closing the manu
   expect(decodeDirectInvite(offer!).hostKeyFp).toBe(first.hostKeyFp)
   expect(decodeDirectInvite(offer!).ownerKeyFp).toBe(first.ownerKeyFp)
   const result = await guest.prepareDirectJoin(offer!, original.localPlayer)
-  expect((guest as any).expectedOwnerKeyFp).toBe(first.ownerKeyFp)
+  expect((guest as any).expectedHostKeyFp).toBe(first.hostKeyFp)
   await host.acceptDirectAnswer(result.answer)
   await vi.advanceTimersByTimeAsync(0)
   await expect(result.connected).resolves.toBeUndefined()

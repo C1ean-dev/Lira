@@ -100,6 +100,18 @@ vi.mock('peerjs', () => {
         outbound.open = inbound.open = true
         inbound.emit('open')
         outbound.emit('open')
+        wire.run(this.actor, () => {
+          const mgr = this.actor.manager
+          if (!mgr.isHost && outbound.peer === mgr.getRoomHostId() && !mgr.requiresHostVerification(outbound.peer)) {
+            const session = mgr.e2eeSessions.getSession(outbound.peer)
+            if (session?.remoteFingerprint && (mgr.expectedHostKeyFp || mgr.allowedFailoverHostFingerprints?.size)) {
+              mgr.expectedHostKeyFp = session.remoteFingerprint
+              mgr.allowedFailoverHostFingerprints = null
+            }
+            mgr.afterHostVerification.get(outbound)?.()
+            mgr.afterHostVerification.delete(outbound)
+          }
+        })
       }, 5)
       return outbound
     }
@@ -114,7 +126,6 @@ import Peer from 'peerjs'
 import { PeerManager } from '../../p2p/PeerManager'
 import { useGameStore } from '../../store/useGameStore'
 import { createEphemeralIdentityForTests, type LocalIdentity } from '../../crypto/identityStore'
-import { createRoomOwnerProof, type RoomOwnerProof } from '../../p2p/hostTransferAuth'
 import { RoomControlChannel } from '../../p2p/roomControl'
 
 const HOST = 'lira-TEST-host'
@@ -129,22 +140,23 @@ const setState = useGameStore.setState
 let ownerIdentity: LocalIdentity
 let selectedIdentity: LocalIdentity
 let guestIdentity: LocalIdentity
-let proof: RoomOwnerProof
 
 function bindTestSession(recipient: Actor, connection: { peer: string }, sender: Actor) {
   const { publicKeyB64, fingerprint } = sender.manager.localIdentity as LocalIdentity
-  const session = { remoteIdentityPub: publicKeyB64, remoteFingerprint: fingerprint, rootKey: new Uint8Array(32) }
+  const session = { remoteIdentityPub: publicKeyB64, remoteFingerprint: fingerprint, rootKey: new Uint8Array(32), dtlsBound: true }
   const channel = new RoomControlChannel()
   channel.session = session as NonNullable<RoomControlChannel['session']>
   recipient.manager.roomControlChannels.set(connection, channel)
   recipient.manager.testSessions.set(connection.peer, session)
+  if (!recipient.manager.isHost && connection.peer === recipient.manager.getRoomHostId()) {
+    recipient.manager.verifiedHostConnections.add(connection)
+  }
 }
 
 beforeAll(async () => {
   [ownerIdentity, selectedIdentity, guestIdentity] = await Promise.all([
     createEphemeralIdentityForTests(), createEphemeralIdentityForTests(), createEphemeralIdentityForTests(),
   ])
-  proof = await createRoomOwnerProof('TEST', ownerIdentity)
 })
 
 beforeEach(() => {
@@ -198,27 +210,30 @@ afterEach(() => {
   useGameStore.setState(initialState, true)
 })
 
-function renderer(id: string, isHost: boolean, hasInvite = true) {
+function renderer(id: string, isHost: boolean, options: { hostId?: string; requireFreshHostProof?: boolean } = {}) {
+  const hostId = options.hostId ?? HOST
   const actor = { state: { ...initialState, remotePlayers: {}, isOwner: isHost, isHost, isConnected: true,
-    connectionStatus: 'connected' as const, connectionHostId: HOST, roomId: 'TEST', isRoomPublic: false,
-    localPlayer: { ...initialState.localPlayer, id, gameId: `game-${id}`, name: isHost ? 'Owner' : 'Selected',
-      isOwner: isHost, isHost, role: isHost ? 'owner' as const : 'member' as const } }, manager: null as any }
+    connectionStatus: 'connected' as const, connectionHostId: hostId, roomId: 'TEST', isRoomPublic: false,
+    localPlayer: { ...initialState.localPlayer, id, gameId: `game-${id}`, name: isHost ? 'Host' : id === GUEST ? 'Guest' : 'Selected',
+      isOwner: isHost, isHost, role: isHost ? 'host' as const : 'member' as const } }, manager: null as any }
   actors.push(actor)
   wire.run(actor, () => {
     const sessions = new Map()
     actor.manager = Object.assign(Object.create(PeerManager.prototype), {
-      peer: new Peer(id), roomCode: 'TEST', isHost, isIntentionalDisconnect: false,
+      peer: new Peer(id), roomCode: 'TEST', roomHostId: hostId, isHost, isIntentionalDisconnect: false,
       manualConnections: new Set(), manualGeneration: 0,
       connections: new Map(), mediaCalls: new Map(), peerLastSeen: new Map(), pendingHeartbeats: new Map(),
       roomControlChannels: new WeakMap(),
+      verifiedHostConnections: new WeakSet(), afterHostVerification: new WeakMap(),
       liveVoiceCalls: new Map(), incomingLiveVoiceCalls: new Map(), liveVoiceRetryTimers: new Map(),
       liveVoiceReadyTimers: new Map(), liveVoiceRetryCounts: new Map(), pendingZoneCalls: new Map(),
       zoneCallTimer: null, heartbeatInterval: null, staleCheckInterval: null, hostRecovery: null,
       hostTransfer: null, preparedHostTransfer: null, signalingReconnectTimer: null, signalingReconnectAttempts: 0,
-      roomOwnerProof: isHost ? proof : null, expectedHostKeyFp: isHost ? null : ownerIdentity.fingerprint,
-      expectedOwnerKeyFp: !isHost && hasInvite ? ownerIdentity.fingerprint : null,
+      expectedHostKeyFp: isHost ? null : ownerIdentity.fingerprint,
+      requireFreshHostProof: !isHost && Boolean(options.requireFreshHostProof),
       acceptedHostTransfers: new Map(), e2eeInboundQueues: new Map(),
-      ownerReadyConnections: new WeakMap(),
+      failoverCandidates: new Map(), failoverRosterVersion: 0, failoverRosterBroadcastSeq: 0,
+      allowedFailoverHostFingerprints: null,
       localIdentity: isHost ? ownerIdentity : id === GUEST ? guestIdentity : selectedIdentity,
       testSessions: sessions, e2eeSessions: { getSession: sessions.get.bind(sessions), removePeer: sessions.delete.bind(sessions), clear: sessions.clear.bind(sessions) },
       currentSignalingTier: 'render', djPeer: null, djMediaCalls: new Map(),
@@ -227,11 +242,7 @@ function renderer(id: string, isHost: boolean, hasInvite = true) {
     })
     vi.spyOn(actor.manager, 'checkZoneCallEligibility').mockImplementation(() => {})
     vi.spyOn(actor.manager, 'endMediaCallWithPeer').mockImplementation(() => {})
-    vi.spyOn(actor.manager, 'initiateE2EEHandshake').mockImplementation((_: string, connection: any) => {
-      if (actor.manager.isHost && actor.manager.roomOwnerProof) actor.manager.sendToPeer(connection, {
-        type: 'HOST_TRANSFER', senderId: HOST, timestamp: Date.now(), payload: { ...actor.manager.roomOwnerProof, id: 'room-owner' },
-      })
-    })
+    vi.spyOn(actor.manager, 'initiateE2EEHandshake').mockImplementation(() => {})
     actor.manager.setupPeerListeners()
     actor.manager.startHeartbeat()
   })
@@ -244,27 +255,36 @@ async function connectedRenderers() {
   await vi.advanceTimersByTimeAsync(10)
   wire.run(selected, () => selected.manager.setupDataConnection(selected.manager.peer.connect(HOST)))
   await vi.advanceTimersByTimeAsync(30)
-  await vi.waitFor(() => expect(selected.state.hostTransferAvailable).toBe(true))
+  await vi.waitFor(() => expect(owner.state.hostTransferAvailable).toBe(true))
   expect(owner.state.remotePlayers[CLIENT]?.gameId).toBe(`game-${CLIENT}`)
   expect(selected.state.remotePlayers[HOST]?.gameId).toBe(`game-${HOST}`)
   return { owner, selected }
 }
 
-it('keeps the room connected when a guest joins by code and restores transfer availability on departure', async () => {
+it('allows host transfer for guests joined from Hub/DM without ownerKeyFp and supports chained handoff back', async () => {
+  wire.releaseDelay = 0
   const { owner, selected } = await connectedRenderers()
-  const guest = renderer(GUEST, false, false)
-  guest.manager.expectedHostKeyFp = null
+  const guest = renderer(GUEST, false)
   await vi.advanceTimersByTimeAsync(10)
   wire.run(guest, () => guest.manager.setupDataConnection(guest.manager.peer.connect(HOST)))
   await vi.waitFor(() => expect(owner.state.remotePlayers[GUEST]).toBeDefined())
-  expect(guest.manager.roomOwnerProof).toBeNull()
-  expect(owner.state.hostTransferAvailable).toBe(false)
-  await expect(wire.run(owner, () => owner.manager.transferConnectionHost(CLIENT))).rejects.toThrow('convite')
-  expect(owner.state).toMatchObject({ isHost: true, isConnected: true })
-  expect(selected.manager.preparedHostTransfer).toBeNull()
+  expect(owner.state.hostTransferAvailable).toBe(true)
 
-  wire.run(guest, () => guest.manager.disconnect())
-  await vi.waitFor(() => expect(owner.state.hostTransferAvailable).toBe(true))
+  const firstTransfer = wire.run(owner, () => owner.manager.transferConnectionHost(CLIENT))
+  await vi.waitFor(() => expect(selected.manager.preparedHostTransfer?.targetPeerId).toBe(CLIENT))
+  await vi.advanceTimersByTimeAsync(50_000)
+  await firstTransfer
+  expect(selected.state).toMatchObject({ isHost: true, isOwner: true, connectionHostId: HOST })
+  expect(owner.state).toMatchObject({ isHost: false, isOwner: false, connectionHostId: HOST })
+  await vi.waitFor(() => expect(selected.state.hostTransferAvailable).toBe(true))
+
+  const formerOwnerPeerId = owner.state.localPlayer.id
+  const chainedTransfer = wire.run(selected, () => selected.manager.transferConnectionHost(formerOwnerPeerId))
+  await vi.waitFor(() => expect(owner.manager.preparedHostTransfer?.targetPeerId).toBe(formerOwnerPeerId))
+  await vi.advanceTimersByTimeAsync(50_000)
+  await chainedTransfer
+  expect(owner.state).toMatchObject({ isHost: true, isOwner: true, connectionHostId: HOST })
+  expect(selected.state).toMatchObject({ isHost: false, isOwner: false, connectionHostId: HOST })
 })
 
 it.each([0, 15_000, 30_000])('completes a two-renderer handoff when signaling reserves retired IDs for %i ms', async releaseDelay => {
@@ -281,11 +301,36 @@ it.each([0, 15_000, 30_000])('completes a two-renderer handoff when signaling re
   await vi.advanceTimersByTimeAsync(50_000)
   expect(outcome).toBe('confirmed')
   await pending
-  expect(selected.state).toMatchObject({ isHost: true, isOwner: false, connectionHostId: HOST,
-    localPlayer: { id: HOST, gameId: `game-${CLIENT}` } })
-  expect(owner.state).toMatchObject({ isHost: false, isOwner: true, connectionHostId: HOST })
-  expect(owner.state.remotePlayers[HOST]).toMatchObject({ gameId: `game-${CLIENT}`, isHost: true })
-  expect(Object.values(selected.state.remotePlayers)).toContainEqual(expect.objectContaining({ gameId: `game-${HOST}`, isOwner: true }))
+  expect(selected.state).toMatchObject({ isHost: true, isOwner: true, connectionHostId: HOST,
+    localPlayer: { id: HOST, gameId: `game-${CLIENT}`, role: 'host' } })
+  expect(owner.state).toMatchObject({ isHost: false, isOwner: false, connectionHostId: HOST })
+  expect(owner.state.remotePlayers[HOST]).toMatchObject({ gameId: `game-${CLIENT}`, isHost: true, isOwner: true })
+  expect(Object.values(selected.state.remotePlayers)).toContainEqual(expect.objectContaining({ gameId: `game-${HOST}`, isHost: false, isOwner: false }))
+})
+
+it('promotes an authenticated survivor automatically when the host drops unexpectedly under requireFreshHostProof', async () => {
+  wire.releaseDelay = 0
+  const hostId = 'lira-TEST-host-0123456789abcdef'
+  const host = renderer(hostId, true, { hostId })
+  const peerA = renderer('lira-TEST-peer-aaaa', false, { hostId, requireFreshHostProof: true })
+  const peerB = renderer('lira-TEST-peer-bbbb', false, { hostId, requireFreshHostProof: true })
+  await vi.advanceTimersByTimeAsync(10)
+  wire.run(peerA, () => peerA.manager.setupDataConnection(peerA.manager.peer.connect(hostId)))
+  wire.run(peerB, () => peerB.manager.setupDataConnection(peerB.manager.peer.connect(hostId)))
+  await vi.advanceTimersByTimeAsync(50)
+  await vi.waitFor(() => {
+    expect(peerA.manager.failoverCandidates.size).toBe(2)
+    expect(peerB.manager.failoverCandidates.size).toBe(2)
+  })
+
+  // Host drops abruptly without a manual transfer
+  wire.run(host, () => host.manager.peer.destroy())
+  await vi.advanceTimersByTimeAsync(5_000)
+
+  expect(peerA.state).toMatchObject({ isHost: true, isOwner: true, isConnected: true, connectionHostId: hostId })
+  expect(peerA.state.localPlayer.role).toBe('host')
+  expect(peerB.state).toMatchObject({ isHost: false, isOwner: false, isConnected: true, connectionHostId: hostId })
+  expect(peerB.manager.connections.get(hostId)?.open).toBe(true)
 })
 
 it('recovers the room without confirming a handoff if the selected renderer exits while registration is blocked', async () => {
