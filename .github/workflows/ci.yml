@@ -58,7 +58,7 @@ jobs:
       - name: Restore npm cache (read-only in PRs; main saves it)
         uses: actions/cache/restore@v4
         with:
-          path: ~/.npm
+          path: /home/runner/.npm
           key: node-cache-${{ runner.os }}-x64-npm-${{ hashFiles('package-lock.json') }}
           restore-keys: |
             node-cache-${{ runner.os }}-x64-npm-
@@ -116,7 +116,7 @@ jobs:
       - name: Restore npm cache (read-only in PRs; main saves it)
         uses: actions/cache/restore@v4
         with:
-          path: ~/.npm
+          path: /home/runner/.npm
           key: node-cache-${{ runner.os }}-x64-npm-${{ hashFiles('package-lock.json') }}
           restore-keys: |
             node-cache-${{ runner.os }}-x64-npm-
@@ -156,7 +156,7 @@ jobs:
       - name: Restore npm cache (read-only in PRs; main saves it)
         uses: actions/cache/restore@v4
         with:
-          path: ~/.npm
+          path: /home/runner/.npm
           key: node-cache-${{ runner.os }}-x64-npm-${{ hashFiles('package-lock.json') }}
           restore-keys: |
             node-cache-${{ runner.os }}-x64-npm-
@@ -195,7 +195,7 @@ jobs:
       - name: Restore npm cache (read-only in PRs; main saves it)
         uses: actions/cache/restore@v4
         with:
-          path: ~/AppData/Local/npm-cache
+          path: C:\Users\runneradmin\AppData\Local\npm-cache
           key: node-cache-${{ runner.os }}-x64-npm-${{ hashFiles('package-lock.json') }}
           restore-keys: |
             node-cache-${{ runner.os }}-x64-npm-
