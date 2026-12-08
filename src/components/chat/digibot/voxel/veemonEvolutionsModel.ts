@@ -29,10 +29,6 @@ interface DragonDesign {
   colors: Energy
 }
 
-const paildramon: DragonDesign = {
-  size: 0.079, skin: '#335C91', belly: '#536B9B', plate: '#295C55', rim: '#63A592', shadow: dark, accent: '#FF735F',
-  style: 'cannons', colors: ['#F7FBFF', '#AA9AFB', '#5D59D3'],
-}
 const flamedramon: DragonDesign = {
   size: 0.086, skin: '#2C539D', belly: '#427AC4', plate: '#233D6F', rim: scarlet, shadow: '#222942', accent: gold,
   style: 'fire', colors: ['#FFF3AF', '#F59A3C', '#D74628'],
@@ -765,6 +761,270 @@ export function createExVeemonVoxelRig() {
     },
   })
 }
-export const createPaildramonVoxelRig = () => createDragonRig(paildramon)
+// Paildramon desenhado em grade 2x mais fina (voxel 0,0415), fiel à
+// referência composta oficial (arte do Reference Book + folhas de
+// referência do anime frente/costas/cabeça + Crusader): capacete
+// vermelho com chifre central em lâmina e visor preto, olhos laranja,
+// mandíbula branca, gola e armadura verde-oliva segmentada com barriga
+// branca, braços azuis com antebraços pretos enormes com espinhos e
+// garras prateadas, coxas com armadura preta, pernas e pés azuis
+// grandes, dois pares de asas (azuis em cima, brancas embaixo),
+// canhões verdes nos quadris e cauda azul.
+export function createPaildramonVoxelRig() {
+  const size = 0.0415
+  const colors = ['#F4FBFF', '#9D8CFF', '#5D59D3'] as const
+  const blueBody = '#1E88D8'
+  const blueDark = '#1468AC'
+  const blueDeep = '#0E4E82'
+  const blueLight = '#4FB0EC'
+  const helmetRed = '#B03A2E'
+  const helmetDark = '#7E241C'
+  const helmetLight = '#D35445'
+  const visor = '#1C2129'
+  const armorGreen = '#4C6440'
+  const armorDark = '#33472A'
+  const armorLight = '#68855A'
+  const shellBlack = '#23262E'
+  const shellLight = '#3A3F4A'
+  const bellyWhite = '#EDF2F5'
+  const wingWhite = '#F2F5F7'
+  const wingShade = '#C9D6E2'
+  const eyeOrange = '#E67E22'
+  const pupil = '#160608'
+  const claw = '#D9DEE6'
+  const clawShade = '#9AA7B8'
+  const cannonGreen = '#3E5C3A'
+  const cannonDark = '#26382A'
+  const sides = [1, -1] as const
+  let lowerWings: THREE.Group[] = []
+
+  return createVoxelBipedRig((body, add) => {
+    // tronco com armadura verde-oliva segmentada e barriga branca
+    const torsoGrid = ellipsoid(new VoxelGrid(), [0, 1, 0], [6.6, 5, 5], armorGreen)
+    ellipsoid(torsoGrid, [0, 8.5, 0], [8, 7.5, 5.8], armorGreen)
+    for (const side of sides) {
+      ellipsoid(torsoGrid, [side * 4, 12, 3], [4.2, 3.6, 3], armorGreen)
+      // ombreiras verdes com espinhos prateados
+      ellipsoid(torsoGrid, [side * 7.8, 13.8, 0.3], [3.2, 3.2, 3.6], armorDark)
+      voxelLine(torsoGrid, [side * 8.6, 15.6, 1.6], [side * 9.6, 18.4, 1.2], claw, 0.7)
+      voxelLine(torsoGrid, [side * 8.2, 15.8, -1.6], [side * 9, 18.2, -2.2], claw, 0.6)
+    }
+    ellipsoid(torsoGrid, [0, 5.5, 4], [2.7, 8, 2.8], bellyWhite)
+    ellipsoid(torsoGrid, [0, 12, 4.2], [2.9, 3.6, 2.6], bellyWhite)
+    // linhas de segmentação da armadura
+    for (const y of [2.5, 6.5, 10.5]) {
+      for (let x = -6; x <= 6; x++) {
+        if (Math.abs(x) > 3) torsoGrid.set(x, y, 4.6 - Math.abs(x) * 0.28, armorDark)
+      }
+    }
+    // gola verde alta ao redor do pescoço
+    ellipsoid(torsoGrid, [0, 16.2, -0.6], [5.6, 2.6, 5], armorGreen)
+    ellipsoid(torsoGrid, [0, 17.6, -1.4], [5, 2, 4.2], armorDark)
+    const torso = add(body, [0, 16, 0], torsoGrid)
+
+    // cabeça: capacete vermelho, visor preto, focinho e mandíbula brancos
+    const headGrid = ellipsoid(new VoxelGrid(), [0, 4, -0.5], [6, 5.4, 5.8], helmetRed)
+    ellipsoid(headGrid, [0, 7.4, 0.4], [5.4, 3.2, 4.8], helmetRed)
+    ellipsoid(headGrid, [0, 1.8, 4.6], [4.2, 3, 4.6], helmetRed)
+    ellipsoid(headGrid, [0, -0.6, 4], [3.9, 2.2, 4.4], bellyWhite)
+    // visor preto em cúpula sobre os olhos
+    ellipsoid(headGrid, [0, 6.8, 3.4], [4.6, 3.4, 3.4], visor)
+    ellipsoid(headGrid, [0, 8.6, 1.8], [4, 2.4, 3.4], visor)
+    for (const side of sides) {
+      // bochecheiras vermelhas pontudas para os lados
+      voxelLine(headGrid, [side * 4.6, 2.6, 1.4], [side * 9.4, 1.6, -0.6], helmetRed, 1.5)
+      voxelLine(headGrid, [side * 6.4, 2.2, 0.8], [side * 9.4, 1.6, -0.6], helmetDark, 0.9)
+      voxelLine(headGrid, [side * 4.4, 5.4, -1], [side * 8.4, 6.2, -3.4], helmetRed, 1.1)
+      // olho laranja sob o visor
+      for (const [dx, dy, dz] of [[0, 0, 0], [0.9, 0.2, -0.5], [-0.9, 0.2, 0.2], [0, 0.9, -0.3], [0, -0.9, 0.1]] as const) {
+        headGrid.set(side * 3.4 + side * dx, 4.7 + dy, 5.7 + dz, eyeOrange)
+      }
+      headGrid.set(side * 3.4, 4.7, 5.9, pupil)
+      headGrid.set(side * 3.1, 5.3, 5.8, bellyWhite)
+      // presa branca
+      voxelLine(headGrid, [side * 3.2, 0.4, 7.6], [side * 3.2, -1.8, 7.2], claw, 0.55)
+    }
+    // chifre central vermelho em lâmina, subindo e curvando para trás
+    const hornPath: Array<[number, number, number, number, string]> = [
+      [8.6, 3.6, 3, 2.2, helmetRed], [11.6, 2.8, 3, 1.8, helmetRed],
+      [14.4, 1.8, 2.7, 1.4, helmetLight], [16.8, 0.6, 2.2, 1, helmetLight],
+    ]
+    for (const [y, z, ry, rz, color] of hornPath) {
+      ellipsoid(headGrid, [0, y, z], [1.05, ry, rz], color)
+    }
+    voxelLine(headGrid, [0, 16.8, 0.6], [0, 19.4, -0.6], helmetLight, 0.45)
+    const head = add(torso, [0, 17.6, 0.8], headGrid)
+
+    const jawGrid = ellipsoid(new VoxelGrid(), [0, -0.8, 3.2], [3.7, 1.6, 4.4], bellyWhite)
+    jawGrid.box(-1.5, 0.2, 2.2, 1.5, 0.2, 5, '#D96A7E')
+    const jaw = add(head, [0, -1.4, 1.4], jawGrid)
+
+    // braços azuis com antebraço preto enorme com espinhos e garras
+    const arm = (side: number) => {
+      const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 2.4, -6.4, 0.6], blueBody, 2.8)
+      ellipsoid(g, [side * 1.1, -3.2, 0.4], [3.1, 3.6, 3.1], blueBody)
+      // casca preta do antebraço, larga em cima e afinando no punho
+      ellipsoid(g, [side * 3.2, -10.4, 1], [4.4, 5.4, 4.4], shellBlack)
+      ellipsoid(g, [side * 3.4, -15.4, 1.4], [3.4, 3, 3.4], shellBlack)
+      ellipsoid(g, [side * 3.2, -8.2, 3.4], [3, 2.6, 2], shellLight)
+      // espinhos prateados na casca
+      voxelLine(g, [side * 6.4, -8, 0.6], [side * 8.6, -5.8, 0.2], claw, 0.7)
+      voxelLine(g, [side * 6.2, -12.4, 1.8], [side * 8.4, -10.6, 2], claw, 0.6)
+      voxelLine(g, [side * 4.8, -6.2, -2.4], [side * 6, -3.8, -3.6], claw, 0.6)
+      // dedos com articulações vermelhas e garras prateadas longas
+      for (const dx of [-2, 0, 2]) {
+        g.set(side * 3.4 + dx, -18.2, 3.4, helmetRed)
+        voxelLine(g, [side * 3.4 + dx, -18.4, 3.6], [side * 3.4 + dx, -21.6, 5], claw, 0.8)
+        voxelLine(g, [side * 3.4 + dx, -21.6, 5], [side * 3.4 + dx, -23, 5.8], clawShade, 0.45)
+      }
+      return g
+    }
+
+    // pernas: coxa com armadura preta, canela e pé azuis grandes
+    const leg = () => {
+      const g = ellipsoid(new VoxelGrid(), [0, -3.6, 0], [5.2, 6.2, 4.8], shellBlack)
+      ellipsoid(g, [0, -1.4, 3], [3.8, 3.4, 2.2], shellLight)
+      ellipsoid(g, [0, -10.4, 0.3], [3.7, 4.6, 3.6], blueBody)
+      ellipsoid(g, [0, -14.6, 2.6], [4.4, 1.9, 6], blueBody)
+      ellipsoid(g, [0, -13.6, 3.6], [3.2, 1.1, 4], blueLight)
+      for (const x of [-3, 0, 3]) {
+        voxelLine(g, [x, -14.5, 7.4], [x, -15.1, 10.4], claw, 0.95)
+        voxelLine(g, [x, -15.1, 10.4], [x, -15.4, 12], clawShade, 0.55)
+      }
+      return g
+    }
+
+    // canhões verdes nos quadris (Desperado Blaster), apontando p/ frente
+    const cannon = (side: number) => {
+      const g = new VoxelGrid()
+      ellipsoid(g, [0, 0, -2], [2.8, 3, 3.4], cannonDark)
+      voxelLine(g, [0, -0.6, 0], [side * 0.6, -2.6, 9], cannonGreen, 2.1)
+      voxelLine(g, [side * 0.6, -2.6, 9], [side * 0.9, -3.6, 14.5], cannonGreen, 1.7)
+      ellipsoid(g, [side * 1, -3.8, 15.4], [1.9, 1.9, 1.6], cannonDark)
+      g.set(side * 1, -3.8, 17, visor)
+      voxelLine(g, [0, 1.8, 2], [side * 0.5, -0.6, 10], armorLight, 0.7)
+      return named(add(torso, [side * 7.8, 1.2, 0.6], g), 'desperado-blaster')
+    }
+
+    // asas superiores azuis de dragão, varrendo para cima
+    const upperWing = (side: number) => {
+      const g = new VoxelGrid()
+      const span = 17
+      for (let x = 0; x <= span; x++) {
+        const t = x / span
+        const top = Math.round(2 + 11 * t ** 1.2)
+        const depth = 12 * Math.sin((0.12 + 0.88 * t) * Math.PI * 0.72) * (1 - 0.3 * t)
+        const scallop = 2.6 * Math.abs(Math.sin(t * Math.PI * 2.5))
+        const bottom = Math.round(top - depth + scallop)
+        const z = -Math.round(x * 0.34)
+        for (let y = bottom; y <= top; y++) {
+          g.set(side * x, y, z, y <= bottom + 2 ? blueDark : blueBody)
+        }
+        g.set(side * x, top, z + 1, blueDeep)
+      }
+      voxelLine(g, [0, 1.6, 0], [side * 8, 7.4, -1.6], blueBody, 1.4)
+      voxelLine(g, [side * 8, 7.4, -1.6], [side * 17, 13, -5.8], blueDark, 0.9)
+      ellipsoid(g, [0, 0, 0], [2.4, 2.8, 2.4], armorDark)
+      return named(add(torso, [side * 4.6, 14.8, -4], g), 'insect-wing')
+    }
+
+    // asas inferiores brancas de membrana, varrendo para baixo
+    const lowerWing = (side: number) => {
+      const g = new VoxelGrid()
+      const span = 16
+      for (let x = 0; x <= span; x++) {
+        const t = x / span
+        const top = Math.round(1 - 4.5 * t)
+        const depth = 13 * Math.sin((0.1 + 0.9 * t) * Math.PI * 0.8) * (1 - 0.25 * t)
+        const scallop = 3 * Math.abs(Math.sin(t * Math.PI * 3))
+        const bottom = Math.round(top - depth + scallop)
+        const z = -Math.round(x * 0.3)
+        for (let y = bottom; y <= top; y++) {
+          g.set(side * x, y, z, y <= bottom + 2 ? wingShade : wingWhite)
+        }
+        g.set(side * x, top, z + 1, wingShade)
+      }
+      voxelLine(g, [0, 0.6, 0], [side * 16, -3.6, -4.8], wingWhite, 0.9)
+      ellipsoid(g, [0, 0, 0], [2.2, 2.6, 2.2], armorDark)
+      return named(add(torso, [side * 4.8, 10.6, -4.4], g), 'insect-wing')
+    }
+
+    // cauda azul longa curvando para o lado
+    const tailGrid = new VoxelGrid()
+    const tailPath: Array<[number, number, number, number, string]> = [
+      [0, 0, -2, 3.2, blueBody], [0.6, -2.2, -8, 2.7, blueBody],
+      [1.8, -3.8, -14, 2.1, blueBody], [3.6, -3.4, -20, 1.55, blueDark],
+      [5.6, -1, -25, 1.05, blueDark],
+    ]
+    for (const [x, y, z, r, color] of tailPath) {
+      ellipsoid(tailGrid, [x, y, z], [r, r, 3.4], color)
+    }
+    voxelLine(tailGrid, [5.6, -1, -25], [7.6, 1.6, -29.5], blueDark, 0.6)
+    const tail = add(torso, [0, 1.5, -4.5], tailGrid)
+
+    cannon(1)
+    cannon(-1)
+    lowerWings = [lowerWing(1), lowerWing(-1)]
+    return {
+      torso, head, jaw, tail,
+      arms: [add(torso, [8.6, 13, 0.5], arm(1)), add(torso, [-8.6, 13, 0.5], arm(-1))],
+      legs: [add(body, [5.6, 16.5, 0], leg()), add(body, [-5.6, 16.5, 0], leg())],
+      wings: [upperWing(1), upperWing(-1)],
+    }
+  }, {
+    voxelSize: size,
+    propScale: 2,
+    mouth: [0, 0.5, 11],
+    chest: [0, 24, 10],
+    grip: [0, 2, 12],
+    special: (effects, { torso, head, arms, wings }, particles) => {
+      // Desperado Blaster: rajada de energia dos dois canhões dos quadris
+      const shots = sides.map(() => {
+        const grid = new VoxelGrid()
+          .box(-1, -1, -2, 1, 1, 3, colors[1])
+          .box(0, -1, 2, 0, 1, 5, colors[0])
+          .box(0, 0, -4, 0, 0, -2, colors[2])
+        const shot = buildVoxelMesh(grid.toCells(), createEnergyMaterial(colors[2], 0.92), size)
+        effects.add(shot)
+        return shot
+      })
+      return (time, previous) => {
+        const charge = THREE.MathUtils.smoothstep(time, 0.08, 0.65)
+        const recoil = THREE.MathUtils.smoothstep(time, 0.71, 1.04)
+          * (1 - THREE.MathUtils.smoothstep(time, 1.04, 1.61))
+        const hold = charge * (1 - THREE.MathUtils.smoothstep(time, 1.65, 2.38))
+        torso.rotation.x = -0.18 * hold + 0.2 * recoil
+        head.rotation.x = -0.12 * hold
+        arms[0].rotation.x = arms[1].rotation.x = -0.45 * hold
+        arms[0].rotation.z = 0.28 * hold
+        arms[1].rotation.z = -0.28 * hold
+        if (wings) {
+          wings[0].rotation.y = -0.3 * hold
+          wings[1].rotation.y = 0.3 * hold
+          if (lowerWings[0]) lowerWings[0].rotation.y = -0.3 * hold
+          if (lowerWings[1]) lowerWings[1].rotation.y = 0.3 * hold
+        }
+        let largest = 0
+        for (const [index, shot] of shots.entries()) {
+          const launch = 0.76 + index * 0.17
+          const progress = THREE.MathUtils.smoothstep(time, launch, launch + 0.95)
+          const scale = charge * (1 - THREE.MathUtils.smoothstep(time, launch + 0.69, launch + 1.18))
+          shot.position.set((index === 0 ? 1 : -1) * 0.34, 0.55 + progress * 0.1, 0.72 + progress * 1.1)
+          shot.scale.setScalar(Math.max(0.001, scale))
+          shot.visible = scale > 0.02
+          largest = Math.max(largest, scale)
+          if (shot.visible && Math.floor(previous / 0.14) < Math.floor(time / 0.14)) {
+            particles.spawn(shot.position.x, shot.position.y, shot.position.z,
+              0, 0.26, -0.42, colors[2], 0.39, 0.12)
+          }
+          if (previous <= launch + 0.77 && time > launch + 0.77) {
+            particles.spawnEnergyParticles(shot.position.y, shot.position.z, 6, colors, true)
+          }
+        }
+        return largest
+      }
+    },
+  })
+}
 export const createFlamedramonVoxelRig = () => createDragonRig(flamedramon)
 export const createMagnamonVoxelRig = () => createDragonRig(magnamon)
