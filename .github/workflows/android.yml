@@ -139,6 +139,11 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          # Only main writes the Gradle cache; other refs restore it.
+          # Cleanup keeps a single fresh gradle-home entry instead of one per run.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          gradle-home-cache-cleanup: true
 
       - name: Install dependencies
         env:
