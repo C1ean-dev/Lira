@@ -15,38 +15,92 @@ import { ellipsoid, voxelLine } from './voxelSculpt'
 
 const VOXEL_SIZE = 0.125
 
+// Koromon desenhado em grade 2x mais fina (voxel 0.0625) que os demais
+// rigs redondos, para capturar o sorriso e o detalhe dos olhos.
 const PALETTE = {
-  pink: '#F9A8D4',
-  pinkLight: '#FBCFE8',
-  pinkDark: '#EC4899',
-  eyeRed: '#DC2626',
-  eyeRedDark: '#991B1B',
-  pupil: '#181A1F',
+  pink: '#F6B8CE',
+  pinkLight: '#FBDCE9',
+  pinkMid: '#F29FC0',
+  pinkDark: '#E87FA8',
+  innerEar: '#F191B6',
+  blush: '#F48FB1',
+  eyeRed: '#C1272D',
+  eyeRedBright: '#E5322D',
+  eyeRedDark: '#7F1D1D',
+  eyeOutline: '#6B1220',
+  pupil: '#14060A',
   white: '#FFFFFF',
-  mouthDark: '#8E2B2B',
-  tongue: '#FB7185',
+  mouthLine: '#8E3350',
+  tongue: '#F06A8A',
 } as const
+
+/** z da superfície frontal do corpo (elipsoide principal) em (x, y). */
+function bodyFrontZ(x: number, y: number): number {
+  const main = -1 + 10 * Math.sqrt(Math.max(0, 1 - (x / 11.5) ** 2 - ((y - 9) / 9.5) ** 2))
+  const cheek = 9.5 * Math.sqrt(Math.max(0, 1 - (x / 11) ** 2 - ((y - 6) / 7) ** 2))
+  return Math.round(Math.max(main, cheek))
+}
 
 function buildKoromonHead(): VoxelGrid {
   const g = new VoxelGrid()
-  ellipsoid(g, [0, 4.5, -0.5], [5.8, 4.8, 5], PALETTE.pink)
-  ellipsoid(g, [0, 8, -1], [3.8, 1.4, 3.4], PALETTE.pinkLight)
-  ellipsoid(g, [0, 1, -1], [4.4, 1.1, 3.3], PALETTE.pinkDark)
+  // Corpo redondo e macio, bochechas largas embaixo (silhueta da referência)
+  ellipsoid(g, [0, 9, -1], [11.5, 9.5, 10], PALETTE.pink)
+  ellipsoid(g, [0, 6, 0], [11, 7, 9.5], PALETTE.pink)
+  ellipsoid(g, [0, 1.5, -1], [8.5, 2, 6.5], PALETTE.pinkMid)
+  ellipsoid(g, [0, 17.5, -1], [5, 2, 4.5], PALETTE.pink)
 
-  // Upper mouth roof & cheek hinge stop before jaw
-  g.box(-2, 3, 2, 2, 3, 4, PALETTE.mouthDark)
-  g.box(-3, 3, 5, 3, 4, 5, PALETTE.pink)
-  g.box(-2, 4, 5, 2, 4, 5, PALETTE.pinkLight)
-
-  // Large front-facing expressive red eyes (Koromon signature look in 3/4 view)
+  // Olhos grandes ovais vermelhos, canto externo pontudo, íris em gradiente,
+  // pupila, brilhos e contorno escuro — o olhar travesso do Koromon.
   for (const side of [-1, 1] as const) {
-    const x = side * 2
-    ellipsoid(g, [x, 6, 3.8], [1.5, 2, 1.3], PALETTE.pupil)
-    g.set(x, 5, 5, PALETTE.eyeRed)
-    g.set(x + side, 6, 4, PALETTE.eyeRed)
-    g.set(x, 6, 5, PALETTE.eyeRedDark)
-    g.set(x, 7, 5, PALETTE.white)
-    g.set(side * 4, 4, 4, PALETTE.pinkDark)
+    const cx = side * 4.5
+    // forma amendoada: linhas de cima para baixo (y, meia-largura, deslocamento)
+    const rows: Array<[number, number, number]> = [
+      [15, 1, 0],
+      [14, 2, 0],
+      [13, 2.5, 0],
+      [12, 2.5, 0],
+      [11, 2.5, 0],
+      [10, 2, 0],
+      [9, 1, 0],
+    ]
+    for (const [y, half] of rows) {
+      for (let dx = -Math.floor(half); dx <= Math.floor(half); dx++) {
+        const x = Math.round(cx + dx)
+        const edge = Math.abs(dx) >= half - 0.5 || y === 15 || y === 9
+        const color = edge
+          ? PALETTE.eyeOutline
+          : y >= 14
+            ? PALETTE.eyeRedDark
+            : y >= 11
+              ? PALETTE.eyeRed
+              : PALETTE.eyeRedBright
+        g.set(x, y, bodyFrontZ(x, y), color)
+      }
+    }
+    // canto externo pontudo (marca característica) e pálpebra superior
+    const tipX = Math.round(cx + side * 3.5)
+    g.set(tipX, 13, bodyFrontZ(tipX, 13), PALETTE.eyeOutline)
+    g.set(Math.round(cx + side * 3), 14, bodyFrontZ(Math.round(cx + side * 3), 14), PALETTE.eyeOutline)
+    for (let dx = -2; dx <= 2; dx++) {
+      const x = Math.round(cx + dx)
+      g.set(x, 16, bodyFrontZ(x, 16), PALETTE.pinkDark)
+    }
+    // pupila vertical + brilhos
+    const px = Math.round(cx)
+    for (const y of [11, 12, 13]) g.set(px, y, bodyFrontZ(px, y), PALETTE.pupil)
+    g.set(px - side, 14, bodyFrontZ(px - side, 14), PALETTE.white)
+    g.set(px + side, 10, bodyFrontZ(px + side, 10), PALETTE.white)
+    // bochecha rosada
+    const bx = side * 9
+    g.set(bx, 9, bodyFrontZ(bx, 9), PALETTE.blush)
+    g.set(bx, 8, bodyFrontZ(bx, 8), PALETTE.blush)
+  }
+
+  // Boca: sorriso simples e fofo em arco, sem dentes e sem interior
+  // escuro — a expressão viva fica por conta dos olhos.
+  for (let x = -6; x <= 6; x++) {
+    const y = 5 + Math.round(2 * (Math.abs(x) / 6) ** 2)
+    g.set(x, y, bodyFrontZ(x, y), PALETTE.mouthLine)
   }
 
   return g
@@ -54,19 +108,55 @@ function buildKoromonHead(): VoxelGrid {
 
 function buildKoromonLowerJaw(): VoxelGrid {
   const g = new VoxelGrid()
-  g.box(-3, -1, 0, 3, 0, 2, PALETTE.pinkDark)
-  g.box(-2, -1, 3, 2, 0, 3, PALETTE.pink)
-  g.box(-2, 0, 0, 2, 0, 2, PALETTE.tongue)
+  // Queixo arredondado sob a boca (coordenadas 2x; âncora do rig inalterada)
+  ellipsoid(g, [0, -2, 0], [7, 2.5, 4], PALETTE.pink)
+  ellipsoid(g, [0, -3.5, 0.5], [5.5, 1.5, 3.2], PALETTE.pinkMid)
+  // língua visível ao abrir
+  g.box(-3, 0, 0, 3, 0, 3, PALETTE.tongue)
   return g
 }
 
 function buildEar(side: 1 | -1): VoxelGrid {
   const g = new VoxelGrid()
-  voxelLine(g, [0, -1, 0], [side * 2, 2, -1], PALETTE.pink, 1.5)
-  voxelLine(g, [side * 2, 2, -1], [side * 4, 1, -2], PALETTE.pink, 1.45)
-  voxelLine(g, [side * 4, 1, -2], [side * 5, -3, -3], PALETTE.pinkDark, 1.15)
-  voxelLine(g, [side, 0, 1], [side * 4, 1, -1], PALETTE.pinkLight)
-  g.set(side * 5, -4, -3, PALETTE.pinkDark)
+  // Orelha-fita longa e ondulada saindo do topo da cabeça, ponta afiada,
+  // face interna rosa mais escura (folha de referência do Adventure).
+  const path: Array<[number, number, number, number]> = [
+    // x, y, z, meia-largura da fita
+    [0, -2, 0, 2],
+    [side * 1, 1, 0, 2],
+    [side * 2, 4, -0.5, 2],
+    [side * 4, 7, -1, 2],
+    [side * 7, 8, -1.5, 1.5],
+    [side * 9, 7, -2, 1.5],
+    [side * 11, 9, -2, 1],
+    [side * 13, 12, -2, 1],
+    [side * 14, 15, -2, 0],
+  ]
+  for (let i = 0; i < path.length - 1; i++) {
+    const [x0, y0, z0, w0] = path[i]
+    const [x1, y1, z1, w1] = path[i + 1]
+    const steps = Math.max(2, Math.ceil(2 * Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))))
+    for (let sIdx = 0; sIdx <= steps; sIdx++) {
+      const t = sIdx / steps
+      const x = x0 + (x1 - x0) * t
+      const y = y0 + (y1 - y0) * t
+      const z = Math.round(z0 + (z1 - z0) * t)
+      const w = w0 + (w1 - w0) * t
+      // fita fina: largura perpendicular ao caminho no plano xy, 2 de espessura
+      const dx = x1 - x0
+      const dy = y1 - y0
+      const len = Math.hypot(dx, dy) || 1
+      const nx = -dy / len
+      const ny = dx / len
+      for (let o = -w; o <= w; o += 0.5) {
+        const vx = Math.round(x + nx * o)
+        const vy = Math.round(y + ny * o)
+        const inner = Math.abs(o) < w - 0.5
+        g.set(vx, vy, z, inner ? PALETTE.innerEar : PALETTE.pink)
+        g.set(vx, vy, z - 1, PALETTE.pinkMid)
+      }
+    }
+  }
   return g
 }
 
@@ -76,6 +166,7 @@ export function createKoromonVoxelRig(): VoxelRigController {
     jaw: buildKoromonLowerJaw(),
     ears: buildEar,
     earName: 'floppy-ear',
+    voxelSize: VOXEL_SIZE / 2,
     bubbleColors: ['#FFFFFF', '#F9A8D4', '#EC4899'],
   })
 }
@@ -87,6 +178,11 @@ interface RoundVoxelDesign {
   earName?: string
   jawName?: string
   crest?: { name: string; grid: VoxelGrid }
+  /** Tamanho do voxel das malhas do corpo/mandíbula/orelhas (padrão VOXEL_SIZE).
+   *  Grades mais finas (ex.: metade) exigem coordenadas proporcionais nos builders. */
+  voxelSize?: number
+  /** Elevação extra do corpo para assentar grades finas exatamente no chão. */
+  groundLift?: number
   bubbleColors: readonly [string, string, string]
   bubbleTravel?: number
 }
@@ -97,11 +193,13 @@ export function createRoundVoxelRig(design: RoundVoxelDesign): VoxelRigControlle
   const bodyRoot = new THREE.Group()
   root.add(bodyRoot)
 
+  const meshVoxel = design.voxelSize ?? VOXEL_SIZE
+  const groundLift = design.groundLift ?? 0
   const bodyGroup = new THREE.Group()
-  bodyGroup.position.set(0, 0.5 * VOXEL_SIZE, 0)
-  bodyGroup.add(buildVoxelMesh(design.body.toCells(), material, VOXEL_SIZE))
+  bodyGroup.position.set(0, 0.5 * VOXEL_SIZE + groundLift, 0)
+  bodyGroup.add(buildVoxelMesh(design.body.toCells(), material, meshVoxel))
   if (design.crest) {
-    const crest = buildVoxelMesh(design.crest.grid.toCells(), material, VOXEL_SIZE)
+    const crest = buildVoxelMesh(design.crest.grid.toCells(), material, meshVoxel)
     crest.name = design.crest.name
     bodyGroup.add(crest)
   }
@@ -110,17 +208,17 @@ export function createRoundVoxelRig(design: RoundVoxelDesign): VoxelRigControlle
   const lowerJaw = new THREE.Group()
   if (design.jawName) lowerJaw.name = design.jawName
   lowerJaw.position.set(0, 2.2 * VOXEL_SIZE, 2.1 * VOXEL_SIZE)
-  lowerJaw.add(buildVoxelMesh(design.jaw.toCells(), material, VOXEL_SIZE))
+  lowerJaw.add(buildVoxelMesh(design.jaw.toCells(), material, meshVoxel))
   bodyGroup.add(lowerJaw)
 
   const leftEar = new THREE.Group()
   leftEar.position.set(3.4 * VOXEL_SIZE, 7.6 * VOXEL_SIZE, -0.5 * VOXEL_SIZE)
-  if (design.ears) leftEar.add(buildVoxelMesh(design.ears(1).toCells(), material, VOXEL_SIZE))
+  if (design.ears) leftEar.add(buildVoxelMesh(design.ears(1).toCells(), material, meshVoxel))
   bodyGroup.add(leftEar)
 
   const rightEar = new THREE.Group()
   rightEar.position.set(-3.4 * VOXEL_SIZE, 7.6 * VOXEL_SIZE, -0.5 * VOXEL_SIZE)
-  if (design.ears) rightEar.add(buildVoxelMesh(design.ears(-1).toCells(), material, VOXEL_SIZE))
+  if (design.ears) rightEar.add(buildVoxelMesh(design.ears(-1).toCells(), material, meshVoxel))
   bodyGroup.add(rightEar)
   if (design.earName) leftEar.name = rightEar.name = design.earName
 
@@ -182,7 +280,7 @@ export function createRoundVoxelRig(design: RoundVoxelDesign): VoxelRigControlle
   const resetPose = () => {
     bodyRoot.position.set(0, 0, 0)
     bodyRoot.rotation.set(0, 0, 0)
-    bodyGroup.position.set(0, 0.5 * VOXEL_SIZE, 0)
+    bodyGroup.position.set(0, 0.5 * VOXEL_SIZE + groundLift, 0)
     bodyGroup.rotation.set(0, 0, 0)
     bodyGroup.scale.set(1, 1, 1)
     lowerJaw.rotation.set(0, 0, 0)
