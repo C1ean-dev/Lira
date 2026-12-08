@@ -326,83 +326,203 @@ export function createSalamonVoxelRig() {
   }, { grid: howl, anchor: [0, 20.2, 18.6], travel: 0.59 }, { propScale: 2 })
 }
 
+// Gatomon desenhado em grade 2x mais fina (voxel 0,0495), fiel à folha de
+// referência oficial do anime (frente/lado/costas): gata branca de cabeça
+// grande e larga, orelhas LONGAS E HORIZONTAIS para os lados com tufos
+// roxos espetados nas pontas e interior rosa, olhos azuis redondos com
+// contorno preto, narizinho preto, boca em ω, bigodes, luvas amarelas
+// enormes com listras laranja e três garras pretas, pés brancos e cauda
+// longa e fina branca com listras roxas, tufo roxo de três pontas e o
+// Holy Ring dourado perto da ponta.
 export function createGatomonVoxelRig() {
-  const size = 0.099
-  const white = '#F7F3EC'
-  const shade = '#CDC6D9'
-  const purple = '#795494'
-  const dark = '#3D3547'
-  const yellow = '#E6B641'
-  const light = '#FBDA72'
+  const size = 0.0495
+  const white = '#FBF8F2'
+  const whiteLight = '#FFFFFF'
+  const shade = '#D9D2E4'
+  const violet = '#7A5CA8'
+  const violetDark = '#5F4390'
+  const innerEar = '#F2B8C6'
+  const innerEarDeep = '#E58CA6'
+  const eyeBlue = '#2E7FC4'
+  const eyeLight = '#7FC4EE'
+  const eyeDark = '#123A5E'
+  const outline = '#1C1A24'
+  const gloveYellow = '#F5C93E'
+  const gloveLight = '#FBE07A'
+  const gloveStripe = '#E86A2A'
+  const claw = '#33313E'
+  const gold = '#E3B93C'
+  const goldLight = '#F7DC7E'
+  const mouthLine = '#B08A92'
 
-  const torso = ellipsoid(new VoxelGrid(), [0, 2.15, -0.45], [3.42, 3.97, 2.84], white)
-  ellipsoid(torso, [0, 2.03, 1.74], [2.35, 2.8, 1.25], '#FFF9EE')
-  const head = ellipsoid(new VoxelGrid(), [0, 3, 0.4], [5.03, 4.75, 4.22], white)
-  ellipsoid(head, [0, 0.92, 3.09], [3.7, 1.84, 2.12], '#FFF8F0')
-  head.set(0, 1, 5, '#C87695').set(0, 0, 5, '#6E495D')
-  for (const side of sides) {
-    ellipsoid(head, [side * 3.01, 3.12, 3.87], [1.66, 1.91, 1.18], dark)
-    head.box(side * 2, 2, 5, side * 3, 3, 5, '#427FA6')
-    head.set(side * 2, 2, 5, '#78D6DF').set(side * 2, 3, 5, '#26384C').set(side * 2, 4, 5, '#FFFBF6')
-    voxelLine(head, [side * 3.5, 1.7, 3.66], [side * 4.89, 0.92, 2.95], shade)
-    head.set(side * 4, 1, 4, '#A26E98')
-    voxelLine(head, [side * 3.22, 5.13, 0.04], [side * 5.03, 9.48, -0.82], white, 1.56)
-    voxelLine(head, [side * 4.5, 7.76, -0.81], [side * 5.58, 10.38, -1.07], purple, 1.09)
-    voxelLine(head, [side * 4.03, 6.13, 1.56], [side * 5.12, 8.78, 0.57], '#DE9CB8')
+  // z da superfície frontal da cabeça em (x, y)
+  const frontZ = (x: number, y: number): number => {
+    const main = 8.6 * Math.sqrt(Math.max(0, 1 - (x / 11) ** 2 - ((y - 1) / 8.6) ** 2))
+    const muzzle = 6.4 * Math.sqrt(Math.max(0, 1 - (x / 6.8) ** 2 - ((y + 4.6) / 3.6) ** 2)) + 2.6
+    return Math.round(Math.max(main, muzzle))
   }
-  const glove = (side: number) => {
-    const g = ellipsoid(new VoxelGrid(), [side * 0.65, -4.7, 0.65], [2.39, 2.66, 2.03], yellow)
-    ellipsoid(g, [side * 0.66, -4.99, 1.55], [1.97, 2.05, 1.25], light)
-    for (const y of [-4, -6]) {
-      voxelLine(g, [side * 2.45, y, -0.04], [side * 1.23, y - 0.26, 2.82], dark)
+
+  // cabeça grande e larga, bochechas redondas, focinho curto
+  const head = ellipsoid(new VoxelGrid(), [0, 1, 0], [11, 8.6, 8.6], white)
+  ellipsoid(head, [0, -4.6, 2.6], [6.8, 3.6, 6.4], whiteLight)
+  ellipsoid(head, [0, 6.8, -0.6], [8.6, 3.4, 7.4], whiteLight)
+  ellipsoid(head, [0, -7.8, -0.6], [6.8, 1.8, 5.8], shade)
+
+  // orelhas longas e horizontais para os lados, levemente subindo,
+  // interior rosa na face frontal e tufo roxo espetado na ponta
+  for (const side of sides) {
+    const ear: Array<[number, number, number, number, number, number]> = [
+      [8.2, 4.8, -0.6, 4.2, 3.4, 2.2],
+      [11.4, 6, -0.7, 3.8, 2.9, 2],
+      [14.2, 7.2, -0.8, 3.3, 2.4, 1.8],
+      [16.6, 8.4, -0.9, 2.7, 1.9, 1.6],
+      [18.4, 9.5, -1, 2.1, 1.5, 1.4],
+    ]
+    for (const [x, y, z, rx, ry, rz] of ear) ellipsoid(head, [side * x, y, z], [rx, ry, rz], white)
+    // interior rosa: camada fina na face frontal da orelha
+    const inner: Array<[number, number, number, number]> = [
+      [10.2, 5.2, 2.7, 2.1], [13.2, 6.4, 2.5, 1.8], [15.8, 7.6, 2.1, 1.4], [17.8, 8.6, 1.6, 1.1],
+    ]
+    for (const [x, y, rx, ry] of inner) {
+      ellipsoid(head, [side * x, y, 0.7], [rx * 0.85, ry * 0.78, 0.65], innerEar)
+      ellipsoid(head, [side * (x + 0.5), y - 0.3, 1], [rx * 0.45, ry * 0.45, 0.55], innerEarDeep)
     }
+    // tufo roxo espetado na ponta (três espinhos)
+    for (const [dx, dy, len] of [[0, 2.4, 4], [1.4, 0.7, 4.6], [0.5, -1.5, 3.6]] as const) {
+      voxelLine(head, [side * 18.8, 9.7, -1], [side * (18.8 + len * 0.8), 9.7 + dy + len * 0.4, -1], violet, 1.65)
+      voxelLine(head, [side * (18.8 + len * 0.55), 9.7 + dy * 0.7 + len * 0.28, -1], [side * (18.8 + len * 0.8), 9.7 + dy + len * 0.4, -1], violetDark, 1.1)
+    }
+    ellipsoid(head, [side * 18.6, 9.7, -1], [2, 1.9, 1.5], violet)
+  }
+
+  // olhos azuis redondos grandes com contorno preto, pupila e brilho
+  for (const side of sides) {
+    const cx = side * 5
+    const cy = 0.4
+    for (let dy = -2.9; dy <= 2.9; dy += 0.5) {
+      for (let dx = -2.6; dx <= 2.6; dx += 0.5) {
+        const d = (dx / 2.6) ** 2 + (dy / 2.9) ** 2
+        if (d > 1) continue
+        const x = Math.round(cx + dx)
+        const y = Math.round(cy + dy)
+        const color = d > 0.9 ? outline : dy > 1 ? eyeLight : dy < -1.4 ? eyeDark : eyeBlue
+        head.set(x, y, frontZ(x, y), color)
+      }
+    }
+    // pupila preta oval e brilho branco
+    for (const [dx, dy] of [[0, 1], [0, 0], [0, -1], [-0.5, 0], [0.5, 0]] as const) {
+      const x = Math.round(cx + dx)
+      const y = Math.round(cy + dy)
+      head.set(x, y, frontZ(x, y), outline)
+    }
+    head.set(Math.round(cx - side * 1.1), Math.round(cy + 1.7), frontZ(Math.round(cx - side * 1.1), Math.round(cy + 1.7)), whiteLight)
+  }
+
+  // narizinho preto, boca em ω e bigodes
+  head.set(0, -2, frontZ(0, -2), outline).set(-1, -2, frontZ(-1, -2), outline)
+  head.set(0, -3, frontZ(0, -3), mouthLine)
+  for (const side of sides) {
+    for (const [dx, dy] of [[1, -3.5], [2, -3.9], [3, -3.5]] as const) {
+      head.set(side * dx, Math.round(dy), frontZ(side * dx, Math.round(dy)), mouthLine)
+    }
+  }
+
+  // tronco pequeno e arredondado, barriga clara, tufo no peito
+  const torso = ellipsoid(new VoxelGrid(), [0, 0, 0], [6.6, 7.2, 5.6], white)
+  ellipsoid(torso, [0, -1.2, 2.4], [5.2, 5.8, 3.6], whiteLight)
+  ellipsoid(torso, [0, -6.2, 0.2], [5.6, 2.4, 4.8], shade)
+  for (const [dx, dy] of [[0, 5.6], [-1.6, 4.6], [1.6, 4.6], [0, 3.8]] as const) {
+    voxelLine(torso, [dx, dy + 1.6, 4.6], [dx * 1.25, dy - 1.2, 5.6], whiteLight, 1.5)
+  }
+
+  // luva amarela enorme com listras laranja e três garras pretas
+  const glove = (side: number) => {
+    const g = ellipsoid(new VoxelGrid(), [0, -5.4, 0.6], [4.7, 5.2, 4.1], gloveYellow)
+    ellipsoid(g, [0, -4.4, 2.6], [3.9, 4.2, 2.6], gloveLight)
+    ellipsoid(g, [0, -0.6, 0.2], [3.6, 2.2, 3.4], gloveYellow)
+    // listras laranja atravessando a luva (frente e lateral)
+    for (const y of [-3.4, -6.2]) {
+      for (let x = -4; x <= 4; x++) {
+        const z = Math.round(0.6 + 4.1 * Math.sqrt(Math.max(0, 1 - (x / 4.7) ** 2 - ((y + 5.4) / 5.2) ** 2)))
+        g.set(x, Math.round(y + Math.abs(x) * 0.22), z, gloveStripe)
+      }
+      voxelLine(g, [side * 4.4, y + 0.9, 0.4], [side * 3.4, y + 0.4, 3.2], gloveStripe, 1.3)
+    }
+    // três garras pretas longas e curvas para baixo/frente
     for (const finger of [-1, 0, 1]) {
-      const x = side * 0.52 + finger
-      voxelLine(g, [x, -6.48, 1.5], [x, -7.7 + Math.abs(finger) * 0.42, 3.03], '#EEE7D6', 1.07)
-      g.set(x, -8 + Math.abs(finger), 3.75, '#9C8495')
+      const x = finger * 2.7
+      voxelLine(g, [x, -9.2, 2.2], [x * 1.08, -11.6 + Math.abs(finger) * 1, 3.4], claw, 1.3)
+      voxelLine(g, [x * 1.08, -11 + Math.abs(finger), 3.2], [x * 1.12, -12.1 + Math.abs(finger) * 1.3, 4], outline, 0.8)
     }
     return g
   }
-  const foot = () => ellipsoid(
-    voxelLine(new VoxelGrid(), [0, 0, 0], [0, -3.95, 0.12], white, 1.36),
-    [0, -4.27, 1.15], [1.78, 1.49, 2.28], shade
-  ).box(-1, -5, 3, 1, -5, 3, white)
-  const tail = voxelLine(new VoxelGrid(), [0, 0, 0], [0, -0.75, -4.7], white, 1.18)
-  voxelLine(tail, [0, -0.75, -4.7], [1.73, 0.14, -7.62], purple, 1.2)
-  voxelLine(tail, [1.73, 0.14, -7.62], [4.23, 2.7, -8.47], white, 1.16)
-  voxelLine(tail, [4.23, 2.7, -8.47], [5.28, 5.86, -8.3], purple, 1.17)
-  for (const tip of [4, 5.45, 6.82]) {
-    voxelLine(tail, [5.08, 5, -8.33], [tip, 7.56 - Math.abs(tip - 5.45) * 0.6, -8.45], '#A87DBB', 1.03)
+  const arm = (side: number) =>
+    voxelLine(new VoxelGrid(), [0, 0, 0], [side * 1.6, -5.6, 0.8], white, 2.7)
+
+  // perna curta e pé branco grande com dedinhos
+  const foot = (side: number) => {
+    const f = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 0.4, -4.6, 0.4], white, 3)
+    ellipsoid(f, [side * 0.5, -6.4, 1.6], [3.2, 2.1, 4.1], white)
+    ellipsoid(f, [side * 0.5, -7.7, 2.2], [3, 1.2, 3.6], shade)
+    for (const toe of [-2.2, 0, 2.2]) {
+      ellipsoid(f, [side * 0.5 + toe * 0.85, -6.9, 5], [1.05, 1.3, 1.5], whiteLight)
+    }
+    return f
   }
-  const ring = voxelRing(new VoxelGrid(), [0, 0, 0], [1.84, 1.84], yellow)
-  voxelRing(ring, [0, 0, 1], [1.84, 1.84], light)
+
+  // cauda longa e fina subindo atrás, listras roxas, tufo de três pontas
+  const tail = new VoxelGrid()
+  const tailPath: Array<[number, number, number]> = [
+    [0, 0, 0], [2.5, -1.5, -4.5], [6, -0.5, -7.5], [10.5, 2.5, -9],
+    [13.5, 7, -9.2], [15.8, 12.5, -8.8], [16.4, 18, -8.2], [15.6, 23, -7.6],
+  ]
+  for (let i = 0; i < tailPath.length - 1; i++) {
+    const [x0, y0, z0] = tailPath[i]
+    const [x1, y1, z1] = tailPath[i + 1]
+    const steps = 7
+    for (let s = 0; s < steps; s++) {
+      const a: [number, number, number] = [x0 + (x1 - x0) * s / steps, y0 + (y1 - y0) * s / steps, z0 + (z1 - z0) * s / steps]
+      const b: [number, number, number] = [x0 + (x1 - x0) * (s + 1) / steps, y0 + (y1 - y0) * (s + 1) / steps, z0 + (z1 - z0) * (s + 1) / steps]
+      const stripe = (i * steps + s) % 6 >= 4
+      voxelLine(tail, a, b, stripe ? violet : white, 1.65)
+    }
+  }
+  for (const [dx, dy, len] of [[-3.2, 3.2, 6.4], [0.2, 4.8, 7.6], [3.4, 3, 6]] as const) {
+    voxelLine(tail, [15.6, 23, -7.6], [15.6 + dx, 23 + dy + len * 0.55, -7.6], violet, 1.45)
+    voxelLine(tail, [15.6 + dx * 0.62, 23 + (dy + len * 0.55) * 0.68, -7.6], [15.6 + dx, 23 + dy + len * 0.55, -7.6], violetDark, 0.95)
+  }
+  ellipsoid(tail, [15.6, 23.4, -7.6], [1.7, 1.9, 1.4], violet)
+
+  // Holy Ring dourado na cauda, perto da ponta
+  const ring = voxelRing(new VoxelGrid(), [0, 0, 0], [2.9, 2.9], gold)
+  voxelRing(ring, [0, 0, 1.4], [2.9, 2.9], goldLight)
+  voxelRing(ring, [0, 0, -1.4], [2.7, 2.7], gold)
 
   const spark = new VoxelGrid()
-  for (const x of [-2, 0, 2]) voxelLine(spark, [x, -1, -2], [x, 1, 3], '#FFF3A9', 1.05)
+  for (const x of [-3, 0, 3]) voxelLine(spark, [x, -2, -3], [x, 2, 5], '#FFF3A9', 1.6)
   return createVoxelBipedRig((body, add) => {
-    const core = add(body, [0, 5.5, 0], torso)
-    const face = add(core, [0, 5.2, 0.54], head)
-    const tailJoint = named(add(core, [0, 0.9, -1.62], tail), 'striped-cat-tail')
-    named(add(tailJoint, [4.51, 3.4, -8.43], ring), 'tail-holy-ring').rotation.x = Math.PI / 2
-    const arm = (side: number) => {
-      const upper = add(core, [side * 2.83, 4.1, 0.24],
-        voxelLine(new VoxelGrid(), [0, 0, 0], [side * 0.73, -4.3, 0.63], white, 1.32))
-      named(add(upper, [0, 0, 0], glove(side)), 'saberleomon-glove')
+    const core = add(body, [0, 12.9, 0], torso)
+    const face = add(core, [0, 12.6, 0.8], head)
+    const tailJoint = named(add(core, [0, -2.4, -4.4], tail), 'striped-cat-tail')
+    named(add(tailJoint, [16.3, 16.2, -8.4], ring), 'tail-holy-ring').rotation.x = 0.32
+    const armJoint = (side: number) => {
+      const upper = add(core, [side * 5.8, 6.2, 0.6], arm(side))
+      named(add(upper, [side * 1.6, -5.6, 0.8], glove(side)), 'saberleomon-glove')
       return upper
     }
     return {
       torso: core,
       head: face,
-      jaw: add(face, [0, -0.2, 1.68], ellipsoid(new VoxelGrid(), [0, 0, 1.91], [2.64, 0.86, 1.85], white)),
-      arms: [arm(1), arm(-1)],
-      legs: [add(body, [2, 5.5, 0], foot()), add(body, [-2, 5.5, 0], foot())],
+      jaw: add(face, [0, -4.4, 3.4], ellipsoid(new VoxelGrid(), [0, -0.6, 2.6], [4.6, 1.7, 3.6], whiteLight)),
+      arms: [armJoint(1), armJoint(-1)],
+      legs: [add(body, [3.9, 8.5, 0], foot(1)), add(body, [-3.9, 8.5, 0], foot(-1))],
       tail: tailJoint,
     }
   }, {
-    voxelSize: size, mouth: [0, 0.55, 6.64], chest: [0, 9.8, 7.06], grip: [0, 1.45, 6.52],
+    voxelSize: size, propScale: 2, mouth: [0, 21.3, 11.6], chest: [0, 18.3, 8.6], grip: [0, 13.5, 10.4],
     special: createVoxelBipedProjectile({
       grid: spark, size, colors: ['#FFFFFF', '#FBE379', '#E9AA39'],
-      joint: 'hand', origins: [[0, -0.64, 0.35]], range: 0.86, spin: 2.5,
+      joint: 'hand', origins: [[0, -1.2, 0.6]], range: 0.86, spin: 2.5,
     }),
   })
 }
