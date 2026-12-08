@@ -527,79 +527,200 @@ export function createGatomonVoxelRig() {
   })
 }
 
+// Magnadramon desenhado em grade 2x mais fina (voxel 0,035), fiel à
+// referência composta oficial: dragão rosa pálido longo e serpenteante,
+// dois chifres pretos longos com listras magenta curvando para trás,
+// juba rosa espetada ao redor da cabeça/pescoço, olhos verdes, boca
+// aberta com presas, dez asas de penas branco-rosadas ao longo do corpo,
+// quatro patas com patas grandes e cauda longa curvando com tufo na ponta.
 export function createMagnadramonVoxelRig() {
-  const rose = '#E387A8'
-  const deepRose = '#BB648E'
-  const pink = '#F4AACA'
-  const cream = '#FFF1DA'
-  const creamShade = '#D8BEA8'
-  const gold = '#DAB166'
-  const hips = ellipsoid(new VoxelGrid(), [0, 0.4, -0.72], [4.3, 4.15, 8.9], rose)
-  ellipsoid(hips, [0, -1.36, 0.75], [3.68, 2.75, 7.69], creamShade)
-  voxelLine(hips, [0, 2.12, 4.4], [0, 5.59, 8.97], rose, 3.22)
+  const pink = '#F2A9C4'
+  const pinkLight = '#F9CBDC'
+  const pinkShade = '#DE8AAD'
+  const manePink = '#F7BCD2'
+  const belly = '#FDEEF2'
+  const wingWhite = '#FFF7F9'
+  const wingPink = '#F9DCE8'
+  const wingShade = '#E5A3BF'
+  const hornBlack = '#2A2230'
+  const hornStripe = '#C22A72'
+  const eyeGreen = '#2FA84F'
+  const eyeDark = '#123D22'
+  const mouthRed = '#A8232E'
+  const tongue = '#E87A9A'
+  const claw = '#FFF3E2'
+  const dark = '#4A2438'
+
+  // corpo serpenteante: peito alto na frente descendo em curva para trás
+  const body = ellipsoid(new VoxelGrid(), [0, 4, 8], [8, 9, 9], pink)
+  ellipsoid(body, [0, 0, -2], [8.5, 8, 10], pink)
+  ellipsoid(body, [0, -5, -12], [7.5, 7, 9], pink)
+  ellipsoid(body, [0, -9, -20], [6, 5.5, 7], pinkShade)
+  voxelLine(body, [0, 8, 10], [0, 15, 14], pink, 5.5)
+  voxelLine(body, [0, 12, 12], [0, 16, 15], pinkLight, 4.5)
+  // barriga clara na parte de baixo/frente
+  ellipsoid(body, [0, -2, 10], [6, 7, 7], belly)
+  ellipsoid(body, [0, -7, 0], [6, 6, 8], belly)
+  ellipsoid(body, [0, -11, -10], [5, 5, 7], belly)
+  // luz no dorso e espetos de pelo ao longo da coluna
+  ellipsoid(body, [0, 9, 4], [6, 4, 8], pinkLight)
+  for (const [y, z] of [[11, 6], [9, -2], [5, -10], [0, -17]] as const) {
+    voxelLine(body, [0, y, z], [0, y + 5, z - 4], manePink, 1.6)
+    voxelLine(body, [-3, y - 1, z], [-6, y + 3, z - 4], manePink, 1.3)
+    voxelLine(body, [3, y - 1, z], [6, y + 3, z - 4], manePink, 1.3)
+  }
+
+  // juba espetada ao redor do pescoço/cabeça
   const mane = new VoxelGrid()
   for (const side of sides) {
-    for (const [y, z, x] of [[3.1, 5.1, 3.21], [4.7, 6.15, 3.5], [6.01, 7.65, 3.64], [7.33, 8.18, 2.6], [7.86, 8.84, 0.4]]) {
-      voxelLine(mane, [side * (x - 0.6), y + 1.58, z + 1], [side * x, y, z - 3.8], creamShade, 1.58)
-      voxelLine(mane, [side * x, y + 1.96, z + 0.54], [side * (x + 0.44), y + 0.65, z - 3.2], cream, 1.26)
+    const spikes: Array<[number, number, number, number, number, number]> = [
+      [4, 15, 10, 9, 19, 3],
+      [5, 12, 9, 10.5, 13, 1],
+      [5, 9, 8, 10.5, 7, 0],
+      [4, 6, 8, 9, 1, 1],
+      [3, 18, 13, 8, 24, 6],
+      [2, 19, 12, 4, 26, 4],
+    ]
+    for (const [x1, y1, z1, x2, y2, z2] of spikes) {
+      voxelLine(mane, [side * x1, y1, z1], [side * x2, y2, z2], manePink, 1.5)
+      voxelLine(mane, [side * ((x1 + x2) / 2), (y1 + y2) / 2, (z1 + z2) / 2], [side * x2, y2, z2], wingWhite, 1.2)
     }
-    voxelLine(mane, [side * 2.3, 2.1, 6.36], [side * 2.92, -0.62, 7.18], '#F4D8BE', 1.5)
+  }
+  for (const side of sides) {
+    voxelLine(mane, [side * 5, 13, 14], [side * 11, 11, 8], manePink, 1.6)
+    voxelLine(mane, [side * 5, 10, 14], [side * 11, 6, 9], wingWhite, 1.3)
+    voxelLine(mane, [side * 4, 16, 13], [side * 9, 17, 7], manePink, 1.4)
+  }
+  voxelLine(mane, [0, 17, 9], [0, 23, 2], manePink, 1.6)
+  voxelLine(mane, [0, 16, 8], [0, 21, -1], wingWhite, 1.2)
+
+  // cabeça de dragão rosa com focinho, olhos verdes e orelhas pontudas
+  const head = ellipsoid(new VoxelGrid(), [0, 0, 0], [5.5, 5, 5.5], pinkLight)
+  ellipsoid(head, [0, -2, 3], [5.5, 4, 5], pink)
+  ellipsoid(head, [0, -1.5, 6.5], [3.5, 2.6, 4.5], pink)
+  ellipsoid(head, [0, -0.5, 11], [3, 2.2, 2.5], pinkLight)
+  for (const side of sides) {
+    head.set(side * 2, 0, 13, dark)
+    // olho verde em amêndoa vertical pintado na superfície da cabeça:
+    // contorno escuro, íris em gradiente, pupila vertical e brilho
+    const frontZ = (x: number, y: number): number => {
+      const main = 5.5 * Math.sqrt(Math.max(0, 1 - (x / 5.5) ** 2 - (y / 5) ** 2))
+      const lower = 3 + 5 * Math.sqrt(Math.max(0, 1 - (x / 5.5) ** 2 - ((y + 2) / 4) ** 2))
+      return Math.round(Math.max(main, lower))
+    }
+    const eyeCx = side * 3.2
+    const eyeCy = 2.8
+    // mapa explícito da amêndoa (3x3): contorno, íris, pupila e brilho
+    const eyeMap: Array<[number, number, string]> = [
+      [-1, 1, eyeDark], [0, 1, '#3DBE63'], [1, 1, eyeDark],
+      [-1, 0, eyeGreen], [0, 0, '#0B2E16'], [1, 0, eyeGreen],
+      [-1, -1, eyeDark], [0, -1, eyeGreen], [1, -1, eyeDark],
+    ]
+    for (const [dx, dy, color] of eyeMap) {
+      const x = Math.round(eyeCx + side * dx)
+      const y = Math.round(eyeCy + dy)
+      head.set(x, y, frontZ(x, y), color)
+    }
+    const shineX = Math.round(eyeCx - side)
+    const shineY = Math.round(eyeCy + 1)
+    head.set(shineX, shineY, frontZ(shineX, shineY), '#FFFFFF')
+    // orelha pontuda rosa
+    voxelLine(head, [side * 5, 4, -1], [side * 7, 8.5, -3], pink, 1.4)
+    voxelLine(head, [side * 6, 6, -1], [side * 7, 8.5, -3], pinkShade, 0.8)
+    // presas superiores
+    voxelLine(head, [side * 2.8, -3.5, 9.5], [side * 2.8, -5.8, 10], claw, 0.8)
+    voxelLine(head, [side * 1.4, -4, 11], [side * 1.4, -5.6, 11.5], claw, 0.6)
+    // chifre longo preto com listras magenta curvando para trás
+    const hornPath: Array<[number, number, number]> = [
+      [3, 6, -1], [6, 12, -8], [7, 18, -16], [7, 23, -25], [6, 26, -33],
+    ]
+    let band = 0
+    for (let i = 0; i < hornPath.length - 1; i++) {
+      const [x1, y1, z1] = hornPath[i]
+      const [x2, y2, z2] = hornPath[i + 1]
+      const steps = 10
+      for (let s = 0; s < steps; s++) {
+        const t0 = s / steps
+        const t1 = (s + 1) / steps
+        const radius = 1.7 - (i + t0) * 0.26
+        voxelLine(
+          head,
+          [side * (x1 + (x2 - x1) * t0), y1 + (y2 - y1) * t0, z1 + (z2 - z1) * t0],
+          [side * (x1 + (x2 - x1) * t1), y1 + (y2 - y1) * t1, z1 + (z2 - z1) * t1],
+          band % 3 === 2 ? hornStripe : hornBlack,
+          Math.max(0.7, radius),
+        )
+        band++
+      }
+    }
   }
 
-  const head = ellipsoid(new VoxelGrid(), [0, 2.3, 0], [4.3, 3.8, 4.09], pink)
-  ellipsoid(head, [0, 0.78, 3.69], [3.09, 2.14, 3.7], rose)
-  ellipsoid(head, [0, 1.91, 5.61], [2.2, 1.44, 1.95], '#F6B3CB')
-  head.set(-1, 2, 7, '#88465F').set(1, 2, 7, '#88465F')
+  // mandíbula aberta com boca vermelha, língua e dentes
+  const jaw = ellipsoid(new VoxelGrid(), [0, -1, 4], [3.5, 1.8, 6], pinkShade)
+  ellipsoid(jaw, [0, 0.2, 4], [3, 1.1, 5], mouthRed)
+  ellipsoid(jaw, [0, 0.4, 6], [1.8, 0.8, 3], tongue)
   for (const side of sides) {
-    ellipsoid(head, [side * 3.17, 2.94, 2.74], [1.45, 1.48, 1.32], '#56374D')
-    head.set(side * 3, 2, 4, '#60C1C7').set(side * 3, 3, 4, '#277E99').set(side * 2, 4, 4, '#FFF4EE')
-    voxelLine(head, [side * 3.08, 4.25, 2.15], [side * 4.4, 4.58, 0.22], deepRose, 1.15)
-    voxelLine(head, [side * 2.63, 4.59, -0.51], [side * 4.32, 6.72, -1.15], creamShade, 1.48)
-    voxelLine(head, [side * 4.32, 6.72, -1.15], [side * 5.27, 8.47, -3.28], cream, 1.2)
-    voxelLine(head, [side * 5.27, 8.47, -3.28], [side * 5.74, 8.82, -5.14], gold)
-    head.set(side * 5, 8, -4, '#F4D892')
-    voxelLine(head, [side * 3.35, 2.28, -0.73], [side * 5.94, 3.37, -2.55], cream, 1.07)
+    voxelLine(jaw, [side * 2.8, 0.5, 9], [side * 2.8, 3, 9.5], claw, 0.8)
+    voxelLine(jaw, [side * 1.4, 0.5, 10.5], [side * 1.4, 2.4, 11], claw, 0.6)
   }
-  const paw = (front: boolean) => {
-    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [0.2, -4.35, front ? -0.5 : -2.5], rose, 1.89)
-    voxelLine(g, [0.2, -4.35, front ? -0.5 : -2.5], [0, -6.85, 1.39], deepRose, 1.43)
-    ellipsoid(g, [0, -7.38, 2.12], [2.66, 1.49, 2.48], pink)
-    g.box(-1, -9, 1, 1, -9, 3, deepRose)
-    for (const digit of [-2, 0, 2]) voxelLine(g, [digit * 0.75, -8, 3.15], [digit, -8, 4.92 - Math.abs(digit) * 0.36], cream, 1.05)
+
+  const paw = (front: boolean, len = 1) => {
+    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [0, -7 * len, front ? 2 : -2], pink, 3.2)
+    voxelLine(g, [0, -7 * len, front ? 2 : -2], [0, -12 * len, 4], pinkShade, 2.4)
+    ellipsoid(g, [0, -13.5 * len, 6], [4.2, 2.8, 4.2], pink)
+    for (const digit of [-3, 0, 3]) {
+      ellipsoid(g, [digit, -14.8 * len, 9], [1.6, 1.6, 2.2], pinkLight)
+      voxelLine(g, [digit, -15.2 * len, 11], [digit, -15.6 * len, 14], claw, 0.9)
+    }
     return g
   }
-  const tail = voxelLine(new VoxelGrid(), [0, 0, 0], [-0.56, 0.26, -4.7], rose, 2.18)
-  voxelLine(tail, [-0.56, 0.26, -4.7], [-3.64, 1.18, -7.22], pink, 1.8)
-  voxelLine(tail, [-3.64, 1.18, -7.22], [-6.92, 2.52, -7.84], rose, 1.39)
-  voxelLine(tail, [-6.92, 2.52, -7.84], [-9.03, 4.38, -6.9], deepRose, 1.07)
-  voxelLine(tail, [-8.92, 4.17, -6.9], [-10.05, 5.8, -6.97], cream, 1.09)
-  for (const [x, y, z] of [[0, 2, -3], [-2, 3, -6], [-5, 4, -8]]) {
-    tail.set(x, y, z, creamShade)
-  }
-  const fire = voxelRing(new VoxelGrid(), [0, 0, 0], [3.1, 3.1], '#FBB9B3')
-  voxelRing(fire, [0, 0, -2], [2.5, 2.5], '#FFDCA5')
-  voxelLine(fire, [0, 0, -5], [0, 0, 7], '#FFF4F0', 1.9)
 
-  return createVoxelWolfRig(0.070, ['#FFFFFF', '#FDA9C4', '#E77682'], (body, add) => {
-    const hip = add(body, [0, 9.5, -3.7], hips)
+  // cauda longa curvando para o lado e para cima, com tufo na ponta
+  const tail = new VoxelGrid()
+  const tailPath: Array<[number, number, number, number]> = [
+    [0, 0, 0, 4], [-6, -6, -4, 3.4], [-13, -9.5, -2, 2.8],
+    [-18, -8, 4, 2.2], [-19, -2, 8, 1.8], [-16, 4, 10, 1.4],
+  ]
+  for (let i = 0; i < tailPath.length - 1; i++) {
+    const [x1, y1, z1, r1] = tailPath[i]
+    const [x2, y2, z2] = tailPath[i + 1]
+    voxelLine(tail, [x1, y1, z1], [x2, y2, z2], i % 2 ? pinkLight : pink, r1)
+  }
+  for (const [dx, dy, dz] of [[-3, 6, -2], [0, 8, -3], [3, 6, -2], [-2, 5, 2], [2, 5, 2]] as const) {
+    voxelLine(tail, [-16, 4, 10], [-16 + dx, 4 + dy, 10 + dz], manePink, 1.5)
+  }
+
+  const fire = voxelRing(new VoxelGrid(), [0, 0, 0], [6, 6], '#FBB9B3')
+  voxelRing(fire, [0, 0, -4], [5, 5], '#FFDCA5')
+  voxelLine(fire, [0, 0, -10], [0, 0, 14], '#FFF4F0', 3.6)
+
+  return createVoxelWolfRig(0.035, ['#FFFFFF', '#FDA9C4', '#E77682'], (root, add) => {
+    const hip = add(root, [0, 20.5, -2], body)
     named(add(hip, [0, 0, 0], mane), 'cream-dragon-mane')
-    const face = add(hip, [0, 6.62, 8.96], head)
+    const face = add(hip, [0, 13, 15], head)
     const wings = (side: number) => {
-      const pivot = add(hip, [side * 2.7, 2.6, 3.4], new VoxelGrid())
-      for (const [z, span, rise] of [[0, 12, 11], [-3.5, 12, 8], [-6.8, 10, 6], [-9.5, 8, 4], [-12, 6, 3]]) {
-        const wing = featheredWing(side, span, rise, 3, [cream, '#DEC6B6', gold])
-        named(add(pivot, [0, -0.14 * z, z], wing), 'dragon-feather-wing')
-      }
+      const pivot = add(hip, [side * 5, 6, 2], new VoxelGrid())
+      const pairs: Array<[number, number, number, number, number]> = [
+        // z, span, rise, depth, y — cinco pares ao longo do corpo
+        [8, 20, 18, 6, 4], [2, 22, 14, 7, 1], [-4, 20, 10, 6, -2],
+        [-10, 16, 7, 5, -5], [-16, 13, 5, 5, -8],
+      ]
+      pairs.forEach(([z, span, rise, depth, y], i) => {
+        const wing = featheredWing(side, span, rise, depth, [wingWhite, wingPink, wingShade])
+        const group = named(add(pivot, [0, y, z], wing), 'dragon-feather-wing')
+        group.rotation.z = side * (0.38 - 0.2 * i)
+        group.rotation.y = -side * 0.16 * i
+      })
       return pivot
     }
     return {
       hips: hip, head: face,
-      jaw: add(face, [0, -0.66, 2.13], ellipsoid(new VoxelGrid(), [0, 0, 2.91], [2.43, 1.1, 3.34], cream).set(0, -1, 5, '#D5A3A0')),
-      front: [add(hip, [2.88, 0, 4.34], paw(true)), add(hip, [-2.88, 0, 4.34], paw(true))],
-      rear: [add(hip, [2.73, 0, -5.79], paw(false)), add(hip, [-2.73, 0, -5.79], paw(false))],
-      tail: named(add(hip, [0, 0.65, -6.75], tail), 'curved-dragon-tail'),
+      jaw: add(face, [0, -4.5, 3], jaw),
+      front: [add(hip, [6, -2, 10], paw(true, 0.85)), add(hip, [-6, -2, 10], paw(true, 0.85))],
+      rear: [add(hip, [6, -5, -13], paw(false, 0.94)), add(hip, [-6, -5, -13], paw(false, 0.94))],
+      tail: named(add(hip, [0, -8, -24], tail), 'curved-dragon-tail'),
       wings: [wings(1), wings(-1)],
-      mouth: [0, -0.53, 8.34], frontGrip: [0, -5.5, 4.8], guard: [0, 12.7, 14.1],
+      mouth: [0, -2, 14], frontGrip: [0, -20, 12], guard: [0, 24, 24],
     }
-  }, { grid: fire, anchor: [0, 15.45, 17.6], travel: 0.66 })
+  }, { grid: fire, anchor: [0, 42, 34], travel: 0.66 }, { propScale: 2 })
 }
