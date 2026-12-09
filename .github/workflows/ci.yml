@@ -54,10 +54,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version-file: '.node-version'
-          cache: 'npm'
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@v4
+      - name: Restore npm cache (read-only in PRs; main saves it)
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/.npm
+          key: node-cache-${{ runner.os }}-x64-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            node-cache-${{ runner.os }}-x64-npm-
+
+      - name: Restore Playwright browsers (read-only in PRs; main saves it)
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -66,7 +73,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .scratch/build-cache
-          key: build-cache-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
+          key: build-cache-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}
           restore-keys: |
             build-cache-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
 
@@ -105,7 +112,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version-file: '.node-version'
-          cache: 'npm'
+
+      - name: Restore npm cache (read-only in PRs; main saves it)
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/.npm
+          key: node-cache-${{ runner.os }}-x64-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            node-cache-${{ runner.os }}-x64-npm-
 
       - name: Install dependencies
         env:
@@ -138,7 +152,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version-file: '.node-version'
-          cache: 'npm'
+
+      - name: Restore npm cache (read-only in PRs; main saves it)
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/.npm
+          key: node-cache-${{ runner.os }}-x64-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            node-cache-${{ runner.os }}-x64-npm-
 
       - name: Install dependencies
         env:
@@ -170,10 +191,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version-file: '.node-version'
-          cache: 'npm'
 
-      - name: Cache Windows test harness
-        uses: actions/cache@v4
+      - name: Restore npm cache (read-only in PRs; main saves it)
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\Users\runneradmin\AppData\Local\npm-cache
+          key: node-cache-${{ runner.os }}-x64-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            node-cache-${{ runner.os }}-x64-npm-
+
+      - name: Restore Windows test harness (read-only in PRs; main saves it)
+        uses: actions/cache/restore@v4
         with:
           path: .scratch/build-cache/lira-test-io
           key: lira-test-io-${{ runner.os }}-${{ hashFiles('src/__tests__/helpers/updateIoHarness.ts', 'build/*.ps1') }}
@@ -185,3 +213,4 @@ jobs:
 
       - name: Run Windows Installer Tests
         run: npm run test:installer:win
+

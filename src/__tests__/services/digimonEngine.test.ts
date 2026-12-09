@@ -30,14 +30,19 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(findDigimonSpeciesByName('piyomon')?.id).toBe(18)
 
     const agumon = getDigimonSpeciesById(2)!
-    expect(getDigimonArtworkUrl(agumon, '/')).toBe('/assets/digimon-voxel/Agumon.png')
-    expect(getDigimonArtworkUrl(agumon, './')).toBe('./assets/digimon-voxel/Agumon.png')
+    expect(getDigimonArtworkUrl(agumon, '/')).toBe('/assets/digimon-voxel/Agumon.webp')
+    expect(getDigimonArtworkUrl(agumon, './')).toBe('./assets/digimon-voxel/Agumon.webp')
     expect(getDigimonFallbackArtworkUrl(agumon)).toBe('https://digi-api.com/images/digimon/w/Agumon.png')
-    expect(resolveDigimonEmbedArtworkUrl('./assets/digimon-voxel/Agumon.png', '/')).toBe('/assets/digimon-voxel/Agumon.png')
-    expect(resolveDigimonEmbedArtworkUrl('/assets/digimon-voxel/Agumon.png', './')).toBe('./assets/digimon-voxel/Agumon.png')
+    expect(resolveDigimonEmbedArtworkUrl('./assets/digimon-voxel/Agumon.webp', '/')).toBe('/assets/digimon-voxel/Agumon.webp')
+    expect(resolveDigimonEmbedArtworkUrl('/assets/digimon-voxel/Agumon.webp', './')).toBe('./assets/digimon-voxel/Agumon.webp')
     expect(resolveDigimonEmbedArtworkUrl('https://digi-api.com/images/digimon/w/Agumon.png', '/')).toBe(
-      '/assets/digimon-voxel/Agumon.png'
+      '/assets/digimon-voxel/Agumon.webp'
     )
+    expect(getDigimonFallbackArtworkUrlFromSrc('/assets/digimon-voxel/Agumon.webp')).toBe(
+      'https://digi-api.com/images/digimon/w/Agumon.png'
+    )
+    // Embeds salvos antes da conversão WebP ainda apontam para .png.
+    expect(resolveDigimonEmbedArtworkUrl('./assets/digimon-voxel/Agumon.png', '/')).toBe('/assets/digimon-voxel/Agumon.webp')
     expect(getDigimonFallbackArtworkUrlFromSrc('/assets/digimon-voxel/Agumon.png')).toBe(
       'https://digi-api.com/images/digimon/w/Agumon.png'
     )
@@ -193,7 +198,7 @@ describe('digimon catalog & DigiBot engine', () => {
       [125, 'Gammamon'],
     ] as const) {
       const sp = getDigimonSpeciesById(id)!
-      expect(getDigimonArtworkUrl(sp, '/')).toBe(`/assets/digimon-voxel/${slug}.png`)
+      expect(getDigimonArtworkUrl(sp, '/')).toBe(`/assets/digimon-voxel/${slug}.webp`)
     }
 
     expect(getDigimonArtworkUrl({ imageSlug: 'Unmapped_Digimon' }, '/')).toBe(
@@ -478,7 +483,7 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(previewReplies[0].content).toBe('@Tai')
     expect(previewReplies[0].mentions).toEqual([{ kind: 'person', id: 'u-1', name: 'Tai', start: 0, end: 4 }])
     expect(previewReplies[0].botEmbed?.title).toContain('Agumon')
-    expect(previewReplies[0].botEmbed?.imageUrl).toContain('Agumon.png')
+    expect(previewReplies[0].botEmbed?.imageUrl).toContain('Agumon.webp')
     expect(previewReplies[0].botEmbed?.fields?.some((f) => f.value.includes('WarGreymon'))).toBe(true)
     expect(previewReplies[0].botEmbed?.actions?.find((a) => a.id === 'confirm-pick')).toMatchObject({
       command: '/pick agumon',

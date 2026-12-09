@@ -56,11 +56,11 @@ describe('release publication', () => {
     expect(winTestSteps.some((step: any) => step.run === 'npm run test:installer:win')).toBe(true)
 
     const buildJob = workflow.jobs['build-and-release']
-    expect(buildJob['runs-on']).toEqual(['self-hosted', 'windows', 'x64'])
+    expect(buildJob['runs-on']).toBe('windows-latest')
     const checkoutStep = buildJob.steps.find((step: any) => step.uses === 'actions/checkout@v4')
-    expect(checkoutStep.with?.clean).toBe(false)
+    expect(checkoutStep.with?.clean).toBeUndefined()
     const setupNodeStep = buildJob.steps.find((step: any) => step.uses === 'actions/setup-node@v4')
-    expect(setupNodeStep.with?.cache).toBeUndefined()
+    expect(setupNodeStep.with?.cache).toBe('npm')
 
     const syncIndex = buildJob.steps.findIndex((step: any) => /^npm ci\b/.test(step.run ?? ''))
     const setVerIndex = buildJob.steps.findIndex((step: any) => /node scripts\/bump-version\.js --set-version/.test(step.run ?? ''))

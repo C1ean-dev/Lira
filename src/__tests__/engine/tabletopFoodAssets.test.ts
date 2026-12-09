@@ -16,7 +16,7 @@ it('ships all twenty-eight approved foods and drinks as small, nonblocking table
     expect(food.pixelWidth).toBeLessThanOrEqual(26)
     expect(food.pixelHeight).toBeLessThanOrEqual(22)
     const frame = readSpriteFrame(food.frames[0])!
-    expect(frame.source).toMatch(/^\.\/assets\/furniture\/tabletop-(?:foods(?:-2)?|drinks(?:-alcoholic)?)\.png$/)
+    expect(frame.source).toMatch(/^\.\/assets\/furniture\/tabletop-(?:foods(?:-2)?|drinks(?:-alcoholic)?)\.webp$/)
     const png = readFileSync(`public/${frame.source.slice(2)}`)
     expect(png[25]).toBe(6)
     const width = png.readUInt32BE(16), height = png.readUInt32BE(20)

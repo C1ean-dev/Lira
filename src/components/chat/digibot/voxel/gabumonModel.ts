@@ -15,135 +15,240 @@ import { ACTION_DURATION, type VoxelDigimonAction, type VoxelRigController } fro
 
 const VOXEL_SIZE = 0.12
 
+// Gabumon desenhado em grade 2x mais fina (voxel 0,06), a partir da folha
+// de referência composta do Adventure (frente/lado/costas): pele de
+// Garurumon azul-clara com listras azuis onduladas, orelhas longas caídas
+// de pontas azuis, chifre amarelo alto com anéis, focinho do capuz com
+// nariz preto e presas, olhos vermelhos, barriga azul com símbolo rosa,
+// mangas da pele até o chão com garras magenta e cauda amarela.
+const FINE = VOXEL_SIZE / 2
+
 const PALETTE = {
-  yellow: '#F5D24C',
-  yellowLight: '#FDE68A',
-  yellowDark: '#D9AE26',
-  bellyBlue: '#4C9AFF',
-  bellyBlueDark: '#2B6CB0',
-  peltWhite: '#E6EEEB',
-  peltShadow: '#9AAFCE',
-  peltStripe: '#315997',
-  hornGold: '#F59E0B',
-  eyeOrange: '#D9480F',
-  pupil: '#181A1F',
+  yellow: '#F7C948',
+  yellowLight: '#FDE08A',
+  yellowDark: '#E0A81E',
+  bellyBlue: '#3FA9D9',
+  bellyBlueDark: '#2B84B8',
+  symbolPink: '#E5447E',
+  pelt: '#D9E4F5',
+  peltShade: '#B4C6E4',
+  peltStripe: '#2E4FA3',
+  horn: '#F2C230',
+  hornDark: '#D99A16',
+  hornLight: '#FBE08A',
+  eyeRed: '#C1272D',
+  eyeRedBright: '#E5322D',
+  eyeOutline: '#2B1214',
+  pupil: '#160B06',
+  nose: '#1A1A22',
   white: '#FFFFFF',
-  mouthDark: '#8E2B2B',
-  tongue: '#E55C6E',
+  mouthDark: '#7E1F1F',
+  tongue: '#E87A7A',
+  clawMagenta: '#C2185B',
+  clawMagentaDark: '#9C1149',
   claw: '#F8FAFC',
   clawShadow: '#CBD5E1',
 } as const
 
+function fineMesh(g: VoxelGrid, material: THREE.Material): THREE.Mesh {
+  return buildVoxelMesh(g.toCells(), material, FINE)
+}
+
+/** Listras azuis onduladas da pele de Garurumon (faixas horizontais). */
+function peltColor(x: number, y: number, z: number): string {
+  const wave = Math.sin(y * 0.82 + Math.sin(x * 0.45) * 1.1 + z * 0.12)
+  if (wave > 0.42) return PALETTE.peltStripe
+  if (wave < -0.72) return PALETTE.peltShade
+  return PALETTE.pelt
+}
+
+/** Pinta um elipsoide de pele já com as listras onduladas. */
+function peltEllipsoid(
+  g: VoxelGrid,
+  c: readonly [number, number, number],
+  r: readonly [number, number, number],
+  plainFrontZ = Infinity
+): void {
+  const tmp = new VoxelGrid()
+  ellipsoid(tmp, c, r, PALETTE.pelt)
+  for (const cell of tmp.toCells()) {
+    const color =
+      cell.z >= plainFrontZ && cell.y < c[1] + r[1] * 0.45
+        ? PALETTE.pelt
+        : peltColor(cell.x, cell.y, cell.z)
+    g.set(cell.x, cell.y, cell.z, color)
+  }
+}
+
+/** Recolore a superfície frontal (maior z) de cada (x, y) que casar. */
+function paintFront(
+  g: VoxelGrid,
+  paint: (x: number, y: number) => string | null
+): void {
+  const front = new Map<string, { x: number; y: number; z: number }>()
+  for (const cell of g.toCells()) {
+    const key = `${cell.x},${cell.y}`
+    const cur = front.get(key)
+    if (!cur || cell.z > cur.z) front.set(key, cell)
+  }
+  for (const cell of front.values()) {
+    const color = paint(cell.x, cell.y)
+    if (color) g.set(cell.x, cell.y, cell.z, color)
+  }
+}
+
 function buildTorsoMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  ellipsoid(g, [0, 3.5, -0.1], [3.6, 4.1, 3.2], PALETTE.yellow)
-  ellipsoid(g, [0, 2.8, 2.4], [2.7, 3, 1.3], PALETTE.bellyBlue)
-  g.set(0, 2, 4, PALETTE.bellyBlueDark).set(0, 3, 4, PALETTE.yellowLight)
-  g.box(-2, 7, -1, 2, 8, 1, PALETTE.yellow)
-  return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
+  // Corpo amarelo rechonchudo sob a pele
+  ellipsoid(g, [0, 6, -1], [7, 8.5, 6], PALETTE.yellow)
+  ellipsoid(g, [0, 1, 0], [6.5, 5, 5.5], PALETTE.yellow)
+  // Barriga azul-ciano oval na frente
+  ellipsoid(g, [0, 4.5, 3.5], [5.2, 6.2, 2.8], PALETTE.bellyBlue)
+  // Símbolo rosa da barriga: círculo concêntrico em cima, onda embaixo
+  paintFront(g, (x, y) => {
+    const inBelly = (x / 5.2) ** 2 + ((y - 4.5) / 6.2) ** 2 <= 0.92
+    if (!inBelly) return null
+    const ring = Math.hypot(x, y - 7.5)
+    if (ring < 1.1 || (ring > 2.1 && ring < 3.1)) return PALETTE.symbolPink
+    const waveY = 2.2 + Math.sin(x * 1.15) * 0.9
+    if (Math.abs(y - waveY) < 0.85 && Math.abs(x) <= 4) return PALETTE.symbolPink
+    if (Math.abs(y - (waveY - 2.4)) < 0.7 && Math.abs(x) <= 3) return PALETTE.symbolPink
+    return null
+  })
+  return fineMesh(g, material)
 }
 
 function buildPeltMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  ellipsoid(g, [0, 4, -2], [4.3, 4.2, 2.5], PALETTE.peltWhite)
-  for (const side of [-1, 1]) {
-    voxelLine(g, [side * 2, 7, -1], [side * 4, 6, 1], PALETTE.peltWhite, 1.45)
-    voxelLine(g, [side * 4, 6, 1], [side * 4, 1, 0], PALETTE.peltShadow, 1.15)
-    voxelLine(g, [side * 2, 6, -4], [side * 4, 5, -2], PALETTE.peltStripe)
-    voxelLine(g, [side * 2, 3, -4], [side * 4, 2, -2], PALETTE.peltStripe)
-    g.set(side * 4, 0, 0, PALETTE.peltWhite)
+  // Manto da pele cobrindo costas e laterais, caindo até perto do chão
+  peltEllipsoid(g, [0, 7, -3.5], [9.2, 9.5, 4.2])
+  for (const side of [-1, 1] as const) {
+    peltEllipsoid(g, [side * 7, 2, -1], [2.6, 7.5, 4.5])
+    // barra inferior serrilhada da pele
+    for (let i = 0; i < 4; i++) {
+      g.set(side * (5 + i), -5 - (i % 2), -3 + i, PALETTE.peltShade)
+    }
   }
-  return named(buildVoxelMesh(g.toCells(), material, VOXEL_SIZE), 'striped-pelt')
+  return named(fineMesh(g, material), 'striped-pelt')
 }
 
 function buildHeadUpperMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  // Yellow face covering sides x=-4..4 at y=2..4 so eyes sit cleanly outside cheek
-  g.box(-4, 2, -2, 4, 4, 2, PALETTE.yellow)
-  g.box(-3, 5, -2, 3, 5, 2, PALETTE.yellow)
-  g.box(-3, 1, -2, 3, 1, -1, PALETTE.yellowDark)
-  // Wolf hood covering top, back & brow (starts above y=5 on sides at z>=0 so eyes show clearly)
-  g.box(-4, 5, -4, 4, 7, 2, PALETTE.peltWhite)
-  g.box(-4, 2, -4, 4, 4, -3, PALETTE.peltShadow)
-  g.box(-3, 7, -3, 3, 8, 2, PALETTE.peltWhite)
-  g.clear(-4, 7, -4)
-  g.clear(4, 7, -4)
-  voxelLine(g, [-3, 7, -1], [0, 8, 0], PALETTE.peltStripe)
-  voxelLine(g, [3, 7, -1], [0, 8, 0], PALETTE.peltStripe)
-  voxelLine(g, [0, 7, 3], [0, 10, 4], PALETTE.hornGold, 1.25)
-  g.set(0, 11, 5, PALETTE.yellowLight)
-
-  // Wolf ears on top-sides
-  for (const side of [-1, 1] as const) {
-    voxelLine(g, [side * 3, 7, -1], [side * 5, 10, -3], PALETTE.peltWhite, 1.35)
-    g.set(side * 5, 10, -2, PALETTE.peltStripe)
-    g.set(side * 6, 11, -4, PALETTE.peltShadow)
+  // Rosto amarelo sob o capuz (mandíbula/bochechas)
+  ellipsoid(g, [0, 1.5, 3], [6, 4.5, 4.5], PALETTE.yellow)
+  // Capuz de pele: crânio + focinho de lobo projetado para a frente
+  peltEllipsoid(g, [0, 6.5, -1.5], [8, 7, 7], 4)
+  peltEllipsoid(g, [0, 5, 5], [4.6, 3.2, 4.2], 6)
+  // Nariz preto na ponta do focinho
+  ellipsoid(g, [0, 6.2, 9.2], [1.5, 1.1, 1.1], PALETTE.nose)
+  // Presas brancas pendendo da borda do capuz sobre a mandíbula amarela
+  for (const fx of [-5, -3, -1, 1, 3, 5]) {
+    const len = Math.abs(fx) === 3 ? 4 : 3
+    for (let i = 0; i < len; i++) {
+      g.set(fx, 2.4 - i, 7.6 - Math.abs(fx) * 0.22, PALETTE.white)
+    }
   }
-
-  // Yellow snout + wolf-hood nose bridge
-  g.box(-3, 2, 3, 3, 4, 5, PALETTE.yellow)
-  g.box(-2, 2, 6, 2, 4, 6, PALETTE.yellowLight)
-  g.box(-2, 5, 2, 2, 5, 5, PALETTE.peltWhite)
-  g.set(-1, 5, 5, PALETTE.peltStripe)
-  g.set(1, 5, 5, PALETTE.peltStripe)
-  g.box(-2, 2, 2, 2, 2, 4, PALETTE.mouthDark)
-  // Nostrils
-  g.set(-1, 3, 6, PALETTE.pupil)
-  g.set(1, 3, 6, PALETTE.pupil)
-
-  // Expressive eyes on front-sides z=0..2 (fully visible under white hood)
+  // Orelhas longas e caídas, pontas azuis (vistas de frente/costas)
   for (const side of [-1, 1] as const) {
-    const ex = side * 4
-    g.box(ex, 3, 0, ex, 4, 2, PALETTE.pupil)
-    g.set(ex, 3, 1, PALETTE.eyeOrange)
-    g.set(ex, 3, 2, PALETTE.eyeOrange)
-    g.set(ex, 4, 2, PALETTE.white)
+    voxelLine(g, [side * 5, 11, -2], [side * 10, 8.5, -2.5], PALETTE.pelt, 2.2)
+    voxelLine(g, [side * 10, 8.5, -2.5], [side * 13.5, 5.5, -3], PALETTE.peltStripe, 1.5)
+    voxelLine(g, [side * 6, 9.8, -2], [side * 10.5, 7.4, -2.5], PALETTE.peltStripe, 1.0)
   }
-
-  return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
+  // Chifre amarelo alto com anéis, saindo da testa
+  for (let y = 10; y <= 16; y++) {
+    const t = (y - 10) / 6
+    const r = Math.max(0.55, 2.7 * (1 - t * 0.7))
+    const cz = 3 + t * 1.2
+    const ring = y % 2 === 0
+    ellipsoid(g, [0, y, cz], [r, 0.62, r], ring ? PALETTE.hornDark : PALETTE.horn)
+  }
+  g.set(0, 17, 4.3, PALETTE.hornLight)
+  // Olhos vermelhos grandes nas laterais do focinho, canto externo pontudo
+  for (const side of [-1, 1] as const) {
+    const cx = side * 5.6
+    paintFront(g, (x, y) => {
+      const dx = (x - cx) / 2.1
+      const dy = (y - 7.4) / 2.6
+      const d = dx * dx + dy * dy
+      if (d > 1) return null
+      if (d > 0.72) return PALETTE.eyeOutline
+      return y >= 8 ? PALETTE.eyeRed : PALETTE.eyeRedBright
+    })
+    // pupila + brilhos sobre a superfície
+    paintFront(g, (x, y) => {
+      if (x === Math.round(cx) && y >= 7 && y <= 8) return PALETTE.pupil
+      if (x === Math.round(cx) - side && y === 9) return PALETTE.white
+      if (x === Math.round(cx) + side && y === 6) return PALETTE.white
+      return null
+    })
+    // sobrancelha/canto pontudo da pele sobre o olho
+    voxelLine(g, [side * 3.6, 10.2, 4.6], [side * 7.6, 10.6, 3.4], PALETTE.peltStripe, 0.55)
+  }
+  return fineMesh(g, material)
 }
 
 function buildLowerJawMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  g.box(-3, -1, 0, 3, 0, 4, PALETTE.yellowDark)
-  g.box(-2, -1, 5, 2, 0, 5, PALETTE.yellow)
-  g.box(-2, 0, 1, 2, 0, 3, PALETTE.mouthDark)
-  g.box(-1, 0, 2, 1, 0, 4, PALETTE.tongue)
-  return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
+  ellipsoid(g, [0, -3, 2.5], [5.2, 2.4, 4], PALETTE.yellow)
+  ellipsoid(g, [0, -4.2, 3], [4.2, 1.4, 3.2], PALETTE.yellowDark)
+  // interior da boca + língua (visíveis ao abrir)
+  g.box(-3, -1, 0, 3, -1, 4, PALETTE.mouthDark)
+  g.box(-2, -1, 2, 2, -1, 5, PALETTE.tongue)
+  // dentinhos inferiores subindo nas laterais
+  for (const fx of [-4, 4]) g.set(fx, 0, 5.5, PALETTE.white)
+  return fineMesh(g, material)
 }
 
 function buildArmMesh(material: THREE.Material, side: 1 | -1): THREE.Mesh {
   const g = new VoxelGrid()
-  // Fur-cuffed shoulder + yellow arm + white paw claws
-  g.box(0, -1, -1, side * 1, 0, 1, PALETTE.peltWhite)
-  g.box(side * 1, -3, 0, side * 2, -1, 2, PALETTE.yellow)
-  g.box(side * 1, -3, 2, side * 2, -2, 3, PALETTE.peltWhite)
-  g.set(side * 1, -2, 4, PALETTE.claw)
-  g.set(side * 2, -2, 4, PALETTE.clawShadow)
-  g.set(side * 1, -3, 4, PALETTE.claw)
-  return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
+  // Manga longa da pele pendendo até o chão, com listras
+  peltEllipsoid(g, [side * 2.2, -7, 0], [3.6, 10.5, 3.8])
+  peltEllipsoid(g, [side * 2.2, -16, 0.5], [3.9, 3.2, 4])
+  // Garras magenta na ponta da manga
+  for (const dx of [-2.2, 0, 2.2]) {
+    voxelLine(
+      g,
+      [side * 2.2 + dx, -18, 2.2],
+      [side * 2.2 + dx * 1.15, -21.5, 3.6],
+      PALETTE.clawMagenta,
+      0.85
+    )
+    g.set(side * 2.2 + dx * 1.15, -22, 3.8, PALETTE.clawMagentaDark)
+  }
+  return fineMesh(g, material)
 }
 
 function buildLegMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  g.box(-1, -3, -1, 1, 0, 1, PALETTE.yellow)
-  g.box(-1, -1, -1, 1, 0, 1, PALETTE.yellowDark)
-  g.box(-2, -5, -1, 2, -4, 2, PALETTE.yellow)
-  g.box(-2, -4, 0, 2, -4, 2, PALETTE.yellowLight)
-  g.box(-2, -5, 3, -2, -5, 4, PALETTE.claw)
-  g.box(0, -5, 3, 0, -5, 4, PALETTE.claw)
-  g.box(2, -5, 3, 2, -5, 4, PALETTE.claw)
-  return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
+  // Coxa amarela + pé grande e chato com garras brancas
+  ellipsoid(g, [0, -2, -0.5], [3.2, 4.5, 3.4], PALETTE.yellow)
+  ellipsoid(g, [0, -8.6, 1.8], [3.6, 2.2, 5], PALETTE.yellow)
+  ellipsoid(g, [0, -7.2, 3.4], [3.2, 1.2, 3.4], PALETTE.yellowLight)
+  for (const dx of [-2.4, 0, 2.4]) {
+    voxelLine(g, [dx, -9.6, 6.2], [dx, -10.4, 8.8], PALETTE.claw, 0.8)
+    g.set(dx, -10.6, 9.4, PALETTE.clawShadow)
+  }
+  return fineMesh(g, material)
 }
 
 function buildTailMesh(material: THREE.Material): THREE.Mesh {
   const g = new VoxelGrid()
-  // Striped Garurumon wolf tail
-  g.box(-2, -1, -2, 2, 2, 0, PALETTE.peltWhite)
-  g.box(-1, 0, -4, 1, 2, -3, PALETTE.peltStripe)
-  g.box(-1, 1, -6, 1, 2, -5, PALETTE.peltWhite)
-  g.set(0, 2, -7, PALETTE.peltShadow)
-  return buildVoxelMesh(g.toCells(), material, VOXEL_SIZE)
+  // Cauda amarela grossa curvando para cima, espinhos no dorso
+  const points: Array<readonly [number, number, number]> = [
+    [0, 0, -1],
+    [0, 0.5, -6],
+    [0, 2, -10.5],
+    [0, 4.5, -14],
+    [0, 7.5, -16],
+  ]
+  for (let i = 0; i < points.length - 1; i++) {
+    const r = 3.1 - i * 0.55
+    voxelLine(g, points[i], points[i + 1], PALETTE.yellow, r)
+  }
+  for (const [x, y, z] of [[0, 3.4, -7], [0, 5, -11], [0, 7.4, -14.2]] as const) {
+    voxelLine(g, [x, y, z], [x, y + 1.8, z - 0.6], PALETTE.yellowDark, 0.55)
+  }
+  return fineMesh(g, material)
 }
 
 /**

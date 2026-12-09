@@ -104,7 +104,8 @@ function runInstaller(installer, destination) {
   return new Promise((resolve, reject) => {
     const child = spawn(installer, [
       '/CURRENTUSER', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
-      '/TYPE=runtime', `/DIR=${destination}`,
+      // The runtime preset omits share/versions.txt, which the package includes.
+      '/portable=1', '/TYPE=devel', `/DIR=${destination}`,
     ], { windowsHide: true, stdio: 'ignore' })
     child.once('error', reject)
     child.once('exit', code => code === 0 ? resolve() : reject(new Error(`Instalador GStreamer encerrou com código ${code}`)))
