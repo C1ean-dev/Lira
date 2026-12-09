@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { load } from 'js-yaml'
 import { describe, expect, it } from 'vitest'
 import * as policy from '../../../electron/securityPolicy'
 
@@ -46,7 +47,10 @@ describe('privileged desktop inputs', () => {
     const release = readFileSync('.github/workflows/release.yml', 'utf8')
     expect(release).not.toContain('-e node_modules')
     expect(release).not.toContain('ci-sync-deps.mjs')
-    expect(release.split('runs-on: [self-hosted, windows, x64]')[1]).toContain('npm ci')
+    const workflow = load(release) as {
+      jobs: { 'build-and-release': { steps: { run?: string }[] } }
+    }
+    expect(workflow.jobs['build-and-release'].steps.some(step => /^npm ci\b/m.test(step.run ?? ''))).toBe(true)
   })
 
   it('treats the executable path as data when creating restricted firewall rules', () => {
