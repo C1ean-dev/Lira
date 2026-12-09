@@ -136,12 +136,15 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
     [isLocal, localPlayer.profile, liveRemote?.profile, liveFriend?.profile, target?.profile]
   )
 
+  const invisibleFriend = !!friendKey && (liveRemote?.status === 'invisible' || liveFriend?.status === 'invisible')
   const effectiveStatus = isLocal
     ? localPlayer.status
+    : invisibleFriend ? 'offline'
     : liveRemote?.status || (target?.isOnline === false ? 'offline' : liveFriend?.status || target?.status || 'available')
 
   const effectiveStatusText = isLocal
     ? localPlayer.statusText
+    : invisibleFriend ? 'Offline'
     : liveRemote?.statusText || liveFriend?.statusText || target?.statusText
 
   const effectiveZoneId = isLocal ? localPlayer.currentZoneId : liveRemote?.currentZoneId ?? target?.currentZoneId
@@ -727,23 +730,25 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
                         <div className="text-sm font-bold text-white">
                           {effectiveStatusText || statusMeta.label}
                         </div>
-                        <div className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
-                          <MapPin className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                          <span className="truncate">
-                            {zoneObj
-                              ? `Na zona: ${zoneObj.name}`
-                              : liveRemote || (isLocal && roomId)
-                              ? `No espaço: ${roomName || 'Corredor Geral'}`
-                              : target.roomName
-                              ? `Em: ${target.roomName}`
-                              : 'No Lobby / Fora de sala'}
-                          </span>
-                        </div>
+                        {!invisibleFriend && (
+                          <div className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
+                            <MapPin className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                            <span className="truncate">
+                              {zoneObj
+                                ? `Na zona: ${zoneObj.name}`
+                                : liveRemote || (isLocal && roomId)
+                                ? `No espaço: ${roomName || 'Corredor Geral'}`
+                                : target.roomName
+                                ? `Em: ${target.roomName}`
+                                : 'No Lobby / Fora de sala'}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
 
-                  {effectiveSpotify?.isPlaying && (
+                  {!invisibleFriend && effectiveSpotify?.isPlaying && (
                     <div className="rounded-2xl bg-[#131419] border border-[#1db954]/30 p-4 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-xl bg-[#1db954]/20 text-[#1db954] flex items-center justify-center shrink-0">

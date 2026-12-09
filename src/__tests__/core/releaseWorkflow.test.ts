@@ -6,6 +6,7 @@ import path from 'node:path'
 import { load } from 'js-yaml'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { findApprovedPrRun } from '../../../scripts/find-release-pr-ci.mjs'
+import { findReleaseNotes } from '../../../scripts/find-release-notes.mjs'
 
 const testJobIds = ['verify-rnnoise-wasm', 'test-unit-and-browser', 'test-installer-windows']
 
@@ -29,6 +30,48 @@ describe('release publication', () => {
     expect(draftStep.run).toContain('--draft')
     expect(draftStep.run).toContain('--target "${{ github.sha }}"')
   })
+
+  it('creates a draft with custom notes when supplied and generates notes otherwise', () => {
+    const prepare = workflow.jobs.prepare
+    const draft = prepare.steps.find((step: any) => /gh release create\b/.test(step.run ?? ''))
+    expect(prepare.permissions['pull-requests']).toBe('read')
+    expect(draft.run).toContain('node scripts/find-release-notes.mjs > "$notes_file"')
+    expect(draft.run).toContain('notes_args=(--generate-notes)')
+    expect(draft.run).toContain('notes_args=(--notes-file "$notes_file")')
+    expect(draft.run).toContain('"${notes_args[@]}"')
+  })
+
+  it('uses only the explicit release note from the PR merged at this commit', async () => {
+    const repository = 'C1ean-dev/Lira'
+    const sha = 'merge-commit'
+    const pull = {
+      merged_at: '2026-12-09T12:00:00Z',
+      merge_commit_sha: sha,
+      base: { ref: 'main', repo: { full_name: repository } },
+      body: '## O que mudou nesta versão\r\n\r\natualizaçao no perfil \r\n\r\n## Testes\r\nTestes locais passaram.',
+    }
+    const get = vi.fn().mockResolvedValue([
+      { ...pull, merge_commit_sha: 'another-commit', body: '## O que mudou nesta versão\nOutro PR' },
+      pull,
+    ])
+    await expect(findReleaseNotes({ repository, sha, get })).resolves.toBe('atualizaçao no perfil')
+    expect(get).toHaveBeenCalledWith(`/repos/${repository}/commits/${sha}/pulls`)
+  })
+
+  it.each(['Resumo sem nota de versão', '## O que mudou nesta versão\n\n## Testes\nOK'])(
+    'keeps automatic notes when a merged PR has no explicit notes (%s)',
+    async (body) => {
+      const repository = 'C1ean-dev/Lira'
+      const sha = 'merge-commit'
+      const get = vi.fn().mockResolvedValue([{
+        merged_at: '2026-12-09T12:00:00Z',
+        merge_commit_sha: sha,
+        base: { ref: 'main', repo: { full_name: repository } },
+        body,
+      }])
+      await expect(findReleaseNotes({ repository, sha, get })).resolves.toBeNull()
+    },
+  )
 
   it('checks PR CI in parallel with preparation and runs the three suites as a fallback', () => {
     const checkJob = workflow.jobs['check-pr-ci']

@@ -3,7 +3,7 @@ import type { UserProfile } from './profile'
 export type Direction = 'up' | 'down' | 'left' | 'right'
 export type AvatarActivityAnimation = 'yawn' | 'sleep' | (string & {})
 
-export type PresenceStatus = 'available' | 'busy' | 'focusing' | 'away'
+export type PresenceStatus = 'available' | 'busy' | 'focusing' | 'away' | 'invisible'
 
 export interface StatusMeta {
   label: string
@@ -46,6 +46,14 @@ export const STATUS_META: Record<PresenceStatus, StatusMeta> = {
     dotColor: 'bg-rose-500',
     hexColor: '#ef4444',
     bgColor: '#35151b',
+  },
+  invisible: {
+    label: 'Invisível',
+    moonPhase: 'Aparecer offline',
+    moonEmoji: '🌑',
+    dotColor: 'bg-slate-400',
+    hexColor: '#94a3b8',
+    bgColor: '#1e293b',
   },
 }
 

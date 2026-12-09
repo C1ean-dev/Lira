@@ -91,7 +91,7 @@ export const publicRoomSchema = domain<PublicRoomInfo>(z.object({ id, code: id, 
   color: text, createdAt: finite.default(0), lastHeartbeat: finite.default(0),
 }).passthrough())
 const directionSchema = z.enum(['up', 'down', 'left', 'right'])
-const presenceStatusSchema = z.enum(['available', 'busy', 'focusing', 'away'])
+const presenceStatusSchema = z.enum(['available', 'busy', 'focusing', 'away', 'invisible'])
 const avatarEffectShapeSchema = z.enum([
   'flower', 'petal', 'star', 'sparkle', 'heart', 'flame', 'ember',
   'sunray', 'lightning', 'snowflake', 'leaf', 'bubble', 'music',

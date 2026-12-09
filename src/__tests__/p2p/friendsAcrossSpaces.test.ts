@@ -5,6 +5,7 @@ import { useChatStore, getLocalDmChannelId } from '../../store/useChatStore'
 import { processNetworkMessage } from '../../p2p/messageHandlers'
 import { ChatMessage } from '../../types/chat'
 import { FriendProfile, Player } from '../../types/game'
+import { PublicRoomsService } from '../../services/publicRoomsService'
 
 const ME = 'u-mmmmmmmmmmmmmmmmmmmm'
 const BIA = 'u-bbbbbbbbbbbbbbbbbbbb'
@@ -112,6 +113,62 @@ describe('Friends outside the same space (home screen / different rooms)', () =>
   })
 
   describe('presence', () => {
+    it('immediately shares a room-free presence when going invisible and resumes sharing when available', async () => {
+      useGameStore.getState().addFriend(biaFriend)
+      useGameStore.setState({ roomId: 'ROOM-9', roomName: 'Minha Sala' })
+      net.open(BIA)
+
+      useGameStore.getState().setLocalStatus('invisible', 'Minha Sala', '🎧')
+
+      const hidden = { status: 'invisible', statusText: 'Offline', roomCode: null, roomName: null, inRoom: false }
+      expect(net.packetsTo(BIA, 'presence').at(-1)?.presence).toMatchObject(hidden)
+      expect(service.getPresenceMap().get(ME)).toMatchObject(hidden)
+      expect(net.packetsTo(BIA, 'presence').at(-1)?.presence.statusEmoji).toBeUndefined()
+
+      net.close(BIA)
+      net.open(BIA)
+      expect(net.packetsTo(BIA, 'presence').at(-1)?.presence).toMatchObject(hidden)
+
+      useGameStore.getState().setLocalStatus('available')
+      expect(net.packetsTo(BIA, 'presence').at(-1)?.presence).toMatchObject({
+        status: 'available', roomCode: 'ROOM-9', roomName: 'Minha Sala', inRoom: true,
+      })
+    })
+
+    it('shows an invisible friend offline across live links, the same room, and cached public presence', () => {
+      useGameStore.getState().addFriend(biaFriend)
+      net.open(BIA)
+      const room = { roomCode: 'ROOM-7', roomName: 'Sala de Bia', inRoom: true }
+      net.receive(BIA, { t: 'presence', presence: { name: 'Bia', ...room } })
+      const getFriend = () => useGameStore.getState().friendProfiles[BIA]
+      expect(service.getFriendStatus(getFriend())).toMatchObject({ isOnline: true, ...room })
+      const lastSeen = getFriend().lastSeen
+      const rooms = vi.spyOn(PublicRoomsService.getInstance(), 'getRooms')
+        .mockReturnValue([{ code: room.roomCode, name: room.roomName, hostName: 'Bia' }] as any)
+      const offline = { isOnline: false, statusText: 'Offline', inRoom: false, roomCode: null, roomName: null, lastSeen }
+
+      try {
+        useGameStore.setState({
+          roomId: room.roomCode,
+          roomName: room.roomName,
+          remotePlayers: { 'peer-bia': { id: 'peer-bia', gameId: BIA, name: 'Bia', status: 'available' } as Player },
+        })
+        net.receive(BIA, { t: 'presence', presence: { name: 'Bia', status: 'invisible', ...room } })
+
+        expect(service.getFriendStatus(getFriend())).toMatchObject(offline)
+        expect(getFriend().lastRoomCode).toBeUndefined()
+        expect(getFriend().lastRoomName).toBeUndefined()
+        net.close(BIA)
+        expect(service.getFriendStatus(getFriend())).toMatchObject(offline)
+
+        net.open(BIA)
+        net.receive(BIA, { t: 'presence', presence: { name: 'Bia', status: 'available', ...room } })
+        expect(service.getFriendStatus(getFriend())).toMatchObject({ isOnline: true, ...room })
+      } finally {
+        rooms.mockRestore()
+      }
+    })
+
     it('shows a friend online on the home screen as soon as their app is linked', () => {
       useGameStore.getState().addFriend(biaFriend)
       expect(service.getFriendStatus(biaFriend).isOnline).toBe(false)
@@ -232,6 +289,29 @@ describe('Friends outside the same space (home screen / different rooms)', () =>
 
       await net.heartbeat()
       expect(net.packetsTo(CAIO, 'presence')).toHaveLength(0)
+    })
+
+    it('removes stale room data from local discovery when a linked friend goes invisible', () => {
+      useGameStore.getState().addFriend(biaFriend)
+      const visible = {
+        userId: BIA, name: 'Bia', status: 'available', inRoom: true, roomCode: 'ROOM-9',
+        roomName: 'Sala da Bia', lastHeartbeat: Date.now(),
+      }
+      const publishVisible = () => (service as any).handleIncomingMessage({
+        type: 'PRESENCE_HEARTBEAT', presence: visible, timestamp: Date.now(),
+      })
+      try {
+        publishVisible()
+        expect(service.getPresenceSnapshot()[BIA]?.roomName).toBe('Sala da Bia')
+        net.open(BIA)
+        net.receive(BIA, { t: 'presence', presence: { name: 'Bia', status: 'invisible', inRoom: false } })
+        publishVisible()
+        expect(service.getPresenceSnapshot()[BIA]).toBeUndefined()
+        net.close(BIA)
+        expect(service.getAllPresences().some(p => p.userId === BIA)).toBe(false)
+      } finally {
+        service.getPresenceMap().delete(BIA)
+      }
     })
 
     it('announces no room while we are on the home screen', () => {

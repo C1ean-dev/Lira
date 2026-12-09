@@ -71,9 +71,8 @@ class IdleManager {
   public isAfk(): boolean {
     const { localPlayer } = useGameStore.getState()
     return (
-      this.isAutoAway ||
-      localPlayer.statusText === 'Ausente (AFK)' ||
-      localPlayer.statusEmoji === '💤'
+      localPlayer.status !== 'invisible' &&
+      (this.isAutoAway || localPlayer.statusText === 'Ausente (AFK)' || localPlayer.statusEmoji === '💤')
     )
   }
 
@@ -117,6 +116,8 @@ class IdleManager {
   public async checkIdleStatus() {
     const idleSeconds = await this.getIdleSeconds()
     const { localPlayer, setLocalStatus } = useGameStore.getState()
+    if (localPlayer.status === 'invisible') return
+
 
     if (idleSeconds >= IDLE_TIMEOUT_SECONDS) {
       if (!this.isAutoAway && localPlayer.status !== 'away') {

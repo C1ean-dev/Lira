@@ -91,6 +91,17 @@ describe('Status de Presença Automático (Idle / AFK Presence Manager)', () => 
     expect(restoredPlayer.statusEmoji).toBe('💻')
   })
 
+  it('preserves Invisible through inactivity and subsequent activity', async () => {
+    useGameStore.getState().setLocalStatus('invisible', undefined, undefined, false)
+    vi.spyOn(idleManager, 'getIdleSeconds').mockResolvedValue(IDLE_TIMEOUT_SECONDS + 1)
+
+    await idleManager.checkIdleStatus()
+    expect(useGameStore.getState().localPlayer.status).toBe('invisible')
+
+    idleManager.markUserActive()
+    expect(useGameStore.getState().localPlayer.status).toBe('invisible')
+  })
+
   it('markUserActive immediately wakes up the player upon any mouse or keyboard activity', async () => {
     vi.spyOn(idleManager, 'getIdleSeconds').mockResolvedValue(IDLE_TIMEOUT_SECONDS + 10)
     await (idleManager as any).checkIdleStatus()

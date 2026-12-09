@@ -39,4 +39,10 @@ describe('StatusBadge', () => {
     expect(html).toContain('bg-slate-800')
     expect(html).not.toContain('<img')
   })
+
+  it('shows the selected Invisible status with its own accessible label', () => {
+    const html = render({ status: 'invisible' })
+    expect(html).toContain('aria-label="Invisível"')
+    expect(html).toContain('>Invisível<')
+  })
 })

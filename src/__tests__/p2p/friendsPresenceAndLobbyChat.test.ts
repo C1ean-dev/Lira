@@ -134,10 +134,35 @@ describe('Friends Presence & Lobby Chat Integration', () => {
     }
 
     const status = service.getFriendStatus(charlieProfile)
+    vi.mocked(hub.getRooms).mockRestore()
     expect(status.isOnline).toBe(true)
     expect(status.inRoom).toBe(true)
     expect(status.roomCode).toBe('charlie-room')
     expect(status.roomName).toBe('Escritório de Charlie')
+  })
+
+  it('clears location from an invisible heartbeat and excludes it from online discovery', () => {
+    const service = FriendsPresenceService.getInstance()
+    const friend = { id: 'friend-invisible-lan', name: 'Carol', lastSeen: 100 }
+    useGameStore.getState().addFriend(friend)
+    const receive = (status: string) => (service as any).handleIncomingMessage({
+      type: 'PRESENCE_HEARTBEAT',
+      presence: {
+        userId: friend.id, name: friend.name, status, statusText: 'Em reunião', inRoom: true,
+        roomCode: 'ROOM-12', roomName: 'Sala 12', lastHeartbeat: Date.now(),
+      },
+      timestamp: Date.now(),
+    })
+    receive('available')
+    const lastSeen = useGameStore.getState().friendProfiles[friend.id].lastSeen
+    receive('invisible')
+
+    const stored = useGameStore.getState().friendProfiles[friend.id]
+    expect(service.getFriendStatus(stored)).toMatchObject({
+      isOnline: false, inRoom: false, roomCode: null, roomName: null, statusText: 'Offline', lastSeen,
+    })
+    expect(stored.lastRoomName).toBeUndefined()
+    expect(service.getAllPresences().some(p => p.userId === friend.id)).toBe(false)
   })
 
   it('persists and loads DMs in useChatStore', () => {

@@ -90,16 +90,19 @@ export function buildChatPeople(input: ChatPeopleInput): ChatPeople {
     }
 
     const friendKey = findFriendKey(friends, friendProfiles, [player.id, player.gameId])
+    const invisible = !!friendKey && (
+      player.status === 'invisible' || friendProfiles[friendKey]?.status === 'invisible'
+    )
     const row: ChatPerson = {
       key: `player:${player.id}`,
       kind: friendKey ? 'friend' : 'space',
       name: player.name,
       avatarSource: player,
-      inSpace: true,
-      isOnline: true,
-      status: player.status || 'available',
-      ...(player.statusText ? { statusText: player.statusText } : {}),
-      ...(player.statusEmoji ? { statusEmoji: player.statusEmoji } : {}),
+      inSpace: !invisible,
+      isOnline: !invisible,
+      status: invisible ? 'offline' : player.status || 'available',
+      ...(!invisible && player.statusText ? { statusText: player.statusText } : {}),
+      ...(!invisible && player.statusEmoji ? { statusEmoji: player.statusEmoji } : {}),
       unreadCount: channel?.unreadCount || 0,
       isCurrent: activeChannelId === ownChannelId || (!!channel && activeChannelId === channel.id),
       open: { kind: 'user', id: userId, name: player.name },
@@ -240,6 +243,11 @@ const ONLINE_STATUS_STYLE: Record<
     dotClass: 'bg-lira-error shadow-[0_0_6px_rgb(var(--error-rgb)/0.85)]',
     textClass: 'text-lira-error',
     pillClass: 'bg-lira-error/15 border-lira-error/40',
+  },
+  invisible: {
+    dotClass: 'bg-lira-muted',
+    textClass: 'text-lira-muted',
+    pillClass: 'bg-lira-ground border-lira-quiet',
   },
 }
 

@@ -3143,7 +3143,7 @@ export class PeerManager {
           playerCount: Object.keys(useGameStore.getState().remotePlayers).length + 1,
           maxPlayers: useGameStore.getState().maxPlayers,
           color: useGameStore.getState().roomColor,
-        })
+        }, useGameStore.getState().localPlayer.status === 'invisible')
       }
     })
 

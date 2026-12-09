@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react'
+import React, { useState, useRef } from 'react'
 import {
   X,
   Users,
@@ -33,7 +33,7 @@ import { useMediaStore } from '../store/useMediaStore'
 import { useNetworkQualityStore, DEFAULT_NETWORK_QUALITY } from '../store/useNetworkQualityStore'
 import { NetworkSignalIcon } from './NetworkSignalIcon'
 import { ConfirmModal } from './ConfirmModal'
-import { Player, UserRole } from '../types/game'
+import { UserRole } from '../types/game'
 import { goToPlayer } from '../utils/goToPlayer'
 import { PlayerAvatar } from './common/PlayerAvatar'
 import { SpotifyIcon } from './common/SpotifyIcon'
@@ -92,26 +92,30 @@ const OnlineUsersMenuInner: React.FC = () => {
   const transferInProgress = useRef(false)
 
   const remoteList = Object.values(remotePlayers).filter(p => !p.isDjBot && !p.id.startsWith('dj-'))
-  const allPlayers: { player: Player; isLocal: boolean }[] = [
+  const allPlayers = [
     { player: localPlayer, isLocal: true },
     ...remoteList.map((p) => ({ player: p, isLocal: false })),
-  ]
+  ].map(({ player, isLocal }) => {
+    const friendKey = isLocal ? undefined : findFriendKey(friends, friendProfiles, [player.id, player.gameId])
+    const invisibleFriend = !!friendKey && (
+      player.status === 'invisible' || friendProfiles[friendKey]?.status === 'invisible'
+    )
+    const statusText = invisibleFriend ? 'Offline' : player.statusText
+    return { player, isLocal, friendKey, invisibleFriend, statusText }
+  })
+  const onlineCount = allPlayers.filter(({ invisibleFriend }) => !invisibleFriend).length
+  const friendsInRoomCount = allPlayers.filter(({ friendKey, invisibleFriend }) => friendKey && !invisibleFriend).length
 
-  const friendsInRoomCount = useMemo(() => {
-    return remoteList.filter((p) => !!findFriendKey(friends, friendProfiles, [p.id, p.gameId])).length
-  }, [remoteList, friends, friendProfiles])
-
-  const filteredPlayers = allPlayers.filter(({ player, isLocal }) => {
+  const filteredPlayers = allPlayers.filter(({ player, friendKey, invisibleFriend, statusText }) => {
     const q = searchQuery.toLowerCase().trim()
     const matchesQuery =
       !q ||
       player.name.toLowerCase().includes(q) ||
-      (player.statusText && player.statusText.toLowerCase().includes(q))
+      statusText?.toLowerCase().includes(q)
     if (!matchesQuery) return false
 
     if (filterTab === 'friends') {
-      if (isLocal) return false
-      return !!findFriendKey(friends, friendProfiles, [player.id, player.gameId])
+      return !!friendKey && !invisibleFriend
     }
     return true
   })
@@ -174,7 +178,7 @@ const OnlineUsersMenuInner: React.FC = () => {
             <h2 className="font-display text-base font-bold text-lira-accent flex items-center gap-2">
               Pessoas no Espaço
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-[6px] bg-lira-online/15 text-lira-online border border-lira-online/40 font-bold">
-                {allPlayers.length} online
+                {onlineCount} online
               </span>
             </h2>
             <p className="text-[11px] font-mono text-lira-muted truncate max-w-[200px]">
@@ -263,13 +267,10 @@ const OnlineUsersMenuInner: React.FC = () => {
             </div>
           </div>
         ) : (
-          filteredPlayers.map(({ player, isLocal }) => {
+          filteredPlayers.map(({ player, isLocal, friendKey, invisibleFriend, statusText }) => {
             const isPlayerHost = connectionHostId ? player.id === connectionHostId : (isLocal ? isHost : (player.isHost ?? false))
             const roleBadge = getRoleBadge(player.role, isPlayerHost)
             const playerUserId = getPlayerUserId(player)
-            const friendKey = isLocal
-              ? undefined
-              : findFriendKey(friends, friendProfiles, [player.id, player.gameId])
             const isFriend = !!friendKey
             const isMenuOpen = selectedUserMenuId === player.id
             const pingMs = player.ping ?? (isLocal ? 12 : 38)
@@ -305,6 +306,7 @@ const OnlineUsersMenuInner: React.FC = () => {
                   >
                     <PlayerAvatar
                       player={player}
+                      status={invisibleFriend ? 'offline' : player.status}
                       showStatus={true}
                       size="md"
                       className="rounded-full"
@@ -340,11 +342,13 @@ const OnlineUsersMenuInner: React.FC = () => {
                       )}
 
                       <div className="flex items-center gap-2 text-[10px] text-lira-muted mt-0.5">
-                        <span className="flex items-center gap-0.5 text-lira-accent">
-                          <MapPin className="w-2.5 h-2.5" />
-                          <span>{getZoneName(player.currentZoneId, player.currentHouseId)}</span>
-                        </span>
-                        {(() => {
+                        {!invisibleFriend && (
+                          <span className="flex items-center gap-0.5 text-lira-accent">
+                            <MapPin className="w-2.5 h-2.5" />
+                            <span>{getZoneName(player.currentZoneId, player.currentHouseId)}</span>
+                          </span>
+                        )}
+                        {!invisibleFriend && (() => {
                           const q = (isLocal ? localQuality : networkQualities[player.id]) || DEFAULT_NETWORK_QUALITY
                           return (
                             <NetworkSignalIcon
@@ -356,15 +360,15 @@ const OnlineUsersMenuInner: React.FC = () => {
                             />
                           )
                         })()}
-                        {player.statusText && (
+                        {statusText && (
                           <>
-                            <span>•</span>
+                            {!invisibleFriend && <span>•</span>}
                             <span className="truncate max-w-[90px]">
-                              {player.statusText}
+                              {statusText}
                             </span>
                           </>
                         )}
-                        {player.spotifyActivity?.isPlaying && (
+                        {!invisibleFriend && player.spotifyActivity?.isPlaying && (
                           <div
                             onClick={(e) => {
                               e.stopPropagation()
@@ -537,16 +541,18 @@ const OnlineUsersMenuInner: React.FC = () => {
                         <UserCheck className="w-3.5 h-3.5 text-sky-400" />
                         <span>Ver Perfil Completo</span>
                       </button>
-                      <button
-                        onClick={() => {
-                          goToPlayer(player.id)
-                          setSelectedUserMenuId(null)
-                        }}
-                        className="py-1.5 px-2 rounded-[6px] bg-lira-ground hover:border-lira-accent text-lira-accent font-bold text-xs flex items-center gap-1.5 border border-lira-rule transition-colors"
-                      >
-                        <Compass className="w-3.5 h-3.5" />
-                        <span>Ir até {player.name.split(' ')[0]}</span>
-                      </button>
+                      {!invisibleFriend && (
+                        <button
+                          onClick={() => {
+                            goToPlayer(player.id)
+                            setSelectedUserMenuId(null)
+                          }}
+                          className="py-1.5 px-2 rounded-[6px] bg-lira-ground hover:border-lira-accent text-lira-accent font-bold text-xs flex items-center gap-1.5 border border-lira-rule transition-colors"
+                        >
+                          <Compass className="w-3.5 h-3.5" />
+                          <span>Ir até {player.name.split(' ')[0]}</span>
+                        </button>
+                      )}
 
                       <button
                         onClick={() => {
