@@ -21,7 +21,7 @@ const localStorageMock = {
 }
 ;(globalThis as any).localStorage = localStorageMock
 
-import { useGameStore } from '../../store/useGameStore'
+import { readAccountProfile, useGameStore } from '../../store/useGameStore'
 import { useMapStore } from '../../store/useMapStore'
 import { useSavedSpacesStore } from '../../store/useSavedSpacesStore'
 import { createEmptyWorkspace } from '../../editor/templates'
@@ -62,6 +62,11 @@ describe('Storage Persistence - Expected Behaviors', () => {
     expect(parsed.status).toBe('focusing')
     expect(parsed.statusText).toBe('Codando persistência...')
     expect(parsed.statusEmoji).toBe('🚀')
+  })
+
+  it('restores the saved Invisible status through profile validation', () => {
+    useGameStore.getState().setLocalStatus('invisible')
+    expect(readAccountProfile()).toMatchObject({ status: 'invisible', statusText: 'Invisível' })
   })
 
   it('should persist private zones and room edits to localStorage', () => {

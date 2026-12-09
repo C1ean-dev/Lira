@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { render, fireEvent, cleanup } from '@testing-library/react'
+import { act, render, fireEvent, cleanup } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   formatProfileHandle,
@@ -64,6 +64,8 @@ describe('Discord-inspired Profile System', () => {
       remotePlayers: {},
       friends: [],
       friendProfiles: {},
+      roomId: null,
+      roomName: '',
     })
   })
 
@@ -171,6 +173,44 @@ describe('Discord-inspired Profile System', () => {
     expect(synced.profile?.avatarFrame).toBe('spirit-flame')
     expect(synced.profile?.nameplate).toBe('spirit-mist')
     expect(synced.profile?.games).toEqual(['zzz', 'valorant', 'minecraft', 'stardew-valley'])
+  })
+
+  it('shows a friend offline and removes their space from an already open profile', () => {
+    const id = 'u-bbbbbbbbbbbbbbbbbbbb'
+    const roomName = 'Estúdio da Bia'
+    useGameStore.setState({
+      roomId: 'ROOM-1',
+      roomName,
+      friends: [id],
+      friendProfiles: { [id]: { id, name: 'Bia', lastRoomName: roomName } },
+    })
+    const remote = { ...useGameStore.getState().localPlayer, id: 'remote-bia', gameId: id, name: 'Bia' }
+    useGameStore.getState().setRemotePlayer(remote)
+    const lastSeen = useGameStore.getState().friendProfiles[id].lastSeen
+    useProfileModalStore.getState().openProfile({ userId: id, name: 'Bia', roomName, isOnline: true })
+
+    const { getByRole, getByText, queryByText } = render(<UserProfileModal />)
+    fireEvent.mouseDown(getByRole('tab', { name: 'Atividade' }), { button: 0, ctrlKey: false })
+    expect(getByText(`No espaço: ${roomName}`)).toBeTruthy()
+
+    act(() => useGameStore.getState().setRemotePlayer({ ...remote, status: 'invisible', statusText: 'Invisível' }))
+    expect(getByText('Offline')).toBeTruthy()
+    expect(queryByText(roomName, { exact: false })).toBeNull()
+    expect(useGameStore.getState().friendProfiles[id]).toMatchObject({ lastSeen, status: 'invisible' })
+    expect(useGameStore.getState().friendProfiles[id].lastRoomName).toBeUndefined()
+
+    act(() => useGameStore.getState().setRemotePlayer(remote))
+    expect(getByText(`No espaço: ${roomName}`)).toBeTruthy()
+    expect(useGameStore.getState().friendProfiles[id].status).toBe('available')
+  })
+
+  it('allows selecting Invisible in the profile status editor', () => {
+    useProfileModalStore.getState().openLocalProfile('edit', 'avatar')
+    const { getByRole } = render(<UserProfileModal />)
+    const option = getByRole('button', { name: /Invisível/ })
+    fireEvent.click(option)
+    expect(useGameStore.getState().localPlayer.status).toBe('invisible')
+    expect(option.getAttribute('aria-pressed')).toBe('true')
   })
 
   it('renders avatar frame, profile bar, medals, games mural and direct click-to-edit controls without tags or connections', () => {

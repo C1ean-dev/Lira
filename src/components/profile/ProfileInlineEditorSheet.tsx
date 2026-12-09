@@ -308,6 +308,7 @@ export const ProfileInlineEditorSheet: React.FC<Props> = ({
                       <button
                         key={opt.value}
                         type="button"
+                        aria-pressed={selected}
                         onClick={() => onCommit({ status: opt.value })}
                         className={`p-2 rounded-xl border flex items-center gap-2 transition-all ${
                           selected

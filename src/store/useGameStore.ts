@@ -636,6 +636,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const key = findFriendKey(state.friends, state.friendProfiles, [player.id, player.gameId])
       const existingFp = key ? state.friendProfiles[key] : undefined
       if (key && existingFp) {
+        const invisible = player.status === 'invisible'
+        const becameVisible = !invisible && state.remotePlayers[player.id]?.status === 'invisible'
+        const activity = invisible
+          ? { status: player.status, statusText: 'Offline', lastRoomCode: undefined, lastRoomName: undefined }
+          : existingFp.status !== 'invisible' || becameVisible ? { lastSeen: Date.now() } : {}
         const nextProfiles = {
           ...state.friendProfiles,
           [key]: {
@@ -644,7 +649,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
             profilePicture: player.profilePicture !== undefined ? player.profilePicture : existingFp.profilePicture,
             avatar: player.avatar || existingFp.avatar,
             profile: player.profile !== undefined ? player.profile : existingFp.profile,
-            lastSeen: Date.now(),
+            ...activity,
+            ...(becameVisible ? {
+              status: player.status,
+              statusText: player.statusText || STATUS_META[player.status]?.label,
+            } : {}),
           },
         }
         try {
@@ -798,19 +807,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
     syncPublicRoomRegistration(roomId, isPublic, name)
 
     if (isOwner && isPublic) {
+      const local = get().localPlayer
       PublicRoomsService.getInstance().startHosting({
         id: 'room-' + roomId,
         code: roomId,
         name,
         description,
-        hostId: get().localPlayer.id,
-        hostName: get().localPlayer.name,
-        hostAvatar: get().localPlayer.avatar,
-        hostColor: get().localPlayer.avatar?.shirtColor || '#4c6ef5',
+        hostId: local.id,
+        hostName: local.name,
+        hostAvatar: local.avatar,
+        hostColor: local.avatar?.shirtColor || '#4c6ef5',
         playerCount: 1,
         maxPlayers,
         color,
-      })
+      }, local.status === 'invisible')
     } else {
       PublicRoomsService.getInstance().stopHosting()
     }
@@ -843,7 +853,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         playerCount: Object.keys(state.remotePlayers).length + 1,
         maxPlayers: state.maxPlayers,
         color: state.roomColor,
-      })
+      }, state.localPlayer.status === 'invisible')
     } else {
       PublicRoomsService.getInstance().stopHosting()
     }
@@ -976,6 +986,10 @@ registerReportContext('room', () => {
 })
 
 useGameStore.subscribe((state, previous) => {
+  const invisible = state.localPlayer.status === 'invisible'
+  if (state.isHost && state.isRoomPublic && invisible !== (previous.localPlayer.status === 'invisible')) {
+    PublicRoomsService.getInstance().setHostingHidden(invisible)
+  }
   if (state.roomId !== previous.roomId) {
     if (state.roomId) diagLog('room', 'entered', { roomId: state.roomId, host: state.isHost }, state.roomId)
     else diagLog('room', 'left', { roomId: previous.roomId })

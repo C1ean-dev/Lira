@@ -146,6 +146,7 @@ export function buildProfileTargetFromPlayer(player: ProfileSourcePlayer, isLoca
 export function buildProfileTargetFromFriend(
   friend: FriendProfile & { isOnline?: boolean; roomCode?: string | null; roomName?: string | null }
 ): ProfileModalTarget {
+  const invisible = friend.status === 'invisible'
   return {
     userId: friend.actualUserId || friend.gameId || friend.id,
     name: friend.name,
@@ -153,11 +154,11 @@ export function buildProfileTargetFromFriend(
     profilePicture: friend.profilePicture,
     avatar: friend.avatar,
     profile: friend.profile,
-    status: friend.isOnline ? friend.status || 'available' : 'offline',
-    statusText: friend.statusText,
-    roomCode: friend.roomCode ?? friend.lastRoomCode,
-    roomName: friend.roomName ?? friend.lastRoomName,
-    isOnline: friend.isOnline,
+    status: friend.isOnline && !invisible ? friend.status || 'available' : 'offline',
+    statusText: invisible ? 'Offline' : friend.statusText,
+    roomCode: invisible ? null : friend.roomCode === undefined ? friend.lastRoomCode : friend.roomCode,
+    roomName: invisible ? null : friend.roomName === undefined ? friend.lastRoomName : friend.roomName,
+    isOnline: invisible ? false : friend.isOnline,
     friendKey: friend.id,
     friendSince: friend.friendSince,
   }

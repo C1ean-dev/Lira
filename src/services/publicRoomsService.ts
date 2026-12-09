@@ -64,6 +64,7 @@ export class PublicRoomsService {
   private heartbeatTimer: any = null
   private pruneTimer: any = null
   private currentHosting: PublicRoomInfo | null = null
+  private hiddenHosting: PublicRoomInfo | null = null
   private brokerStatusListeners: Set<(status: BrokerConnectionStatus) => void> = new Set()
 
   private constructor() {
@@ -429,7 +430,7 @@ export class PublicRoomsService {
     const now = Date.now()
     const code = msg.type === 'UNREGISTER_ROOM' ? msg.roomId : msg.roomInfo?.code
     if (code && msg.type !== 'QUERY_ROOMS') {
-      if (this.currentHosting?.code === code) return
+      if (this.currentHosting?.code === code || this.hiddenHosting?.code === code) return
       const signer = this.roomSigners.get(code)
       const cachedFingerprint = this.rooms.get(code)?.hostKeyFp
       if (!fingerprint) {
@@ -514,7 +515,8 @@ export class PublicRoomsService {
   }
 
   public startHosting(
-    roomInfo: Omit<PublicRoomInfo, 'lastHeartbeat' | 'createdAt'> & { createdAt?: number }
+    roomInfo: Omit<PublicRoomInfo, 'lastHeartbeat' | 'createdAt'> & { createdAt?: number },
+    hidden = false,
   ) {
     const now = Date.now()
     const fullRoomInfo: PublicRoomInfo = {
@@ -523,6 +525,18 @@ export class PublicRoomsService {
       lastHeartbeat: now,
     }
 
+    if (hidden) {
+      this.stopHosting()
+      this.hiddenHosting = fullRoomInfo
+      this.roomSources.delete(fullRoomInfo.code)
+      if (this.rooms.delete(fullRoomInfo.code)) {
+        this.saveToStorage()
+        this.notifyListeners()
+      }
+      return
+    }
+
+    this.hiddenHosting = null
     this.currentHosting = fullRoomInfo
     this.roomSources.delete(fullRoomInfo.code)
     this.rooms.set(fullRoomInfo.code, fullRoomInfo)
@@ -554,6 +568,10 @@ export class PublicRoomsService {
   }
 
   public updateHosting(update: Partial<PublicRoomInfo>) {
+    if (this.hiddenHosting) {
+      this.hiddenHosting = { ...this.hiddenHosting, ...update }
+      return
+    }
     if (!this.currentHosting) return
 
     this.currentHosting = {
@@ -573,7 +591,18 @@ export class PublicRoomsService {
     })
   }
 
+  public setHostingHidden(hidden: boolean) {
+    if (hidden && this.currentHosting) {
+      const room = this.currentHosting
+      this.stopHosting()
+      this.hiddenHosting = room
+    } else if (!hidden && this.hiddenHosting) {
+      this.startHosting(this.hiddenHosting)
+    }
+  }
+
   public stopHosting() {
+    this.hiddenHosting = null
     if (!this.currentHosting) return
 
     const roomId = this.currentHosting.code

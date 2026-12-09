@@ -96,6 +96,17 @@ describe('buildChatPeople', () => {
       }
     })
 
+    it('shows an invisible friend offline even if they are a participant in the current space', () => {
+      const people = build({
+        remotePlayers: [{ ...bob, status: 'invisible', statusText: 'Invisível' }],
+        friends: [BOB],
+        friendProfiles: { [BOB]: profile(BOB, 'Bob') },
+      })
+      expect(people.friends).toHaveLength(1)
+      expect(people.friends[0]).toMatchObject({ inSpace: false, isOnline: false, status: 'offline' })
+      expect(people.friends[0].statusText).toBeUndefined()
+    })
+
     it("uses the room player's picture for someone in the space", () => {
       const people = build({
         remotePlayers: [bob],

@@ -249,6 +249,8 @@ export const ProfileSettingsPanel: React.FC<Props> = ({
             return (
               <button
                 key={opt.value}
+                type="button"
+                aria-pressed={isSelected}
                 onClick={() => onChangeStatus(opt.value)}
                 className={`relative flex flex-col items-center justify-center p-2.5 sm:p-4 rounded-[12px] border transition-colors text-center group ${
                   isSelected

@@ -91,6 +91,32 @@ describe('OnlineUsersMenu - Friends Filtering and Count', () => {
     expect(html).toContain('Nenhum amigo nesta sala no momento')
   })
 
+  it('omits invisible friends from the room friends filter and hides their zone in the participant roster', () => {
+    useGameStore.setState({
+      remotePlayers: {
+        'remote-friend': {
+          ...original.localPlayer,
+          id: 'friend-1',
+          gameId: 'g-friend-1',
+          name: 'AmigoOculto',
+          status: 'invisible',
+          statusText: 'Invisível',
+          currentZoneId: 'hidden-location',
+        },
+      },
+    })
+
+    const roster = renderToStaticMarkup(<OnlineUsersMenu />)
+    expect(roster).toContain('AmigoOculto')
+    expect(roster).toContain('Amigos (0)')
+    expect(roster).toContain('Offline')
+    expect(roster).not.toContain('Invisível')
+    expect(roster).not.toContain('Zona Privada')
+
+    stateControl.tab = 'friends'
+    expect(renderToStaticMarkup(<OnlineUsersMenu />)).not.toContain('AmigoOculto')
+  })
+
   it('correctly counts and displays remote friends currently in the room', () => {
     const base = {
       ...original.localPlayer,

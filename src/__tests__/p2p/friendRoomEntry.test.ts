@@ -36,7 +36,7 @@ describe('authenticated entry into a friend’s private room', () => {
       friendProfiles: { [FRIEND]: { id: FRIEND, actualUserId: FRIEND, name: 'Bia', lastSeen: 0 } },
     })
     send.mockReset().mockReturnValue(true)
-    internals.network = { isLinked: () => true, send, syncContacts: vi.fn(), refresh: vi.fn(), stop: vi.fn() }
+    internals.network = { isLinked: () => true, getLinkedUserIds: () => [], send, syncContacts: vi.fn(), refresh: vi.fn(), stop: vi.fn() }
     const toFriend = new Uint8Array(32).fill(1)
     const fromFriend = new Uint8Array(32).fill(2)
     internals.authenticatedFriends.add(FRIEND)
@@ -73,6 +73,16 @@ describe('authenticated entry into a friend’s private room', () => {
     const [, packet] = send.mock.calls[0]
     expect(await friendRatchet.decryptJson(ME, packet.payload.envelope)).toEqual({
       type: 'response', requestId: 'req-2', error: 'not-friends',
+    })
+    expect(PeerManager.getInstance().getOnlineRoomInvite).not.toHaveBeenCalled()
+  })
+
+  it('rejects a stale request to join while the local user is invisible', async () => {
+    useGameStore.getState().setLocalStatus('invisible', undefined, undefined, false)
+    await receive(await packetFromFriend({ type: 'request', requestId: 'req-3', roomCode: ROOM }))
+    const [, packet] = send.mock.calls[0]
+    expect(await friendRatchet.decryptJson(ME, packet.payload.envelope)).toEqual({
+      type: 'response', requestId: 'req-3', error: 'room-changed',
     })
     expect(PeerManager.getInstance().getOnlineRoomInvite).not.toHaveBeenCalled()
   })

@@ -72,6 +72,7 @@ export const MoonPhaseIcon: React.FC<MoonPhaseIconProps> = ({
         </div>
       )
 
+    case 'invisible':
     case 'offline':
     default:
       return (
@@ -80,7 +81,7 @@ export const MoonPhaseIcon: React.FC<MoonPhaseIconProps> = ({
           className={`${className} shrink-0`}
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
-          aria-label="Offline"
+          aria-label={status === 'invisible' ? 'Invisível' : 'Offline'}
         >
           {withBackground && <circle cx="16" cy="16" r="16" fill="#100c18" />}
           <circle

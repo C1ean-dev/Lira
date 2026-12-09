@@ -37,6 +37,30 @@ describe('Render discovery alongside MQTT', () => {
     await vi.waitFor(() => expect(sent()?.signature).toHaveProperty('avatarHash'))
     expect(sent().roomInfo).not.toHaveProperty('hostAvatar')
   })
+  it('withdraws the public listing while the host is invisible and restores it with current details', async () => {
+    ready()
+    service.startHosting(room)
+    const events = () => render().send.mock.calls.map(call => JSON.parse(call[0]))
+    await vi.waitFor(() => expect(events().at(-1)?.type).toBe('ANNOUNCE_ROOM'))
+
+    service.setHostingHidden(true)
+    await vi.waitFor(() => expect(events().at(-1)?.type).toBe('UNREGISTER_ROOM'))
+    service.updateHosting({ name: 'Renomeada', playerCount: 3 })
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(service.getRooms()).toHaveLength(0)
+    expect(events().at(-1)?.type).toBe('UNREGISTER_ROOM')
+
+    service.setHostingHidden(false)
+    await vi.waitFor(() => expect(events().at(-1)?.roomInfo).toMatchObject({ name: 'Renomeada', playerCount: 3 }))
+    expect(service.getRooms()).toMatchObject([{ code: 'TEST', name: 'Renomeada' }])
+  })
+  it('never announces a room opened by an already invisible host', async () => {
+    ready()
+    service.startHosting(room, true)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(service.getRooms()).toHaveLength(0)
+    expect(render().send.mock.calls.map(call => JSON.parse(call[0]).type)).toEqual(['QUERY_ROOMS'])
+  })
   it('reports only the servers advertising a given room', () => {
     ready(); mqttMock.clients.forEach(c => c.emit('connect'))
     mqttMock.clients[0].receive({ type: 'ANNOUNCE_ROOM', roomInfo: room })

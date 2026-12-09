@@ -14,6 +14,7 @@ const TONE: Record<string, string> = {
   away: 'bg-lira-amber/15 text-lira-amber border-lira-amber/40',
   available: 'bg-lira-online/15 text-lira-online border-lira-online/40',
   offline: 'bg-slate-800 bg-lira-ground text-lira-muted border-lira-quiet',
+  invisible: 'bg-lira-ground text-lira-muted border-lira-quiet',
 }
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label, className = '' }) => {

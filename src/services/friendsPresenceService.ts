@@ -1,5 +1,5 @@
 import { presenceMessageSchema, userPresenceSchema, friendPacketSchema } from '../validation/schemas'
-import { FriendProfile, PublicRoomInfo, PresenceStatus } from '../types/game'
+import { FriendProfile, PresenceStatus } from '../types/game'
 import type { UserProfile } from '../types/profile'
 import { sanitizeIncomingProfile, stripProfileMedia } from '../utils/profileUtils'
 import { ChatAttachment, ChatMessage, MessageDeliveryStatus } from '../types/chat'
@@ -33,6 +33,18 @@ export interface UserPresence {
   roomName?: string | null
   inRoom: boolean
   lastHeartbeat: number
+}
+
+function hideInvisibleLocation(presence: UserPresence): UserPresence {
+  if (presence.status !== 'invisible') return presence
+  return {
+    ...presence,
+    statusText: 'Offline',
+    statusEmoji: undefined,
+    roomCode: null,
+    roomName: null,
+    inRoom: false,
+  }
 }
 
 type PresenceMessageType = 'PRESENCE_HEARTBEAT' | 'PRESENCE_OFFLINE' | 'DIRECT_MESSAGE' | 'MESSAGE_STATUS'
@@ -109,6 +121,7 @@ export class FriendsPresenceService {
   private heartbeatTimer: any = null
   private pruneTimer: any = null
   private messagePollTimer: any = null
+  private readonly unsubscribeFromStatus: () => void
 
   private network: FriendsNetwork | null = null
   private warnedLocalDmStorage = false
@@ -128,6 +141,10 @@ export class FriendsPresenceService {
   private constructor() {
     this.initLocalStorageCache()
     this.initBroadcastChannel()
+    this.unsubscribeFromStatus = useGameStore.subscribe((state, previous) => {
+      const invisible = state.localPlayer.status === 'invisible'
+      if (invisible !== (previous.localPlayer.status === 'invisible')) void this.sendHeartbeat()
+    })
     this.startHeartbeat()
     this.startPruneInterval()
     this.startMessagePolling()
@@ -151,7 +168,7 @@ export class FriendsPresenceService {
           const now = Date.now()
           parsed.forEach((p) => {
             if (now - p.lastHeartbeat < STALE_PRESENCE_THRESHOLD_MS) {
-              this.presenceMap.set(p.userId, p)
+              this.presenceMap.set(p.userId, hideInvisibleLocation(p))
             }
           })
         }
@@ -302,7 +319,7 @@ export class FriendsPresenceService {
     this.e2eeInboundQueues.delete(userId)
     const { friends, friendProfiles, updateFriendProfile } = useGameStore.getState()
     const key = findFriendKey(friends, friendProfiles, [userId])
-    if (key) updateFriendProfile(key, { lastSeen: Date.now() })
+    if (key && friendProfiles[key]?.status !== 'invisible') updateFriendProfile(key, { lastSeen: Date.now() })
     this.notifyListeners()
   }
 
@@ -547,10 +564,10 @@ export class FriendsPresenceService {
     if (typeof requestId !== 'string' || !/^[\w-]{1,64}$/.test(requestId)) return
 
     if (packet.type === 'request') {
-      const roomId = useGameStore.getState().roomId
+      const { roomId, localPlayer } = useGameStore.getState()
       if (!this.isFriendUser(userId)) {
         await this.sendRoomEntryPacket(userId, { type: 'response', requestId, error: 'not-friends' })
-      } else if (!roomId || packet.roomCode !== sanitizeRoomCode(roomId)) {
+      } else if (localPlayer.status === 'invisible' || !roomId || packet.roomCode !== sanitizeRoomCode(roomId)) {
         await this.sendRoomEntryPacket(userId, { type: 'response', requestId, error: 'room-changed' })
       } else {
         const invite = PeerManager.getInstance().getOnlineRoomInvite()
@@ -588,7 +605,7 @@ export class FriendsPresenceService {
       this.linkPresence.delete(userId)
     } else {
       const picture = linkText(raw.profilePicture, 2_000_000)
-      const presence: UserPresence = {
+      const presence = hideInvisibleLocation({
         userId,
         gameId: userId,
         name: linkText(raw.name, 60)?.trim() || 'Amigo',
@@ -602,8 +619,12 @@ export class FriendsPresenceService {
         roomName: linkText(raw.roomName, 100) || null,
         inRoom: !!raw.inRoom,
         lastHeartbeat: Date.now(),
-      }
+      })
       this.linkPresence.set(userId, presence)
+      if (presence.status === 'invisible' && this.presenceMap.has(userId)) {
+        this.presenceMap.set(userId, presence)
+        this.saveToLocalStorage()
+      }
       if (this.isFriendUser(userId)) this.syncFriendMetadata(presence, false)
     }
     this.notifyListeners()
@@ -812,8 +833,8 @@ export class FriendsPresenceService {
     const msg = parsed.data
 
     if (msg.type === 'PRESENCE_HEARTBEAT' && msg.presence) {
-      const p = msg.presence
-      if (this.isSelf(p.userId)) return
+      const p = hideInvisibleLocation(msg.presence)
+      if (!this.canAcceptFallbackPresence(p)) return
 
       this.presenceMap.set(p.userId, p)
       this.syncFriendMetadata(p)
@@ -854,6 +875,11 @@ export class FriendsPresenceService {
     const gameStore = useGameStore.getState()
 
     const friendKey = findFriendKey(gameStore.friends, gameStore.friendProfiles, [p.userId, p.gameId])
+    const activity = {
+      ...(p.status === 'invisible' ? {} : { lastSeen: Date.now() }),
+      lastRoomCode: p.roomCode || undefined,
+      lastRoomName: p.roomName || undefined,
+    }
     if (friendKey) {
       const existing = gameStore.friendProfiles[friendKey]
       gameStore.updateFriendProfile(friendKey, {
@@ -865,9 +891,7 @@ export class FriendsPresenceService {
         actualUserId: p.userId,
         status: (p.status as PresenceStatus) || 'available',
         statusText: p.statusText || 'Disponível',
-        lastSeen: Date.now(),
-        lastRoomCode: p.roomCode || undefined,
-        lastRoomName: p.roomName || undefined,
+        ...activity,
       })
     }
 
@@ -882,9 +906,7 @@ export class FriendsPresenceService {
             actualUserId: p.userId,
             status: (p.status as PresenceStatus) || profile.status || 'available',
             statusText: p.statusText || profile.statusText || 'Disponível',
-            lastSeen: Date.now(),
-            lastRoomCode: p.roomCode || undefined,
-            lastRoomName: p.roomName || undefined,
+            ...activity,
             profilePicture: p.profilePicture || profile.profilePicture,
             avatar: p.avatar || profile.avatar,
             profile: p.profile || profile.profile,
@@ -905,10 +927,17 @@ export class FriendsPresenceService {
     return this.sendHeartbeat()
   }
 
+  private canAcceptFallbackPresence(presence: UserPresence): boolean {
+    const { userId, status, lastHeartbeat } = presence
+    return !this.isSelf(userId) &&
+      (status === 'invisible' || this.linkPresence.get(userId)?.status !== 'invisible') &&
+      (this.presenceMap.get(userId)?.lastHeartbeat ?? 0) <= lastHeartbeat
+  }
+
   private buildLocalPresence(): UserPresence {
     const gameState = useGameStore.getState()
     const local = gameState.localPlayer
-    return {
+    return hideInvisibleLocation({
       userId: getPlayerUserId(local),
       gameId: local.gameId,
       name: local.name,
@@ -922,7 +951,7 @@ export class FriendsPresenceService {
       roomName: gameState.roomId ? gameState.roomName : null,
       inRoom: !!gameState.roomId,
       lastHeartbeat: Date.now(),
-    }
+    })
   }
 
   private sharePresenceWithFriends(presence: UserPresence) {
@@ -974,6 +1003,18 @@ export class FriendsPresenceService {
 
     this.sharePresenceWithFriends(presence)
 
+    if (this.broadcastChannel) {
+      try {
+        const msg: PresenceMessage = {
+          type: 'PRESENCE_HEARTBEAT',
+          presence,
+          timestamp: Date.now(),
+        }
+        this.broadcastChannel.postMessage(msg)
+      } catch (e) {
+      }
+    }
+
     if (typeof window !== 'undefined' && (window as any).electronAPI?.broadcastPresence) {
       try {
         const list = await (window as any).electronAPI.broadcastPresence(presence)
@@ -982,10 +1023,10 @@ export class FriendsPresenceService {
           list.forEach((raw: unknown) => {
             const parsed = userPresenceSchema.safeParse(raw)
             if (!parsed.success) return
-            const p = parsed.data
-            if (!this.isSelf(p.userId)) {
+            const p = hideInvisibleLocation(parsed.data)
+            if (this.canAcceptFallbackPresence(p)) {
               const prev = this.presenceMap.get(p.userId)
-              if (!prev || prev.lastHeartbeat !== p.lastHeartbeat) {
+              if (!prev || prev.lastHeartbeat !== p.lastHeartbeat || prev.status !== p.status) {
                 changed = true
               }
               this.presenceMap.set(p.userId, p)
@@ -996,18 +1037,6 @@ export class FriendsPresenceService {
             this.notifyListeners()
           }
         }
-      } catch (e) {
-      }
-    }
-
-    if (this.broadcastChannel) {
-      try {
-        const msg: PresenceMessage = {
-          type: 'PRESENCE_HEARTBEAT',
-          presence,
-          timestamp: Date.now(),
-        }
-        this.broadcastChannel.postMessage(msg)
       } catch (e) {
       }
     }
@@ -1053,7 +1082,7 @@ export class FriendsPresenceService {
   }
 
   public getAllPresences(): UserPresence[] {
-    return Array.from(this.presenceMap.values())
+    return Array.from(this.presenceMap.values()).filter(p => p.status !== 'invisible')
   }
 
   public async broadcastOffline() {
@@ -1221,10 +1250,21 @@ export class FriendsPresenceService {
     lastSeen: number
   } {
     const now = Date.now()
-    const friendUserId = getFriendUserId(friend)
+    const gameState = useGameStore.getState()
+    const storedFriend = gameState.friendProfiles[friend.id] || friend
+    const friendUserId = getFriendUserId(storedFriend)
+    const linked = friendUserId ? this.linkPresence.get(friendUserId) : undefined
+    const hiddenStatus = {
+      isOnline: false,
+      statusText: 'Offline',
+      roomCode: null,
+      roomName: null,
+      inRoom: false,
+      lastSeen: storedFriend.lastSeen || 0,
+    }
+    if (linked?.status === 'invisible' || storedFriend.status === 'invisible') return hiddenStatus
 
     try {
-      const gameState = useGameStore.getState()
       if (gameState.roomId) {
         const targetName = friend.name.trim().toLowerCase()
         const inRoomPeer = Object.values(gameState.remotePlayers).find(
@@ -1236,6 +1276,7 @@ export class FriendsPresenceService {
             (!friendUserId && p.name.trim().toLowerCase() === targetName)
         )
         if (inRoomPeer) {
+          if (inRoomPeer.status === 'invisible') return hiddenStatus
           return {
             isOnline: true,
             status: (inRoomPeer.status as PresenceStatus) || friend.status || 'available',
@@ -1251,7 +1292,6 @@ export class FriendsPresenceService {
     } catch {}
 
     if (friendUserId && this.network?.isLinked(friendUserId)) {
-      const linked = this.linkPresence.get(friendUserId)
       return {
         isOnline: true,
         status: (linked?.status as PresenceStatus) || 'available',
@@ -1290,6 +1330,7 @@ export class FriendsPresenceService {
     }
 
     if (presence && now - presence.lastHeartbeat <= STALE_PRESENCE_THRESHOLD_MS) {
+      if (presence.status === 'invisible') return hiddenStatus
       return {
         isOnline: true,
         status: (presence.status as PresenceStatus) || friend.status || 'available',
@@ -1354,13 +1395,12 @@ export class FriendsPresenceService {
 
   public getPresenceSnapshot(): Record<string, UserPresence> {
     const obj: Record<string, UserPresence> = {}
-    for (const [k, v] of this.presenceMap.entries()) {
-      obj[k] = v
-    }
+    for (const presence of this.getAllPresences()) obj[presence.userId] = presence
     return obj
   }
 
   public destroy() {
+    this.unsubscribeFromStatus()
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer)
     if (this.pruneTimer) clearInterval(this.pruneTimer)
     if (this.messagePollTimer) clearInterval(this.messagePollTimer)
