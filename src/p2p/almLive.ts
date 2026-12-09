@@ -3,7 +3,7 @@ import { AlmAssembler, AlmFrameQueue, packetizeFrame, type AlmAssembly, type Alm
 import { AlmVideoSink, AlmVideoSource, supportsAlmEncoding, supportsAlmPlayback, type AlmVideoConfig } from '../media/almVideo'
 import { AlmNativeVideoSource, isAlmH264Codec } from '../media/almNativeVideo'
 import type { GStreamerEncodedCapture } from '../media/gstreamerEncodedVideo'
-import { AlmAudioSource, AlmAudioSink, supportsAlmAudio } from '../media/almAudio'
+import { AlmAudioSource, AlmAudioSink, supportsAlmAudioPlayback } from '../media/almAudio'
 import { AlmCaptureClock, AlmPlayoutClock } from '../media/almClock'
 import { markAlmStream } from '../media/almStreams'
 import { AlmCapacity } from './almCapacity'
@@ -27,6 +27,10 @@ export interface AlmLiveE2EE {
 }
 
 export interface AlmEdge { id: string; parent: string; child: string; maxLayer?: number }
+export type AlmLiveCapture = { track: MediaStreamTrack; audio?: MediaStreamTrack } & (
+  { kind: 'chromium'; bitrate: number; fps: number; hardware: boolean } |
+  { kind: 'gstreamer'; encoded?: GStreamerEncodedCapture }
+)
 type LiveVideoSource = Pick<AlmVideoSource, 'requestKey' | 'close'> &
   Partial<Pick<AlmVideoSource, 'updateBitrate' | 'svcObserved'>>
 interface Link {
@@ -85,7 +89,7 @@ interface Session {
   rtpOnly: Set<string>
   retired: Map<string, { edge: AlmEdge; until: number }>
   source?: LiveVideoSource
-  capture?: { track: MediaStreamTrack; fps: number; hardware: boolean; audio?: MediaStreamTrack }
+  capture?: AlmLiveCapture
   lastShed: number
   confirmedInput?: string
   inputTimestamp?: number
@@ -156,33 +160,47 @@ export class AlmLive {
     if (!this.timer) this.timer = setInterval(() => this.tick(), 2000)
   }
 
-  async start(track: MediaStreamTrack, bitrate: number, fps: number, hardware: boolean, audio?: MediaStreamTrack,
-    native?: GStreamerEncodedCapture): Promise<void> {
+  async start(capture: AlmLiveCapture): Promise<void> {
     this.stopSource()
     const generation = ++this.generation
     const root = this.deps.id()
-    if (!root || (!native && !supportsAlmEncoding())) { this.deps.log('unsupported', {}); return }
+    if (!root) { this.deps.log('unsupported', { source: capture.kind, reason: 'presenter-unavailable' }); return }
+    if (capture.kind === 'chromium' && !supportsAlmEncoding()) {
+      this.deps.log('unsupported', { source: capture.kind, reason: 'video-encoder-unavailable' }); return
+    }
+    const { track, audio } = capture
     const captureClock = new AlmCaptureClock()
     const onFailure = (error: unknown) => {
       if (generation !== this.generation) return
       this.deps.log('source-failed', { error: String(error) })
       this.stopSource()
     }
+    let source: LiveVideoSource | undefined
     const onVideo = (frame: AlmFrame) => {
       const session = this.sessions.get(root)
-      if (session?.source === source) this.forwardSourceFrame(session, frame)
+      if (source && session?.source === source) this.forwardSourceFrame(session, frame)
     }
-    const source = native
-      ? new AlmNativeVideoSource(native, onVideo, onFailure, captureClock)
-      : new AlmVideoSource(onVideo, onFailure, captureClock)
-    this.pendingSource = source
     const audioSource = audio ? new AlmAudioSource(captureClock, frame => {
       const session = this.sessions.get(root)
       if (session && session.audioSource === audioSource) this.forwardSourceFrame(session, frame)
     }, onFailure) : undefined
     try {
-      const effectiveFps = Math.min(fps, track.getSettings().frameRate || fps)
-      const config = await source.start(track, bitrate, effectiveFps, hardware)
+      let config: AlmVideoConfig
+      if (capture.kind === 'gstreamer') {
+        if (!capture.encoded) {
+          this.deps.log('unsupported', { source: capture.kind, reason: 'encoded-preview-unavailable' })
+          return
+        }
+        const publisher = new AlmNativeVideoSource(capture.encoded, onVideo, onFailure, captureClock)
+        source = this.pendingSource = publisher
+        config = await publisher.start(track)
+      } else {
+        const fps = Math.min(capture.fps, track.getSettings().frameRate || capture.fps)
+        capture = { ...capture, fps }
+        const publisher = new AlmVideoSource(onVideo, onFailure, captureClock)
+        source = this.pendingSource = publisher
+        config = await publisher.start(track, capture.bitrate, fps, capture.hardware)
+      }
       if (generation !== this.generation) { source.close(); return }
       if (!this.validConfig(config)) throw new Error('Invalid ALM video configuration')
       const audioConfig = audio ? await audioSource!.start(audio) : undefined
@@ -191,8 +209,7 @@ export class AlmLive {
       session.source = source
       session.audioSource = audioSource
       session.audioConfig = audioConfig
-      session.capture = { track, fps: effectiveFps, hardware, audio }
-      session.nativeVideo = !!native
+      session.capture = capture
       session.tree = new AlmTree(root)
       if (this.deps.e2ee?.distributeLiveKey) {
         session.liveKey = {
@@ -205,9 +222,10 @@ export class AlmLive {
       this.sessions.set(root, session)
       this.arm()
       for (const peer of this.deps.peers()) if (this.deps.eligible(peer, root)) this.send(peer, session, { kind: 'available' })
-      this.deps.log('source-started', { codec: config.codec, fanout: 3, bitrate, native: !!native })
+      this.deps.log('source-started', { codec: config.codec, fanout: 3, native: capture.kind === 'gstreamer',
+        ...(capture.kind === 'chromium' ? { bitrate: capture.bitrate } : {}) })
     } catch (error) {
-      source.close()
+      source?.close()
       audioSource?.close()
       this.deps.log('source-unavailable', { error: String(error) })
     } finally {
@@ -254,7 +272,7 @@ export class AlmLive {
           void this.distributeLiveKeyToViewer(session, from)
         }
         this.send(from, session, {
-          kind: 'config', config: session.config, audio: session.audioConfig, nativeVideo: session.nativeVideo || undefined,
+          kind: 'config', config: session.config, audio: session.audioConfig, nativeVideo: session.capture?.kind === 'gstreamer' || undefined,
         })
       }
       return
@@ -278,7 +296,7 @@ export class AlmLive {
           if (message.audio.codec !== 'opus' || ![8000, 12000, 16000, 24000, 44100, 48000].includes(message.audio.sampleRate) ||
             ![1, 2].includes(message.audio.numberOfChannels)) return
           audioConfig = { codec: 'opus', sampleRate: message.audio.sampleRate, numberOfChannels: message.audio.numberOfChannels }
-          if (!(await supportsAlmAudio(audioConfig)) || this.configuring.get(root) !== token || !this.deps.watching(root)) return
+          if (!(await supportsAlmAudioPlayback(audioConfig)) || this.configuring.get(root) !== token || !this.deps.watching(root)) return
         }
         if (session) this.dispose(session)
         session = this.makeSession(root, message.epoch, config)
@@ -848,7 +866,7 @@ export class AlmLive {
           if (lastAudio === undefined && now - session.createdAt > AUDIO_START_TIMEOUT_MS) {
             this.fallback(session, new Error('Audio playback unavailable')); continue
           }
-          if (lastAudio !== undefined && now - lastAudio >= AUDIO_STALL_MS) {
+          if (session.confirmedInput !== undefined && lastAudio !== undefined && now - lastAudio >= AUDIO_STALL_MS) {
             this.fallback(session, new Error('ALM audio stalled')); continue
           }
         }
@@ -905,13 +923,13 @@ export class AlmLive {
   updateBitrate(bitrate: number): void {
     for (const session of this.sessions.values()) {
       const capture = session.capture
-      if (!capture || session.nativeVideo) continue
+      if (capture?.kind !== 'chromium') continue
       const settings = capture.track.getSettings()
       const width = Math.max(2, Math.floor((settings.width || 1920) / 2) * 2)
       const height = Math.max(2, Math.floor((settings.height || 1080) / 2) * 2)
       const fps = settings.frameRate || capture.fps
       if (width !== session.config.codedWidth || height !== session.config.codedHeight || Math.abs(fps - capture.fps) >= 1) {
-        void this.start(capture.track, bitrate, fps, capture.hardware, capture.audio)
+        void this.start({ ...capture, bitrate, fps })
         return
       }
       session.source?.updateBitrate?.(bitrate)

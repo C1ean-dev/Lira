@@ -1,4 +1,4 @@
-import type { GStreamerEncodedVideoMessage } from './gstreamerEncodedVideo'
+import type { GStreamerEncodedVideoCommand, GStreamerEncodedVideoMessage } from './gstreamerEncodedVideo'
 
 type EncodedVideo = {
   data: ArrayBuffer
@@ -12,7 +12,7 @@ type PreviewTransform = {
 }
 
 const scope = self as unknown as {
-  onmessage: ((event: MessageEvent) => void) | null
+  onmessage: ((event: MessageEvent<GStreamerEncodedVideoCommand>) => void) | null
   addEventListener(type: string, listener: (event: Event) => void): void
   postMessage(value: GStreamerEncodedVideoMessage, transfer?: Transferable[]): void
 }

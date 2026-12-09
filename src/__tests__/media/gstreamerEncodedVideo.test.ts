@@ -1,12 +1,15 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { GStreamerEncodedVideo, type GStreamerEncodedVideoMessage } from '../../media/gstreamerEncodedVideo'
+import { GStreamerEncodedVideo, type GStreamerEncodedVideoCommand, type GStreamerEncodedVideoMessage } from '../../media/gstreamerEncodedVideo'
+import { diagLog } from '../../utils/diagnosticLogger'
+
+vi.mock('../../utils/diagnosticLogger', () => ({ diagLog: vi.fn() }))
 
 afterEach(() => { vi.unstubAllGlobals(); vi.resetModules() })
 
 it('continues to pass preview frames when the side copy for ALM throws', async () => {
   let transform!: (event: unknown) => void
   const scope = {
-    onmessage: null as ((event: { data: string }) => void) | null,
+    onmessage: null as ((event: { data: GStreamerEncodedVideoCommand }) => void) | null,
     addEventListener: (_type: string, listener: typeof transform) => { transform = listener },
     postMessage: vi.fn((message: GStreamerEncodedVideoMessage) => {
       if ('data' in message) throw new Error('copy failed')
@@ -27,6 +30,17 @@ it('continues to pass preview frames when the side copy for ALM throws', async (
   expect(received).toEqual(frames)
   expect(scope.postMessage).toHaveBeenCalledTimes(2)
   expect(scope.postMessage).toHaveBeenLastCalledWith({ error: 'Error: copy failed', previewFailed: false })
+})
+
+it('reports a failed preview transform installation and terminates the worker', () => {
+  const terminate = vi.fn()
+  vi.stubGlobal('Worker', class { terminate = terminate })
+  vi.stubGlobal('RTCRtpScriptTransform', class {})
+  const receiver = { set transform(_value: unknown) { throw new Error('installation failed') } }
+  const encoded = new GStreamerEncodedVideo(receiver as unknown as RTCRtpReceiver)
+  expect(encoded.available).toBe(false)
+  expect(terminate).toHaveBeenCalledOnce()
+  expect(diagLog).toHaveBeenCalledWith('screenshare', 'alm-native-preview-init-failed', { error: 'Error: installation failed' })
 })
 
 it('disables ALM while keeping the preview transform until capture closes', () => {

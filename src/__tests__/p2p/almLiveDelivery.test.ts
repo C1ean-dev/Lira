@@ -232,16 +232,33 @@ describe('ALM live delivery over native channel handlers', () => {
     })
   })
 
-  it('lets a viewer join the tree with playback support and no encoding APIs', async () => {
-    const { live, deps } = await harness()
+  it('lets a viewer join and accept synchronized audio with no encoding APIs', async () => {
+    const { live, deps, internal } = await harness()
     vi.stubGlobal('VideoEncoder', undefined)
+    vi.stubGlobal('AudioEncoder', undefined)
     vi.stubGlobal('MediaStreamTrackProcessor', undefined)
-    vi.stubGlobal('VideoDecoder', class {})
+    vi.stubGlobal('VideoDecoder', class { static async isConfigSupported() { return { supported: true } } })
+    vi.stubGlobal('AudioDecoder', class { static async isConfigSupported() { return { supported: true } } })
+    vi.stubGlobal('AudioContext', class {})
     vi.stubGlobal('HTMLCanvasElement', class { captureStream() {} })
     vi.stubGlobal('document', {})
+    const prepareSink = vi.spyOn(internal, 'prepareSink').mockImplementation(() => {})
     try {
       live.watch('presenter', true)
       expect(deps.send).toHaveBeenCalledWith('presenter', expect.objectContaining({ kind: 'join' }))
+      const audio = { codec: 'opus', sampleRate: 48000, numberOfChannels: 2 }
+      await live.receive('presenter', { kind: 'config', root: 'presenter', epoch: 'new-epoch', v: ALM_CONTROL_VERSION,
+        config: { codec: 'vp8', codedWidth: 640, codedHeight: 480 }, audio })
+      expect(prepareSink).toHaveBeenCalledWith(expect.objectContaining({ audioConfig: audio }))
+      expect(deps.send).toHaveBeenCalledWith('presenter', expect.objectContaining({ kind: 'ready', epoch: 'new-epoch' }))
+    } finally { live.close() }
+  })
+
+  it('reports why native ALM is unavailable when the encoded preview is missing', async () => {
+    const { live, deps } = await harness()
+    try {
+      await live.start({ kind: 'gstreamer', track: {} as MediaStreamTrack })
+      expect(deps.log).toHaveBeenCalledWith('unsupported', { source: 'gstreamer', reason: 'encoded-preview-unavailable' })
     } finally { live.close() }
   })
 
@@ -283,11 +300,16 @@ describe('ALM live delivery over native channel handlers', () => {
     vi.mocked(deps.send).mockImplementation((_peer, message) => {
       if (message.kind === 'fallback') void source.live.receive('viewer', { ...message, root: source.session.root })
     })
-    session.confirmedInput = incoming.link.edge.id
     session.audioSink = { lastScheduledAt: Date.now(), close: vi.fn() }
     internal.arm()
     try {
       vi.advanceTimersByTime(2000)
+      session.audioSink.lastScheduledAt = Date.now()
+      vi.advanceTimersByTime(2000)
+      expect(deps.stream).not.toHaveBeenCalledWith('presenter', null)
+      vi.advanceTimersByTime(2000)
+      expect(deps.stream).not.toHaveBeenCalledWith('presenter', null)
+      session.confirmedInput = incoming.link.edge.id
       session.audioSink.lastScheduledAt = Date.now()
       vi.advanceTimersByTime(2000)
       expect(deps.stream).not.toHaveBeenCalledWith('presenter', null)
@@ -379,9 +401,9 @@ describe('ALM live delivery over native channel handlers', () => {
   ])('still restarts capture on dimension/FPS changes with the same bitrate: %j', async settings => {
     const { internal, session } = await harness()
     const track = { getSettings: () => settings }
-    session.capture = { track, fps: 60, hardware: true }
+    session.capture = { kind: 'chromium', track, bitrate: 8_000_000, fps: 60, hardware: true }
     const start = vi.spyOn(internal, 'start').mockResolvedValue(undefined)
     internal.updateBitrate(8_000_000)
-    expect(start).toHaveBeenCalledWith(track, 8_000_000, settings.frameRate, true, undefined)
+    expect(start).toHaveBeenCalledWith({ ...session.capture, fps: settings.frameRate })
   })
 })

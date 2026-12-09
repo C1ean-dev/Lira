@@ -114,7 +114,8 @@ test('ALM synchronizes audio/video, filters temporal SVC and sheds one child wit
       }, 33)
       window.sourceStream = canvas.captureStream(30)
       window.almTest = { nodes, watching, playing, frames, logs, channelsByNode, outputs, audio, oscillator }
-      await nodes.get('1').start(window.sourceStream.getVideoTracks()[0], 700_000, 30, false, destination.stream.getAudioTracks()[0])
+      await nodes.get('1').start({ kind: 'chromium', track: window.sourceStream.getVideoTracks()[0],
+        bitrate: 700_000, fps: 30, hardware: false, audio: destination.stream.getAudioTracks()[0] })
       for (const [id, node] of nodes) if (id !== '1') node.watch('1', true, ['7', '8', '9'].includes(id) ? 180 : 1080)
     })
     try {

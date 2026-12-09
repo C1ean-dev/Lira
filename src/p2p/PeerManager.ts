@@ -506,10 +506,11 @@ export class PeerManager {
       if (stream) {
         if (current?.getVideoTracks()[0] !== stream.getVideoTracks()[0])
           media.setPeerScreenStream(root, stream)
-      } else if (current && isAlmStream(current)) {
-        media.removePeerScreenStream(root)
+        this.gstreamer.setAlmPlayback(root, true)
+      } else {
+        if (current && isAlmStream(current)) media.removePeerScreenStream(root)
+        this.nativeLive?.setAlmPlayback(root, false)
       }
-      this.nativeLive?.setAlmPlayback(root, !!stream)
     },
     rtp: (viewer, playing) => {
       setAlmViewer(viewer, playing)
@@ -4570,9 +4571,9 @@ export class PeerManager {
       const audio = useMediaStore.getState().localScreenStream?.getAudioTracks().find(track =>
         (track as any).__screenShareLiveAudio === true && track.readyState === 'live')
       const native = this.nativeCapture
-      if (!native) void this.alm.start(newTrack, maxBitrate, maxFramerate, isHardwareAccelerationEnabled(), audio)
-      else if (native.encodedVideo) void this.alm.start(newTrack, maxBitrate, maxFramerate, isHardwareAccelerationEnabled(), audio, native.encodedVideo)
-      else this.alm.stopSource()
+      void this.alm.start(native
+        ? { kind: 'gstreamer', track: newTrack, audio, encoded: native.encodedVideo }
+        : { kind: 'chromium', track: newTrack, audio, bitrate: maxBitrate, fps: maxFramerate, hardware: isHardwareAccelerationEnabled() })
     } else this.alm.stopSource()
   }
 

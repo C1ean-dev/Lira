@@ -5,11 +5,10 @@ import type { AlmAudioOutput } from './almStreams'
 type AudioProcessor = { readable: ReadableStream<AudioData> }
 type AudioScope = typeof globalThis & { MediaStreamTrackProcessor?: new (options: { track: MediaStreamTrack }) => AudioProcessor }
 
-export async function supportsAlmAudio(config: AudioDecoderConfig = { codec: 'opus', sampleRate: 48000, numberOfChannels: 2 }): Promise<boolean> {
+export async function supportsAlmAudioPlayback(config: AudioDecoderConfig): Promise<boolean> {
   try {
-    return typeof AudioEncoder !== 'undefined' && typeof AudioDecoder !== 'undefined' && typeof AudioContext !== 'undefined' &&
-      !!(await AudioDecoder.isConfigSupported(config)).supported &&
-      !!(await AudioEncoder.isConfigSupported({ ...config, bitrate: 96_000 })).supported
+    return typeof AudioDecoder !== 'undefined' && typeof AudioContext !== 'undefined' &&
+      !!(await AudioDecoder.isConfigSupported(config)).supported
   } catch { return false }
 }
 
@@ -26,7 +25,10 @@ export class AlmAudioSource {
     const settings = track.getSettings()
     const config = { codec: 'opus', sampleRate: settings.sampleRate || 48000, numberOfChannels: Math.min(2, settings.channelCount || 2) }
     this.channels = config.numberOfChannels
-    if (!(await supportsAlmAudio(config)) || this.closed) throw new Error('Synchronized ALM audio unavailable')
+    const Processor = (globalThis as AudioScope).MediaStreamTrackProcessor
+    if (!Processor || typeof AudioEncoder === 'undefined' ||
+        !(await AudioEncoder.isConfigSupported({ ...config, bitrate: 96_000 })).supported || this.closed)
+      throw new Error('Synchronized ALM audio encoding unavailable')
     this.encoder = new AudioEncoder({
       output: chunk => {
         if (this.closed) return
@@ -39,7 +41,6 @@ export class AlmAudioSource {
     this.encoder.configure({ ...config, bitrate: 96_000 })
     const clone = track.clone()
     try {
-      const Processor = (globalThis as AudioScope).MediaStreamTrackProcessor!
       this.reader = new Processor({ track: clone }).readable.getReader()
     } catch (error) { clone.stop(); throw error }
     void this.pump(clone)

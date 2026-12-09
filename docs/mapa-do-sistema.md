@@ -1,6 +1,6 @@
 # Mapa das funcionalidades do Lira
 
-**Lira 1.1.218 · revisão `a6b9cd6e` · 9 de dezembro de 2026**
+**Lira 1.1.218 · atualizado em 9 de dezembro de 2026**
 
 O Lira é um espaço virtual de colaboração. Os jogadores entram em um mapa compartilhado, conversam por texto, voz ou vídeo e podem transmitir a tela, tocar música e editar um quadro branco. Este mapa mostra o que acontece desde a ação do usuário até o resultado na tela de quem recebe.
 
@@ -66,7 +66,7 @@ flowchart TD
 - **Como a sala continua.** Na sinalização online, o candidato tenta registrar o mesmo identificador de conexão que servia à sala. Se o anfitrião original voltar ou outro candidato assumir, os convidados voltam a se conectar a esse identificador. A promoção mantém o código e o estado do mapa e dos canais que o novo anfitrião já tinha sincronizado. Ele volta a publicar a sala se ela era pública. Chamadas e lives podem sofrer interrupção enquanto a conexão é refeita.
 - **Rede local.** Um convite LAN aponta para o endereço do computador que hospeda a sinalização. A recuperação tenta voltar a esse endereço. Para mudar de computador anfitrião nesse modo, gere um novo convite no computador que vai hospedar.
 
-Fontes · [Detecção e eleição](../src/p2p/PeerManager.ts#L2882) · [Promoção do candidato](../src/p2p/PeerManager.ts#L3077) · [Reconexão e novas rodadas](../src/p2p/PeerManager.ts#L3199) · [Testes de recuperação](../src/__tests__/p2p/hostFailoverHeartbeat.test.ts)
+Fontes · [Detecção e eleição](../src/p2p/PeerManager.ts#L2887) · [Promoção do candidato](../src/p2p/PeerManager.ts#L3082) · [Reconexão e novas rodadas](../src/p2p/PeerManager.ts#L3204) · [Testes de recuperação](../src/__tests__/p2p/hostFailoverHeartbeat.test.ts)
 
 ### Quando o anfitrião escolhe um sucessor
 
@@ -86,7 +86,7 @@ flowchart TD
 
 O código usa **5 segundos** para a etapa de preparação e **45 segundos** para confirmar a troca após o anfitrião liberar o identificador da sala. Se a pessoa escolhida cair depois da liberação, os clientes continuam tentando recuperar a sala conforme as regras de identidade daquela sessão. A interface só confirma a transferência solicitada quando o sucessor escolhido assume.
 
-Fontes · [Opção Tornar Host](../src/components/OnlineUsersMenu.tsx#L620) · [Preparação e confirmação da transferência](../src/p2p/PeerManager.ts#L2669) · [Validação do plano e liberação do identificador](../src/p2p/PeerManager.ts#L2770) · [Testes de transferência e sucessão](../src/__tests__/p2p/hostTransferRoundTrip.test.ts)
+Fontes · [Opção Tornar Host](../src/components/OnlineUsersMenu.tsx#L620) · [Preparação e confirmação da transferência](../src/p2p/PeerManager.ts#L2674) · [Validação do plano e liberação do identificador](../src/p2p/PeerManager.ts#L2775) · [Testes de transferência e sucessão](../src/__tests__/p2p/hostTransferRoundTrip.test.ts)
 
 ## 2. Andar pelo mapa, entrar em zonas e usar portas
 
@@ -207,7 +207,7 @@ flowchart TD
 
 O status pode avançar de enviada para entregue e lida. O cliente sinaliza quando a sessão segura ainda está sendo estabelecida ou quando parte dos destinatários ficou sem entrega. Existe modo de compatibilidade com clientes antigos em cenários específicos, identificado na interface. O histórico de mensagens privadas é protegido no armazenamento local.
 
-Fontes · [ChatDrawer.tsx](../src/components/ChatDrawer.tsx) · [Envio no PeerManager](../src/p2p/PeerManager.ts#L5973) · [Rede de amigos](../src/p2p/FriendsNetwork.ts) · [Estado do chat](../src/store/useChatStore.ts)
+Fontes · [ChatDrawer.tsx](../src/components/ChatDrawer.tsx) · [Envio no PeerManager](../src/p2p/PeerManager.ts#L5981) · [Rede de amigos](../src/p2p/FriendsNetwork.ts) · [Estado do chat](../src/store/useChatStore.ts)
 
 ## 6. Presença, amizades, perfil e notificações
 

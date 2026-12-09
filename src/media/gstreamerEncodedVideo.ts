@@ -1,3 +1,5 @@
+import { diagLog } from '../utils/diagnosticLogger'
+
 export interface GStreamerEncodedFrame {
   data: ArrayBuffer
   rtpTimestamp: number
@@ -5,6 +7,7 @@ export interface GStreamerEncodedFrame {
 }
 
 export type GStreamerEncodedVideoMessage = GStreamerEncodedFrame | { error: string; previewFailed: boolean }
+export type GStreamerEncodedVideoCommand = 'start' | 'stop' | 'key' | 'consumed'
 
 export interface GStreamerEncodedCapture {
   subscribe(listener: (frame: GStreamerEncodedFrame) => void, failed: (error: unknown) => void): () => void
@@ -34,11 +37,12 @@ export class GStreamerEncodedVideo implements GStreamerEncodedCapture {
           return
         }
         try { this.listener?.(data) }
-        finally { this.worker?.postMessage('consumed') }
+        finally { this.send('consumed') }
       }
       worker.onerror = event => this.fail(new Error(event.message || 'Encoded GStreamer preview unavailable'), true)
-    } catch {
+    } catch (error) {
       worker?.terminate()
+      diagLog('screenshare', 'alm-native-preview-init-failed', { error: String(error) })
     }
   }
 
@@ -48,16 +52,18 @@ export class GStreamerEncodedVideo implements GStreamerEncodedCapture {
     if (!this.worker || this.tapFailed || this.listener) throw new Error('Encoded GStreamer preview unavailable')
     this.listener = listener
     this.failed = failed
-    this.worker.postMessage('start')
+    this.send('start')
     return () => {
       if (this.listener !== listener) return
       this.listener = undefined
       this.failed = undefined
-      this.worker?.postMessage('stop')
+      this.send('stop')
     }
   }
 
-  requestKey(): void { this.worker?.postMessage('key') }
+  requestKey(): void { this.send('key') }
+
+  private send(command: GStreamerEncodedVideoCommand): void { this.worker?.postMessage(command) }
 
   private fail(error: Error, previewFailed: boolean): void {
     this.tapFailed = true
