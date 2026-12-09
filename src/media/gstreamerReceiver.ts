@@ -1,4 +1,5 @@
 import { acceptsGStreamerVideo, normalizeGStreamerOffer, type GStreamerSignal } from './gstreamerProtocol'
+import { GStreamerEncodedVideo } from './gstreamerEncodedVideo'
 
 const WAIT_FOR_FRAMES_MS = 8_000
 const POLL_MS = 500
@@ -24,6 +25,7 @@ export class GStreamerReceiver {
     private readonly send: (signal: GStreamerSignal) => void,
     private readonly onVideo: (stream: MediaStream) => void,
     private readonly onFailure: () => void,
+    onVideoReceiver?: (receiver: RTCRtpReceiver) => void,
   ) {
     const peer = this.peer = new RTCPeerConnection(rtc)
     peer.onicecandidate = ({ candidate }) => {
@@ -31,8 +33,9 @@ export class GStreamerReceiver {
       if (this.answered) this.sendIce(candidate)
       else if (this.localIce.length < MAX_ICE) this.localIce.push(candidate)
     }
-    peer.ontrack = ({ track }) => {
+    peer.ontrack = ({ track, receiver }) => {
       if (track.kind !== 'video' || this.closed || this.stream) return
+      onVideoReceiver?.(receiver)
       this.stream = new MediaStream([track])
       track.addEventListener('ended', this.fail, { once: true })
     }
@@ -125,6 +128,7 @@ export class GStreamerReceiver {
 export class NativeGStreamerCapture {
   private readonly id = crypto.randomUUID()
   private preview?: GStreamerReceiver
+  private encoded?: GStreamerEncodedVideo
   private unsubscribe: () => void
   private closed = false
   private resolve?: (stream: MediaStream | null) => void
@@ -152,7 +156,7 @@ export class NativeGStreamerCapture {
         this.preview = new GStreamerReceiver(session, { iceServers: [] }, this.send, stream => {
           this.resolve = undefined
           resolve(stream)
-        }, this.fail)
+        }, this.fail, receiver => { this.encoded = new GStreamerEncodedVideo(receiver) })
         this.send({ kind: 'watch', session })
       })
     } catch {
@@ -166,6 +170,7 @@ export class NativeGStreamerCapture {
   }
 
   get available(): boolean { return !this.closed }
+  get encodedVideo() { return this.encoded?.available ? this.encoded : undefined }
 
   signal(signal: GStreamerSignal): Promise<boolean> {
     return this.closed ? Promise.resolve(false) : this.api.sendGStreamerSignal(this.id, signal).catch(() => false)
@@ -176,6 +181,7 @@ export class NativeGStreamerCapture {
     this.closed = true
     this.unsubscribe()
     this.preview?.close()
+    this.encoded?.close()
     this.resolve?.(null)
     this.resolve = undefined
     void this.api.stopGStreamerCapture(this.id).catch(() => {})

@@ -1,7 +1,9 @@
 # Distribuição da Live por árvore P2P
 
 O apresentador coordena uma árvore ALM independente por Live, com até três filhos
-por participante. Ele comprime a captura uma vez com WebCodecs. Cada retransmissor
+por participante. A captura Chromium usa WebCodecs para codificar o vídeo da árvore.
+Com GStreamer, o ALM reaproveita o H.264 da prévia WebRTC local, antes da decodificação.
+Cada retransmissor
 valida os blocos, encaminha os mesmos bytes comprimidos aos filhos e decodifica
 somente para reprodução local. O canvas de reprodução gera uma trilha bruta;
 essa trilha nunca alimenta o transporte nem outro encoder.
@@ -18,7 +20,9 @@ da remontagem.
 Para 12 participantes compatíveis, são 11 arestas: o apresentador envia até três
 cópias e os demais retransmitem. A redução de upload do apresentador depende da
 adesão à árvore; clientes incompatíveis e clientes em recuperação recebem o
-vídeo RTP direto enquanto necessário. A voz permanece nas conexões existentes.
+vídeo direto enquanto necessário. Com captura GStreamer, a sessão nativa é
+encerrada por espectador após a confirmação de reprodução na árvore e pode ser
+aberta novamente se o espectador sair do ALM. A voz permanece nas conexões existentes.
 O áudio da Live é codificado uma vez em Opus e percorre a mesma árvore do vídeo.
 Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
 
