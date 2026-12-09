@@ -8,13 +8,28 @@ const requiredJobs = [
 ]
 const isSuccessful = item => item.status === 'completed' && item.conclusion === 'success'
 
-export async function findApprovedPrRun({ repository, sha, tree, get }) {
-  const root = `/repos/${repository}`
-  const pulls = await get(`${root}/commits/${sha}/pulls`)
-  const pull = pulls.find(candidate => candidate.merged_at && candidate.merge_commit_sha === sha &&
+export async function findMergedPullRequest({ repository, sha, get }) {
+  const pulls = await get(`/repos/${repository}/commits/${sha}/pulls`)
+  return pulls.find(candidate => candidate.merged_at && candidate.merge_commit_sha === sha &&
     candidate.base.ref === 'main' && candidate.base.repo.full_name.toLowerCase() === repository.toLowerCase())
+}
+
+export function createGitHubGetter(apiUrl, token) {
+  return async route => {
+    const response = await fetch(`${apiUrl}${route}`, {
+      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10000),
+    })
+    if (!response.ok) throw new Error(`GitHub API returned HTTP ${response.status}`)
+    return response.json()
+  }
+}
+
+export async function findApprovedPrRun({ repository, sha, tree, get }) {
+  const pull = await findMergedPullRequest({ repository, sha, get })
   if (!pull) return null
 
+  const root = `/repos/${repository}`
   const query = new URLSearchParams({ event: 'pull_request', head_sha: pull.head.sha })
   const { workflow_runs: runs } = await get(`${root}/actions/workflows/ci.yml/runs?${query}`)
   const run = runs.filter(candidate => candidate.event === 'pull_request' && candidate.head_sha === pull.head.sha &&
@@ -39,14 +54,7 @@ async function main() {
   let approved
   try {
     const tree = execFileSync('git', ['rev-parse', `${GITHUB_SHA}^{tree}`], { encoding: 'utf8' }).trim()
-    const get = async route => {
-      const response = await fetch(`${GITHUB_API_URL}${route}`, {
-        headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${GH_TOKEN}` },
-        signal: AbortSignal.timeout(10000),
-      })
-      if (!response.ok) throw new Error(`GitHub API returned HTTP ${response.status}`)
-      return response.json()
-    }
+    const get = createGitHubGetter(GITHUB_API_URL, GH_TOKEN)
     approved = await findApprovedPrRun({ repository: GITHUB_REPOSITORY, sha: GITHUB_SHA, tree, get })
   } catch (error) {
     console.warn(`Could not verify PR CI: ${error.message}`)
