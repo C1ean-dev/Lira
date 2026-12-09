@@ -1,0 +1,24 @@
+name: Convert sprites to WebP
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: perf/sprites-webp-q80
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install Pillow
+      - run: python3 scripts/convert-sprites-webp.py
+      - name: Commit converted sprites
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A public/assets/digimon-voxel public/assets/furniture
+          git commit -m "perf(assets): converte 161 sprites PNG para WebP q80"
+          git push
