@@ -1,6 +1,7 @@
 name: Convert sprites to WebP
 on:
-  workflow_dispatch:
+  push:
+    branches: [perf/sprites-webp-q80]
 permissions:
   contents: write
 jobs:
