@@ -729,89 +729,271 @@ export function createSilphymonVoxelRig() {
 }
 
 export function createValkyrimonVoxelRig() {
-  const size = 0.075
-  const gold = '#C89B4F'
-  const light = '#F1D98F'
-  const white = '#EDE8E4'
-  const metal = '#ABB9CB'
-  const blue = '#526184'
-  const dark = '#343D56'
-  const red = '#C16A68'
-  const torso = ellipsoid(new VoxelGrid(), [0, 6.1, 0], [4.0, 4.5, 2.8], white)
-    .box(-2, 0, -1, 2, 4, 1, blue).box(-3, 2, -2, 3, 2, 2, dark)
-    .box(-1, 2, 3, 1, 2, 3, gold).set(0, 7, 3, light).set(0, 8, 3, '#DCF4F5')
-  const head = ellipsoid(new VoxelGrid(), [0, 2.35, 0], [3.45, 3.85, 3.0], white)
-    .box(-2, 1, 2, 2, 2, 3, dark)
-    .box(-1, 2, 3, 1, 3, 3, gold).set(0, 2, 4, light).set(0, 1, 4, gold)
+  // Grade fina (voxel 0,04, propScale 2): valquíria da referência composta
+  // (arte oficial + Toei + DSR + Collectors + Crusader) — capacete branco
+  // de falcão com asas altas nas laterais e viseira-bico dourada, cabelo
+  // loiro, traje branco com peitoral prateado, alça marrom diagonal e
+  // medalhões dourados, manto enorme de penas brancas de pontas vermelhas,
+  // pano azul na frente, aljava de flechas no quadril, espada Fenrir na
+  // bainha, joelheiras douradas, canelas com tiras cruzadas prateadas,
+  // pés de ponta dourada e a ave dourada Freyja no ombro (não o bloco
+  // dourado/azul de calça e capa rosa de antes).
+  const size = 0.04
+  const white = '#F4F1EA'
+  const whiteShade = '#C9C2B2'
+  const silver = '#9FB0C2'
+  const silverDark = '#647487'
+  const gold = '#D9A62E'
+  const goldLight = '#F2C84B'
+  const goldDark = '#A97A1C'
+  const brown = '#7A4A21'
+  const brownDark = '#55300F'
+  const blue = '#1E7FC2'
+  const blueDark = '#145A8F'
+  const red = '#C0272D'
+  const skin = '#F2C9A4'
+  const blond = '#E8C96A'
+
+  // Tronco esguio de traje branco: peitoral prateado, alça marrom
+  // diagonal com medalhão dourado, cintura estreita e cinto marrom.
+  const torso = new VoxelGrid()
+  ellipsoid(torso, [0, 11, 0], [6.6, 6.4, 4.2], white)
+  ellipsoid(torso, [0, 12.5, 1.4], [5.6, 4.8, 3.4], silver)
+  ellipsoid(torso, [0, 13.8, 2.6], [4.4, 3.2, 2.2], '#D3DAE2')
+  ellipsoid(torso, [0, 5, 0.3], [4.6, 4.6, 3.4], white)
+  ellipsoid(torso, [0, 0.5, 0], [5.6, 3.4, 4], whiteShade)
   for (const side of [-1, 1]) {
-    voxelLine(head, [side * 2, 3, 1], [side * 3.3, 5, -0.4], light, 1)
-    voxelLine(head, [side * 3.3, 5, -0.4], [side * 5, 7, -2.95], white)
-    head.set(side, 2, 4, '#7DAABF').set(side * 2, 1, 3, metal)
-    voxelLine(torso, [side * 3, 8, 1], [side * 2, 5, 2.7], metal, 1)
-    torso.set(side * 2, 6, 3, gold).set(side * 2, 3, 2, light)
+    // Ombreira prateada arredondada.
+    ellipsoid(torso, [side * 6.8, 15.5, 0], [3.2, 3.2, 3.4], silver)
+    ellipsoid(torso, [side * 6.8, 16.6, 0.8], [2.5, 2.2, 2.7], '#D3DAE2')
+    // Faixas prateadas cruzadas no abdômen.
+    voxelLine(torso, [side * 4, 8.5, 3.4], [side * 1, 4, 4], silverDark, 0.55)
   }
-  const arm = (side: number) => ellipsoid(new VoxelGrid(), [side * 0.45, -1.5, 0], [2.1, 3.45, 1.95], white)
-    .box(side, -1, -1, side * 2, 0, 1, gold)
-    .box(-1, -6, -1, 1, -4, 1, metal).box(-1, -5, 1, 1, -4, 2, light)
-    .box(-1, -7, 0, 1, -6, 1, dark)
-  const leg = (side: number) => ellipsoid(new VoxelGrid(), [0, -2.95, 0], [1.75, 3.75, 1.7], blue)
-    .box(-1, -9, -1, 1, -5, 1, white).box(-1, -9, 1, 1, -6, 2, metal)
-    .set(side, -5, 2, light).set(side * 2, -6, 1, white).set(side * 2, -5, 0, red)
-    .box(-1, -10, -1, 1, -9, 2, dark).box(-1, -10, 2, 1, -10, 3, gold)
-  const mantle = (side: number) => {
+  // Alça marrom diagonal do ombro ao quadril oposto + medalhões.
+  voxelLine(torso, [-5.5, 16, 3.2], [4.5, 3.5, 4], brown, 1.05)
+  voxelLine(torso, [-5.5, 16, 3.2], [4.5, 3.5, 4], brownDark, 0.45)
+  ellipsoid(torso, [-3.4, 13.2, 4.2], [1.9, 1.9, 0.9], gold)
+  ellipsoid(torso, [-3.4, 13.2, 4.9], [1.1, 1.1, 0.6], goldLight)
+  // Cinto marrom com fivela/medalha dourada central.
+  ellipsoid(torso, [0, 1.8, 0.4], [6, 1.9, 4.4], brown)
+  ellipsoid(torso, [0, 1.8, 4.6], [2.1, 2.1, 1], gold)
+  ellipsoid(torso, [0, 1.8, 5.4], [1.2, 1.2, 0.7], goldLight)
+  // Pano azul pendendo na frente, entre as pernas, com ponta triangular.
+  for (let y = 0; y >= -12; y--) {
+    const t = -y / 12
+    const half = 3.7 * (1 - t * 0.55)
+    for (let x = -half; x <= half; x += 1) {
+      torso.set(x, y, 4.1 - t * 0.7 - Math.abs(x) * 0.12, Math.abs(x) > half - 1 ? blueDark : blue)
+      torso.set(x, y, 3.3 - t * 0.7 - Math.abs(x) * 0.12, blueDark)
+    }
+  }
+  voxelLine(torso, [0, -12, 3.4], [0, -15, 3], blue, 1.1)
+  // Painéis azuis laterais atrás das coxas.
+  for (const side of [-1, 1]) {
+    voxelLine(torso, [side * 5, 0, -1], [side * 6.4, -11, -3.4], blue, 2)
+    voxelLine(torso, [side * 6.4, -11, -3.4], [side * 6.8, -14.5, -4], blueDark, 1.1)
+  }
+
+  // Cabeça: rosto claro, capacete branco de falcão, viseira-bico
+  // dourada cobrindo os olhos (fendas vermelhas), asas altas de penas
+  // brancas nas laterais e cabelo loiro espetado atrás.
+  const head = new VoxelGrid()
+  ellipsoid(head, [0, 1.5, 0.6], [4.6, 5.4, 4.4], skin)
+  ellipsoid(head, [0, -2.4, 2], [3.4, 2.8, 3], skin)
+  head.set(0, -2.2, 5.1, '#C97E63')
+  // Cabelo loiro nas laterais/nuca, sob o capacete.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      voxelLine(head, [side * (4.2 - i * 0.4), 2.5 - i * 0.5, -1 - i * 1.1],
+        [side * (5.6 - i * 0.3), -4.5 - (i % 2) * 1.5, -1.8 - i * 1.1], i % 2 ? '#D9B44A' : blond, 1.05)
+    }
+  }
+  // Capacete branco em cúpula alongada, crista central para trás.
+  ellipsoid(head, [0, 4.6, -0.4], [5.2, 4.6, 5], white)
+  ellipsoid(head, [0, 6.6, 0.2], [4.3, 3.2, 4.2], '#FFFFFF')
+  ellipsoid(head, [0, 3.2, 2.8], [4.7, 3.4, 2.8], white)
+  voxelLine(head, [0, 8.6, 1.5], [0, 9.6, -3.5], whiteShade, 1)
+  voxelLine(head, [0, 9.6, -3.5], [0, 8, -7], white, 0.7)
+  // Viseira-bico dourada: placa sobre os olhos afunilando até a ponta
+  // curvada para baixo no centro, fendas vermelhas dos olhos.
+  ellipsoid(head, [0, 2.6, 4.6], [4.3, 2, 1.7], gold)
+  ellipsoid(head, [0, 3.4, 5], [3.4, 1.3, 1.2], goldLight)
+  voxelLine(head, [0, 2.2, 5.8], [0, -0.6, 5.7], gold, 1.6)
+  voxelLine(head, [0, -0.6, 5.7], [0, -2.3, 5], goldDark, 0.85)
+  for (const side of [-1, 1]) {
+    voxelLine(head, [side * 1.8, 3, 6.2], [side * 3.4, 2.6, 5.7], red, 0.34)
+    // Asa alta de penas do capacete: três lâminas brancas subindo e
+    // abrindo para fora, a maior bem vertical.
+    const blades: Array<[number, number, number, number]> = [
+      // [x base, x ponta, y ponta, z ponta]
+      [3.4, 7.2, 15.5, -2.6], [4.4, 9.4, 12.5, -3.6], [4.8, 10.4, 8.5, -4.4],
+    ]
+    blades.forEach(([bx, tx, ty, tz], i) => {
+      voxelLine(head, [side * bx, 5.5, -0.6 - i], [side * (bx + (tx - bx) * 0.55), 5.5 + (ty - 5.5) * 0.55, tz * 0.6],
+        i % 2 ? whiteShade : white, 2.35 - i * 0.3)
+      voxelLine(head, [side * (bx + (tx - bx) * 0.55), 5.5 + (ty - 5.5) * 0.55, tz * 0.6],
+        [side * tx, ty, tz], white, 1.35 - i * 0.18)
+    })
+  }
+
+  // Braço: manga branca, guarda prateada longa no antebraço e luva
+  // branca de punho fechado.
+  const arm = (side: number) => {
     const grid = new VoxelGrid()
-    for (let i = 0; i <= 5; i++) {
-      const x = side * (i + 1)
-      const endY = -13 + i + (i % 2)
-      const endZ = -3 - i * 0.7
-      voxelLine(grid, [side * i * 0.45, -1, -0.1], [x, endY + 2, endZ], i % 2 ? white : metal, 1.14)
-      voxelLine(grid, [x, endY + 2, endZ], [x + side, endY, endZ - 1], red, 1)
+    ellipsoid(grid, [side * 0.6, -4, 0], [2.7, 5, 2.7], white)
+    ellipsoid(grid, [side * 1, -10.5, 0.4], [3.1, 5.4, 3.1], silver)
+    ellipsoid(grid, [side * 1, -8.5, 1.6], [2.4, 3.6, 2], '#D3DAE2')
+    ellipsoid(grid, [side * 1, -15, 0.6], [2.2, 1.6, 2.2], silverDark)
+    ellipsoid(grid, [side * 1.1, -17.6, 0.9], [2.5, 2.9, 2.6], white)
+    for (const dx of [-1.5, 0, 1.5]) {
+      voxelLine(grid, [side * 1.1 + dx, -19.2, 2.2], [side * 1.1 + dx, -20.4, 1.6], whiteShade, 0.75)
     }
     return grid
   }
-  const freyja = ellipsoid(new VoxelGrid(), [0, 2, 0], [1.5, 2.35, 2.15], gold)
-  ellipsoid(freyja, [0, 4.1, 1.05], [1.3, 1.5, 1.45], light)
-  freyja.set(0, 4, 3, '#F5B34C').set(-1, 4, 1, dark).set(1, 4, 1, dark)
-  for (const side of [-1, 1]) {
-    voxelLine(freyja, [side, 2, -0.4], [side * 4, 4, -0.8], gold, 1)
-    voxelLine(freyja, [side * 2, 2, -0.6], [side * 4, 3, -2], light)
+
+  // Perna: coxa branca, joelheira dourada de cabeça de ave, canela com
+  // tiras prateadas cruzadas e pé alongado de ponta dourada com espora
+  // de penas no calcanhar. O ponto mais baixo fica em y = -22,5.
+  const leg = (side: number) => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [0, -4.5, 0.3], [3.9, 5.6, 3.7], white)
+    ellipsoid(grid, [0, -3.5, 1.8], [2.6, 4.2, 2.2], whiteShade)
+    // Joelheira dourada com bico e asas laterais.
+    ellipsoid(grid, [0, -10.5, 2.2], [2.9, 2.9, 2], gold)
+    voxelLine(grid, [0, -10.8, 4], [0, -13, 4.4], goldLight, 1.05)
+    for (const s of [-1, 1]) {
+      voxelLine(grid, [s * 2.4, -9.8, 1.8], [s * 4.6, -8.2, 0.6], gold, 0.9)
+      grid.set(s * 1.5, -9.9, 4.1, goldDark)
+    }
+    ellipsoid(grid, [0, -16, 0.2], [3.1, 5, 3], white)
+    // Tiras prateadas cruzadas na canela.
+    for (let i = 0; i < 3; i++) {
+      const y = -13.2 - i * 2.6
+      voxelLine(grid, [-2.3, y, 2.2], [2.3, y - 2.2, 2.2], silverDark, 0.55)
+      voxelLine(grid, [2.3, y, 2.2], [-2.3, y - 2.2, 2.2], silver, 0.55)
+    }
+    // Pé alongado prateado/branco, ponta dourada e espora de penas.
+    ellipsoid(grid, [0, -21.4, 2.4], [2.8, 1.7, 4.6], silver)
+    ellipsoid(grid, [0, -21.6, 5.6], [2.3, 1.5, 2.6], gold)
+    voxelLine(grid, [0, -21.8, 7.2], [0, -22.4, 9.4], goldLight, 1)
+    for (const dx of [-1.6, 0, 1.6]) {
+      voxelLine(grid, [dx, -20.6, -1.6], [dx * 1.5, -18.4, -4.6], silver, 0.7)
+    }
+    grid.set(side * 2.8, -22, 3.4, goldDark)
+    return grid
   }
-  const sword = voxelLine(new VoxelGrid(), [0, -3, 0], [0, 2, 0], dark, 1)
-    .box(-2, 2, 0, 2, 2, 0, gold)
-  voxelLine(sword, [0, 2, 0], [0, 13, 0], metal, 1.3)
-  voxelLine(sword, [1, 3, 0], [0, 15, 0], '#F3FCFF')
+
+  // Manto de penas: leque enorme de lâminas brancas longas caindo das
+  // costas para os lados, pontas vermelhas (a assinatura da valquíria).
+  const mantle = (side: number) => {
+    const grid = new VoxelGrid()
+    const feathers: Array<[number, number, number]> = [
+      // [x ponta, y ponta, z ponta]
+      [12, -6, -4], [18, -10, -5], [22.5, -15, -6], [25, -20, -7],
+      [23.5, -25.5, -8], [19.5, -29, -8.5], [14, -30.5, -9],
+    ]
+    feathers.forEach(([tx, ty, tz], i) => {
+      const bx = side * (1 + i * 0.5)
+      const mx = side * tx * 0.62
+      const my = ty * 0.62
+      const mz = tz * 0.62
+      voxelLine(grid, [bx, -1 - i * 0.6, -0.5], [mx, my, mz], i % 2 ? whiteShade : white, 1.95 - i * 0.08)
+      voxelLine(grid, [mx, my, mz], [side * tx * 0.82, ty * 0.82, tz * 0.82], white, 1.55 - i * 0.07)
+      voxelLine(grid, [side * tx * 0.82, ty * 0.82, tz * 0.82], [side * tx, ty, tz], red, 1.05 - i * 0.05)
+    })
+    return grid
+  }
+
+  // Freyja, a ave dourada no ombro: corpo, cabeça com bico, asas
+  // abertas para cima e cauda longa.
+  const freyja = new VoxelGrid()
+  ellipsoid(freyja, [0, 2.6, 0], [2.5, 3.6, 2.7], gold)
+  ellipsoid(freyja, [0, 4.4, 1.2], [1.9, 2.6, 1.9], goldLight)
+  ellipsoid(freyja, [0, 7.2, 1.6], [1.8, 2, 1.9], gold)
+  voxelLine(freyja, [0, 6.8, 3.2], [0, 5.6, 4.8], goldDark, 0.8)
+  for (const side of [-1, 1]) {
+    freyja.set(side * 1.4, 7.6, 3.2, '#55300F')
+    // Asa dourada subindo em leque de penas.
+    for (let i = 0; i < 4; i++) {
+      voxelLine(freyja, [side * 1.8, 4.6 - i * 0.7, -0.4],
+        [side * (4.2 + i * 1.35), 11.5 - i * 2.1, -2.2 - i * 0.7], i % 2 ? goldDark : gold, 1.1 - i * 0.1)
+    }
+    voxelLine(freyja, [side * 1.4, 0.4, -1], [side * 3, -3.4, -3.6], goldDark, 0.9)
+  }
+  voxelLine(freyja, [0, 0.2, -1.8], [0, -4.6, -5.2], gold, 1.15)
+
+  // Espada Fenrir na bainha marrom no quadril, cabo dourado para cima.
+  const sword = new VoxelGrid()
+  voxelLine(sword, [0, 3.4, 0], [0, 6.4, 0.4], brownDark, 0.95)
+  ellipsoid(sword, [0, 7.2, 0.5], [1.1, 1.1, 1.1], goldLight)
+  voxelLine(sword, [-3, 3.2, 0.2], [3, 3.2, 0.2], gold, 0.85)
+  voxelLine(sword, [0, 3, 0], [-1.8, -12, -2.4], brown, 1.75)
+  voxelLine(sword, [-1.8, -12, -2.4], [-2.4, -15.5, -3.2], silverDark, 1.05)
+  voxelLine(sword, [0.9, 1, 1.2], [-0.9, -11, -1.2], goldDark, 0.4)
+
+  // Aljava dourada/marrom no outro quadril, flechas aparecendo.
+  const quiver = new VoxelGrid()
+  voxelLine(quiver, [0, 2, 0], [1.6, -11, -1.6], '#B9862E', 2.5)
+  voxelLine(quiver, [0.6, -3, 1.8], [2, -10, 0.2], goldDark, 0.5)
+  ellipsoid(quiver, [0, 2.6, 0], [2.5, 1.3, 2.5], brownDark)
+  for (const [dx, dz] of [[-1.2, 0.6], [0.2, -0.8], [1.3, 0.9]] as const) {
+    voxelLine(quiver, [dx, 2.6, dz], [dx * 1.5, 7.6, dz], brown, 0.42)
+    voxelLine(quiver, [dx * 1.5, 6.4, dz], [dx * 1.9, 8.2, dz - 0.6], white, 0.72)
+  }
+
+  // Painel dourado pendendo do braço esquerdo, como na arte oficial.
+  const goldPanel = new VoxelGrid()
+  for (let y = 0; y >= -13; y--) {
+    const half = 3.6 - Math.abs(y + 6.5) * 0.14
+    for (let x = -half; x <= half; x += 1) {
+      goldPanel.set(x, y, -Math.abs(x) * 0.22, Math.abs(x) > half - 1 ? goldDark : gold)
+    }
+  }
+  voxelLine(goldPanel, [0, 0.5, 0.6], [0, -12.5, 0.6], goldLight, 0.5)
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 10.5, 0], torso)
-      const h = add(t, [0, 8.8, 0.3], head)
-      const left = add(t, [4.0, 7.9, 0.2], arm(1))
-      const right = add(t, [-4.0, 7.9, 0.2], arm(-1))
-      named(add(left, [1.75, -3.05, 2.6], freyja), 'freyja')
-      named(add(right, [-1.55, -6.0, 2.7], sword), 'fenrir-sword')
-      const jaw = add(h, [0, 0.3, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, '#FFE4C4'))
+      const t = add(body, [0, 23, 0], torso)
+      const h = add(t, [0, 17.5, 0.3], head)
+      const left = add(t, [8.4, 14.5, 2.6], arm(1))
+      const right = add(t, [-8.4, 14.5, 2.6], arm(-1))
+      named(add(t, [9.8, 18.5, 1.6], freyja), 'freyja')
+      named(add(t, [-8, 2.5, 4.2], sword), 'fenrir-sword')
+      add(t, [8.2, 2, 3.2], quiver)
+      add(left, [3.4, -7, -2.6], goldPanel)
+      const jaw = add(h, [0, -3.4, 2.2], ellipsoid(new VoxelGrid(), [0, -0.4, 1.4], [2.4, 1.3, 2.4], skin))
       return {
         torso: t,
         head: h,
         jaw,
         arms: [left, right],
-        legs: [add(body, [2.2, 10.5, 0], leg(1)), add(body, [-2.2, 10.5, 0], leg(-1))],
-        wings: [add(t, [1.35, 8.6, -2.75], mantle(1)), add(t, [-1.35, 8.6, -2.75], mantle(-1))],
+        legs: [add(body, [4.2, 23.5, 0], leg(1)), add(body, [-4.2, 23.5, 0], leg(-1))],
+        wings: [add(t, [2.6, 15.5, -3.2], mantle(1)), add(t, [-2.6, 15.5, -3.2], mantle(-1))],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 8.2],
-      chest: [0, 13.4, 9.8],
-      grip: [0, 4.0, 9.2],
+      propScale: 2,
+      mouth: [0, -2, 7],
+      chest: [0, 27, 8],
+      grip: [0, 6, 9],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(0, 0, -3, 0, 0, 6, '#FDE047').box(-2, 0, 1, 2, 0, 2, '#FFFFFF'),
+        // Flecha de Aurvandil: flecha dourada disparada da mão.
+        grid: (() => {
+          const grid = new VoxelGrid()
+          voxelLine(grid, [0, 0, -6], [0, 0, 5], brown, 0.55)
+          voxelLine(grid, [0, 0, 5], [0, 0, 8.5], goldLight, 1)
+          voxelLine(grid, [0, 1.6, -6.5], [0, 0, -4], white, 0.8)
+          voxelLine(grid, [1.6, 0, -6.5], [0, 0, -4], white, 0.8)
+          voxelLine(grid, [0, -1.6, -6.5], [0, 0, -4], red, 0.8)
+          return grid
+        })(),
         size,
-        colors: ['#FFFFFF', '#FDE047', '#F59E0B'],
-        joint: 'torso',
-        origins: [[0, 0.52, 0.58]],
+        colors: ['#FFFFFF', '#F2C84B', '#C0272D'],
+        joint: 'hand',
+        origins: [[0, -0.55, 0.6]],
         range: 0.98,
-        spin: 2,
+        spin: 1,
       }),
     }
   )
