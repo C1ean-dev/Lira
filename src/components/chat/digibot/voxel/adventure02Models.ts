@@ -5,66 +5,151 @@ import { ellipsoid, named, sweptWing, voxelLine, voxelRing } from './voxelSculpt
 import { createVoxelWolfRig } from './voxelWolfRig'
 
 export function createWormmonVoxelRig() {
-  const green = '#6AA948'
-  const lime = '#B3CE63'
-  const darkGreen = '#3F744D'
-  const white = '#E5E4CD'
-  const purple = '#80659B'
+  // Grade fina (voxel 0,045, propScale 2): lagarta verde-limão viva da
+  // referência composta — antenas verdes longas caídas para os lados,
+  // X rosa na testa, boca roxa oval, corpo segmentado com faixas escuras
+  // e espinhos rosa nas laterais/dorso (não antenas roxas nem corpo opaco).
+  const green = '#7AC74F'
+  const lime = '#A8D93A'
+  const pale = '#CDE86B'
+  const darkGreen = '#4E8F3A'
+  const band = '#3E5A3A'
+  const pink = '#E84393'
+  const pinkLight = '#F77FB1'
+  const purple = '#7B4B94'
+
+  // Corpo segmentado: quatro segmentos arredondados com faixa escura entre
+  // eles e barriga mais clara embaixo.
   const hips = new VoxelGrid()
-  for (let segment = 0; segment < 5; segment++) {
-    const z = -4.5 + segment * 2.65
-    const radius = 2.25 + segment * 0.36
-    ellipsoid(hips, [0, 0.75 + segment * 0.12, z], [radius, radius * 0.78, 1.85], segment % 2 ? green : darkGreen)
-    ellipsoid(hips, [0, 1.7, z], [radius * 0.9, radius * 0.62, 1.41], lime)
-    ellipsoid(hips, [0, -0.55, z + 0.2], [radius * 0.78, radius * 0.67, 1.6], white)
-    for (const side of [-1, 1]) {
-      hips.set(side * (radius + 0.15), 0, z, darkGreen)
-      if (segment > 0 && segment < 4) {
-        voxelLine(hips, [side * 2.2, -1, z], [side * (radius + 1.15), -3, z + 0.6], green, 1)
-        hips.set(side * (radius + 1.1), -4, z + 0.9, purple)
-      }
-    }
+  const segments: Array<[number, number, number]> = [
+    // [z, raioX, raioY]
+    [-12, 6, 4.6], [-6, 7.2, 5.2], [0, 7.8, 5.8], [6, 7.4, 5.4],
+  ]
+  for (const [z, rx, ry] of segments) {
+    ellipsoid(hips, [0, 0, z], [rx, ry, 3], green)
+    ellipsoid(hips, [0, 2.2, z], [rx * 0.88, ry * 0.72, 2.6], lime)
+    ellipsoid(hips, [0, -2.6, z], [rx * 0.8, ry * 0.62, 2.5], pale)
   }
-  const head = ellipsoid(new VoxelGrid(), [0, 1.6, 0.35], [4.65, 3.85, 3.85], green)
-  ellipsoid(head, [0, 2.8, 0.55], [4.1, 2.75, 3.3], lime)
-  ellipsoid(head, [0, -0.25, 2.45], [3.75, 2.35, 2.6], white)
-  const crease = '#3D3F58'
+  for (const z of [-9, -3, 3]) {
+    ellipsoid(hips, [0, 0.6, z], [7.6, 5.2, 0.9], band)
+    ellipsoid(hips, [0, 2.6, z], [6.6, 3.6, 0.9], darkGreen)
+  }
+  // Espinhos rosa laterais do meio (as "patinhas" da lagarta) até o chão.
   for (const side of [-1, 1]) {
-    head.box(side * 2, 1, 3, side * 3, 3, 4, crease)
-      .box(side * 2, 1, 4, side * 3, 2, 4, '#397EAE')
-      .set(side * 2, 2, 5, '#E4F8FA')
-    voxelLine(head, [side * 2.3, 4, -0.2], [side * 3.3, 6, -1.7], purple, 1)
-    voxelLine(head, [side * 3.3, 6, -1.7], [side * 5.6, 7, -2.1], '#B1A0BE')
-    head.set(side, 3, 4, '#D97C9D')
+    for (const z of [-6, 0]) {
+      voxelLine(hips, [side * 6.5, -2, z], [side * 9, -5.5, z + 0.5], pink, 1.55)
+      voxelLine(hips, [side * 9, -5.5, z + 0.5], [side * 10, -8, z + 1], pinkLight, 0.65)
+    }
+    // Dois espinhos rosa no dorso traseiro, apontando para cima/trás.
+    voxelLine(hips, [side * 3, 4, -12], [side * 4, 8.5, -14.5], pink, 1.6)
+    voxelLine(hips, [side * 4, 8.5, -14.5], [side * 4.5, 10.5, -16], pinkLight, 0.8)
   }
-  head.set(0, 2, 4, '#DC7595').box(-1, 0, 5, 1, 0, 5, purple).set(0, -1, 5, crease)
-  const stub = () => ellipsoid(new VoxelGrid(), [0, -1.5, 0], [1.55, 2.6, 1.45], green)
-    .box(-1, -4, 0, 1, -3, 1, lime).set(-1, -4, 2, purple).set(1, -4, 2, purple)
+
+  // Cabeça grande verde-limão, bochechas claras.
+  const head = ellipsoid(new VoxelGrid(), [0, 0, 0], [9, 7.5, 7], green)
+  ellipsoid(head, [0, 2.5, 1], [8, 5.5, 6], lime)
+  ellipsoid(head, [0, -3.5, 3], [7, 4, 4.5], pale)
+  // Superfície frontal real da cabeça (o elipsoide verde-limão por cima
+  // enterrava a pintura anterior): maior z entre as camadas + folga.
+  const faceZ = (x: number, y: number) => {
+    const layers: Array<[number, number, number, number, number]> = [
+      // [cy, cz, rx, ry, rz]
+      [0, 0, 9, 7.5, 7], [2.5, 1, 8, 5.5, 6], [-3.5, 3, 7, 4, 4.5],
+    ]
+    let z = 0
+    for (const [cy, cz, rx, ry, rz] of layers) {
+      const rest = 1 - (x / rx) ** 2 - ((y - cy) / ry) ** 2
+      if (rest > 0) z = Math.max(z, cz + rz * Math.sqrt(rest))
+    }
+    return z + 0.75
+  }
+  // X rosa na testa: mapa explícito de braços grossos, bem legível
+  // sobre a superfície (diagonal simples virava pontinhos no sprite).
+  const xMark: Array<[number, number]> = [
+    [-2, 7], [-1, 7], [1, 7], [2, 7],
+    [-1, 6], [1, 6],
+    [0, 5],
+    [-1, 4], [1, 4],
+    [-2, 3], [2, 3],
+  ]
+  for (const [x, y] of xMark) head.set(x, y, faceZ(x, y), '#F43F8E')
+  // Olhos azuis grandes e redondos: disco 5×5 (linhas 3-5-5-5-3) com
+  // mapa de cores radial, sem cílios achatando o topo do círculo.
+  const eyeMap: Array<Array<string | null>> = [
+    [null, '#2E7FC2', '#234E7A', '#2E7FC2', null],
+    ['#234E7A', '#BFE9FF', '#FFFFFF', '#7CC7F2', '#234E7A'],
+    ['#2E7FC2', '#7CC7F2', '#102A4A', '#35A6E8', '#2E7FC2'],
+    ['#2E7FC2', '#35A6E8', '#102A4A', '#1D6FB8', '#2E7FC2'],
+    [null, '#2E7FC2', '#1D6FB8', '#2E7FC2', null],
+  ]
+  for (const side of [-1, 1]) {
+    const cx = side * 5
+    const cy = 1
+    eyeMap.forEach((row, r) => {
+      row.forEach((color, c) => {
+        if (!color) return
+        const x = cx + (c - 2) * side
+        const y = cy + (2 - r)
+        head.set(x, y, faceZ(x, y), color)
+      })
+    })
+    // Antenas verdes longas em fita: sobem, abrem para os lados e caem
+    // com a ponta fina apontando para baixo/fora.
+    voxelLine(head, [side * 3.5, 6.5, -1], [side * 9, 10, -2.5], lime, 0.95)
+    voxelLine(head, [side * 9, 10, -2.5], [side * 15, 8, -4], green, 0.8)
+    voxelLine(head, [side * 15, 8, -4], [side * 19, 2.5, -5], darkGreen, 0.6)
+    voxelLine(head, [side * 19, 2.5, -5], [side * 20.5, -0.5, -5.5], darkGreen, 0.4)
+  }
+  // Boca roxa oval saliente no centro, com a rachadura rosa.
+  ellipsoid(head, [0, -2.6, 6.6], [2.5, 3.4, 1.8], purple)
+  ellipsoid(head, [0, -1.6, 7.6], [1.6, 2, 0.9], '#8E63A8')
+  voxelLine(head, [0, -0.4, 8.4], [0.8, -2.2, 8.5], '#5E3578')
+  voxelLine(head, [0.8, -2.2, 8.5], [-0.4, -4, 8.2], '#5E3578')
+
+  // Patinha-espinho rosa (frente e trás), ponta no chão.
+  const spikeLeg = (side: number) => {
+    const leg = new VoxelGrid()
+    voxelLine(leg, [0, 0, 0], [side * 2.5, -4.5, 0.5], pink, 1.7)
+    voxelLine(leg, [side * 2.5, -4.5, 0.5], [side * 3.5, -8, 1], pinkLight, 0.7)
+    ellipsoid(leg, [0, -1, 0], [2.4, 2.8, 2.4], green)
+    return leg
+  }
+  // Cauda segmentada atrás, com faixa escura e ponta arredondada.
+  const tail = new VoxelGrid()
+  ellipsoid(tail, [0, 0, -2], [5.5, 4.5, 3], green)
+  ellipsoid(tail, [0, 0.4, -5], [4.6, 3.9, 0.9], band)
+  ellipsoid(tail, [0, 0.8, -7.5], [4, 3.4, 2.6], lime)
+  ellipsoid(tail, [0, 1.6, -10], [2.6, 2.4, 2], green)
+
+  // Sticky Net: rede branca disparada da boca.
   const stickyNet = new VoxelGrid()
-  voxelRing(stickyNet, [0, 0, 0.4], [3.4, 2.65], white)
-  voxelLine(stickyNet, [-3, 0, 0], [3, 0, 1], '#ECF9F4')
-  voxelLine(stickyNet, [0, -2, 0], [0, 2, 1], '#ECF9F4')
-  voxelLine(stickyNet, [-2, -2, 0], [2, 2, 1], white)
-  voxelLine(stickyNet, [2, -2, 0], [-2, 2, 1], white)
+  voxelRing(stickyNet, [0, 0, 0.8], [6.8, 5.3], '#FFFFFF')
+  voxelLine(stickyNet, [-6, 0, 0], [6, 0, 2], '#ECF9F4')
+  voxelLine(stickyNet, [0, -4, 0], [0, 4, 2], '#ECF9F4')
+  voxelLine(stickyNet, [-4, -4, 0], [4, 4, 2], '#FFFFFF')
+  voxelLine(stickyNet, [4, -4, 0], [-4, 4, 2], '#FFFFFF')
 
   return createVoxelWolfRig(
-    0.09,
+    0.045,
     ['#FFFFFF', '#E2E8F0', '#94A3B8'],
     (body, add) => {
-      const hGrid = named(add(body, [0, 4.5, -4.0], hips), 'larval-segments')
-      const headGroup = add(hGrid, [0, 3.3, 8.8], head)
-      const jaw = add(headGroup, [0, -0.5, 1.1], new VoxelGrid().box(-1, -1, 0, 1, 0, 3, white))
+      const hGrid = named(add(body, [0, 8.5, -6], hips), 'larval-segments')
+      const headGroup = add(hGrid, [0, 4.5, 14], head)
+      const jaw = add(headGroup, [0, -5.5, 4.5], ellipsoid(new VoxelGrid(), [0, 0, 1], [3.4, 1.6, 3], pale))
       return {
         hips: hGrid,
         head: headGroup,
         jaw,
-        frontGrip: [0, -4.0, 3.2],
-        front: [add(hGrid, [2.85, 0, 6.5], stub()), add(hGrid, [-2.85, 0, 6.5], stub())],
-        rear: [add(hGrid, [2.0, 0, -2.4], stub()), add(hGrid, [-2.0, 0, -2.4], stub())],
-        tail: add(hGrid, [0, 0.8, -4.1], ellipsoid(new VoxelGrid(), [0, 0.1, -1.35], [1.6, 1.55, 2.4], green).set(0, 2, -2, lime)),
+        frontGrip: [0, -8, 6.4],
+        mouth: [0, -2, 12],
+        guard: [0, 21, 29],
+        front: [add(hGrid, [6, 0, 9], spikeLeg(1)), add(hGrid, [-6, 0, 9], spikeLeg(-1))],
+        rear: [add(hGrid, [5.5, 0, -12], spikeLeg(1)), add(hGrid, [-5.5, 0, -12], spikeLeg(-1))],
+        tail: add(hGrid, [0, 1, -14], tail),
       }
     },
-    { grid: stickyNet, anchor: [0, 4.8, 15.6], travel: 0.6 }
+    { grid: stickyNet, anchor: [0, 9.6, 31.2], travel: 0.6 },
+    { propScale: 2 }
   )
 }
 
