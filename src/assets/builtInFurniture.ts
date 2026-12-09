@@ -4,7 +4,7 @@ import { createTabletopFoodAssets } from './tabletopFoodAssets'
 import { createVillagePackAssets } from './villagePackAssets'
 
 export function createRomanticBedAsset(base = import.meta.env.BASE_URL): CustomAsset {
-  const sheet = `${base}assets/furniture/romantic-bed.png`
+  const sheet = `${base}assets/furniture/romantic-bed.webp`
   const frame = (col: number, row: number) => spriteFrame(sheet, col * 627, row * 627, 627, 627)
   return {
     id: 'lira_romantic_bed_v1', name: 'Cama do Amor', type: 'furniture', category: 'Quarto',

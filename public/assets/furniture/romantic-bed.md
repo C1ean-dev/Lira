@@ -1,6 +1,6 @@
 # Cama do Amor
 
-Asset gerado com a ferramenta integrada de imagens e salvo em `romantic-bed.png`, preservando a transparência original. Spritesheet de 1254 × 1254 pixels, com quatro células de 627 × 627: cama vazia, lençol elevado e duas variações de dobras/corações. Os recortes são lidos diretamente pelo Lira, sem alterar a imagem gerada.
+Asset gerado com a ferramenta integrada de imagens e salvo em `romantic-bed.webp`, preservando a transparência original. Spritesheet de 1254 × 1254 pixels, com quatro células de 627 × 627: cama vazia, lençol elevado e duas variações de dobras/corações. Os recortes são lidos diretamente pelo Lira, sem alterar a imagem gerada.
 
 A cama aparece em **Mobília → Quarto**, ocupa 3 × 3 tiles e tem dois lugares na fileira central. Com duas pessoas sentadas em lugares diferentes, **E** envia o convite; o destinatário aceita com **E** ou pelo botão, ou recusa. A animação compartilhada dura 12 segundos e pode ser encerrada por qualquer participante com **E**, pelo botão ou ao levantar. Convites expiram após 20 segundos. Não há nudez, partes do corpo ou áudio adicional. Mensagens repetidas não restauram uma interação cancelada.
 

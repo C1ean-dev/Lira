@@ -154,7 +154,7 @@ describe('Chat autocomplete (@ and /) and BotEmbedCard', () => {
       />
     )
     const img = screen.getByRole('img', { name: 'Um Digimon selvagem surgiu no Mundo Digital!' }) as HTMLImageElement
-    expect(img.getAttribute('src')).toBe('/assets/digimon-voxel/Agumon.png')
+    expect(img.getAttribute('src')).toBe('/assets/digimon-voxel/Agumon.webp')
 
     fireEvent.error(img)
     const fallbackImg = screen.getByRole('img', { name: 'Um Digimon selvagem surgiu no Mundo Digital!' }) as HTMLImageElement
