@@ -6,6 +6,7 @@ const MAX_VIDEO_BYTES = 512 * 1024
 const AUDIO_RESERVE_BYTES = 8 * 1024
 const MAX_BUFFER_BYTES = MAX_VIDEO_BYTES + AUDIO_RESERVE_BYTES
 const STARTUP_BPS = 8_000_000
+const OVERSIZED_KEYS_BEFORE_FALLBACK = 3
 
 type Channel = Pick<RTCDataChannel, 'bufferedAmount' | 'send'>
 export type AlmSendResult = 'sent' | 'blocked' | 'waiting-key' | 'oversized-key'
@@ -14,6 +15,7 @@ export type AlmSendResult = 'sent' | 'blocked' | 'waiting-key' | 'oversized-key'
 export class AlmSendQueue {
   private lostFromLayer: number | null = null
   private recoveryBurst = 0
+  private oversizedKeys = 0
 
   constructor(private requestKey: () => void) {}
 
@@ -28,29 +30,32 @@ export class AlmSendQueue {
     // permits bursts from a quiet desktop; unknown/stale samples use a bounded default.
     const bps = deliveredBps !== null && Number.isFinite(deliveredBps) && deliveredBps >= 0 ? deliveredBps : STARTUP_BPS
     const videoBytes = Math.max(MIN_VIDEO_BYTES, Math.min(MAX_VIDEO_BYTES, bps * QUEUE_MS / 8000))
-    const recoveryBytes = Math.min(MAX_VIDEO_BYTES, videoBytes * 2)
-    if (!audio && frame.key && bytes > recoveryBytes) {
-      // Repeating an IDR that cannot fit would only prolong a stalled video.
-      // The coordinator restores RTP for this edge instead of queueing a huge burst.
-      this.lostFromLayer = 0
-      return 'oversized-key'
+    if (!audio && frame.key && bytes > MAX_VIDEO_BYTES) {
+      if (++this.oversizedKeys >= OVERSIZED_KEYS_BEFORE_FALLBACK) {
+        this.lostFromLayer = 0
+        return 'oversized-key'
+      }
+      return this.block(frame)
     }
     const buffered = channel.bufferedAmount
     if (buffered <= videoBytes) this.recoveryBurst = 0
     let limit = audio ? Math.max(videoBytes, this.recoveryBurst) + AUDIO_RESERVE_BYTES : videoBytes
     // Leave the lower temporal layers running when enhancement traffic backs up.
     if (!audio && !frame.key && layer > 0) limit /= 2
-    // IDRs can exceed the normal time budget. Admit only one on a drained video
-    // queue, then allow audio but no additional video until the burst drains.
+    // A quiet screen can deliver few bytes before a large IDR. Let one bounded
+    // burst use a drained video queue regardless of the last receipt.
     const recovery = !audio && frame.key && bytes > videoBytes && buffered <= AUDIO_RESERVE_BYTES
-    if (recovery) limit = recoveryBytes
+    if (recovery) limit = MAX_BUFFER_BYTES
     if (buffered + bytes > Math.min(limit, MAX_BUFFER_BYTES)) return this.block(frame)
 
     try {
       for (const packet of packets) channel.send(packet)
     } catch { return this.block(frame) }
     if (recovery) this.recoveryBurst = buffered + bytes
-    if (!audio && frame.key) this.lostFromLayer = null
+    if (!audio && frame.key) {
+      this.lostFromLayer = null
+      this.oversizedKeys = 0
+    }
     return 'sent'
   }
 

@@ -4,6 +4,8 @@ export interface GStreamerEncodedFrame {
   key: boolean
 }
 
+export type GStreamerEncodedVideoMessage = GStreamerEncodedFrame | { error: string; previewFailed: boolean }
+
 export interface GStreamerEncodedCapture {
   subscribe(listener: (frame: GStreamerEncodedFrame) => void, failed: (error: unknown) => void): () => void
   requestKey(): void
@@ -14,6 +16,7 @@ export class GStreamerEncodedVideo implements GStreamerEncodedCapture {
   private worker?: Worker
   private listener?: (frame: GStreamerEncodedFrame) => void
   private failed?: (error: unknown) => void
+  private tapFailed = false
 
   constructor(private receiver: RTCRtpReceiver) {
     const ScriptTransform = (globalThis as typeof globalThis & {
@@ -25,23 +28,24 @@ export class GStreamerEncodedVideo implements GStreamerEncodedCapture {
       worker = new Worker(new URL('./gstreamerEncodedVideo.worker.ts', import.meta.url), { type: 'module' })
       ;(receiver as unknown as { transform: unknown }).transform = new ScriptTransform(worker)
       this.worker = worker
-      worker.onmessage = ({ data }: MessageEvent<GStreamerEncodedFrame>) => {
+      worker.onmessage = ({ data }: MessageEvent<GStreamerEncodedVideoMessage>) => {
+        if ('error' in data) {
+          this.fail(new Error(data.error), data.previewFailed)
+          return
+        }
         try { this.listener?.(data) }
         finally { this.worker?.postMessage('consumed') }
       }
-      worker.onerror = event => {
-        this.failed?.(new Error(event.message || 'Encoded GStreamer preview unavailable'))
-        this.close()
-      }
+      worker.onerror = event => this.fail(new Error(event.message || 'Encoded GStreamer preview unavailable'), true)
     } catch {
       worker?.terminate()
     }
   }
 
-  get available(): boolean { return !!this.worker }
+  get available(): boolean { return !!this.worker && !this.tapFailed }
 
   subscribe(listener: (frame: GStreamerEncodedFrame) => void, failed: (error: unknown) => void): () => void {
-    if (!this.worker || this.listener) throw new Error('Encoded GStreamer preview unavailable')
+    if (!this.worker || this.tapFailed || this.listener) throw new Error('Encoded GStreamer preview unavailable')
     this.listener = listener
     this.failed = failed
     this.worker.postMessage('start')
@@ -54,6 +58,12 @@ export class GStreamerEncodedVideo implements GStreamerEncodedCapture {
   }
 
   requestKey(): void { this.worker?.postMessage('key') }
+
+  private fail(error: Error, previewFailed: boolean): void {
+    this.tapFailed = true
+    try { this.failed?.(error) }
+    finally { if (previewFailed) this.close() }
+  }
 
   close(): void {
     this.listener = undefined

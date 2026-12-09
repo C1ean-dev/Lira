@@ -28,9 +28,9 @@ test('ALM synchronizes audio/video, filters temporal SVC and sheds one child wit
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/__alm-test`)
     await page.evaluate(async () => {
       const { AlmLive } = await import('/src/p2p/almLive.ts')
-      const { supportsAlmVideo } = await import('/src/media/almVideo.ts')
+      const { supportsAlmEncoding, supportsAlmPlayback } = await import('/src/media/almVideo.ts')
       const { attachRemoteAudio, applyAudioOutput } = await import('/src/media/remoteAudio.ts')
-      if (!supportsAlmVideo()) throw new Error('Browser lacks WebCodecs/capture support')
+      if (!supportsAlmEncoding() || !supportsAlmPlayback()) throw new Error('Browser lacks WebCodecs/capture support')
       const encoder = window.VideoEncoder
       window.encoderCount = 0
       window.VideoEncoder = class extends encoder {

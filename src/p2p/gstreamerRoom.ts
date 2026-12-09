@@ -4,6 +4,7 @@ import type { GStreamerSignal } from '../media/gstreamerProtocol'
 type Capture = Pick<NativeGStreamerCapture, 'activate' | 'signal'>
 const VIEW_TIMEOUT_MS = 30_000
 const OFFER_TIMEOUT_MS = 8_000
+const FALLBACK_WATCH_RETRY_MS = 1_000
 const MAX_VIEWERS = 32
 
 export interface GStreamerRoomE2EE {
@@ -38,6 +39,7 @@ interface Subscription {
   ice: GStreamerSignal[]
   receiver?: GStreamerReceiver
   track?: MediaStreamTrack
+  fallbackRetry?: ReturnType<typeof setTimeout>
 }
 interface Viewer {
   session: string
@@ -211,7 +213,14 @@ export class GStreamerRoom {
       if (this.almPresenters.has(id)) return
       this.almPresenters.add(id)
       this.endSubscription(id, true)
-    } else if (this.almPresenters.delete(id)) this.watch(id, true)
+    } else if (this.almPresenters.delete(id)) {
+      this.watch(id, true)
+      const sub = this.subscriptions.get(id)
+      if (sub) sub.fallbackRetry = setTimeout(() => {
+        // A watch can arrive before the presenter clears the ALM route.
+        if (this.subscriptions.get(id) === sub && !sub.receiver) this.watch(id, true)
+      }, FALLBACK_WATCH_RETRY_MS)
+    }
   }
 
   peerLeft(id: string): void {
@@ -242,6 +251,7 @@ export class GStreamerRoom {
     const sub = this.subscriptions.get(id)
     if (!sub) return
     this.subscriptions.delete(id)
+    clearTimeout(sub.fallbackRetry)
     sub.receiver?.close()
     if (sub.track) this.deps.stream(id, sub.track, false)
     if (notify) this.deps.send(id, { kind: 'end', session: sub.session })

@@ -1,6 +1,6 @@
 import { AlmTree } from './almTree'
 import { AlmAssembler, AlmFrameQueue, packetizeFrame, type AlmAssembly, type AlmFrame } from './almPackets'
-import { AlmVideoSink, AlmVideoSource, supportsAlmVideo, type AlmVideoConfig } from '../media/almVideo'
+import { AlmVideoSink, AlmVideoSource, supportsAlmEncoding, supportsAlmPlayback, type AlmVideoConfig } from '../media/almVideo'
 import { AlmNativeVideoSource, isAlmH264Codec } from '../media/almNativeVideo'
 import type { GStreamerEncodedCapture } from '../media/gstreamerEncodedVideo'
 import { AlmAudioSource, AlmAudioSink, supportsAlmAudio } from '../media/almAudio'
@@ -75,6 +75,8 @@ interface Session {
   queue?: AlmFrameQueue
   input?: string
   lastRenderedAt: number
+  nativeVideo?: boolean
+  videoWatchdog?: ReturnType<typeof setTimeout>
   lastKeyRequest: number
   lastRenew: number
   tree?: AlmTree
@@ -83,7 +85,7 @@ interface Session {
   rtpOnly: Set<string>
   retired: Map<string, { edge: AlmEdge; until: number }>
   source?: LiveVideoSource
-  capture?: { track: MediaStreamTrack; fps: number; hardware: boolean; audio?: MediaStreamTrack; native?: boolean }
+  capture?: { track: MediaStreamTrack; fps: number; hardware: boolean; audio?: MediaStreamTrack }
   lastShed: number
   confirmedInput?: string
   inputTimestamp?: number
@@ -108,6 +110,7 @@ export interface AlmLiveDeps {
 }
 
 const ALM_E2EE_FRAME_MAGIC = 0x41
+const NATIVE_VIDEO_STALL_MS = 3000
 // Version 3 separates the audio and video nonce spaces. Mixed versions keep RTP.
 export const ALM_CONTROL_VERSION = 3
 
@@ -156,7 +159,7 @@ export class AlmLive {
     this.stopSource()
     const generation = ++this.generation
     const root = this.deps.id()
-    if (!root || !supportsAlmVideo()) { this.deps.log('unsupported', {}); return }
+    if (!root || (!native && !supportsAlmEncoding())) { this.deps.log('unsupported', {}); return }
     const captureClock = new AlmCaptureClock()
     const onFailure = (error: unknown) => {
       if (generation !== this.generation) return
@@ -186,7 +189,8 @@ export class AlmLive {
       session.source = source
       session.audioSource = audioSource
       session.audioConfig = audioConfig
-      session.capture = { track, fps: effectiveFps, hardware, audio, native: !!native }
+      session.capture = { track, fps: effectiveFps, hardware, audio }
+      session.nativeVideo = !!native
       session.tree = new AlmTree(root)
       if (this.deps.e2ee?.distributeLiveKey) {
         session.liveKey = {
@@ -223,7 +227,7 @@ export class AlmLive {
       const level = this.layerFor(height, session.config)
       if (level !== session.localLayer) { session.localLayer = level; session.queue?.reset(); this.requestKey(session) }
     }
-    if (!supportsAlmVideo()) return
+    if (!supportsAlmPlayback()) return
     this.deps.send(root, { kind: 'join', root, h: height, v: ALM_CONTROL_VERSION })
     this.arm()
   }
@@ -247,12 +251,14 @@ export class AlmLive {
         if (session.liveKey && !session.distributedViewers?.has(from)) {
           void this.distributeLiveKeyToViewer(session, from)
         }
-        this.send(from, session, { kind: 'config', config: session.config, audio: session.audioConfig })
+        this.send(from, session, {
+          kind: 'config', config: session.config, audio: session.audioConfig, nativeVideo: session.nativeVideo || undefined,
+        })
       }
       return
     }
     if (message.kind === 'config') {
-      if (from !== root || root === me || !this.deps.watching(root) || !supportsAlmVideo() ||
+      if (from !== root || root === me || !this.deps.watching(root) || !supportsAlmPlayback() ||
         typeof message.epoch !== 'string' || message.epoch.length > 80 || !this.validConfig(message.config)) return
       if (session && session.epoch === message.epoch) { this.send(root, session, { kind: 'ready' }); return }
       if (this.configuring.has(root)) return
@@ -275,6 +281,7 @@ export class AlmLive {
         if (session) this.dispose(session)
         session = this.makeSession(root, message.epoch, config)
         session.audioConfig = audioConfig
+        session.nativeVideo = message.nativeVideo === true
         this.sessions.set(root, session)
         this.prepareSink(session)
         this.send(root, session, { kind: 'ready' })
@@ -404,6 +411,7 @@ export class AlmLive {
       if (session.confirmedInput !== session.input && timestamp >= (session.inputTimestamp ?? Infinity)) {
         session.confirmedInput = session.input
         this.send(session.root, session, { kind: 'playing', edge: session.input })
+        if (session.nativeVideo && session.videoWatchdog === undefined) this.watchNativeVideo(session)
       }
     }
     if (session.audioConfig) {
@@ -425,6 +433,12 @@ export class AlmLive {
     session.queue = new AlmFrameQueue(frame => {
       try { return session.sink?.decode(frame) } catch (error) { this.fallback(session, error) }
     }, () => this.requestKey(session))
+  }
+
+  private watchNativeVideo(session: Session): void {
+    const remaining = NATIVE_VIDEO_STALL_MS - (Date.now() - session.lastRenderedAt)
+    if (remaining <= 0) this.fallback(session, new Error('Native ALM video stalled'))
+    else session.videoWatchdog = setTimeout(() => this.watchNativeVideo(session), remaining)
   }
 
   private topology(session: Session): Record<string, unknown> {
@@ -883,7 +897,7 @@ export class AlmLive {
   updateBitrate(bitrate: number): void {
     for (const session of this.sessions.values()) {
       const capture = session.capture
-      if (!capture || capture.native) continue
+      if (!capture || session.nativeVideo) continue
       const settings = capture.track.getSettings()
       const width = Math.max(2, Math.floor((settings.width || 1920) / 2) * 2)
       const height = Math.max(2, Math.floor((settings.height || 1080) / 2) * 2)
@@ -946,6 +960,7 @@ export class AlmLive {
   private dispose(session: Session): void {
     if (this.sessions.get(session.root) !== session) return
     this.sessions.delete(session.root)
+    clearTimeout(session.videoWatchdog)
     session.source?.close()
     session.audioSource?.close()
     session.clock.close()

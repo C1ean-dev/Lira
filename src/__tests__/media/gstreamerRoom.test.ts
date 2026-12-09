@@ -78,6 +78,29 @@ describe('GStreamer room routing', () => {
     room.close()
   })
 
+  it('retries the same fallback subscription when the first watch precedes the ALM signal', async () => {
+    vi.useFakeTimers()
+    const signal = vi.fn(async (_signal: GStreamerSignal) => true)
+    const presenter = new GStreamerRoom({ send: vi.fn(), rtp: vi.fn(), eligible: () => true, watching: () => false, stream: vi.fn(), rtc: {} })
+    const send = vi.fn((_peer: string, request: GStreamerSignal) => { void presenter.receive('viewer', request) })
+    const viewer = new GStreamerRoom({ send, rtp: vi.fn(), eligible: () => false, watching: () => true, stream: vi.fn(), rtc: {} })
+    try {
+      presenter.setCapture({ activate: vi.fn(), signal })
+      presenter.setAlmViewer('viewer', true)
+      viewer.setAlmPlayback('presenter', true)
+      viewer.setAlmPlayback('presenter', false)
+      expect(signal).not.toHaveBeenCalled()
+      presenter.setAlmViewer('viewer', false)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(signal).toHaveBeenCalledExactlyOnceWith(send.mock.calls[0][1])
+      expect(send.mock.calls[1][1]).toEqual(send.mock.calls[0][1])
+    } finally {
+      viewer.close()
+      presenter.close()
+      vi.useRealTimers()
+    }
+  })
+
   it('requests a fresh native session immediately when the presenter switches sources', async () => {
     const send = vi.fn()
     const viewer = new GStreamerRoom({ send, rtp: vi.fn(), eligible: () => false, watching: () => true, stream: vi.fn(), rtc: {} })
