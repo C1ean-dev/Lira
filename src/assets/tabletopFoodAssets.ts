@@ -46,10 +46,10 @@ const alcoholicDrinks = [
 
 export function createTabletopFoodAssets(base = import.meta.env.BASE_URL): CustomAsset[] {
   const assetBase = base === '/' && typeof window !== 'undefined' && window.location?.protocol === 'file:' ? './' : base
-  return [...foods.map(food => [food, 'tabletop-foods.png'] as const),
-    ...additionalFoods.map(food => [food, 'tabletop-foods-2.png'] as const),
-    ...drinks.map(drink => [drink, 'tabletop-drinks.png'] as const),
-    ...alcoholicDrinks.map(drink => [drink, 'tabletop-drinks-alcoholic.png'] as const),
+  return [...foods.map(food => [food, 'tabletop-foods.webp'] as const),
+    ...additionalFoods.map(food => [food, 'tabletop-foods-2.webp'] as const),
+    ...drinks.map(drink => [drink, 'tabletop-drinks.webp'] as const),
+    ...alcoholicDrinks.map(drink => [drink, 'tabletop-drinks-alcoholic.webp'] as const),
   ].map(([[id, name, x, y, width, height, pixels, color], sheet]) => {
     const frame = spriteFrame(`${assetBase}assets/furniture/${sheet}`, x, y, width, height)
     const assetId = `lira_${sheet.startsWith('tabletop-drinks') ? 'drink' : 'food'}_${id}_v1`

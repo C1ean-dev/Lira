@@ -75,10 +75,11 @@ it('provides four distinct image crops inside transparent atlases for all 28 ite
     expect(new Set(frames).size).toBe(4)
     for (const frame of frames) {
       const crop = readSpriteFrame(frame)!
-      const png = readFileSync('public/' + crop.source.slice(2))
-      expect(png[25]).toBe(6)
-      expect(crop.x + crop.width).toBeLessThanOrEqual(png.readUInt32BE(16))
-      expect(crop.y + crop.height).toBeLessThanOrEqual(png.readUInt32BE(20))
+      const webp = readFileSync('public/' + crop.source.slice(2))
+      expect(webp.subarray(8, 12).toString()).toBe('WEBP')
+      expect(webp[20] & 0x10).toBe(0x10) // VP8X alpha flag
+      expect(crop.x + crop.width).toBeLessThanOrEqual(webp.readUIntLE(24, 3) + 1)
+      expect(crop.y + crop.height).toBeLessThanOrEqual(webp.readUIntLE(27, 3) + 1)
     }
   }
 })
@@ -97,7 +98,7 @@ it('updates the three corrected native artworks even when an older library saved
     const asset = createTabletopFoodAssets('./').find(asset => asset.id === id)!
     const frames = consumptionFrames({ ...asset, consumptionFrames: ['old-full','old-two','old-one','old-empty'] })!
     expect(frames).toHaveLength(4)
-    expect(frames.every(frame => readSpriteFrame(frame)?.source.endsWith('/consumption-corrections.png'))).toBe(true)
+    expect(frames.every(frame => readSpriteFrame(frame)?.source.endsWith('/consumption-corrections.webp'))).toBe(true)
     expect(frames.map(frame => readSpriteFrame(frame)!.x)).toEqual([0,362,724,1086])
   }
 })

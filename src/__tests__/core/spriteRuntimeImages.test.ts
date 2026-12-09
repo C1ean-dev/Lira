@@ -31,7 +31,7 @@ describe('Electron sprite test image coverage', () => {
   it('ignores unrelated strings and standalone built-in images', () => {
     expect(collectProjectImageUrls({
       name: 'Bed', frames: ['data:image/png;base64,AA==', 'blob:fixture'],
-      thumbnail: spriteFrame('./assets/furniture/romantic-bed.png', 0, 0, 32, 32),
+      thumbnail: spriteFrame('./assets/furniture/romantic-bed.webp', 0, 0, 32, 32),
       categories: [null, 1, false],
     }, readSpriteFrame)).toEqual([])
   })

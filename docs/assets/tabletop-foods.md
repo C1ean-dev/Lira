@@ -2,7 +2,7 @@
 
 Arte aprovada pelo usuário antes da integração, gerada com a ferramenta integrada
 `image_gen` e fundo transparente. O PNG aprovado foi copiado sem alterações para
-`public/assets/furniture/tabletop-foods.png`.
+`public/assets/furniture/tabletop-foods.webp`.
 
 Os oito recortes são definidos em `src/assets/tabletopFoodAssets.ts`, no formato
 nativo `lira-sprite:`. Cada decoração tem entre 18 e 26 pixels de largura, menos
@@ -16,14 +16,14 @@ Use case: stylized-concept. Asset type: ONE preview concept contact sheet for ta
 
 ## Segunda seleção
 
-Adicionados somente os seis recortes aprovados da prévia original: tacos, macarrão, lámen, panquecas, brigadeiros e pudim. Cachorro-quente e pastéis não são cadastrados nem oferecidos na biblioteca. A folha original transparente é preservada em `public/assets/furniture/tabletop-foods-2.png`, usando recortes nativos sem alterar as outras artes. As seis decorações mantêm largura de 22–24 pixels e não bloqueiam passagem.
+Adicionados somente os seis recortes aprovados da prévia original: tacos, macarrão, lámen, panquecas, brigadeiros e pudim. Cachorro-quente e pastéis não são cadastrados nem oferecidos na biblioteca. A folha original transparente é preservada em `public/assets/furniture/tabletop-foods-2.webp`, usando recortes nativos sem alterar as outras artes. As seis decorações mantêm largura de 22–24 pixels e não bloqueiam passagem.
 
 ## Bebidas aprovadas
 
-Seis recortes da prévia gerada por `image_gen` foram adicionados à categoria Bebidas: café, suco de laranja, água com gelo, refrigerante, milkshake de morango e açaí. Chá e limonada não são cadastrados. A folha transparente `public/assets/furniture/tabletop-drinks.png` é usada com recortes nativos; largura de 12–18 pixels, sem colisão e sobre as mesas.
+Seis recortes da prévia gerada por `image_gen` foram adicionados à categoria Bebidas: café, suco de laranja, água com gelo, refrigerante, milkshake de morango e açaí. Chá e limonada não são cadastrados. A folha transparente `public/assets/furniture/tabletop-drinks.webp` é usada com recortes nativos; largura de 12–18 pixels, sem colisão e sobre as mesas.
 
 ## Bebidas alcoólicas aprovadas
 
-Adicionadas as oito opções aprovadas: chope, vinho tinto, whisky, caipirinha, martíni, gin-tônica, espumante e cerveja em garrafa. Arte gerada pela ferramenta integrada `image_gen`, preservada sem alterações em `public/assets/furniture/tabletop-drinks-alcoholic.png`. Recortes nativos, categoria Bebidas, largura de 8–16 pixels e altura inferior a 22 pixels; sem colisão e renderizados sobre mesas.
+Adicionadas as oito opções aprovadas: chope, vinho tinto, whisky, caipirinha, martíni, gin-tônica, espumante e cerveja em garrafa. Arte gerada pela ferramenta integrada `image_gen`, preservada sem alterações em `public/assets/furniture/tabletop-drinks-alcoholic.webp`. Recortes nativos, categoria Bebidas, largura de 8–16 pixels e altura inferior a 22 pixels; sem colisão e renderizados sobre mesas.
 
 Prompt: folha de prévia transparente com oito bebidas alcoólicas isoladas em quatro colunas e duas linhas, sprites de RPG em pixel art vistos de cima em três quartos, contornos escuros e paleta restrita, sombras pequenas, sem marcas ou texto. Caneca de chope, vinho tinto, whisky com gelo, caipirinha, martíni com azeitona, gin-tônica, espumante e garrafa de cerveja. Objetos pequenos para decoração de mesas, ampliados na prévia para aprovação.

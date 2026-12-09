@@ -36,7 +36,7 @@ Para entregar 3D interativo sem sobrecarregar memória de GPU/WebGL nem inflar o
 | `src/components/chat/digibot/voxel/voxelRegistry.ts` | Registro que mapeia `species.imageSlug` para seu `VoxelRigController`. |
 | `src/components/chat/digibot/DigimonVoxelStage.tsx` | Palco WebGL `Three.js`, luzes de estúdio em 3 pontos, pedestal digital, giro automático 360°, arraste, `paused` e fallback sem WebGL. |
 | `src/components/chat/digibot/DigimonVoxelModal.tsx` | Modal ampliado (`createPortal`) onde o usuário gira o modelo livremente e pode pré-visualizar todas as ações. |
-| `src/services/bots/digimonCatalog.ts` | Catálogo das 148 espécies e `VOXEL_ARTWORK_BY_SLUG` para sprites `public/assets/digimon-voxel/*.png`. |
+| `src/services/bots/digimonCatalog.ts` | Catálogo das 148 espécies e `VOXEL_ARTWORK_BY_SLUG` para sprites `public/assets/digimon-voxel/*.webp`. |
 
 > **Regra importante de empacotamento (`productionPackage.test.ts`):** `three` e `@types/three` devem permanecer **exclusivamente** em `devDependencies` no `package.json` (Vite faz o bundle para `dist/`). Nunca mova pacotes para `dependencies`, pois o pacote de produção valida que apenas `electron-log` e `ws` estejam listados lá.
 
@@ -95,7 +95,7 @@ Para que todos os estágios caibam com conforto dentro da câmera padrão (inclu
 * **Limpeza de GPU (`dispose`):** toda geometria e todo material criado (incluindo materiais especiais de escudo, projétil e pool de partículas) devem ser explicitamente liberados em `dispose()`.
 
 ### 2.5 Padrão do Sprite Estático Complementar (`PNG`)
-Todo Digimon adicionado em 3D também deve possuir um sprite correspondente em `public/assets/digimon-voxel/<imageSlug>.png`:
+Todo Digimon adicionado em 3D também deve possuir um sprite correspondente em `public/assets/digimon-voxel/<imageSlug>.webp`:
 * Resolução **`512 × 512` PNG RGBA** com fundo **100% transparente**.
 * Sem plataforma, sem chão, sem sombra projetada no fundo e sem halo colorido nas bordas.
 * Centralizado com margem aproximada de **6%** em volta da silhueta, em ângulo **3/4 frontal** alinhado ao modelo 3D.
@@ -159,7 +159,7 @@ export interface VoxelRigDebugState {
 2. **Registrar no `voxelRegistry.ts`:**
    * Adicionar o `imageSlug` e a função de criação do rig em `VOXEL_RIG_BUILDERS`.
 3. **Adicionar o sprite estático complementar:**
-   * Salvar `public/assets/digimon-voxel/<imageSlug>.png` (`512×512` transparente).
+   * Salvar `public/assets/digimon-voxel/<imageSlug>.webp` (`512×512` transparente).
    * Mapear `<imageSlug>: '<arquivo>.png'` em `VOXEL_ARTWORK_BY_SLUG` dentro de `src/services/bots/digimonCatalog.ts`.
 4. **Adicionar cobertura de testes** em `src/__tests__/components/digimonVoxelStage.test.tsx` validando ao menos `idle`, `eat`, `train`, `attack`, `defend`, `special` e `dispose()`.
 5. **Inspeção visual em Chromium (WebGL):**
