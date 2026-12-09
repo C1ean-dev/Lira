@@ -280,7 +280,7 @@ const ChatDrawerInner: React.FC = () => {
   const [channelEditing, setChannelEditing] = useState<ChannelEditing>(null)
   const [channelError, setChannelError] = useState<string | null>(null)
   const [channelToDelete, setChannelToDelete] = useState<Channel | null>(null)
-  const [roomToJoin, setRoomToJoin] = useState<{ code: string; name?: string } | null>(null)
+  const [roomToJoin, setRoomToJoin] = useState<{ code: string; name?: string; friendId?: string } | null>(null)
 
   const [channelsWidth, setChannelsWidth] = useState<number>(() => {
     try {
@@ -491,7 +491,7 @@ const ChatDrawerInner: React.FC = () => {
         if (person.contactId) sendRoomInvite({ id: person.contactId, name: person.name })
         break
       case 'join':
-        if (person.room) setRoomToJoin(person.room)
+        if (person.room) setRoomToJoin({ ...person.room, friendId: person.contactId ?? person.friendKey })
         break
       case 'add-friend':
         if (person.contactId) {
@@ -1200,7 +1200,7 @@ const ChatDrawerInner: React.FC = () => {
                         state={getRoomInviteState({ invite, isMine: !!isMine, currentRoomId: roomId, inviterPresence })}
                         senderName={msg.senderName}
                         recipientName={msg.recipientName}
-                        onJoin={() => setRoomToJoin({ code: invite.connectionInvite ?? invite.roomCode, name: invite.roomName })}
+                        onJoin={() => setRoomToJoin({ code: invite.connectionInvite ?? invite.roomCode, name: invite.roomName, friendId: msg.senderId })}
                       />
                     </div>
                   )
@@ -1755,7 +1755,7 @@ const ChatDrawerInner: React.FC = () => {
         variant="primary"
         icon="logout"
         onConfirm={() => {
-          if (roomToJoin) useRoomJoinStore.getState().requestJoin(roomToJoin.code)
+          if (roomToJoin) useRoomJoinStore.getState().requestJoin(roomToJoin.code, roomToJoin.friendId)
           setRoomToJoin(null)
         }}
         onCancel={() => setRoomToJoin(null)}

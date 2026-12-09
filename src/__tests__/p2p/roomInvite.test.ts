@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildRoomInviteMessage, getRoomInviteState, readRoomInvite } from '../../utils/roomInvite'
+import { encodeAllInvite } from '../../p2p/directInvite'
 
 const ME = 'u-aaaaaaaaaaaaaaaaaaaa'
 const BOB = 'u-bbbbbbbbbbbbbbbbbbbb'
@@ -110,5 +111,13 @@ describe('getRoomInviteState', () => {
 
   it('stays "open" when nothing is known about the person who invited', () => {
     expect(getRoomInviteState({ invite, isMine: false, currentRoomId: null, inviterPresence: null })).toBe('open')
+  })
+
+  it('keeps an authenticated room invitation usable after its sender leaves', () => {
+    const hostKeyFp = 'a'.repeat(64)
+    const connectionInvite = encodeAllInvite({ version: 1, room: invite.roomCode, signaling: 'render', hostKeyFp })
+    const authenticatedInvite = { ...invite, hostKeyFp, connectionInvite }
+    const inviterPresence = { isOnline: true, inRoom: true, roomCode: 'OTHER' }
+    expect(getRoomInviteState({ invite: authenticatedInvite, isMine: false, currentRoomId: null, inviterPresence })).toBe('open')
   })
 })

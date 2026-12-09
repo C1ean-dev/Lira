@@ -437,7 +437,7 @@ export const friendPacketSchema = z.discriminatedUnion('t', [
   z.object({
     t: z.literal('e2ee'),
     payload: z.object({
-      kind: z.enum(['dm', 'receipt']),
+      kind: z.enum(['dm', 'receipt', 'room-entry']),
       envelope: directCipherEnvelopeSchema,
     }),
   }),

@@ -21,12 +21,14 @@ import { PeerSecurityIconButton } from '../security/PeerSecurityIconButton'
 interface Props {
   friend: FriendProfile
   onClose: () => void
-  onJoinRoom?: (code: string) => void
+  onJoinRoom?: (code: string, friendId: string) => void
+  joinError?: string | null
+  joining?: boolean
 }
 
 const QUICK_EMOJIS = ['👋', '👍', '❤️', '😂', '🚀', '🎉']
 
-export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom }) => {
+export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom, joinError, joining }) => {
   const { localPlayer, friends, friendProfiles } = useGameStore()
   const {
     messages,
@@ -225,7 +227,8 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom })
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() => onJoinRoom(presence.roomCode!)}
+                onClick={() => onJoinRoom(presence.roomCode!, friendUserId ?? friend.id)}
+                disabled={joining}
                 title="Entrar no mesmo espaço de trabalho"
               >
                 <span>Entrar na Sala</span>
@@ -245,6 +248,7 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom })
           </div>
         </div>
 
+        {joinError && <p role="alert" className="px-4 py-2 text-sm text-lira-error">{joinError}</p>}
         <div ref={pagination.messagesRef} onScroll={pagination.onScroll} onWheel={pagination.onWheel} onTouchStart={pagination.onTouchStart} onTouchMove={pagination.onTouchMove} className="flex-1 min-h-0 overflow-y-auto p-4 bg-lira-panel">
           <div ref={pagination.contentRef} className="space-y-3">
           {chatMessages.length === 0 ? (
@@ -360,7 +364,8 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom })
                       })}
                       senderName={msg.senderName}
                       recipientName={friend.name}
-                      onJoin={() => onJoinRoom?.(invite.connectionInvite ?? invite.roomCode)}
+                      joining={joining}
+                      onJoin={() => onJoinRoom?.(invite.connectionInvite ?? invite.roomCode, friendUserId ?? friend.id)}
                     />
                     <div className="flex items-center gap-1 text-[10px] font-mono text-lira-muted px-1">
                       <span>{formatTime(msg.timestamp)}</span>

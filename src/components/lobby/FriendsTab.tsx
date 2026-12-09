@@ -28,10 +28,12 @@ import { Button, Input, Badge, Card } from '../ui'
 
 interface Props {
   onOpenChat: (friend: FriendProfile) => void
-  onJoinRoom: (code: string) => void
+  onJoinRoom: (code: string, friendId: string) => void
+  error?: string | null
+  joining?: boolean
 }
 
-export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom }) => {
+export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom, error, joining }) => {
   const { friends, friendProfiles, addFriend, removeFriend, localPlayer } = useGameStore()
   const {
     channels,
@@ -180,6 +182,7 @@ export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom }) => {
 
   return (
     <div className="flex-1 overflow-y-auto p-5 space-y-4 font-mono text-lira-ink bg-lira-panel">
+      {error && <p role="alert" className="text-sm text-lira-error">{error}</p>}
       <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
         <div className="relative flex-1">
           <Search className="w-3.5 h-3.5 text-lira-muted absolute left-3 top-1/2 -translate-y-1/2" />
@@ -506,7 +509,8 @@ export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom }) => {
                             type="button"
                             variant="secondary"
                             size="sm"
-                            onClick={() => onJoinRoom(friend.roomCode!)}
+                            onClick={() => onJoinRoom(friend.roomCode!, friend.id)}
+                            disabled={joining}
                             title={`Entrar na sala "${friend.roomName || ''}"`}
                           >
                             <span>Entrar</span>

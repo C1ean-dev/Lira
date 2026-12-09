@@ -7,8 +7,12 @@ import { useGameStore, getLocalUserId } from '../store/useGameStore'
 import { useChatStore, getLocalDmChannelId } from '../store/useChatStore'
 import { PublicRoomsService } from './publicRoomsService'
 import { FriendsNetwork } from '../p2p/FriendsNetwork'
+import { PeerManager } from '../p2p/PeerManager'
+import { decodeAllInvite } from '../p2p/directInvite'
 import { isUserId, getPlayerUserId, getFriendUserId, findFriendKey } from '../utils/userId'
 import { readRoomInvite } from '../utils/roomInvite'
+import { sanitizeRoomCode } from '../utils/roomCode'
+import { generateUUID } from '../utils/uuid'
 import { E2EESessionManager, type E2EEHandshakePayload } from '../crypto/sessionManager'
 import { getConnectionDtlsBinding } from '../crypto/dtlsBinding'
 import { PairwiseRatchetManager, type DirectCipherEnvelope } from '../crypto/ratchet'
@@ -63,6 +67,24 @@ const STALE_PRESENCE_THRESHOLD_MS = 8000
 const UNDELIVERED_RETRY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 const PENDING_REQUEST_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
 const RECEIPT_DEDUPE_WINDOW_MS = 500
+const FRIEND_ROOM_ENTRY_TIMEOUT_MS = 6000
+
+const ROOM_ENTRY_ERRORS = {
+  'not-friends': 'A entrada automática exige que vocês estejam na lista de amigos um do outro.',
+  'room-changed': 'Seu amigo saiu desta sala. Confira em qual sala ele está agora.',
+  'route-unavailable': 'A sala do seu amigo está sem uma rota online para entrada automática. Peça um convite completo.',
+} as const
+
+type RoomEntryPacket =
+  | { type: 'request'; requestId: string; roomCode: string }
+  | { type: 'response'; requestId: string; invite: string }
+  | { type: 'response'; requestId: string; error: keyof typeof ROOM_ENTRY_ERRORS }
+
+interface PendingRoomEntry {
+  requestId: string
+  roomCode: string
+  finish: (result: string | Error) => void
+}
 
 const linkText = (value: unknown, maxLength: number): string | undefined =>
   typeof value === 'string' ? value.slice(0, maxLength) : undefined
@@ -101,6 +123,7 @@ export class FriendsPresenceService {
   private pairwiseRatchets = new PairwiseRatchetManager()
   private e2eeInboundQueues = new Map<string, Promise<unknown>>()
   private authenticatedFriends: Set<string> = new Set()
+  private pendingRoomEntries = new Map<string, PendingRoomEntry>()
 
   private constructor() {
     this.initLocalStorageCache()
@@ -270,6 +293,7 @@ export class FriendsPresenceService {
   }
 
   private handleLinkClose(userId: string) {
+    this.pendingRoomEntries.get(userId)?.finish(new Error('A conexão com seu amigo foi encerrada antes de entrar na sala.'))
     this.linkPresence.delete(userId)
     this.presenceSharedWith.delete(userId)
     this.authenticatedFriends.delete(userId)
@@ -429,7 +453,7 @@ export class FriendsPresenceService {
 
   private async handleEncryptedLinkPacket(
     userId: string,
-    payload: { kind: 'dm' | 'receipt'; envelope: DirectCipherEnvelope }
+    payload: { kind: 'dm' | 'receipt' | 'room-entry'; envelope: DirectCipherEnvelope }
   ) {
     if (!this.authenticatedFriends.has(userId) || !this.pairwiseRatchets.hasSession(userId)) {
       return
@@ -467,6 +491,8 @@ export class FriendsPresenceService {
         if (receipt && typeof receipt === 'object' && receipt.status) {
           this.applyStatusReceipt({ ...receipt, senderId: userId, senderName: undefined })
         }
+      } else if (payload.kind === 'room-entry') {
+        await this.handleRoomEntryPacket(userId, decoded)
       }
     } catch {
       useSecurityStore.getState().recordAlert({
@@ -475,6 +501,86 @@ export class FriendsPresenceService {
         message: `Falha ao verificar/descriptografar pacote E2EE de ${userId}.`,
       })
     }
+  }
+
+  public async requestRoomInvite(friendId: string, roomCode: string): Promise<string> {
+    const userId = this.resolveUserId(friendId)
+    if (!userId || !this.isFriendUser(userId)) throw new Error(ROOM_ENTRY_ERRORS['not-friends'])
+    if (!this.network?.isLinked(userId)) throw new Error('Seu amigo está desconectado. Confira se ele ainda está online.')
+    if (!this.authenticatedFriends.has(userId) || !this.pairwiseRatchets.hasSession(userId)) {
+      throw new Error('Ainda não há uma conexão autenticada com seu amigo. Tente novamente em instantes.')
+    }
+    if (this.pendingRoomEntries.has(userId)) throw new Error('Já existe uma tentativa de entrada na sala deste amigo.')
+
+    const requestId = generateUUID()
+    const room = sanitizeRoomCode(roomCode)
+    return new Promise((resolve, reject) => {
+      const finish = (result: string | Error) => {
+        if (this.pendingRoomEntries.get(userId)?.requestId !== requestId) return
+        clearTimeout(timeout)
+        this.pendingRoomEntries.delete(userId)
+        if (typeof result === 'string') resolve(result)
+        else reject(result)
+      }
+      const timeout = setTimeout(() => finish(new Error(
+        'Seu amigo não respondeu ao pedido para entrar. Tente novamente ou peça a ele um convite.',
+      )), FRIEND_ROOM_ENTRY_TIMEOUT_MS)
+      this.pendingRoomEntries.set(userId, { requestId, roomCode: room, finish })
+      const sendFailed = () => finish(new Error('Não foi possível enviar o pedido para entrar na sala do seu amigo.'))
+      void this.sendRoomEntryPacket(userId, { type: 'request', requestId, roomCode: room }).then(sent => {
+        if (!sent) sendFailed()
+      }, sendFailed)
+    })
+  }
+
+  private async sendRoomEntryPacket(userId: string, packet: RoomEntryPacket): Promise<boolean> {
+    const network = this.network
+    if (!network || !this.authenticatedFriends.has(userId)) return false
+    const envelope = await this.pairwiseRatchets.encryptJson(userId, getLocalUserId(), userId, packet)
+    return network.send(userId, { t: 'e2ee', payload: { kind: 'room-entry', envelope } })
+  }
+
+  private async handleRoomEntryPacket(userId: string, raw: unknown): Promise<void> {
+    if (!raw || typeof raw !== 'object') return
+    const packet = raw as { type?: unknown; requestId?: unknown; roomCode?: unknown; invite?: unknown; error?: unknown }
+    const { requestId } = packet
+    if (typeof requestId !== 'string' || !/^[\w-]{1,64}$/.test(requestId)) return
+
+    if (packet.type === 'request') {
+      const roomId = useGameStore.getState().roomId
+      if (!this.isFriendUser(userId)) {
+        await this.sendRoomEntryPacket(userId, { type: 'response', requestId, error: 'not-friends' })
+      } else if (!roomId || packet.roomCode !== sanitizeRoomCode(roomId)) {
+        await this.sendRoomEntryPacket(userId, { type: 'response', requestId, error: 'room-changed' })
+      } else {
+        const invite = PeerManager.getInstance().getOnlineRoomInvite()
+        await this.sendRoomEntryPacket(userId, invite
+          ? { type: 'response', requestId, invite }
+          : { type: 'response', requestId, error: 'route-unavailable' })
+      }
+      return
+    }
+
+    const pending = this.pendingRoomEntries.get(userId)
+    if (packet.type !== 'response' || pending?.requestId !== requestId) return
+    if (!this.isFriendUser(userId)) {
+      pending.finish(new Error(ROOM_ENTRY_ERRORS['not-friends']))
+      return
+    }
+    if (typeof packet.error === 'string' && Object.prototype.hasOwnProperty.call(ROOM_ENTRY_ERRORS, packet.error)) {
+      pending.finish(new Error(ROOM_ENTRY_ERRORS[packet.error as keyof typeof ROOM_ENTRY_ERRORS]))
+      return
+    }
+    try {
+      if (typeof packet.invite === 'string' && packet.invite.length <= 2048) {
+        const invite = decodeAllInvite(packet.invite)
+        if (invite.room === pending.roomCode && invite.signaling && invite.hostKeyFp && !invite.ipv6 && !invite.direct) {
+          pending.finish(packet.invite)
+          return
+        }
+      }
+    } catch { /* The remote invitation is malformed or expired. */ }
+    pending.finish(new Error('Seu amigo respondeu com um convite inválido para esta sala.'))
   }
 
   private handleLinkPresence(userId: string, raw: any) {
@@ -1258,6 +1364,9 @@ export class FriendsPresenceService {
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer)
     if (this.pruneTimer) clearInterval(this.pruneTimer)
     if (this.messagePollTimer) clearInterval(this.messagePollTimer)
+    for (const pending of this.pendingRoomEntries.values()) {
+      pending.finish(new Error('A conexão de amigos foi encerrada. Tente novamente.'))
+    }
     this.authenticatedFriends.clear()
     this.e2eeSessions.clear()
     this.pairwiseRatchets.clear()
