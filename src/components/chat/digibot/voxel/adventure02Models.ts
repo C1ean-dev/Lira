@@ -154,64 +154,215 @@ export function createWormmonVoxelRig() {
 }
 
 export function createStingmonVoxelRig() {
-  const size = 0.08
-  const emerald = '#429F60'
-  const armor = '#72C971'
-  const dark = '#28313E'
-  const shade = '#336253'
-  const red = '#C44258'
-  const gray = '#A7B2C1'
-  const torso = ellipsoid(new VoxelGrid(), [0, 5.4, -0.1], [4.05, 4.35, 2.7], emerald)
-    .box(-1, 0, -1, 1, 4, 1, dark).box(-2, 2, 1, 2, 3, 2, shade)
-  const head = ellipsoid(new VoxelGrid(), [0, 2, 0], [3.65, 4, 3.45], emerald)
-  ellipsoid(head, [0, 0.9, 1.95], [2.7, 2.75, 2.4], dark)
-  head.box(-1, -1, 2, 1, 0, 3, shade).set(0, 1, 4, '#B3B9B1')
+  // Grade fina (voxel 0,04, propScale 2): inseto humanoide da referência
+  // composta — corpo verde-escuro, armadura preta (ombreiras com rebites
+  // prateados, manoplas enormes, coxas e pés), antenas longas em fita
+  // verde com listras vermelhas, franja vermelha sob o capacete, olhos
+  // vermelhos ovais, garras prateadas e asas translúcidas longas caindo
+  // pelas costas (não o bloco verde-claro com ferrões rosas de antes).
+  const size = 0.04
+  const green = '#1E6B3C'
+  const greenLight = '#2E8B4F'
+  const greenDark = '#144A2A'
+  const black = '#23262B'
+  const armorGray = '#3A3F47'
+  const silver = '#C9D2DC'
+  const silverDark = '#8E9AA8'
+  const red = '#C0272D'
+  const eyeRed = '#E5322D'
+  const wingPale = '#CFE8F2'
+  const wingEdge = '#9FC6DC'
+
+  // Torso esguio verde-escuro: peitorais, abdômen segmentado, cintura
+  // estreita e pelve preta.
+  const torso = new VoxelGrid()
+  ellipsoid(torso, [0, 11, 0], [7.2, 7.5, 4.8], green)
+  ellipsoid(torso, [0, 13.5, 1.5], [6.4, 5, 4], greenLight)
   for (const side of [-1, 1]) {
-    voxelLine(head, [side * 2, 3, 0.4], [side * 4.35, 7.4, -1.45], armor, 1)
-    voxelLine(head, [side * 4.35, 7.4, -1.45], [side * 5.4, 8.3, -2.8], shade)
-    head.box(side, 1, 3, side * 2, 2, 4, red).set(side * 2, 2, 4, '#FF8790')
-    voxelLine(torso, [side, 7.6, 2.5], [side * 3, 6, 2.2], armor, 1)
-    torso.set(side, 5, 2, gray).set(side * 2, 4, 2, dark)
+    ellipsoid(torso, [side * 3.4, 13, 3.6], [3.2, 3.4, 2], greenLight)
+    voxelLine(torso, [side * 6.8, 15, 2], [side * 4.5, 8, 3.4], greenDark, 1.1)
+    // Ombreira preta arredondada com rebites prateados.
+    ellipsoid(torso, [side * 7.6, 16.5, 0], [3.6, 3.8, 3.8], black)
+    ellipsoid(torso, [side * 7.6, 17.8, 0.8], [3, 2.6, 3.2], armorGray)
+    torso.set(side * 9, 18, 3, silver).set(side * 10, 15.5, 2.5, silver)
+      .set(side * 8.5, 14.5, 3.5, silverDark)
   }
-  const arm = (side: number) => ellipsoid(new VoxelGrid(), [side * 0.4, -1.8, 0], [1.95, 3.25, 1.7], emerald)
-    .box(-1, -4, -1, 1, -3, 1, dark)
-    .box(side, -7, 0, side * 2, -4, 2, armor).box(-1, -7, 0, 1, -6, 1, dark)
-  const stinger = voxelLine(new VoxelGrid(), [0, 0, 0], [0, -2, 4], red, 1.24)
-  voxelLine(stinger, [0, -2, 4], [0, -3, 7.4], '#EE708A')
-  const leg = () => ellipsoid(new VoxelGrid(), [0, -2.6, 0], [1.75, 3.5, 1.6], dark)
-    .box(-1, -8, -1, 1, -5, 1, shade).box(-1, -7, 1, 1, -5, 2, emerald)
-    .set(0, -8, 3, armor)
-  const bugWing = (side: number) => sweptWing(side, 10, 7, 5, '#BACDD5', '#A4BEC8', '#E5F5EF', 'membrane')
+  ellipsoid(torso, [0, 4.5, 0.5], [4.6, 5, 3.6], green)
+  for (const y of [6.5, 4, 1.5]) {
+    ellipsoid(torso, [0, y, 2.6], [3.4, 1.1, 1.6], greenLight)
+  }
+  ellipsoid(torso, [0, -1.5, 0], [5.6, 3.6, 4], black)
+  ellipsoid(torso, [0, -3, 1], [4.2, 2.4, 3], armorGray)
+
+  // Cabeça: capacete verde pontudo, máscara afunilada, olhos vermelhos
+  // ovais, franja vermelha nas laterais e antenas em fita listrada.
+  const head = new VoxelGrid()
+  ellipsoid(head, [0, 3, 0], [5.6, 6.2, 5.2], green)
+  ellipsoid(head, [0, 5.5, 0.8], [4.9, 4.2, 4.4], greenLight)
+  ellipsoid(head, [0, -1.5, 2.2], [4.2, 4.2, 3.6], green)
+  voxelLine(head, [0, -3.5, 4.2], [0, -6.5, 3.2], greenDark, 1.5)
+  voxelLine(head, [0, 8.5, 2.5], [0, 5, 5], greenDark, 1.2)
+  // Olhos vermelhos ovais inclinados, com brilho.
+  const eyeMap: Array<Array<string | null>> = [
+    [null, '#7A1216', '#7A1216', null],
+    ['#7A1216', eyeRed, '#FF7A5C', '#7A1216'],
+    [eyeRed, eyeRed, '#FFFFFF', eyeRed],
+    [null, eyeRed, '#B31B22', null],
+    [null, null, '#7A1216', null],
+  ]
+  for (const side of [-1, 1]) {
+    eyeMap.forEach((row, r) => {
+      row.forEach((color, c) => {
+        if (!color) return
+        const x = side * 3 + (c - 1.5) * side
+        const y = 5.2 - r
+        const z = 5.6 - Math.abs(c - 1.5) * 0.55 - Math.abs(r - 2) * 0.3
+        head.set(x, y, z, color)
+      })
+    })
+    // Franja vermelha espetada sob o capacete, nas laterais/nuca.
+    for (let i = 0; i < 5; i++) {
+      voxelLine(head, [side * (4.8 + i * 0.35), 1.2 - i * 0.4, 0.8 - i * 1.1],
+        [side * (6 + i * 0.3), -4 - (i % 2), -0.2 - i * 1.1], red, 0.95)
+    }
+    // Antena longa em fita: sobe em arco, abre para fora e cai com a
+    // ponta fina; listras vermelhas alternadas ao longo dela.
+    const antenna: Array<[number, number, number]> = [
+      [side * 2.5, 8.5, -0.5], [side * 6, 13.5, -1.5], [side * 11, 15.5, -2.5],
+      [side * 16, 13, -3.5], [side * 20, 8.5, -4], [side * 22.5, 4, -4.5],
+    ]
+    for (let i = 0; i < antenna.length - 1; i++) {
+      voxelLine(head, antenna[i], antenna[i + 1], i % 2 ? red : green, 1.05 - i * 0.13)
+    }
+  }
+
+  // Braço: parte superior verde fina e manopla preta enorme com
+  // espinhos e três garras prateadas longas (o ferrão do Spiking Finish
+  // sai da manopla).
+  const arm = (side: number) => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [0, -3, 0], [2.6, 4.5, 2.6], green)
+    ellipsoid(grid, [side * 0.8, -9.5, 0.5], [4.3, 7.5, 4.3], black)
+    ellipsoid(grid, [side * 0.8, -7, 2], [3.6, 5.5, 3], armorGray)
+    for (const [x, y, z] of [[3.8, -6, 0], [4.2, -10, -1], [3.4, -13.5, 1]] as const) {
+      voxelLine(grid, [side * x, y, z], [side * (x + 2.2), y + 1.6, z - 0.5], silverDark, 0.8)
+    }
+    return grid
+  }
+  // Garra densa: lâmina curva segmentada (bezier), base grossa
+  // afunilando até a ponta, gradiente prateado do escuro ao claro,
+  // anéis de segmentação e crista de brilho ao longo do dorso.
+  const clawBlade = (
+    grid: VoxelGrid,
+    p0: [number, number, number],
+    p1: [number, number, number],
+    p2: [number, number, number],
+    r0: number,
+  ) => {
+    const shades = ['#525D69', '#66727F', '#7E8B99', silverDark, '#A9B6C3', silver, '#DFE8F0']
+    const ridge: Array<[number, number, number]> = []
+    const steps = 16
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const u = 1 - t
+      const pos: [number, number, number] = [
+        u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0],
+        u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1],
+        u * u * p0[2] + 2 * u * t * p1[2] + t * t * p2[2],
+      ]
+      const r = 0.34 + (r0 - 0.34) * Math.pow(u, 0.85)
+      const band = i > 0 && i < steps && i % 4 === 0
+      const shade = band ? '#5E6A77' : shades[Math.min(shades.length - 1, Math.floor(t * shades.length))]
+      ellipsoid(grid, pos, [r * 1.08, r * 1.12, r * 1.02], shade)
+      ridge.push([pos[0], pos[1] + r * 0.52, pos[2] + r * 0.58])
+    }
+    for (let i = 0; i < ridge.length - 1; i++) {
+      const t = i / (ridge.length - 1)
+      voxelLine(grid, ridge[i], ridge[i + 1], '#E8EEF4', 0.26 * (1 - t) + 0.1)
+    }
+  }
+  const claws = (side: number) => {
+    const grid = new VoxelGrid()
+    for (const dx of [-2.6, 0, 2.6]) {
+      // Articulação preta na base, embutindo a garra na manopla.
+      ellipsoid(grid, [dx, 0.4, 1.2], [1.9, 2.1, 1.9], black)
+      ellipsoid(grid, [dx, -0.6, 2], [1.55, 1.7, 1.55], armorGray)
+      clawBlade(grid, [dx, -0.8, 2.2], [dx * 1.02, -6.2, 5], [dx * 1.5, -11.2, 3.4], 2.05)
+    }
+    return grid
+  }
+
+  // Perna: coxa preta enorme de armadura, canela verde com fendas
+  // pretas e pé preto com duas garras prateadas gigantes.
+  const leg = () => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [0, -4.5, 0.5], [4.6, 6.5, 4.6], black)
+    ellipsoid(grid, [0, -3, 2.4], [3.8, 5, 3], armorGray)
+    ellipsoid(grid, [0, -13.5, 0], [2.9, 5.8, 2.9], green)
+    for (const y of [-11, -13.5, -16]) grid.box(-1, y, 2.4, 1, y + 0.6, 3, greenDark)
+    ellipsoid(grid, [0, -19.3, 1.5], [3.8, 2.6, 4.2], black)
+    for (const dx of [-2.2, 2.2]) {
+      ellipsoid(grid, [dx, -20, 4.2], [2, 1.9, 2], black)
+      clawBlade(grid, [dx, -20.1, 4.8], [dx * 1.14, -20.5, 9.8], [dx * 1.22, -21.5, 13], 1.85)
+    }
+    voxelLine(grid, [3.4, -18.3, 1], [5.4, -16.7, 0.5], silverDark, 0.8)
+    voxelLine(grid, [-3.4, -18.3, 1], [-5.4, -16.7, 0.5], silverDark, 0.8)
+    return grid
+  }
+
+  // Asas de inseto: dois pares de lâminas translúcidas longas e
+  // pontudas caindo pelas costas, com nervura na borda.
+  const bugWing = (side: number) => {
+    const grid = new VoxelGrid()
+    const blade = (len: number, spread: number, drop: number, z0: number) => {
+      for (let i = 0; i <= len; i++) {
+        const t = i / len
+        const x = side * (1 + spread * t)
+        const y = 2 - drop * t
+        const z = z0 - 5 * t
+        const chord = Math.max(0.4, 3.2 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.95)))
+        const norm = Math.hypot(spread, drop)
+        for (let w = -chord; w <= chord; w += 1) {
+          grid.set(x + side * (drop / norm) * w, y + (spread / norm) * w, z,
+            Math.abs(w) > chord - 1 ? wingEdge : wingPale)
+        }
+      }
+    }
+    blade(26, 20, 30, -1)
+    blade(20, 15, 24, -3.5)
+    return grid
+  }
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 8.5, 0], torso)
-      const h = add(t, [0, 8.8, 0.3], head)
-      const left = add(t, [3.2, 7.6, 0.2], arm(1))
-      const right = add(t, [-3.2, 7.6, 0.2], arm(-1))
-      named(add(left, [1.7, -4.65, 1.6], stinger), 'spiking-finish')
-      add(right, [-1.7, -4.65, 1.6], stinger)
-      const jaw = add(h, [0, 0.3, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, dark))
+      const t = add(body, [0, 22, 0], torso)
+      const h = add(t, [0, 18.5, 0.5], head)
+      const left = add(t, [8.4, 15.5, 0.2], arm(1))
+      const right = add(t, [-8.4, 15.5, 0.2], arm(-1))
+      named(add(left, [0.8, -16.5, 0.5], claws(1)), 'spiking-finish')
+      add(right, [-0.8, -16.5, 0.5], claws(-1))
+      const jaw = add(h, [0, -4.5, 2.5], new VoxelGrid().box(-2, 0, 0, 2, 1, 3, green))
       return {
         torso: t,
         head: h,
         jaw,
         arms: [left, right],
-        legs: [add(body, [2.1, 8.5, 0], leg()), add(body, [-2.1, 8.5, 0], leg())],
-        wings: [add(t, [2.2, 7.0, -2.5], bugWing(1)), add(t, [-2.2, 7.0, -2.5], bugWing(-1))],
+        legs: [add(body, [4.4, 22, 0], leg()), add(body, [-4.4, 22, 0], leg())],
+        wings: [add(t, [2.5, 15, -3.5], bugWing(1)), add(t, [-2.5, 15, -3.5], bugWing(-1))],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 7.8],
-      chest: [0, 13.0, 9.4],
-      grip: [0, 4.0, 8.6],
+      propScale: 2,
+      mouth: [0, 1, 15.5],
+      chest: [0, 26, 18.8],
+      grip: [0, 8, 17.2],
       special: createVoxelBipedProjectile({
-        grid: voxelLine(new VoxelGrid(), [0, 0, -3], [0, 0, 6], '#F17589', 1),
+        grid: voxelLine(new VoxelGrid(), [0, 0, -3], [0, 0, 7], silver, 1.1),
         size,
         colors: ['#FFFFFF', '#F7A1A8', red],
         joint: 'hand',
-        origins: [[0, -0.4, 0.48]],
+        origins: [[0, -0.8, 0.96]],
         range: 0.96,
         spin: 2,
       }),
