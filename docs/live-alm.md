@@ -57,12 +57,14 @@ Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
   espaço para a base. Um descarte suprime aquela camada e suas dependentes
   até enviar um IDR completo com sucesso, sem bloquear áudio ou outros filhos.
   Pedidos de recuperação são agrupados com intervalo mínimo de 500 ms.
-- Um IDR maior que o orçamento normal pode entrar sozinho, com até 8 KiB já
-  na fila. A rajada tem teto de 512 KiB de vídeo, com mais 8 KiB reservados
-  para áudio. O teto independe da vazão recente, que pode estar baixa em uma tela estática.
+- Um IDR maior que o orçamento normal pode entrar se houver até 8 KiB na fila
+  e se a ocupação após o envio ficar em até 512 KiB. Isso preserva 8 KiB para
+  áudio. O teto independe da vazão recente, que pode estar baixa em uma tela estática.
   Durante essa rajada, novos quadros de vídeo só entram quando cabem no
   orçamento normal. Esses valores não garantem entrega imediata do áudio,
-  que compartilha o transporte, nem um prazo total de reprodução.
+  que compartilha o transporte, nem um prazo total de reprodução. Em um enlace
+  lento, o prazo de remontagem pode vencer durante a rajada. Se o vídeo parar
+  de ser exibido, o espectador volta à rota direta.
 - Após um IDR acima do teto, a aresta pede outro IDR sem enviar fragmentos
   daquele quadro. Se três IDRs excederem o teto sem um envio bem-sucedido entre eles,
   o apresentador restaura RTP somente para o espectador afetado e reanexa seus
@@ -80,6 +82,9 @@ Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
   GStreamer, três segundos sem exibir vídeo disparam a recuperação. A abertura
   da sessão direta e a chegada do primeiro quadro ainda dependem da rede.
   A renovação da intenção de assistir permite uma nova tentativa posterior.
+- Quando a live tem áudio ALM, três segundos sem agendar áudio após o início da
+  reprodução disparam a volta para a rota direta na próxima verificação, que
+  roda a cada dois segundos. Blocos silenciosos agendados contam como áudio ativo.
 - Se a cópia dos quadros H.264 para o ALM falhar, a prévia continua recebendo os
   quadros originais e o apresentador volta à entrega direta.
 - O vídeo RTP duplicado e o áudio original da Live só são substituídos após a

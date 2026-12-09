@@ -73,6 +73,20 @@ describe('ALM live send queue', () => {
     expect(queue.send(audio(), packets(10_000), channel(360_000), 8_000_000)).toBe('blocked')
   })
 
+  it('preserves the full audio reserve with a maximum-sized recovery keyframe', () => {
+    const queue = new AlmSendQueue(vi.fn()), output = channel(8 * 1024)
+    output.send.mockImplementation(packet => { output.bufferedAmount += packet.byteLength })
+    const keyframe = packets(512 * 1024)
+    expect(queue.send(video(0, true), keyframe, output, 8_000_000)).toBe('blocked')
+    expect(output.send).not.toHaveBeenCalled()
+
+    output.bufferedAmount = 0
+    expect(queue.send(video(0, true), keyframe, output, 8_000_000)).toBe('sent')
+    expect(queue.send(audio(), packets(500), output, 8_000_000)).toBe('sent')
+    expect(queue.send(audio(), packets(8 * 1024 - 500), output, 8_000_000)).toBe('sent')
+    expect(queue.send(audio(), packets(1), output, 8_000_000)).toBe('blocked')
+  })
+
   it('retains a hard byte bound even for oversized recovery frames and fast links', () => {
     const queue = new AlmSendQueue(vi.fn()), output = channel()
     expect(queue.send(video(0, true), packets(2 * 1024 * 1024), output, 100_000_000)).toBe('blocked')

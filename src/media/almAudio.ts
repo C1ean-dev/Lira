@@ -84,7 +84,10 @@ export class AlmAudioSink implements AlmAudioOutput {
   private pending = new Set<AudioBufferSourceNode>()
   private offReset: () => void
   private closed = false
-  played = false
+  private lastScheduled?: number
+
+  get lastScheduledAt(): number | undefined { return this.lastScheduled }
+  get played(): boolean { return this.lastScheduled !== undefined }
 
   constructor(config: AudioDecoderConfig, private clock: AlmPlayoutClock, private ready: () => void, failed: (error: unknown) => void) {
     this.context = new AudioContext({ sampleRate: config.sampleRate, latencyHint: 'interactive' })
@@ -120,7 +123,11 @@ export class AlmAudioSink implements AlmAudioOutput {
             : this.context.currentTime + (target - performance.now()) / 1000 - (this.context.baseLatency || 0) - (this.context.outputLatency || 0)
           source.start(Math.max(this.context.currentTime, when))
           clock.audio(audio.timestamp, target, audio.duration / 1000)
-          if (!this.played && this.context.state === 'running') { this.played = true; this.ready() }
+          if (this.context.state === 'running') {
+            const first = !this.played
+            this.lastScheduled = Date.now()
+            if (first) this.ready()
+          }
         } finally { audio.close() }
       }, error: failed,
     })

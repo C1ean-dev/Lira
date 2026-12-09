@@ -111,6 +111,8 @@ export interface AlmLiveDeps {
 
 const ALM_E2EE_FRAME_MAGIC = 0x41
 const NATIVE_VIDEO_STALL_MS = 3000
+const AUDIO_START_TIMEOUT_MS = 12_000
+const AUDIO_STALL_MS = 3_000
 // Version 3 separates the audio and video nonce spaces. Mixed versions keep RTP.
 export const ALM_CONTROL_VERSION = 3
 
@@ -841,8 +843,14 @@ export class AlmLive {
           this.send(session.root, session, { kind: 'leave' }); this.dispose(session); continue
         }
         if (now - session.lastRenew >= 10_000) { this.send(session.root, session, { kind: 'ready' }); session.lastRenew = now }
-        if (session.audioSink && !session.audioSink.played && now - session.createdAt > 12_000) {
-          this.fallback(session, new Error('Audio playback unavailable')); continue
+        if (session.audioSink) {
+          const lastAudio = session.audioSink.lastScheduledAt
+          if (lastAudio === undefined && now - session.createdAt > AUDIO_START_TIMEOUT_MS) {
+            this.fallback(session, new Error('Audio playback unavailable')); continue
+          }
+          if (lastAudio !== undefined && now - lastAudio >= AUDIO_STALL_MS) {
+            this.fallback(session, new Error('ALM audio stalled')); continue
+          }
         }
         if (now - session.lastRenderedAt > 10_000) { this.fallback(session, new Error('No video played')); continue }
       }

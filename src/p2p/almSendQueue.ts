@@ -45,7 +45,7 @@ export class AlmSendQueue {
     // A quiet screen can deliver few bytes before a large IDR. Let one bounded
     // burst use a drained video queue regardless of the last receipt.
     const recovery = !audio && frame.key && bytes > videoBytes && buffered <= AUDIO_RESERVE_BYTES
-    if (recovery) limit = MAX_BUFFER_BYTES
+    if (recovery) limit = MAX_VIDEO_BYTES
     if (buffered + bytes > Math.min(limit, MAX_BUFFER_BYTES)) return this.block(frame)
 
     try {
