@@ -9,9 +9,10 @@ interface Props {
   senderName: string
   recipientName?: string
   onJoin: () => void
+  joining?: boolean
 }
 
-export const RoomInviteCard: React.FC<Props> = ({ invite, state, senderName, recipientName, onJoin }) => {
+export const RoomInviteCard: React.FC<Props> = ({ invite, state, senderName, recipientName, onJoin, joining }) => {
   const isSent = state === 'sent'
   const isClosed = state === 'closed'
 
@@ -60,6 +61,7 @@ export const RoomInviteCard: React.FC<Props> = ({ invite, state, senderName, rec
       {state === 'open' && (
         <button
           type="button"
+          disabled={joining}
           onClick={onJoin}
           className="mt-3 w-full py-2 px-3 bg-lira-accent hover:bg-lira-ink text-lira-ground border-2 border-lira-accent hover:border-lira-ink font-mono font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors"
         >

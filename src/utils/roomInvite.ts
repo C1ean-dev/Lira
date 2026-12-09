@@ -74,7 +74,7 @@ export function getRoomInviteState(input: {
   const { invite, inviterPresence } = input
   if (input.isMine) return 'sent'
   if (sameRoom(input.currentRoomId, invite.roomCode)) return 'here'
-  if (!inviterPresence) return 'open'
+  if (invite.connectionInvite || !inviterPresence) return 'open'
   const stillThere =
     inviterPresence.isOnline && inviterPresence.inRoom !== false && sameRoom(inviterPresence.roomCode, invite.roomCode)
   return stillThere ? 'open' : 'closed'

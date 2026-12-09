@@ -5,8 +5,10 @@ import { LobbyModal } from '../../components/LobbyModal'
 import { PeerManager } from '../../p2p/PeerManager'
 import { MediaManager } from '../../media/MediaManager'
 import { useGameStore } from '../../store/useGameStore'
-import { encodeLanInvite } from '../../p2p/directInvite'
+import { encodeAllInvite, encodeLanInvite } from '../../p2p/directInvite'
+import { FriendsPresenceService } from '../../services/friendsPresenceService'
 import { lanProof } from '../p2p/lanFixture'
+import { FriendsTab } from '../../components/lobby/FriendsTab'
 
 const captured = vi.hoisted(() => ({ props: {} as any, state: [] as unknown[] }))
 vi.mock('react', async importOriginal => {
@@ -59,5 +61,41 @@ describe('joining a space from the lobby', () => {
     await captured.props.handleJoinByCode('ROOM')
     expect(PeerManager.getInstance().joinRoom).not.toHaveBeenCalled()
     expect(captured.state).toContain('Cole um convite do anfitrião ou entre por uma sala autenticada no Hub.')
+  })
+
+  it('uses the authenticated invitation from a friend for a private room outside the Hub', async () => {
+    const friend = 'u-bbbbbbbbbbbbbbbbbbbb'
+    const invite = { version: 1 as const, room: 'ROOM-PRIVATE', signaling: 'render' as const, hostKeyFp: 'a'.repeat(64) }
+    const request = vi.spyOn(FriendsPresenceService.getInstance(), 'requestRoomInvite').mockResolvedValue(encodeAllInvite(invite))
+    const join = vi.spyOn(PeerManager.getInstance(), 'joinAllInvite').mockResolvedValue(undefined)
+    const onJoined = vi.fn()
+    renderToStaticMarkup(<LobbyModal onJoined={onJoined} onOpenAvatarCustomizer={() => {}} />)
+    await captured.props.handleJoinByCode('ROOM-PRIVATE', friend)
+    expect(request).toHaveBeenCalledWith(friend, 'ROOM-PRIVATE')
+    expect(join).toHaveBeenCalledWith(invite, expect.any(Object))
+    expect(onJoined).toHaveBeenCalledOnce()
+  })
+
+  it('exposes the friend entry rejection as an alert in the Friends tab', async () => {
+    const reason = 'Seu amigo saiu desta sala.'
+    vi.spyOn(FriendsPresenceService.getInstance(), 'requestRoomInvite').mockRejectedValue(new Error(reason))
+    const onJoined = vi.fn()
+    renderToStaticMarkup(<LobbyModal onJoined={onJoined} onOpenAvatarCustomizer={() => {}} />)
+    await captured.props.handleJoinByCode('ROOM-PRIVATE', 'u-bbbbbbbbbbbbbbbbbbbb')
+    expect(captured.state).toContain(reason)
+    expect(PeerManager.getInstance().joinRoom).not.toHaveBeenCalled()
+    expect(onJoined).not.toHaveBeenCalled()
+    const html = renderToStaticMarkup(<FriendsTab onOpenChat={vi.fn()} onJoinRoom={vi.fn()} error={reason} />)
+    expect(html).toMatch(/role="alert"[^>]*>Seu amigo saiu desta sala\./)
+  })
+
+  it('accepts a complete invitation without depending on the friend link', async () => {
+    const invite = { version: 1 as const, room: 'ROOM-PRIVATE', signaling: 'render' as const, hostKeyFp: 'a'.repeat(64) }
+    const join = vi.spyOn(PeerManager.getInstance(), 'joinAllInvite').mockResolvedValue(undefined)
+    const onJoined = vi.fn()
+    renderToStaticMarkup(<LobbyModal onJoined={onJoined} onOpenAvatarCustomizer={() => {}} />)
+    await captured.props.handleJoinByCode(encodeAllInvite(invite), 'u-bbbbbbbbbbbbbbbbbbbb')
+    expect(join).toHaveBeenCalledWith(invite, expect.any(Object))
+    expect(onJoined).toHaveBeenCalledOnce()
   })
 })

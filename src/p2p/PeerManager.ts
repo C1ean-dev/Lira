@@ -1376,7 +1376,8 @@ export class PeerManager {
         await this.joinRoom(code, player, SIGNALING_TIERS.indexOf(tier), undefined, true, hostKeyFp, invite.hostPeerId, ownerKeyFp)
         return
       } catch (error) {
-        if (this.isIntentionalDisconnect) throw error
+        const hasDirectFallback = invite.direct && invite.direct.expiresAt > Date.now()
+        if (this.isIntentionalDisconnect || (routes.length === 1 && !hasDirectFallback)) throw error
       }
     }
     if (invite.direct && invite.direct.expiresAt > Date.now()) {

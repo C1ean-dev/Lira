@@ -307,19 +307,27 @@ export const LobbyModal: React.FC<Props> = ({
     }
   }
 
-  const handleJoinByCode = async (code: string) => {
+  const handleJoinByCode = async (code: string, friendId?: string) => {
     if (!userName.trim()) {
       setError('Por favor, informe seu nickname antes de entrar na sala.')
       setActiveTab('connect')
       return
     }
-    if (!tryBeginRoomEntry()) return
+    if (!tryBeginRoomEntry()) {
+      setError('Aguarde a tentativa de entrada em andamento terminar.')
+      return
+    }
 
     setLoading(true)
     setError(null)
 
     try {
       code = normalizeSpaceInvite(code)
+      const isInvitation = [ALL_INVITE_PREFIX, 'LIRA-LAN:', 'LIRA-DIRECT:'].some(prefix => code.startsWith(prefix))
+      const listedRoom = isInvitation ? undefined : publicRooms.find(room => room.code === sanitizeRoomCode(code) && room.hostKeyFp)
+      if (friendId && !isInvitation && !listedRoom) {
+        code = await FriendsPresenceService.getInstance().requestRoomInvite(friendId, code)
+      }
       const invite = code.trim().startsWith(ALL_INVITE_PREFIX) ? decodeAllInvite(code) : undefined
       useMediaStore.getState().setMuted(true)
       useMediaStore.getState().setCameraOff(true)
@@ -359,7 +367,6 @@ export const LobbyModal: React.FC<Props> = ({
         }
         await MediaManager.getInstance().startMedia(false, true)
       } else {
-        const listedRoom = publicRooms.find(room => room.code === sanitizeRoomCode(code) && room.hostKeyFp)
         if (!listedRoom && !code.startsWith('LIRA-LAN:')) {
           throw new Error('Cole um convite do anfitrião ou entre por uma sala autenticada no Hub.')
         }
@@ -381,6 +388,7 @@ export const LobbyModal: React.FC<Props> = ({
   }
 
   const pendingRoomCode = useRoomJoinStore((s) => s.pendingRoomCode)
+  const pendingFriendId = useRoomJoinStore((s) => s.pendingFriendId)
   useEffect(() => {
     if (!pendingRoomCode || loading) return
     useRoomJoinStore.getState().clear()
@@ -388,8 +396,8 @@ export const LobbyModal: React.FC<Props> = ({
     setActiveTab('connect')
     setDirectFallback(null)
     if (pendingRoomCode.startsWith('LIRA-DIRECT:')) return
-    handleJoinByCode(pendingRoomCode)
-  }, [pendingRoomCode, loading])
+    handleJoinByCode(pendingRoomCode, pendingFriendId)
+  }, [pendingRoomCode, pendingFriendId, loading])
 
   const beginDirectJoin = useCallback(() => {
     if (!tryBeginRoomEntry()) return false
@@ -818,6 +826,8 @@ export const LobbyModal: React.FC<Props> = ({
             <FriendsTab
               onOpenChat={(friend) => setChatFriend(friend)}
               onJoinRoom={handleJoinByCode}
+              error={error}
+              joining={loading}
             />
           </TabsContent>
 
@@ -887,6 +897,8 @@ export const LobbyModal: React.FC<Props> = ({
           friend={chatFriend}
           onClose={() => setChatFriend(null)}
           onJoinRoom={handleJoinByCode}
+          joinError={error}
+          joining={loading}
         />
       )}
 

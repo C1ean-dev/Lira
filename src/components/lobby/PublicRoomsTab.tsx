@@ -149,7 +149,7 @@ export const PublicRoomsTab: React.FC<Props> = ({
           <div className="text-xs p-2.5 rounded-[8px] border border-lira-error/40 bg-lira-error/15 text-lira-error flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-lira-error shrink-0" />
-              <span>{error}</span>
+              <span role="alert">{error}</span>
             </div>
             {setError && (
               <button
