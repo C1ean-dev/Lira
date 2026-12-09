@@ -371,66 +371,186 @@ export function createStingmonVoxelRig() {
 }
 
 export function createHawkmonVoxelRig() {
-  const size = 0.09
-  const crimson = '#B7444D'
-  const red = '#D76462'
-  const white = '#F0DFCD'
-  const gold = '#E2B046'
-  const belt = '#644845'
-  const torso = ellipsoid(new VoxelGrid(), [0, 3.0, -0.45], [3.6, 4.15, 3.3], crimson)
-  ellipsoid(torso, [0, 2.85, 1.45], [3.05, 3.6, 1.9], white)
-  const head = ellipsoid(new VoxelGrid(), [0, 2.15, 0], [4.25, 3.65, 3.45], red)
-  ellipsoid(head, [0, 0.45, 1.3], [3.85, 2.55, 2.65], white)
-  const feather = voxelLine(new VoxelGrid(), [0, 0, 0], [0, 3, -1], '#A74950', 1.1)
-  voxelLine(feather, [0, 3, -1], [1, 6, -3], white, 1.25)
-  voxelLine(feather, [1, 6, -3], [2, 7, -4], crimson)
-  for (const side of [-1, 1]) {
-    head.box(side, 3, 3, side * 3, 4, 3, belt)
-      .box(side * 2, 1, 3, side * 3, 2, 4, '#4C3740')
-      .set(side * 2, 2, 4, '#68B3CB').set(side * 2, 2, 5, '#E4F3ED')
-  }
-  head.box(-2, 0, 3, 2, 1, 4, gold).box(-1, 0, 4, 1, 0, 6, '#F3CD65')
-    .set(0, -1, 5, '#9D7344').set(0, 4, 4, '#D6B477')
-  const wingArm = (side: number) => {
-    const wing = ellipsoid(new VoxelGrid(), [side * 1.1, -1.45, 0], [1.95, 3.1, 1.65], crimson)
-    for (let i = 0; i < 3; i++) {
-      voxelLine(wing, [side * i, -1, 0], [side * (i + 2), -4 - i, -0.8 - i], i === 2 ? white : red, 1)
+  // Grade fina (voxel 0,04, propScale 2): Hawkmon da referência composta
+  // (arte oficial + folhas do anime) — cabeça branca/creme com cinto preto
+  // de fivela prateada na testa, pena ereta vermelha de ponta amarela,
+  // marcas vermelhas nas bochechas, olhos azuis, bico amarelo, gola de
+  // penas brancas, corpo e asas vermelho-escuros (sem barriga branca),
+  // pontas das asas pretas e pernas amarelas longas com garras prateadas.
+  const size = 0.04
+  const red = '#A62B25'
+  const redLight = '#C13A2E'
+  const redDark = '#7E1F1F'
+  const cream = '#F5EFE2'
+  const creamShade = '#E3D7C2'
+  const black = '#24262B'
+  const silver = '#C9D2DC'
+  const silverDark = '#8E9AA8'
+  const yellow = '#F2B705'
+  const yellowDark = '#D99A06'
+  const legYellow = '#D9B83C'
+
+  // Tronco vermelho-escuro arredondado, peito um pouco mais claro com
+  // escamas de pena desenhadas em arcos escuros.
+  const torso = new VoxelGrid()
+  ellipsoid(torso, [0, 6, -0.5], [8.6, 8.2, 6.6], red)
+  ellipsoid(torso, [0, 8, 1.5], [7, 6, 4.6], redLight)
+  ellipsoid(torso, [0, 1.5, 1], [5.6, 5, 4], red)
+  for (const [y, w] of [[9, 4.5], [5.5, 5], [2, 4.2]] as const) {
+    for (let x = -w; x <= w; x += 1) {
+      const z = 5.6 - Math.abs(x) * 0.32 - Math.abs(y - 6) * 0.18
+      torso.set(x, y - Math.abs(x) * 0.22, z, redDark)
     }
+  }
+  // Gola de penas brancas espetadas ao redor do pescoço.
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2
+    const x = Math.sin(a) * 6.4
+    const z = Math.cos(a) * 5 - 0.3
+    if (z < -4.2) continue
+    voxelLine(torso, [x * 0.82, 13.5, z * 0.82], [x, 9.6 - (i % 2), z], i % 2 ? creamShade : cream, 1.15)
+  }
+
+  // Cabeça branca/creme grande, bochechas claras.
+  const head = new VoxelGrid()
+  ellipsoid(head, [0, 2, 0], [8.5, 7.5, 7], cream)
+  ellipsoid(head, [0, 5, -0.4], [7.6, 5.4, 6.2], '#FBF7EC')
+  ellipsoid(head, [0, -1.5, 2.4], [6.8, 4.4, 4.8], cream)
+  for (const side of [-1, 1]) {
+    // Penas espetadas nas laterais/nuca.
+    for (let i = 0; i < 4; i++) {
+      voxelLine(head, [side * (7 - i * 0.5), 2.5 - i * 1.3, -1.5 - i * 1.2],
+        [side * (9.2 - i * 0.4), -1.5 - i * 1.5, -2.5 - i * 1.2], i % 2 ? creamShade : cream, 1.05)
+    }
+    // Marca vermelha diagonal na bochecha, sob o olho.
+    voxelLine(head, [side * 6.4, 1.8, 5.2], [side * 7.6, -1.6, 3.6], redLight, 0.75)
+    voxelLine(head, [side * 5.6, 0.6, 6], [side * 6.8, -2.4, 4.4], red, 0.6)
+  }
+  // Cinto preto ao redor da testa, com fivela prateada na frente.
+  ellipsoid(head, [0, 6.4, 0], [8.1, 1.7, 6.7], black)
+  ellipsoid(head, [0, 8.2, -0.5], [6.4, 3.9, 5.2], '#FBF7EC')
+  head.box(-1.6, 5.4, 6.3, 1, 7.6, 7, silver)
+    .box(-1, 6, 7.1, 0.4, 7, 7.5, black)
+    .box(-0.4, 6.3, 7.6, 0.2, 6.7, 7.9, silverDark)
+  // Olhos azuis grandes e ovais sob o cinto, com brilho.
+  const eyeMap: Array<Array<string | null>> = [
+    [null, '#234E7A', '#234E7A', null],
+    ['#234E7A', '#7CC7F2', '#BFE9FF', '#234E7A'],
+    ['#2E7FC2', '#102A4A', '#FFFFFF', '#2E7FC2'],
+    ['#2E7FC2', '#102A4A', '#35A6E8', '#2E7FC2'],
+    [null, '#1D6FB8', '#1D6FB8', null],
+  ]
+  for (const side of [-1, 1]) {
+    eyeMap.forEach((row, r) => {
+      row.forEach((color, c) => {
+        if (!color) return
+        const x = side * 4.3 + (c - 1.5) * side
+        const y = 3.9 - r
+        const z = 6.9 - Math.abs(c - 1.5) * 0.5 - Math.abs(r - 2) * 0.25
+        head.set(x, y, z, color)
+      })
+    })
+  }
+  // Bico amarelo largo, ponta curvando para baixo.
+  ellipsoid(head, [0, -0.6, 6], [4.1, 2.7, 3.4], yellow)
+  ellipsoid(head, [0, 0.6, 6.8], [3.2, 1.8, 2.6], '#F7C948')
+  voxelLine(head, [0, -1.8, 8.4], [0, -3.9, 7.8], yellowDark, 1.25)
+  voxelLine(head, [-2.6, -2.2, 7.6], [2.6, -2.2, 7.6], yellowDark, 0.55)
+
+  // Pena da testa: lâmina ereta vermelho-escura, meio laranja e ponta
+  // amarela, levemente inclinada para trás (o Feather Slash).
+  const feather = new VoxelGrid()
+  const featherRows: Array<[number, number, string]> = [
+    // [y, meia-largura, cor]
+    [0, 2.4, redDark], [1.8, 3.4, red], [3.6, 3.9, red], [5.4, 3.9, redLight],
+    [7.2, 3.5, '#D95D1E'], [9, 2.9, '#E8890C'], [10.6, 2.1, yellow],
+    [12, 1.2, yellow], [13, 0.4, '#F7C948'],
+  ]
+  for (const [y, w, color] of featherRows) {
+    ellipsoid(feather, [0, y, -y * 0.16], [w, 1.4, 1.05], color)
+  }
+  voxelLine(feather, [0, -1, 0.8], [0, 12.4, -1.2], redDark, 0.5)
+
+  // Asa-braço: ombro arredondado e penas longas em leque descendo para
+  // fora, as três pontas externas pretas e compridas.
+  const wingArm = (side: number) => {
+    const wing = new VoxelGrid()
+    ellipsoid(wing, [side * 1.5, -2, 0], [4.2, 6, 3.6], red)
+    ellipsoid(wing, [side * 2.2, -1, 1.2], [2.8, 4, 2.2], redLight)
+    const blades: Array<[number, number, number]> = [
+      // [x ponta, y ponta, z ponta]
+      [2.8, -15.5, 1.8], [5, -18, 0.8], [7.6, -19, -0.6],
+      [10, -17.5, -2], [11.8, -14.5, -3.4],
+    ]
+    blades.forEach(([tx, ty, tz], i) => {
+      const tipBlack = i >= 2
+      voxelLine(wing, [side * (1 + i * 0.7), -5 - i * 0.4, 0.8 - i * 0.5],
+        [side * (tx * 0.68), ty * 0.68, tz * 0.68], i % 2 ? redDark : red, 2.35 - i * 0.14)
+      voxelLine(wing, [side * (tx * 0.68), ty * 0.68, tz * 0.68],
+        [side * tx, ty, tz], tipBlack ? black : redDark, 1.55 - i * 0.1)
+    })
     return wing
   }
-  const talon = () => ellipsoid(new VoxelGrid(), [0, -1.5, -0.2], [1.45, 2.45, 1.45], red)
-    .box(-1, -4, 0, 1, -3, 1, gold).set(-1, -4, 2, white).set(0, -4, 3, gold).set(1, -4, 2, white)
+
+  // Perna: coxa de penas vermelhas, canela amarela longa e pé amarelo
+  // grande com três dedos e garras prateadas.
+  const talon = () => {
+    const leg = new VoxelGrid()
+    ellipsoid(leg, [0, -2.5, 0], [3.1, 5, 3.1], red)
+    ellipsoid(leg, [0, -4.5, 1], [2.5, 3.6, 2.4], redLight)
+    voxelLine(leg, [0, -6, 0.3], [0, -11.5, 0.6], legYellow, 1.5)
+    ellipsoid(leg, [0, -12.6, 1.8], [3.1, 1.8, 4], legYellow)
+    for (const dx of [-2.7, 0, 2.7]) {
+      voxelLine(leg, [dx * 0.7, -13, 4], [dx, -13.7, 7.4], yellow, 1.2)
+      voxelLine(leg, [dx, -13.7, 7.4], [dx * 1.08, -14.3, 9.8], silver, 0.7)
+    }
+    voxelLine(leg, [0, -13.2, -1.5], [0, -14.1, -4.2], yellowDark, 1)
+    return leg
+  }
+
+  // Cauda curta de penas vermelho-escuras/preta atrás.
   const tail = new VoxelGrid()
-  for (const i of [-1, 0, 1]) voxelLine(tail, [0, 0, 0], [i * 2, 0.9, -6 + Math.abs(i)], i ? crimson : red, 1)
+  for (const i of [-2, -1, 0, 1, 2]) {
+    voxelLine(tail, [i * 1.4, 0, 0], [i * 2.6, -5.5 + Math.abs(i) * 0.7, -9 + Math.abs(i) * 1.1],
+      Math.abs(i) === 2 ? black : redDark, 1.35)
+  }
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 4.5, 0], torso)
-      const h = add(t, [0, 6.0, 0.3], head)
-      named(add(h, [0, 4.0, 1.45], feather), 'forehead-feather')
-      const jaw = add(h, [0, 0.4, 1.1], new VoxelGrid().box(-1, 0, 0, 1, 0, 3, gold))
+      const t = add(body, [0, 15.5, 0], torso)
+      const h = add(t, [0, 12.5, 0.5], head)
+      named(add(h, [0, 8.2, 0.6], feather), 'forehead-feather')
+      const jaw = add(h, [0, -2.6, 4.2], ellipsoid(new VoxelGrid(), [0, -0.6, 2.2], [2.7, 1.3, 3], yellowDark))
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [add(t, [2.8, 4.2, 0.2], wingArm(1)), add(t, [-2.8, 4.2, 0.2], wingArm(-1))],
-        legs: [add(body, [1.8, 4.5, 0], talon()), add(body, [-1.8, 4.5, 0], talon())],
-        tail: add(t, [0, 1.0, -2.0], tail),
+        arms: [add(t, [6.4, 10, 0], wingArm(1)), add(t, [-6.4, 10, 0], wingArm(-1))],
+        legs: [add(body, [4.1, 15.5, 0], talon()), add(body, [-4.1, 15.5, 0], talon())],
+        tail: add(t, [0, 1.5, -4.6], tail),
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 7.8],
-      chest: [0, 9.0, 8.8],
-      grip: [0, 3.0, 7.6],
+      propScale: 2,
+      mouth: [0, -1.5, 9.5],
+      chest: [0, 22, 7.5],
+      grip: [0, 4, 8.5],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-2, 0, -1, 2, 0, 2, '#FCA5A5').box(-1, 0, 2, 1, 0, 3, '#FFFFFF'),
+        // Feather Slash: a pena da testa girando como bumerangue.
+        grid: (() => {
+          const grid = new VoxelGrid()
+          ellipsoid(grid, [0, 2.6, 0], [1.7, 3.4, 0.7], red)
+          ellipsoid(grid, [0, 5.4, 0], [1.1, 1.8, 0.6], yellow)
+          ellipsoid(grid, [0, -0.6, 0], [1.3, 1.6, 0.65], redDark)
+          return grid
+        })(),
         size,
-        colors: ['#FFFFFF', '#FCA5A5', '#DC2626'],
-        joint: 'torso',
-        origins: [[0, 0.42, 0.54]],
-        range: 0.92,
-        spin: 7,
+        colors: ['#FFFFFF', '#F7C948', redLight],
+        joint: 'head',
+        origins: [[0, 0.55, 0.45]],
+        range: 0.95,
+        spin: 9,
       }),
     }
   )
