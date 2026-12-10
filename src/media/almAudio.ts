@@ -1,9 +1,12 @@
 import type { AlmFrame } from '../p2p/almPackets'
+import { AlmAudioCapture } from './almAudioCapture'
 import { AlmCaptureClock, AlmPlayoutClock } from './almClock'
+import {
+  ALM_AUDIO_TIMESTAMP_TOLERANCE_US, ALM_OPUS_PACKET_US, ALM_OPUS_RATE,
+  AlmOpusPlayout, createAlmOpusDecoder, createAlmOpusEncoder, isOpusSampleRate, samplesToUs,
+  type OpusDecoderHandle, type OpusEncoderHandle,
+} from './almOpus'
 import type { AlmAudioOutput } from './almStreams'
-
-type AudioProcessor = { readable: ReadableStream<AudioData> }
-type AudioScope = typeof globalThis & { MediaStreamTrackProcessor?: new (options: { track: MediaStreamTrack }) => AudioProcessor }
 
 /**
  * Plans one decoded buffer on the AudioContext timeline.
@@ -35,79 +38,95 @@ export function planAudioStart(
   return { start, offset, end: start + durationSec - offset }
 }
 
-export async function supportsAlmAudioPlayback(config: AudioDecoderConfig): Promise<boolean> {
-  try {
-    return typeof AudioDecoder !== 'undefined' && typeof AudioContext !== 'undefined' &&
-      !!(await AudioDecoder.isConfigSupported(config)).supported
-  } catch { return false }
+// Older senders may advertise their 44.1 kHz capture rate in the ALM config.
+const LEGACY_ALM_AUDIO_SAMPLE_RATE = 44_100
+
+export function parseAlmAudioConfig(config: Partial<AudioDecoderConfig>): AudioDecoderConfig | undefined {
+  const { codec, sampleRate, numberOfChannels } = config
+  if (codec !== 'opus' || sampleRate === undefined || (sampleRate !== LEGACY_ALM_AUDIO_SAMPLE_RATE && !isOpusSampleRate(sampleRate)) ||
+    (numberOfChannels !== 1 && numberOfChannels !== 2)) return
+  return { codec, sampleRate, numberOfChannels }
 }
 
 export class AlmAudioSource {
-  private encoder: AudioEncoder | null = null
-  private reader: ReadableStreamDefaultReader<AudioData> | null = null
+  private encoder?: OpusEncoderHandle
+  private readonly capture: AlmAudioCapture
   private closed = false
   private sequence = 0
-  private channels = 2
 
-  constructor(private clock: AlmCaptureClock, private output: (frame: AlmFrame) => void, private failed: (error: unknown) => void) {}
-
-  async start(track: MediaStreamTrack): Promise<AudioDecoderConfig> {
-    const settings = track.getSettings()
-    const config = { codec: 'opus', sampleRate: settings.sampleRate || 48000, numberOfChannels: Math.min(2, settings.channelCount || 2) }
-    this.channels = config.numberOfChannels
-    const Processor = (globalThis as AudioScope).MediaStreamTrackProcessor
-    if (!Processor || typeof AudioEncoder === 'undefined' ||
-        !(await AudioEncoder.isConfigSupported({ ...config, bitrate: 96_000 })).supported || this.closed)
-      throw new Error('Synchronized ALM audio encoding unavailable')
-    this.encoder = new AudioEncoder({
-      output: chunk => {
-        if (this.closed) return
-        const data = new Uint8Array(chunk.byteLength)
-        chunk.copyTo(data)
-        this.output({ sequence: this.sequence++, timestamp: chunk.timestamp, duration: chunk.duration ?? 20_000, key: true, media: 'audio', data })
-      }, error: this.failed,
-    })
-    // No FEC or retransmission: every audio packet can be decoded independently.
-    this.encoder.configure({ ...config, bitrate: 96_000 })
-    const clone = track.clone()
-    try {
-      this.reader = new Processor({ track: clone }).readable.getReader()
-    } catch (error) { clone.stop(); throw error }
-    void this.pump(clone)
-    return config
+  constructor(private clock: AlmCaptureClock, private output: (frame: AlmFrame) => void, private failed: (error: unknown) => void) {
+    this.capture = new AlmAudioCapture(failed)
   }
 
-  private async pump(track: MediaStreamTrack): Promise<void> {
+  async start(track: MediaStreamTrack): Promise<AudioDecoderConfig> {
+    if (this.closed) throw new Error('ALM audio capture closed')
+    try {
+      const { sampleRate, channels, firstTimestampUs, firstDurationUs } = await this.capture.start(track)
+      if (this.closed) throw new Error('ALM audio capture closed')
+      // Anchor on the first captured PCM, before encoder initialization can delay it.
+      this.clock.stamp('audio', firstTimestampUs, firstDurationUs)
+      const encoder = await createAlmOpusEncoder(sampleRate, channels)
+      if (this.closed) { encoder.free(); throw new Error('ALM audio capture closed') }
+      this.encoder = encoder
+      void this.pump(encoder)
+      return { codec: 'opus', sampleRate, numberOfChannels: channels }
+    } catch (error) {
+      this.close()
+      throw error
+    }
+  }
+
+  private async pump(encoder: OpusEncoderHandle): Promise<void> {
+    const { channels, frameSize, sampleRate } = encoder
+    const pcm = new Float32Array(frameSize * channels)
+    let timestamp: number | undefined
+    let filled = 0
     try {
       while (!this.closed) {
-        const { value: audio, done } = await this.reader!.read()
-        if (done) break
+        const { value: audio } = await this.capture.read()
+        if (!audio) break
         try {
-          if (this.encoder?.state !== 'configured' || this.encoder.encodeQueueSize > 8) continue
-          if (audio.numberOfChannels > 2) throw new Error('ALM audio requires mono or stereo capture')
-          const planes = this.channels
-          const data = new Float32Array(audio.numberOfFrames * planes)
-          for (let channel = 0; channel < planes; channel++) audio.copyTo(data.subarray(channel * audio.numberOfFrames, (channel + 1) * audio.numberOfFrames), { planeIndex: Math.min(channel, audio.numberOfChannels - 1), format: 'f32-planar' })
-          const timed = new AudioData({ format: 'f32-planar', sampleRate: audio.sampleRate, numberOfFrames: audio.numberOfFrames,
-            numberOfChannels: planes, timestamp: this.clock.stamp('audio', audio.timestamp, audio.duration), data })
-          try { this.encoder.encode(timed) } finally { timed.close() }
+          if (this.closed) break
+          if (audio.sampleRate !== sampleRate || audio.numberOfChannels > 2)
+            throw new Error('Unsupported ALM audio capture format')
+          const start = this.clock.stamp('audio', audio.timestamp, audio.duration)
+          const bufferedDurationUs = samplesToUs(filled / channels, sampleRate)
+          if (timestamp === undefined || Math.abs(start - timestamp - bufferedDurationUs) > ALM_AUDIO_TIMESTAMP_TOLERANCE_US) {
+            if (timestamp !== undefined) encoder.reset()
+            timestamp = Math.max(timestamp ?? 0, start)
+            filled = 0
+          }
+          const planes = Array.from({ length: audio.numberOfChannels }, (_, channel) => {
+            const plane = new Float32Array(audio.numberOfFrames)
+            audio.copyTo(plane, { planeIndex: channel, format: 'f32-planar' })
+            return plane
+          })
+          for (let frame = 0; frame < audio.numberOfFrames; frame++) {
+            for (let channel = 0; channel < channels; channel++) {
+              pcm[filled++] = planes[Math.min(channel, planes.length - 1)][frame]
+            }
+            if (filled !== pcm.length) continue
+            this.output({ sequence: this.sequence++, timestamp, duration: ALM_OPUS_PACKET_US, key: true, media: 'audio', data: encoder.encodeFloat(pcm) })
+            timestamp += ALM_OPUS_PACKET_US
+            filled = 0
+          }
         } finally { audio.close() }
       }
       if (!this.closed) this.failed(new Error('Live audio capture ended'))
     } catch (error) { if (!this.closed) this.failed(error) }
-    finally { track.stop() }
+    finally { this.close() }
   }
 
   close(): void {
+    if (this.closed) return
     this.closed = true
-    void this.reader?.cancel().catch(() => {})
-    if (this.encoder && this.encoder.state !== 'closed') this.encoder.close()
+    this.capture.close()
+    this.encoder?.free()
   }
 }
 
 export class AlmAudioSink implements AlmAudioOutput {
-  private context: AudioContext
-  private decoder: AudioDecoder
+  private playout: AlmOpusPlayout
   private gain: GainNode
   private analyser: AnalyserNode
   private consumers = new Map<object, { muted: boolean; volume: number; sinkId?: string }>()
@@ -121,8 +140,24 @@ export class AlmAudioSink implements AlmAudioOutput {
   get lastScheduledAt(): number | undefined { return this.lastScheduled }
   get played(): boolean { return this.lastScheduled !== undefined }
 
-  constructor(config: AudioDecoderConfig, private clock: AlmPlayoutClock, private ready: () => void, failed: (error: unknown) => void) {
-    this.context = new AudioContext({ sampleRate: config.sampleRate, latencyHint: 'interactive' })
+  get recoveryStats() { return this.playout.stats }
+
+  static async create(config: AudioDecoderConfig, clock: AlmPlayoutClock, ready: () => void, failed: (error: unknown) => void): Promise<AlmAudioSink> {
+    if (typeof AudioContext === 'undefined') throw new Error('Synchronized ALM audio playback unavailable')
+    const decoder = await createAlmOpusDecoder(config.numberOfChannels === 1 ? 1 : 2)
+    let context: AudioContext | undefined
+    try {
+      context = new AudioContext({ sampleRate: decoder.sampleRate, latencyHint: 'interactive' })
+      return new AlmAudioSink(context, decoder, clock, ready, failed)
+    } catch (error) {
+      decoder.free()
+      void context?.close().catch(() => {})
+      throw error
+    }
+  }
+
+  private constructor(private context: AudioContext, decoder: OpusDecoderHandle, private clock: AlmPlayoutClock,
+    private ready: () => void, private failed: (error: unknown) => void) {
     this.gain = this.context.createGain()
     this.gain.gain.value = 0
     this.analyser = this.context.createAnalyser()
@@ -130,51 +165,60 @@ export class AlmAudioSink implements AlmAudioOutput {
     this.gain.connect(this.analyser)
     this.analyser.connect(this.context.destination)
     this.offReset = clock.onReset(() => this.cancel())
-    this.decoder = new AudioDecoder({
-      output: audio => {
-        try {
-          if (this.closed) return
-          const timestamp = this.context.getOutputTimestamp?.()
-          const outputContext = timestamp?.contextTime, outputPerformance = timestamp?.performanceTime
-          const hasOutputClock = typeof outputContext === 'number' && typeof outputPerformance === 'number' && outputPerformance > 0
-          const deviceLatency = hasOutputClock
-            ? Math.max(0, this.context.currentTime - outputContext) * 1000
-            : ((this.context.baseLatency || 0) + (this.context.outputLatency || 0)) * 1000
-          clock.ensureLead(deviceLatency + 40)
-          const target = clock.target(audio.timestamp)
-          if (target === null || this.pending.size >= 64) return
-          const buffer = this.context.createBuffer(audio.numberOfChannels, audio.numberOfFrames, audio.sampleRate)
-          for (let channel = 0; channel < audio.numberOfChannels; channel++) audio.copyTo(buffer.getChannelData(channel), { planeIndex: channel, format: 'f32-planar' })
-          const source = this.context.createBufferSource()
-          source.buffer = buffer
-          source.connect(this.gain)
-          this.pending.add(source)
-          source.onended = () => { this.pending.delete(source); source.disconnect() }
-          const when = hasOutputClock
-            ? outputContext + (target - outputPerformance) / 1000
-            : this.context.currentTime + (target - performance.now()) / 1000 - (this.context.baseLatency || 0) - (this.context.outputLatency || 0)
-          const plan = planAudioStart(when, this.scheduledEnd, this.context.currentTime, buffer.duration)
-          if (!plan) { this.pending.delete(source); source.disconnect(); return }
-          this.scheduledEnd = plan.end
-          source.start(plan.start, plan.offset)
-          clock.audio(audio.timestamp, target, audio.duration / 1000)
-          if (this.context.state === 'running') {
-            const first = !this.played
-            this.lastScheduled = Date.now()
-            if (first) this.ready()
-          }
-        } finally { audio.close() }
-      }, error: failed,
-    })
-    this.decoder.configure(config)
-    void this.context.resume().catch(failed)
+    this.playout = new AlmOpusPlayout(decoder, timestamp => {
+      const target = clock.project(timestamp)
+      // Leave a small scheduling margin before the AudioContext needs samples.
+      return target === null ? 0 : (this.contextTime(target) - this.context.currentTime) * 1000 - 12
+    }, (pcm, timestamp, received) => this.schedule(pcm, timestamp, received), this.failed)
   }
 
   decode(frame: AlmFrame): void {
     if (this.closed) return
-    if (this.context.state === 'suspended') void this.context.resume().catch(() => {})
-    if (this.decoder.decodeQueueSize > 16) return
-    this.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: frame.timestamp, duration: frame.duration, data: frame.data }))
+    if (this.context.state === 'suspended') void this.context.resume().catch(error => { if (!this.closed) this.failed(error) })
+    this.playout.push(frame)
+  }
+
+  private deviceTiming() {
+    const output = this.context.getOutputTimestamp?.()
+    const contextSec = output?.contextTime, performanceMs = output?.performanceTime
+    if (typeof contextSec === 'number' && typeof performanceMs === 'number' && performanceMs > 0) {
+      return { contextSec, performanceMs, latencySec: Math.max(0, this.context.currentTime - contextSec) }
+    }
+    const latencySec = (this.context.baseLatency || 0) + (this.context.outputLatency || 0)
+    return { contextSec: this.context.currentTime - latencySec, performanceMs: performance.now(), latencySec }
+  }
+
+  private contextTime(targetMs: number, timing = this.deviceTiming()): number {
+    return timing.contextSec + (targetMs - timing.performanceMs) / 1000
+  }
+
+  private schedule(pcm: Float32Array, timestamp: number, received: boolean): void {
+    const timing = this.deviceTiming()
+    if (received) this.clock.ensureLead(timing.latencySec * 1000 + 40)
+    const target = received ? this.clock.target(timestamp) : this.clock.project(timestamp)
+    if (target === null || this.pending.size >= 64) return
+    const { sampleRate, channels } = this.playout
+    const frames = pcm.length / channels
+    const plan = planAudioStart(this.contextTime(target, timing), this.scheduledEnd, this.context.currentTime, frames / sampleRate)
+    if (!plan) return
+    const buffer = this.context.createBuffer(channels, frames, sampleRate)
+    for (let channel = 0; channel < channels; channel++) {
+      const plane = buffer.getChannelData(channel)
+      for (let frame = 0; frame < frames; frame++) plane[frame] = pcm[frame * channels + channel]
+    }
+    const source = this.context.createBufferSource()
+    source.buffer = buffer
+    source.connect(this.gain)
+    this.pending.add(source)
+    source.onended = () => { this.pending.delete(source); source.disconnect() }
+    this.scheduledEnd = plan.end
+    source.start(plan.start, plan.offset)
+    this.clock.audio(timestamp, target, buffer.duration * 1000)
+    if (received && this.context.state === 'running') {
+      const first = !this.played
+      this.lastScheduled = Date.now()
+      if (first) this.ready()
+    }
   }
 
   private cancel(): void { for (const source of this.pending) { try { source.stop() } catch {} }; this.pending.clear(); this.scheduledEnd = null }
@@ -209,7 +253,7 @@ export class AlmAudioSink implements AlmAudioOutput {
     this.closed = true
     this.offReset()
     this.cancel()
-    if (this.decoder.state !== 'closed') this.decoder.close()
+    this.playout.close()
     this.consumers.clear()
     this.gain.disconnect(); this.analyser.disconnect()
     void this.context.close().catch(() => {})
