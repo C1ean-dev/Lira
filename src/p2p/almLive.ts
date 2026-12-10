@@ -96,6 +96,7 @@ interface Session {
   liveKey?: { keyRaw: Uint8Array; salt: Uint8Array; generation: number }
   distributedViewers?: Set<string>
   encryptChain?: Promise<void>
+  encryptAudioChain?: Promise<void>
   decryptAudioChain?: Promise<void>
   decryptVideoChain?: Promise<void>
 }
@@ -764,7 +765,11 @@ export class AlmLive {
       this.forward(session, frame)
       return
     }
-    session.encryptChain = (session.encryptChain ?? Promise.resolve())
+    // Audio encrypts on its own chain: sharing the video chain made every
+    // 20 ms audio packet wait behind encryption of large IDRs, adding jitter
+    // the playout clock cannot absorb.
+    const chain = frame.media === 'audio' ? 'encryptAudioChain' : 'encryptChain'
+    session[chain] = (session[chain] ?? Promise.resolve())
       .then(async () => {
         if (this.sessions.get(session.root) !== session || session.liveKey !== liveKey) return
         if (!Number.isInteger(frame.sequence) || frame.sequence < 0 || frame.sequence > 0xffffffff) return
