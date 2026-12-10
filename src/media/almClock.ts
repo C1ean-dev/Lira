@@ -37,6 +37,10 @@ export class AlmPlayoutClock {
     }
   }
 
+  project(timestamp: number): number | null {
+    return this.anchor && this.anchor.local + (timestamp - this.anchor.source) / 1000
+  }
+
   target(timestamp: number): number | null {
     const now = this.now()
     if (!this.anchor) this.anchor = { source: timestamp, local: now + this.minimumLead }

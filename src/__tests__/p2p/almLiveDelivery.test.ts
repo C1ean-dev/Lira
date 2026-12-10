@@ -238,7 +238,7 @@ describe('ALM live delivery over native channel handlers', () => {
     vi.stubGlobal('AudioEncoder', undefined)
     vi.stubGlobal('MediaStreamTrackProcessor', undefined)
     vi.stubGlobal('VideoDecoder', class { static async isConfigSupported() { return { supported: true } } })
-    vi.stubGlobal('AudioDecoder', class { static async isConfigSupported() { return { supported: true } } })
+    vi.stubGlobal('AudioDecoder', undefined)
     vi.stubGlobal('AudioContext', class {})
     vi.stubGlobal('HTMLCanvasElement', class { captureStream() {} })
     vi.stubGlobal('document', {})
@@ -249,7 +249,7 @@ describe('ALM live delivery over native channel handlers', () => {
       const audio = { codec: 'opus', sampleRate: 48000, numberOfChannels: 2 }
       await live.receive('presenter', { kind: 'config', root: 'presenter', epoch: 'new-epoch', v: ALM_CONTROL_VERSION,
         config: { codec: 'vp8', codedWidth: 640, codedHeight: 480 }, audio })
-      expect(prepareSink).toHaveBeenCalledWith(expect.objectContaining({ audioConfig: audio }))
+      expect(prepareSink).toHaveBeenCalledWith(expect.objectContaining({ audioConfig: audio }), expect.objectContaining({ channels: 2 }))
       expect(deps.send).toHaveBeenCalledWith('presenter', expect.objectContaining({ kind: 'ready', epoch: 'new-epoch' }))
     } finally { live.close() }
   })

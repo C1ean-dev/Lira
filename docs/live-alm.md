@@ -75,8 +75,13 @@ Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
   A volta ao RTP pode aumentar o upload do
   apresentador, mas preserva a recuperação sem reduzir a qualidade global
   do encoder compartilhado. Quadros não ficam retidos para envio posterior.
-- Pacotes Opus usam uma sequência separada. Se faltar um, a fila espera no máximo
-  40 ms e continua no seguinte, sem redundância ou retransmissão.
+- Pacotes Opus usam uma sequência separada, com 20 ms de áudio por pacote.
+  O encoder usa FEC in-band, com alvo de 96 kbps e estimativa de perda de 10%.
+  O espectador espera até o prazo de reprodução dentro da margem de A/V existente.
+  Se o pacote seguinte já estiver disponível, o decoder tenta recuperar o anterior
+  com FEC. Quando a redundância falta, o Opus usa PLC para preencher a lacuna.
+  A recuperação é limitada a 60 ms consecutivos para que uma interrupção longa
+  continue visível para o mecanismo de retorno ao RTP.
 - Falta de vídeo por 10 s, áudio indisponível na inicialização ou erro no decoder
   restaura RTP para aquele espectador. Após o início da reprodução pelo ALM com
   GStreamer, três segundos sem exibir vídeo disparam a recuperação. A abertura

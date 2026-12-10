@@ -18,7 +18,7 @@ describe('opusVoiceSdp', () => {
     const transformed = opusVoiceSdp(sdp)
     expect(transformed).toContain('a=fmtp:111 ')
     expect(transformed).toContain('useinbandfec=1')
-    expect(transformed).toContain('packetlossperc=10')
+    expect(transformed).not.toContain('packetlossperc=')
     expect(transformed).toContain('usedtx=1')
     expect(transformed).toContain('maxaveragebitrate=48000')
     expect(transformed).toContain('minptime=10')
@@ -33,7 +33,7 @@ describe('opusVoiceSdp', () => {
       'v=0',
       'm=audio 9 UDP/TLS/RTP/SAVPF 111',
       'a=rtpmap:111 opus/48000/2',
-      'a=fmtp:111 minptime=20;cbr=1',
+      'a=fmtp:111 minptime=20;cbr=1;useinbandfec=0',
       'a=ptime:10',
       'a=maxptime:40',
     ].join('\n')
@@ -43,7 +43,7 @@ describe('opusVoiceSdp', () => {
     expect(transformed).toContain('cbr=1')
     expect(transformed).toContain('minptime=10')
     expect(transformed).toContain('useinbandfec=1')
-    expect(transformed).toContain('packetlossperc=10')
+    expect(transformed).not.toContain('packetlossperc=')
     expect(transformed).toContain('usedtx=1')
     expect(transformed).toContain('a=ptime:20')
     expect(transformed).toContain('a=maxptime:60')

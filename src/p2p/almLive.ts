@@ -3,7 +3,8 @@ import { AlmAssembler, AlmFrameQueue, packetizeFrame, type AlmAssembly, type Alm
 import { AlmVideoSink, AlmVideoSource, supportsAlmEncoding, supportsAlmPlayback, type AlmVideoConfig } from '../media/almVideo'
 import { AlmNativeVideoSource, isAlmH264Codec } from '../media/almNativeVideo'
 import type { GStreamerEncodedCapture } from '../media/gstreamerEncodedVideo'
-import { AlmAudioSource, AlmAudioSink, supportsAlmAudioPlayback } from '../media/almAudio'
+import type { OpusDecoderHandle } from 'libopus-wasm'
+import { AlmAudioSource, AlmAudioSink, createAlmAudioDecoder } from '../media/almAudio'
 import { AlmCaptureClock, AlmPlayoutClock } from '../media/almClock'
 import { markAlmStream } from '../media/almStreams'
 import { AlmCapacity } from './almCapacity'
@@ -61,7 +62,6 @@ interface Session {
   audioConfig?: AudioDecoderConfig
   audioSource?: AlmAudioSource
   audioSink?: AlmAudioSink
-  audioQueue?: AlmFrameQueue
   clock: AlmPlayoutClock
   localLayer: number
   videoTimestamp?: number
@@ -290,6 +290,7 @@ export class AlmLive {
         codedHeight: message.config.codedHeight, optimizeForLatency: true,
         temporalLayers: message.config.temporalLayers ?? 1,
       }
+      let audioDecoder: OpusDecoderHandle | undefined
       try {
         if (!(await VideoDecoder.isConfigSupported(config)).supported || !this.deps.watching(root) || this.configuring.get(root) !== token) return
         let audioConfig: AudioDecoderConfig | undefined
@@ -297,18 +298,24 @@ export class AlmLive {
           if (message.audio.codec !== 'opus' || ![8000, 12000, 16000, 24000, 44100, 48000].includes(message.audio.sampleRate) ||
             ![1, 2].includes(message.audio.numberOfChannels)) return
           audioConfig = { codec: 'opus', sampleRate: message.audio.sampleRate, numberOfChannels: message.audio.numberOfChannels }
-          if (!(await supportsAlmAudioPlayback(audioConfig)) || this.configuring.get(root) !== token || !this.deps.watching(root)) return
+          audioDecoder = await createAlmAudioDecoder(audioConfig)
+          if (this.configuring.get(root) !== token || !this.deps.watching(root)) return
         }
         if (session) this.dispose(session)
         session = this.makeSession(root, message.epoch, config)
         session.audioConfig = audioConfig
         session.nativeVideo = message.nativeVideo === true
         this.sessions.set(root, session)
-        this.prepareSink(session)
+        this.prepareSink(session, audioDecoder)
         this.send(root, session, { kind: 'ready' })
         this.arm()
-      } catch (error) { this.deps.log('decoder-unavailable', { error: String(error) }) }
-      finally { if (this.configuring.get(root) === token) this.configuring.delete(root) }
+      } catch (error) {
+        this.deps.log('decoder-unavailable', { error: String(error) })
+        if (session && session.epoch === message.epoch) this.dispose(session)
+      } finally {
+        if (!session?.audioSink || session.epoch !== message.epoch) audioDecoder?.free()
+        if (this.configuring.get(root) === token) this.configuring.delete(root)
+      }
       return
     }
     if (!session || message.epoch !== session.epoch) return
@@ -422,7 +429,7 @@ export class AlmLive {
     return height !== null && height <= 360 ? 0 : (config.temporalLayers ?? 1) - 1
   }
 
-  private prepareSink(session: Session): void {
+  private prepareSink(session: Session, audioDecoder?: OpusDecoderHandle): void {
     session.sink?.close()
     const notify = () => {
       if (this.sessions.get(session.root) !== session) return
@@ -435,11 +442,8 @@ export class AlmLive {
         if (session.nativeVideo && session.videoWatchdog === undefined) this.watchNativeVideo(session)
       }
     }
-    if (session.audioConfig) {
-      session.audioSink = new AlmAudioSink(session.audioConfig, session.clock, notify, error => this.fallback(session, error))
-      session.audioQueue = new AlmFrameQueue(frame => {
-        try { session.audioSink?.decode(frame) } catch (error) { this.fallback(session, error) }
-      }, () => {}, { independent: true, ttlMs: 40 })
+    if (audioDecoder) {
+      session.audioSink = new AlmAudioSink(audioDecoder, session.clock, notify, error => this.fallback(session, error))
     }
     session.sink = new AlmVideoSink(session.config, timestamp => {
       session.videoTimestamp = timestamp
@@ -565,7 +569,7 @@ export class AlmLive {
       }
       this.forward(session, frame, assembly)
       if (!this.deps.e2ee?.getLiveKey) {
-        if (frame.media === 'audio') { session.audioFrames++; session.audioQueue?.push(frame) }
+        if (frame.media === 'audio') { session.audioFrames++; session.audioSink?.decode(frame) }
         else if ((frame.temporalLayer ?? 0) <= session.localLayer) {
           // Forwarding is finished. Remap only this local frame, keeping its data
           // getter lazy through reordering and drops until the decoder reads it.
@@ -605,7 +609,7 @@ export class AlmLive {
         }
         if (frame.media === 'audio') {
           session.audioFrames++
-          session.audioQueue?.push(decryptedFrame)
+          session.audioSink?.decode(decryptedFrame)
         } else {
           session.queue?.push(decryptedFrame)
         }
@@ -841,7 +845,7 @@ export class AlmLive {
   private fallback(session: Session, error: unknown): void {
     if (this.sessions.get(session.root) !== session) return
     this.deps.log('fallback', { root: session.root, error: String(error), audioFrames: session.audioFrames,
-      videoAgeMs: Date.now() - session.lastRenderedAt })
+      audioRecovery: session.audioSink?.recoveryStats, videoAgeMs: Date.now() - session.lastRenderedAt })
     this.send(session.root, session, { kind: 'fallback' })
     this.dispose(session)
   }
@@ -947,7 +951,7 @@ export class AlmLive {
       revision: session.revision, edges: session.edges, input: session.input ?? null,
       temporalLayers: session.config.temporalLayers, svcObserved: session.source?.svcObserved,
       localTemporalLayer: session.localLayer, audio: !!session.audioConfig,
-      ...session.clock.describe(), capacity: session.measured ?? null,
+      audioRecovery: session.audioSink?.recoveryStats, ...session.clock.describe(), capacity: session.measured ?? null,
       links: [...session.links.values()].map(link => ({
         ...link.edge, state: link.pc.connectionState, bufferedBytes: link.channel?.bufferedAmount ?? 0,
         deliveredBps: link.deliveredBps, rttMs: link.rttMs,
@@ -996,7 +1000,6 @@ export class AlmLive {
     session.audioSource?.close()
     session.clock.close()
     session.queue?.reset()
-    session.audioQueue?.reset()
     session.sink?.close()
     session.audioSink?.close()
     for (const link of session.links.values()) link.pc.close()

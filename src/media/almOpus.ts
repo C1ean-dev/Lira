@@ -1,0 +1,108 @@
+import type { ChannelCount, OpusDecoderHandle, SampleRate } from 'libopus-wasm'
+import type { AlmFrame } from '../p2p/almPackets'
+
+export const ALM_OPUS_PACKET_US = 20_000
+export const ALM_OPUS_RATE = 48_000
+const MAX_CONCEALED_PACKETS = 3
+const TIMESTAMP_TOLERANCE_US = 5_000
+
+export async function createAlmOpusEncoder(sampleRate: SampleRate, channels: ChannelCount) {
+  const { createEncoder } = await import('libopus-wasm')
+  return createEncoder({
+    sampleRate, channels, frameSize: sampleRate / 50, bitrate: 96_000, fec: true, packetLossPercent: 10,
+  })
+}
+
+type Cursor = { sequence: number; timestamp: number; samples: number }
+
+/** Decode in sequence, using the existing A/V playout deadline as the reorder window. */
+export class AlmOpusPlayout {
+  private frames = new Map<number, AlmFrame>()
+  private cursor?: Cursor
+  private timer?: ReturnType<typeof setTimeout>
+  private consecutiveLosses = 0
+  private closed = false
+  private recovery = { fecAttempts: 0, plcFrames: 0 }
+
+  constructor(
+    private decoder: OpusDecoderHandle,
+    private timeUntilDeadline: (timestamp: number) => number,
+    private output: (pcm: Float32Array, timestamp: number, received: boolean) => void,
+    private failed: (error: unknown) => void,
+  ) {}
+
+  get stats() { return { ...this.recovery } }
+
+  push(frame: AlmFrame): void {
+    if (this.closed || frame.sequence < (this.cursor?.sequence ?? 0) || this.frames.has(frame.sequence)) return
+    if (this.frames.size >= 32 && frame.sequence !== this.cursor?.sequence) return
+    this.frames.set(frame.sequence, frame)
+    this.cursor ??= { sequence: frame.sequence, timestamp: frame.timestamp, samples: this.decoder.sampleRate / 50 }
+    this.drain()
+  }
+
+  close(): void {
+    if (this.closed) return
+    this.closed = true
+    clearTimeout(this.timer)
+    this.frames.clear()
+    this.decoder.free()
+  }
+
+  private drain(): void {
+    clearTimeout(this.timer)
+    this.timer = undefined
+    try {
+      while (!this.closed && this.cursor) {
+        const { sequence, timestamp, samples } = this.cursor
+        const frame = this.frames.get(sequence)
+        if (frame) {
+          this.frames.delete(sequence)
+          const pcm = this.decoder.decodeFloat(frame.data)
+          this.consecutiveLosses = 0
+          this.advance(sequence, frame.timestamp, pcm, true)
+          continue
+        }
+
+        // After a short outage, let the watchdog see the stall and resume
+        // from a real packet when one arrives.
+        if (this.consecutiveLosses >= MAX_CONCEALED_PACKETS) {
+          if (this.frames.size === 0) return
+          const resume = this.frames.get(Math.min(...this.frames.keys()))!
+          this.decoder.reset()
+          this.cursor = { sequence: resume.sequence, timestamp: resume.timestamp, samples }
+          continue
+        }
+
+        const remaining = this.timeUntilDeadline(timestamp)
+        if (remaining > 0) {
+          this.timer = setTimeout(() => this.drain(), Math.ceil(remaining))
+          return
+        }
+        const next = this.frames.get(sequence + 1)
+        const duration = samples * 1_000_000 / this.decoder.sampleRate
+        const canTryFec = next && Math.abs(next.timestamp - timestamp - duration) <= TIMESTAMP_TOLERANCE_US
+        let pcm: Float32Array
+        if (canTryFec) {
+          // libopus uses its own PLC when this packet has no in-band redundancy.
+          pcm = this.decoder.decodeFloat(next.data, { decodeFec: true, frameSize: samples })
+          this.recovery.fecAttempts++
+        } else {
+          pcm = this.decoder.decodePacketLossFloat(samples)
+          this.recovery.plcFrames++
+        }
+        this.consecutiveLosses++
+        this.advance(sequence, timestamp, pcm, false)
+      }
+    } catch (error) {
+      this.close()
+      this.failed(error)
+    }
+  }
+
+  private advance(sequence: number, timestamp: number, pcm: Float32Array, received: boolean): void {
+    const samples = pcm.length / this.decoder.channels
+    this.cursor = { sequence: sequence + 1, timestamp: timestamp + samples * 1_000_000 / this.decoder.sampleRate, samples }
+    this.output(pcm, timestamp, received)
+  }
+}

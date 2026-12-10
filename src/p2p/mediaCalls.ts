@@ -2022,13 +2022,20 @@ export class MediaCallHandler {
             id: report.id, timestamp: report.timestamp,
             packets: report.packetsReceived + report.packetsLost, lost: report.packetsLost,
           }
+          const codec = report.codecId && stats.get?.(report.codecId)
           inbound.audio = {
+            codec: codec?.mimeType ?? null,
+            opusFecAdvertised: codec?.mimeType?.toLowerCase() === 'audio/opus'
+              ? /(?:^|;)\s*useinbandfec=1\s*(?:;|$)/i.test(codec.sdpFmtpLine ?? '')
+              : null,
             bytesReceived: report.bytesReceived ?? null,
             packetsReceived: report.packetsReceived ?? null,
             packetsLost: report.packetsLost ?? null,
             jitter: report.jitter ?? null,
             audioLevel: report.audioLevel ?? null,
             concealedSamples: report.concealedSamples ?? null,
+            concealmentEvents: report.concealmentEvents ?? null,
+            silentConcealedSamples: report.silentConcealedSamples ?? null,
             jitterBufferDelay: report.jitterBufferDelay ?? null,
             jitterBufferEmittedCount: report.jitterBufferEmittedCount ?? null,
           }
