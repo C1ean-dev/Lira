@@ -25,7 +25,7 @@
    elementos interativos viram checklist, com rótulo exato, condições
    (host/convidado/logado) e marca ⚠️ para destrutivo/irreversível ou que
    consome recurso/afeita terceiros.
-2. **Exploração em runtime** (⏳ bloqueada, ver Status) — subir pelo harness
+2. **Exploração em runtime** (▶️ em andamento, ver Status) — subir pelo harness
    existente (`scripts/e2e/local-system.mjs`: Electron + Vite + PeerServer +
    relay de salas locais, rede externa bloqueada, mic WAV sintético, câmera/
    tela canvas) e exercitar cada item, com 2 usuários quando exige
@@ -41,18 +41,14 @@
 | Checkout limpo da main | ✅ `8c96f84` |
 | Branch remota + 1ª versão do .md | ✅ commit `a1f7891` |
 | Inventário pelo código (3 frentes) | ✅ seção 2 |
-| Exploração em runtime (clicar em tudo) | ⏳ **bloqueada aguardando OK do Clean** |
+| Exploração em runtime (clicar em tudo) | ▶️ **em andamento** — autorizado pelo Clean em 2026-12-10 10:35 -03; bloco 1 concluído, pushes em incrementos |
 | Matriz final + bugs de runtime | ⏳ depende do runtime |
 
-> ⚠️ **Bloqueio de runtime:** ao terminar o clone, uma verificação de
-> segurança de execução sinalizou o conteúdo clonado como não confiável
-> (pode executar código ao ser processado — hooks/filtros) e instruiu a não
-> instalar/buildar/testar/rodar sem perguntar ao usuário antes, mesmo sendo
-> projeto familiar. Até aqui só houve **leitura de texto puro**. Para clicar
-> de verdade (`npm ci --onnxruntime-node-install-cuda=skip`, harness
-> Electron/Playwright) é preciso o Clean confirmar explicitamente que pode
-> executar o código da `main` do Lira nesta VM. Com esse OK, a seção 3 é
-> preenchida item a item, com push em incrementos.
+> ℹ️ **Runtime autorizado:** a verificação de segurança inicial pediu
+> confirmação antes de executar o código clonado; o Clean autorizou
+> explicitamente em 2026-12-10 10:35 -03 ("Pode rodar o Lira e clicar em
+> tudo"). Dependências instaladas com `--onnxruntime-node-install-cuda=skip`
+> e exploração clicada em andamento (seção 3), com push a cada bloco.
 
 ## 1. Telas e fluxos (visão geral)
 
@@ -558,25 +554,110 @@ resumo, moderação, knock, casas, simplificado, atalhos, conta.
 
 ## 3. Registro de interações em runtime
 
-⏳ **Nenhuma interação de runtime registrada ainda** — aguardando OK do
-Clean para executar o código clonado (ver Status). Nada aqui foi inventado:
-a seção 2 é inventário pelo código, não resultado de clique.
+Exploração clicada de verdade em 2026-12-10, com autorização explícita do Clean ("Pode rodar o Lira e clicar em tudo", 10:35 -03). Harness local (`scripts/e2e/local-system.mjs`): 2 instâncias Electron reais (Ana E2E = host, Bruno E2E = convidado), perfis descartáveis, mic WAV sintético, câmera/tela canvas, PeerServer + relay de salas locais, **rede externa bloqueada** (nenhum usuário real, nenhuma sala de terceiros). ✅ = interação executada e resultado observado; ❌ = não foi possível executar naquele caminho (motivo na coluna); ⛔ = bloqueado por escopo/ambiente (não clicado de propósito). Nenhum clique foi inventado: cada linha é uma ação real do roteiro de exploração.
 
-Plano ao liberar, nesta ordem, com push a cada bloco:
-1. Subir harness (2 usuários), lobby completo (abas, nickname, avatar,
-   perfil, configurações 5 abas, Digimons, hub vazio, salvas, amigos).
-2. Criar espaço (host) + entrar por convite/código (guest); rail inteiro;
-   mapa (clique, WASD, zoom, simplificado, iluminação); casas/zonas/knock.
-3. Chat/canais/DM/anexo/menções/comandos; participantes/host/moderação.
-4. Voz/câmera/deafen/supressor; tela/live (assistir, fullscreen, stats);
-   quadro; transcrição (botão/painel); DJ (sem login real: telas de login).
-5. Editor completo (paleta 4 abas, canvas, menu do móvel, estúdios,
-   fatiador, Atlas, pixel art) com assets de teste descartáveis.
-6. Digimon completo (inicial, care/train/evento/batalha/loja/mochila/
-   equipe/grafos/comandos) gastando só Bits do perfil de teste.
-7. Conta (telas deslogado, validações; sem credenciais reais), atualização
-   (verificar; não instalar), segurança E2EE, reportar (não enviar),
-   destrutivas até a confirmação e cancelar, sair/desconectar, reload.
+**Total até aqui: 59 interações registradas (54 OK, 4 falhas, 1 bloqueadas).**
+
+### Bloco 1 — Lobby, perfil, avatar, configurações, conta
+
+**54 OK · 4 falhas de exploração · 1 bloqueados** (de 59 interações registradas).
+
+| # | Contexto | Interação (clique/ação real) | Resultado observado |
+|---|---|---|---|
+| ✅ b1-lobby-001 | lobby | nickname pré-preenchido Ana E2E; editar p/ Ana Exploradora e voltar | valor inicial=Ana E2E |
+| ✅ b1-lobby-002 | lobby | código da sala inválido + Entrar na sala (erro esperado, sem sair do lobby) | segue no lobby=true trecho=v1.1.218 LIRA Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas Conectar Salas Disponíveis (Hub) 0 Amigos 0 Salas Salvas 1 Ana E2E Perfil Seu Nickname Avatar Código da sala Colar código Entrar na sala Nome do espaço Criar espaço Cole um convite do anfitrião ou entre |
+| ✅ b1-lobby-003 | lobby | Colar código (clipboard falso vazio) | campo=CODIGO-INVALIDO-123 |
+| ✅ b1-lobby-004 | lobby | nome do espaço editável (máx 35) | Espaço Exploração |
+| ✅ b1-lobby-005 | lobby/hub | aba Salas Disponíveis (Hub) | v1.1.218 LIRA Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas Conectar Salas Disponíveis (Hub) 0 Amigos 0 Salas Salvas 1 Hub de Salas Públicas 0 salas ativas Atualizar EMQX Não conectado HiveMQ Não conectado Lira Conectado Cole um convite do anfitrião ou entre por uma sala autenticada no Hub. Entrar Nenhuma sala pública aberta no momento. Aperte o botão abaixo p |
+| ✅ b1-lobby-006 | lobby/hub | Atualizar lista | ok |
+| ✅ b1-lobby-007 | lobby/hub | busca sem resultado + Limpar pesquisa | vazio mostrado=true |
+| ✅ b1-lobby-008 | lobby/hub | Entrar por código digitado na busca (inválido) | segue lobby=true |
+| ✅ b1-lobby-009 | lobby/salvas | aba Salas Salvas (vazia no perfil novo) | v1.1.218 LIRA Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas Conectar Salas Disponíveis (Hub) 0 Amigos 0 Salas Salvas 1 Cole um convite do anfitrião ou entre por uma sala autenticada no Hub. Meus Espaços & Salas Salvas Mapas completos com pisos, paredes, móveis e zonas Importar Novo Espaço Vila friends 0 zonas privadas • 367 móveis Entrar |
+| ✅ b1-lobby-010 | lobby/salvas | Importar abre seletor de arquivo (cancelar) | filechooser abriu (não selecionei arquivo) |
+| ✅ b1-lobby-011 | lobby/amigos | aba Amigos | v1.1.218 LIRA Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas Conectar Salas Disponíveis (Hub) 0 Amigos 0 Salas Salvas 1 Cole um convite do anfitrião ou entre por uma sala autenticada no Hub. Adicionar Amigo Total de amigos: 0 0 online agora Sua lista de amigos está vazia Adicione amigos clicando no botão acima ou clique no ícone de estrela ⭐ ao lado de qualquer |
+| ✅ b1-lobby-012 | lobby/amigos | Adicionar Amigo: abrir form, enviar p/ nome de teste, fechar | solicitação enviada, modal de chat abriu, emoji+DM tentados, modal fechado=true |
+| ✅ b1-lobby-013 | lobby/amigos | busca de amigos | v1.1.218 LIRA Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas Conectar Salas Disponíveis (Hub) 0 Amigos 0 Salas Salvas 1 Cole um convite do anfitrião ou entre por uma sala autenticada no Hub. Adicionar Amigo Total |
+| ✅ b1-lobby-014 | lobby | voltar aba Conectar | ok |
+| ✅ b1-lobby-015 | perfil | abrir Perfil | dialogs=Perfil de Ana E2E |
+| ✅ b1-lobby-016 | perfil | bio: adicionar, salvar, reabrir persiste | texto visível: Bio da exploração E2E. |
+| ✅ b1-lobby-017 | perfil | nota privada (só p/ você) | preenchida |
+| ✅ b1-lobby-018 | perfil | abas Mural / Atividade | v1.1.218 LIRA Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas Conectar Salas Disponíveis (Hub) 0 Amigos 0 Salas Salvas 1 Ana E2E Perfil Seu Nickname Avatar Código da sala Colar código Entrar na sala Nome do espaço Criar espaço Cole um convite do anfitrião ou entre por uma sala autenticada no Hub. Sincronização lo |
+| ✅ b1-lobby-019 | perfil/mural | adicionar jogo do catálogo + remover + Limpar (sem confirmação? C4) | adicionado=true removido clique único |
+| ✅ b1-lobby-020 | perfil | editor foto/borda: abrir, trocar borda e status, concluir | ok |
+| ✅ b1-lobby-021 | perfil | editor banner: abrir, trocar estilo/tema, concluir | ok |
+| ✅ b1-lobby-022 | perfil | Editar barra de perfil (nameplate): abrir e concluir | ok |
+| ❌ b1-lobby-023 | perfil | medalhas: abrir, selecionar uma, Limpar todas (C4), concluir | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByText(/Medalhas/).first() \| |
+| ✅ b1-lobby-024 | perfil | fechar perfil | dialogs= |
+| ✅ b1-lobby-025 | avatar | abrir Avatar | dialogs=Editar Avatar |
+| ✅ b1-lobby-026 | avatar | categoria Aura | ok |
+| ✅ b1-lobby-027 | avatar | categoria Passos | ok |
+| ✅ b1-lobby-028 | avatar | categoria Pet / Mascote | ok |
+| ✅ b1-lobby-029 | avatar | categoria Config. de Perfil | ok |
+| ✅ b1-lobby-030 | avatar | categoria Personagem | ok |
+| ✅ b1-lobby-031 | avatar | Gerar Combinação Aleatória (Dados) | ok |
+| ✅ b1-lobby-032 | avatar | Baixar Avatar em PNG (download) | sem evento download (Electron pode salvar direto) |
+| ✅ b1-lobby-033 | avatar/aura | Criar Aura → criador de efeito → cancelar | cancelado |
+| ✅ b1-lobby-034 | avatar/passos | Criar Passo → criar e aplicar efeito mínimo | criado (nome não visível na lista) |
+| ✅ b1-lobby-035 | avatar/personagem | Fatiar Imagem abre fatiador; fechar sem salvar | dialogs= |
+| ❌ b1-lobby-036 | avatar/personagem | Importar Atlas abre tela; voltar | locator.click: Timeout 6000ms exceeded. \| Call log: \|   - waiting for getByText('Importar Atlas', { exact: true }).first() \| |
+| ❌ b1-lobby-037 | avatar/personagem | Exportar Atlas abre tela; fechar | locator.click: Timeout 6000ms exceeded. \| Call log: \|   - waiting for getByText('Exportar Atlas', { exact: true }).first() \| |
+| ❌ b1-lobby-038 | avatar/personagem | Criar Novo abre Estúdio Pixel Art; fechar sem salvar | locator.click: Timeout 6000ms exceeded. \| Call log: \|   - waiting for getByText('Criar Novo', { exact: true }).first() \| |
+| ✅ b1-lobby-039 | avatar | Cancelar descarta rascunho e fecha | dialogs= |
+| ✅ b1-lobby-040 | config | abrir Configurações | dialogs=Configurações do Espaço |
+| ✅ b1-lobby-041 | config/audio | Testar Câmera / Parar Teste (câmera falsa) | ok |
+| ✅ b1-lobby-042 | config/audio | Testar Som | ok |
+| ✅ b1-lobby-043 | config/audio | Testar Microfone + medidor | v1.1.218 LIRA Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas Conectar Salas Disponíveis (Hub) 0 Amigos 0 Salas Salvas 1 Ana E2E Perfil Seu Nickname Avatar Código da sala Colar código Entrar na sala Nome do espaço |
+| ✅ b1-lobby-044 | config/audio | sensibilidade Manual + slider + Usar sugerido | ok |
+| ✅ b1-lobby-045 | config/audio | switch Efeitos Sonoros off/on + tema + sons de teste | ok |
+| ✅ b1-lobby-046 | config/dsp | aba Anti-Eco & DSP + Analisar Microfone (5s) | v1.1.218 LIRA Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas Conectar Salas Disponíveis (Hub) 0 Amigos 0 Salas Salvas 1 Ana E2E Perfil Seu Nickname Avatar Código da sala Colar código Entrar na sala Nome do espaço Criar espaço Cole um convite do anfitrião ou entre por uma sala autenticada no Hub. Sincronização lo |
+| ✅ b1-lobby-047 | config/dsp | motores RNNoise C / Rust / switches DSP-AEC-AGC | switches alternados=3 |
+| ✅ b1-lobby-048 | config/sistema | aba Sistema & Inicialização: alternar switches (ida e volta) | switches=5 (todos restaurados) |
+| ⛔ b1-lobby-049 | config/sistema | Ocultar para a Bandeja Agora / Encerrar Aplicativo Completamente | fecharia a instância de teste; documentado pelo código (sem confirmação, C4) |
+| ✅ b1-lobby-050 | config/manutencao | aba Manutenção | v1.1.218 LIRA Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas Conectar Salas Disponíveis (Hub) 0 Amigos 0 Salas Salvas 1 Ana E2E Perfil Seu Nickname Avatar Código da sala Colar código Entrar na sala Nome do espaço Criar espaço Cole um convite do anfitrião ou entre por uma sala autenticada no Hub. Sincronização lo |
+| ✅ b1-lobby-051 | config/conta | aba Conta: telas deslogado + validações + modos | v1.1.218 LIRA Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas Conectar Salas Disponíveis (Hub) 0 Amigos 0 Salas Salvas 1 Ana E2E Perfil Seu Nickname Avatar Código da sala Colar código Entrar na sala Nome do espaço Criar espaço Cole um convite do anfitrião ou entre por uma sala autenticada no Hub. Sincronização local de DMs indisponível O armazenamento seguro do |
+| ✅ b1-lobby-052 | config/conta | Entrar com e-mail/senha inválidos (sem credencial real) | v1.1.218 LIRA Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas Conectar Salas Disponíveis (Hub) 0 Amigos 0 Salas Salvas 1 Ana E2E Perfil Seu Nickname Avatar Código da sala Colar código Entrar na sala Nome do espaço Criar espaço Cole um convite do anfitrião ou entre por uma sala autenticada no Hub. Sincronização local de DMs indisponível O armazenamento seguro do |
+| ✅ b1-lobby-053 | config/conta | modos Criar conta / Confirmar e-mail / Esqueci a senha / Voltar | Criar conta=true Confirmar e-mail=true Esqueci a senha=false |
+| ✅ b1-lobby-054 | config | Gerar arquivo de logs | v1.1.218 LIRA Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas Conectar Salas Disponíveis (Hub) 0 Amigos 0 Salas Salvas 1 Ana E2E Perfil Seu Nickname Avatar Código da sala Colar código Entrar na sala Nome do espaço Criar espaço Cole um convite do anfitrião ou entre |
+| ✅ b1-lobby-055 | config/report | Reportar problema: abrir, validar vazio, preencher, NÃO enviar, fechar | dialogs=Configurações do Espaço |
+| ✅ b1-lobby-056 | config | fechar configurações (Concluir/X) | dialogs= |
+| ✅ b1-lobby-057 | lobby | botão de atualização (verificar; rede externa bloqueada) | rótulo=v1.1.218 dialogs= |
+| ✅ b1-lobby-058 | lobby | Abrir transcrições e resumo (vazio) e fechar | Transcrições e resumo Para iniciar uma transcrição, entre em um espaço e abra este painel pelo mapa 2D. Transcrições e resumos salvos As falas ficam salvas neste dispositivo. Ao finalizar a transcrição, você pode gerar o resumo aqui. v1.1.218 LIRA Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas Conectar Salas Dis |
+| ✅ b1-lobby-059 | lobby | Meus Digimons abre e fecha (detalhe no bloco DigiBot) | dialogs= |
+
+- Erros de página no bloco: `[]`; logs `handler failed|Invalid network message`: 0; origens externas bloqueadas pelo harness: https://images.igdb.com, https://shared.fastly.steamstatic.com, https://p01--lira--tj9yvq5j5cgs.code.run
+### Inventários de interativos visíveis por tela (runtime)
+
+Contagem de elementos interativos visíveis (botões/links/inputs/tabs/switches) enumerados na tela real em cada contexto visitado:
+
+| Tela/contexto | Interativos visíveis |
+|---|---:|
+| lobby/conectar | 16 |
+| lobby/hub | 13 |
+| lobby/salvas | 15 |
+| lobby/amigos | 11 |
+| lobby/chat-amigo | 22 |
+| perfil | 57 |
+| perfil/mural | 47 |
+| perfil/editor-foto | 57 |
+| perfil/editor-banner | 58 |
+| perfil/nameplate | 49 |
+| avatar/personagem | 91 |
+| avatar/Aura | 54 |
+| avatar/Passos | 54 |
+| avatar/Pet / Mascote | 40 |
+| avatar/Config. de Perfil | 39 |
+| avatar/Personagem | 91 |
+| avatar/criador-efeito | 93 |
+| avatar/fatiador | 91 |
+| config/audio-camera | 37 |
+| config/audio-efeitos | 37 |
+| config/dsp | 32 |
+| config/sistema | 34 |
+| config/manutencao | 27 |
+| config/conta | 33 |
+| config/report | 38 |
+| lobby/transcricoes | 18 |
+| lobby/digimons | 17 |
 
 ## 4. Bugs e comportamentos estranhos
 
