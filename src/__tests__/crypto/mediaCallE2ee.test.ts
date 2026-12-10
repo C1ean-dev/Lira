@@ -562,8 +562,8 @@ describe('Phase 3: Media Calls & Lives E2EE', () => {
       vSession.localLayer = 0
       const pushVideo = vi.fn()
       vSession.queue = { push: pushVideo, reset: vi.fn() }
-      const pushAudio = vi.fn()
-      vSession.audioQueue = { push: pushAudio, reset: vi.fn() }
+      const decodeAudio = vi.fn()
+      vSession.audioSink = { decode: decodeAudio, close: vi.fn() }
       viewerLive.sessions.set('presenter', vSession)
       vSession.edges.push(rSession.edges[1])
       const vIn = await viewerLive.createLink(vSession, rSession.edges[1], false)
@@ -581,6 +581,9 @@ describe('Phase 3: Media Calls & Lives E2EE', () => {
       const plainAudio: AlmFrame = { ...plainVideo, media: 'audio', layerSequences: undefined, duration: 20_000 }
       const encrypt = vi.spyOn(crypto.subtle, 'encrypt')
       presenterLive.forwardSourceFrame(pSession, plainVideo)
+      // ALM selects an input on the first video keyframe. Audio and video
+      // encrypt independently, so establish that order for this scenario.
+      await vi.waitFor(() => expect(relayedPackets).toHaveLength(1))
       presenterLive.forwardSourceFrame(pSession, plainAudio)
       await vi.waitFor(() => expect(relayedPackets).toHaveLength(2))
       const ivs = encrypt.mock.calls.map(([algorithm]) => Array.from((algorithm as AesGcmParams).iv as Uint8Array))
@@ -599,8 +602,10 @@ describe('Phase 3: Media Calls & Lives E2EE', () => {
         vInChan.onmessage({ data: pkt })
       }
       await vi.waitFor(() => expect(pushVideo).toHaveBeenCalledTimes(1))
-      await vi.waitFor(() => expect(pushAudio).toHaveBeenCalledTimes(1))
-      expect(pushAudio.mock.calls[0][0].data).toEqual(plainAudio.data)
+      await vi.waitFor(() => expect(decodeAudio).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        media: 'audio', sequence: plainAudio.sequence, timestamp: plainAudio.timestamp,
+        duration: plainAudio.duration, data: plainAudio.data,
+      })))
       expect(pushVideo.mock.calls[0][0].data).toEqual(plainVideo.data)
       expect(pushVideo.mock.calls[0][0].sequence).toBe(1)
 

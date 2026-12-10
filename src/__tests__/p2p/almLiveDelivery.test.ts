@@ -28,7 +28,6 @@ async function harness() {
   const session = internal.makeSession('presenter', 'epoch', { codec: 'vp8', codedWidth: 1920, codedHeight: 1080, temporalLayers: 3 })
   internal.sessions.set(session.root, session)
   session.queue = { push: vi.fn(), reset: vi.fn() }
-  session.audioQueue = { push: vi.fn(), reset: vi.fn() }
   async function link(edge: AlmEdge, bufferedAmount = 0) {
     session.edges.push(edge)
     const result = await internal.createLink(session, edge, false)
@@ -133,16 +132,20 @@ describe('ALM live delivery over native channel handlers', () => {
   })
 
   it('preserves temporal filtering while forwarding the audio packets unchanged', async () => {
-    const { incoming, child } = await harness()
+    const { incoming, child, session } = await harness()
+    const decodeAudio = vi.fn()
+    session.audioSink = { decode: decodeAudio, close: vi.fn() }
     child.link.edge.maxLayer = 0
     for (const packet of packetizeFrame(video())) incoming.channel.onmessage!({ data: packet })
     child.channel.send.mockClear()
     for (const packet of packetizeFrame(video(1, false, 2))) incoming.channel.onmessage!({ data: packet })
     expect(child.channel.send).not.toHaveBeenCalled()
-    const audio = packetizeFrame({ ...video(), media: 'audio', data: new Uint8Array([4, 5]) })[0]
-    incoming.channel.onmessage!({ data: audio })
+    const audio: AlmFrame = { ...video(), media: 'audio', data: new Uint8Array([4, 5]) }
+    const [packet] = packetizeFrame(audio)
+    incoming.channel.onmessage!({ data: packet })
     expect(child.channel.send).toHaveBeenCalledOnce()
-    expect(child.channel.send.mock.calls[0][0]).toBe(audio)
+    expect(child.channel.send.mock.calls[0][0]).toBe(packet)
+    expect(decodeAudio).toHaveBeenCalledExactlyOnceWith(audio)
   })
 
   it('coalesces recovery keyframe requests from multiple congested children at the source', async () => {
