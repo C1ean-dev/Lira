@@ -81,6 +81,7 @@ export class AlmAudioSource {
     const pcm = new Float32Array(frameSize * channels)
     let timestamp: number | undefined
     let filled = 0
+    let gapAfterPacketUs = 0
     try {
       while (!this.closed) {
         const { value: audio } = await this.capture.read()
@@ -91,10 +92,26 @@ export class AlmAudioSource {
             throw new Error('Unsupported ALM audio capture format')
           const start = this.clock.stamp('audio', audio.timestamp, audio.duration)
           const bufferedDurationUs = samplesToUs(filled / channels, sampleRate)
-          if (timestamp === undefined || Math.abs(start - timestamp - bufferedDurationUs) > ALM_AUDIO_TIMESTAMP_TOLERANCE_US) {
-            if (timestamp !== undefined) encoder.reset()
-            timestamp = Math.max(timestamp ?? 0, start)
-            filled = 0
+          // Capture timestamps jitter under load and the processor can drop
+          // samples. Discarding the partial packet and resetting the
+          // encoder on every jitter turned that into unmarked timestamp
+          // holes. Quantize real drops to whole packet slots instead: the
+          // receiver conceals those slots, A/V sync stays wall-clock true,
+          // and ordinary jitter rounds to no gap at all.
+          if (timestamp === undefined) {
+            timestamp = start
+          } else {
+            const deltaUs = start - timestamp - bufferedDurationUs
+            if (Math.abs(deltaUs) > 250_000) {
+              encoder.reset()
+              timestamp = Math.max(timestamp, start)
+              filled = 0
+              gapAfterPacketUs = 0
+            } else if (Math.abs(deltaUs) > ALM_AUDIO_TIMESTAMP_TOLERANCE_US) {
+              const gapUs = Math.max(0, Math.round(deltaUs / ALM_OPUS_PACKET_US)) * ALM_OPUS_PACKET_US
+              if (filled === 0) timestamp += gapUs
+              else gapAfterPacketUs += gapUs
+            }
           }
           const planes = Array.from({ length: audio.numberOfChannels }, (_, channel) => {
             const plane = new Float32Array(audio.numberOfFrames)
@@ -107,7 +124,8 @@ export class AlmAudioSource {
             }
             if (filled !== pcm.length) continue
             this.output({ sequence: this.sequence++, timestamp, duration: ALM_OPUS_PACKET_US, key: true, media: 'audio', data: encoder.encodeFloat(pcm) })
-            timestamp += ALM_OPUS_PACKET_US
+            timestamp += ALM_OPUS_PACKET_US + gapAfterPacketUs
+            gapAfterPacketUs = 0
             filled = 0
           }
         } finally { audio.close() }
@@ -167,8 +185,11 @@ export class AlmAudioSink implements AlmAudioOutput {
     this.offReset = clock.onReset(() => this.cancel())
     this.playout = new AlmOpusPlayout(decoder, timestamp => {
       const target = clock.project(timestamp)
-      // Leave a small scheduling margin before the AudioContext needs samples.
-      return target === null ? 0 : (this.contextTime(target) - this.context.currentTime) * 1000 - 12
+      // The deadline is in wall-clock time. Subtracting the output latency
+      // here (via the AudioContext timeline) ate most of the playout lead
+      // and made concealment fire before packets that were merely jittered,
+      // discarding the real packet when it arrived right after.
+      return target === null ? 0 : target - performance.now() - 2
     }, (pcm, timestamp, received) => this.schedule(pcm, timestamp, received), this.failed)
   }
 

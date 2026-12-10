@@ -27,7 +27,11 @@ export function samplesToUs(samplesPerChannel: number, sampleRate: number): numb
 export async function createAlmOpusEncoder(sampleRate: SampleRate, channels: ChannelCount) {
   const { createEncoder } = await import('libopus-wasm')
   return createEncoder({
-    sampleRate, channels, frameSize: almOpusPacketSamples(sampleRate), bitrate: 96_000, fec: true, packetLossPercent: 10,
+    sampleRate, channels, frameSize: almOpusPacketSamples(sampleRate), bitrate: 96_000, fec: true,
+    // Above 5% libopus keeps LBRR active even in silence, raising the
+    // noise floor to about -106 dBFS; at 5% FEC still recovers losses
+    // and silence stays clean.
+    packetLossPercent: 5,
   })
 }
 
@@ -83,7 +87,13 @@ export class AlmOpusPlayout {
       while (!this.closed && this.cursor) {
         const { sequence, timestamp, samples } = this.cursor
         const frame = this.frames.get(sequence)
-        if (frame) {
+        // The sender can drop captured samples without dropping a sequence
+        // number: the next packet then arrives with a timestamp jump.
+        // Conceal those timeline slots too, instead of leaving a silent gap
+        // that the scheduler cannot fill.
+        const timestampGap = frame !== undefined &&
+          frame.timestamp - timestamp > ALM_AUDIO_TIMESTAMP_TOLERANCE_US
+        if (frame && !timestampGap) {
           this.frames.delete(sequence)
           if (this.resetBeforeDecode) this.decoder.reset()
           this.resetBeforeDecode = false
@@ -96,13 +106,19 @@ export class AlmOpusPlayout {
         const concealmentExhausted = this.consecutiveLosses >= MAX_CONCEALED_PACKETS
         if (concealmentExhausted && this.frames.size === 0) return
 
-        const remaining = this.timeUntilDeadline(timestamp)
+        const remaining = timestampGap ? 0 : this.timeUntilDeadline(timestamp)
         if (remaining > 0) {
           this.timer = setTimeout(() => this.drain(), Math.ceil(remaining))
           return
         }
 
         const durationUs = samplesToUs(samples, this.sampleRate)
+        if (concealmentExhausted && timestampGap) {
+          // Long capture outage: jump the timeline to the queued packet.
+          this.resetBeforeDecode = true
+          this.cursor = { sequence, timestamp: frame.timestamp, samples }
+          continue
+        }
         if (concealmentExhausted) {
           const resume = this.frames.get(Math.min(...this.frames.keys()))!
           const missing = resume.sequence - sequence
@@ -118,8 +134,10 @@ export class AlmOpusPlayout {
           continue
         }
 
-        const next = this.frames.get(sequence + 1)
-        const canTryFec = next && Math.abs(next.timestamp - timestamp - durationUs) <= ALM_AUDIO_TIMESTAMP_TOLERANCE_US
+        const next = timestampGap ? frame : this.frames.get(sequence + 1)
+        // FEC in the queued packet describes the previous sent packet, not a
+        // capture slot that was never encoded, so timestamp gaps use PLC.
+        const canTryFec = !timestampGap && next && Math.abs(next.timestamp - timestamp - durationUs) <= ALM_AUDIO_TIMESTAMP_TOLERANCE_US
         let pcm: Float32Array
         if (canTryFec) {
           // libopus uses its own PLC when this packet has no in-band redundancy.
@@ -130,7 +148,9 @@ export class AlmOpusPlayout {
           this.recovery.plcFrames++
         }
         this.consecutiveLosses++
-        this.advance(sequence, timestamp, pcm, false)
+        // A timestamp-gap slot sits before the queued packet, so concealing
+        // it must not consume that packet's sequence number.
+        this.advance(timestampGap ? sequence - 1 : sequence, timestamp, pcm, false)
       }
     } catch (error) {
       this.close()

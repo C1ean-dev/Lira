@@ -54,6 +54,24 @@ describe('ALM Opus loss recovery', () => {
     } finally { playout.close(); reference.free(); plc.free() }
   })
 
+  it('conceals a sender timestamp gap even when sequences are contiguous', async () => {
+    const [first, second, third] = await encodePackets()
+    const { playout, output, failed } = await openPlayout()
+    vi.useFakeTimers({ now: 0 })
+    try {
+      playout.push(first)
+      playout.push(second)
+      // Capture dropped 20 ms of samples: sequence stays contiguous, but
+      // the timestamp jumps by two packet durations.
+      playout.push({ ...third, timestamp: third.timestamp + ALM_OPUS_PACKET_US })
+      expect(output.mock.calls.map(([, timestamp, received]) => [timestamp, received])).toEqual([
+        [0, true], [20_000, true], [40_000, false], [60_000, true],
+      ])
+      expect(playout.stats).toEqual({ fecAttempts: 0, plcFrames: 1 })
+      expect(failed).not.toHaveBeenCalled()
+    } finally { playout.close() }
+  })
+
   it('uses PLC before FEC in a burst and ignores packets arriving after concealment', async () => {
     const [first, second, missing, late, next] = await encodePackets()
     const { playout, output, failed } = await openPlayout()
