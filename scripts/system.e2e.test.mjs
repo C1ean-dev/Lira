@@ -173,16 +173,27 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await ana.mouse.move(canvas.x + canvas.width * .55, canvas.y + canvas.height * .6, { steps: 12 })
       await ana.mouse.up()
       for (const page of [ana, bruno]) await page.waitForFunction(() => window.liraE2E.snapshot().zones.some(zone => zone.name === 'Sala E2E'))
+      const roomId = await ana.evaluate(() => window.liraE2E.snapshot().zones.find(zone => zone.name === 'Sala E2E').id)
       await ana.getByTitle('Fechar editor', { exact: true }).click()
       for (const page of [ana, bruno]) {
         await page.getByTitle('Alternar entre Modo Imersivo e Simplificado', { exact: true }).click()
         await page.getByRole('button', { name: /Simplificado Leve/ }).click()
-        await page.getByTitle('Sala E2E - Clique para entrar', { exact: true }).click()
+        // Use the rendered card's hit point for the real mouse click after switching maps.
+        const point = await page.waitForFunction(() => {
+          const card = document.querySelector('[title="Sala E2E - Clique para entrar"]')
+          if (!card) return null
+          const { left, top, width, height } = card.getBoundingClientRect()
+          const x = Math.round(left + width / 2)
+          const y = Math.round(top + height / 2)
+          return card.contains(document.elementFromPoint(x, y)) ? { x, y } : null
+        }, undefined, { polling: 100 })
+        const { x, y } = await point.jsonValue()
+        await point.dispose()
+        await page.mouse.click(x, y)
+        await page.waitForFunction(id => window.liraE2E.snapshot().local.currentZoneId === id, roomId)
       }
-      await Promise.all([ana, bruno].map(page => page.waitForFunction(() => {
-        const snapshot = window.liraE2E.snapshot()
-        return snapshot.local.currentZoneId && snapshot.peers.every(peer => peer.currentZoneId === snapshot.local.currentZoneId)
-      })))
+      await Promise.all([ana, bruno].map(page => page.waitForFunction(id =>
+        window.liraE2E.snapshot().peers.some(peer => peer.currentZoneId === id), roomId)))
     })
     await step('áudio e câmera chegam aos dois usuários; mutar e desmutar altera o som recebido', async () => {
       for (const page of [ana, bruno]) {
