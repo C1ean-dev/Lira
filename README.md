@@ -8,13 +8,13 @@
 [![Vitest](https://img.shields.io/badge/Vitest-387_Suites_|_3.550+_Tests-6E9F18?style=flat-square&logo=vitest)](https://vitest.dev/)
 [![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4-38B2AC?style=flat-square&logo=tailwindcss)](https://tailwindcss.com/)
 [![WebRTC](https://img.shields.io/badge/WebRTC-P2P_Mesh-333333?style=flat-square)](https://webrtc.org/)
-[![WASM](https://img.shields.io/badge/WebAssembly-RNNoise-blueviolet?style=flat-square)](https://github.com/xiph/rnnoise)
+[![WASM](https://img.shields.io/badge/WebAssembly-DeepFilterNet_&_RNNoise-blueviolet?style=flat-square)](https://github.com/Rikorose/DeepFilterNet)
 [![AI Triage](https://img.shields.io/badge/AI_Triage-Gemini_&_OpenRouter-orange?style=flat-square)](https://github.com/C1ean-dev/Lira)
 [![License](https://img.shields.io/badge/License-MIT-gray?style=flat-square)](LICENSE)
 
 
 
-Ambiente virtual para coworking, reuniões e interação em tempo real, integrando interface gráfica em pixel art 2D a chamadas de voz e vídeo descentralizadas via WebRTC. O sistema conta com processamento de áudio em tempo real com RNNoise, isolamento acústico por zonas, compartilhamento de tela em alta definição, editor interativo de espaços com drag-and-drop livre, chat com gaveta redimensionável, sistema de presença e notificações nativas.
+Ambiente virtual para coworking, reuniões e interação em tempo real, integrando interface gráfica em pixel art 2D a chamadas de voz e vídeo descentralizadas via WebRTC. O sistema conta com processamento avançado de áudio em tempo real (DeepFilterNet, RNNoise e DSP clássico), isolamento acústico por zonas, compartilhamento de tela em alta definição, editor interativo de espaços com drag-and-drop livre, chat com gaveta redimensionável, sistema de presença e notificações nativas.
 
 <p align="center">
   <img src="docs/assets/readme/hero.gif" alt="Tour rápido pelo Lira: lobby, espaço com zonas, chat, quadro branco e Digimon" width="880">
@@ -403,15 +403,23 @@ Para executar apenas a suíte unitária, use `npm test`.
 
 
 
-- **RNNoise C** processa o microfone localmente a 48 kHz. O Lira usa a compilação síncrona em WebAssembly do RNNoise 0.2, distribuída por `@jitsi/rnnoise-wasm`, em um AudioWorklet no desktop, Android e web.
+- **Três Motores de Processamento Selecionáveis**:
 
-- **Falha do filtro**. A chamada segue com a trilha original do microfone. O menu de supressão permite tentar reativar o filtro durante a chamada.
+  - **DSP Clássico**: Filtro passa-altas (80 Hz contra impactos na mesa), filtro high-shelf (6.500 Hz) e Noise Gate rápido com corte imediato de silêncio e compressor de pico.
 
-- **Noise Gate Automático**:
+  - **DeepFilterNet**: DeepFilterNet3/libDF em WebAssembly SIMD, com modelo incluído no pacote e processamento local a 48 kHz. Usa o mesmo AudioWorklet no desktop (Electron), Android (Capacitor/WebView) e web. Oferece a melhor qualidade, com maior custo de processamento e fallback para RNNoise; escolhas manuais são preservadas.
+
+  - **RNNoise Neural**: Rápido e eficiente; é o padrão para quem ainda não escolheu um motor. A preferência manual por DeepFilterNet ou DSP clássico permanece salva, inclusive após fallback e reinício. Executa localmente via WebAssembly e AudioWorklet.
+
+- **Fallback automático**: DeepFilterNet → RNNoise → DSP clássico em falha de carregamento, incompatibilidade de WASM/SIMD, erro de inferência ou sobrecarga persistente. O motor em uso aparece nos menus; a preferência continua salva e pode ser tentada novamente sem sair da chamada. Preferências e calibrações antigas de DSP suave migram para DeepFilterNet.
+
+- **Modelo e licença**: utiliza `@lofcz/deepfilternet-web` 0.1.0, [port WASM de libDF](https://github.com/lofcz/DeepFilterNet/tree/main/packages/web) baseado em [Rikorose/DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), sob MIT ou Apache-2.0. O Vite inclui o WASM e os pesos nos assets da distribuição; não há download de modelo de CDN em produção.
+
+- **Noise Gate Automático (nos três motores)**:
 
   - Aprende o ruído de fundo da sala em tempo real e abre o gate 6 dB acima dele (fecha em 3 dB), então um ventilador ou ar-condicionado ligado no meio da chamada passa a ser filtrado em poucos segundos.
 
-  - A fala não é confundida com ruído: sons acima do nível de fechamento são ignorados, a menos que durem vários segundos sem nenhuma pausa (aí é a sala, não uma voz), e o aprendizado fica congelado enquanto o detector de voz do RNNoise ouve fala. Numa sala silenciosa o limiar nunca fica abaixo do mínimo do gate, para não cortar voz baixa.
+  - A fala não é confundida com ruído: sons acima do nível de fechamento são ignorados, a menos que durem vários segundos sem nenhuma pausa (aí é a sala, não uma voz), e o aprendizado fica congelado enquanto o detector de voz do RNNoise ouve fala. Numa sala silenciosa o limiar nunca fica abaixo do mínimo de cada motor, para não cortar voz baixa.
 
   - O marcador "Corte atual" do medidor acompanha o limiar aprendido (lógica compartilhada em `src/media/autoGate.ts`).
 
@@ -419,11 +427,17 @@ Para executar apenas a suíte unitária, use `npm test`.
 
   - Medição acústica do ruído de fundo (*noise floor* em dBFS) e SNR a partir de uma amostra de 5 segundos com cálculo pela mediana da metade inferior, evitando distorções causadas por fala ou ruídos esporádicos.
 
-  - Comparação da amostra original com a amostra filtrada pelo RNNoise C. No modo Automático, o gate ajusta o limiar em tempo real. No modo Manual, a calibração sugere um limiar na mesma escala linear de RMS do gate.
+  - Recomendação do motor de supressão mais adequado e comparação A/B/C respeitando o modo atual do Noise Gate (no modo Automático o gate continua adaptativo em tempo real; no modo Manual sugere o limiar na mesma escala linear de RMS do gate).
 
 - **Visualizador de Formas de Onda (Waveform)**:
 
   - Renderização vetorial SVG de alta resolução (64 a 75 barras simétricas) com gradiente contínuo e oscilação orgânica, reagindo em tempo real ao espectro vocal e aos picos de pressão sonora.
+
+- **Comparação A/B/C Sincronizada**:
+
+  - Exibição paralela das três faixas tratadas (DSP Clássico, DeepFilterNet e RNNoise) no mesmo espaço da interface.
+
+  - Sincronização automática do indicador de tempo de reprodução entre as trilhas, permitindo alternar entre os motores instantaneamente na mesma sílaba.
 
 - **Isolamento de Áudio de Compartilhamento de Tela & Ducking Inteligente**:
 
@@ -829,6 +843,10 @@ O projeto é estruturado segundo princípios de modularidade e separação de re
 
 - **Áudio e Processamento de Sinais (`src/media/`)**:
 
+  - `NoiseSuppressor.ts`: Implementação do motor DSP Clássico e cadeia de filtros Web Audio.
+
+  - `DeepFilterProcessor.ts`, `deepFilterAssets.ts` e `deepFilterWorkletSrc.js`: DeepFilterNet3 com carregamento local do WASM e proteção contra falhas/sobrecarga.
+
   - `RnnoiseProcessor.ts`: Gerenciamento do ciclo de vida do worklet neural em WebAssembly.
 
   - `MicCalibrator.ts`: Medição acústica, cálculo de mediana de ruído e geração de amostras offline.
@@ -893,7 +911,7 @@ O projeto é estruturado segundo princípios de modularidade e separação de re
 
 | **Servidores & Relays de Rede** | Cloudflare TURN, Metered TURN, Servidor Render (`lira-signaling`) | Descoberta pública de salas, sinalização distribuída, emissão dinâmica de credenciais TURN e rota de reporte anônimo |
 
-| **Processamento de Áudio & DSP** | Web Audio API (AudioWorklet), WebAssembly, C++ WASAPI | RNNoise 0.2, gate automático e captura de áudio de processos |
+| **Processamento de Áudio & DSP** | Web Audio API (AudioWorklet), WebAssembly SIMD, C++ WASAPI | DeepFilterNet3 neural offline, RNNoise neural, DSP clássico adaptativo, auto noise gate e captura de processos sem eco |
 
 | **IA Local & Transcrição** | Whisper local (`@huggingface/transformers 3.8.1`) | Transcrição e reconhecimento de voz executado localmente via pipeline offline |
 

@@ -111,7 +111,7 @@ Fontes · [CanvasEngine.ts](../src/engine/CanvasEngine.ts) · [PixiWorldRenderer
 
 O Lira abre chamadas automaticamente entre jogadores elegíveis. Estar na **mesma zona** é um dos critérios. No **corredor**, a chamada pode abrir a até **10 tiles** de distância e permanece elegível até **11 tiles**. Essa margem reduz aberturas e encerramentos repetidos quando alguém se move perto do limite.
 
-O navegador ou o Electron fornece a trilha do microfone a partir de `getUserMedia`. A redução de ruído é local e usa **RNNoise C 0.2** via WebAssembly. O gate controla quando o nível do microfone abre a passagem da voz. Se o filtro falhar, a chamada usa a trilha original e o usuário pode tentar reativar a supressão pelo menu. A câmera fornece outra trilha à chamada.
+O navegador ou o Electron fornece a trilha do microfone a partir de `getUserMedia`. A redução de ruído é local e usa **RNNoise Rust ou RNNoise C**. O gate controla quando o nível do microfone abre a passagem da voz. Se o processador escolhido falhar, o Lira pode tentar o outro ou usar a entrada original. A câmera fornece outra trilha à chamada.
 
 ```mermaid
 flowchart TD
