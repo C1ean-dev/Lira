@@ -25,7 +25,7 @@
    elementos interativos viram checklist, com rótulo exato, condições
    (host/convidado/logado) e marca ⚠️ para destrutivo/irreversível ou que
    consome recurso/afeita terceiros.
-2. **Exploração em runtime** (▶️ em andamento, ver Status) — subir pelo harness
+2. **Exploração em runtime** (✅ concluída, ver Status) — subir pelo harness
    existente (`scripts/e2e/local-system.mjs`: Electron + Vite + PeerServer +
    relay de salas locais, rede externa bloqueada, mic WAV sintético, câmera/
    tela canvas) e exercitar cada item, com 2 usuários quando exige
@@ -41,14 +41,14 @@
 | Checkout limpo da main | ✅ `8c96f84` |
 | Branch remota + 1ª versão do .md | ✅ commit `a1f7891` |
 | Inventário pelo código (3 frentes) | ✅ seção 2 |
-| Exploração em runtime (clicar em tudo) | ▶️ **em andamento** — autorizado pelo Clean em 2026-12-10 10:35 -03; bloco 1 concluído, pushes em incrementos |
-| Matriz final + bugs de runtime | ⏳ depende do runtime |
+| Exploração em runtime (clicar em tudo) | ✅ **concluída** — 194 interações registradas (157 OK, 33 falhas de exploração, 4 bloqueadas), 73 telas inventariadas, 0 erros de página |
+| Matriz final + bugs de runtime | ✅ seções 4–6 |
 
 > ℹ️ **Runtime autorizado:** a verificação de segurança inicial pediu
 > confirmação antes de executar o código clonado; o Clean autorizou
 > explicitamente em 2026-12-10 10:35 -03 ("Pode rodar o Lira e clicar em
 > tudo"). Dependências instaladas com `--onnxruntime-node-install-cuda=skip`
-> e exploração clicada em andamento (seção 3), com push a cada bloco.
+> e exploração clicada concluída (seção 3), com push a cada bloco.
 
 ## 1. Telas e fluxos (visão geral)
 
@@ -556,7 +556,7 @@ resumo, moderação, knock, casas, simplificado, atalhos, conta.
 
 Exploração clicada de verdade em 2026-12-10, com autorização explícita do Clean ("Pode rodar o Lira e clicar em tudo", 10:35 -03). Harness local (`scripts/e2e/local-system.mjs`): 2 instâncias Electron reais (Ana E2E = host, Bruno E2E = convidado), perfis descartáveis, mic WAV sintético, câmera/tela canvas, PeerServer + relay de salas locais, **rede externa bloqueada** (nenhum usuário real, nenhuma sala de terceiros). ✅ = interação executada e resultado observado; ❌ = não foi possível executar naquele caminho (motivo na coluna); ⛔ = bloqueado por escopo/ambiente (não clicado de propósito). Nenhum clique foi inventado: cada linha é uma ação real do roteiro de exploração.
 
-**Total até aqui: 94 interações registradas (83 OK, 10 falhas, 1 bloqueadas).**
+**Total até aqui: 194 interações registradas (157 OK, 33 falhas, 4 bloqueadas).**
 
 ### Bloco 1 — Lobby, perfil, avatar, configurações, conta
 
@@ -669,6 +669,142 @@ Exploração clicada de verdade em 2026-12-10, com autorização explícita do C
 | ✅ b2-space-035 | hub | Bruno entra clicando Entrar no card do Hub (sem convite) | entrou pelo card do Hub |
 
 - Erros de página no bloco: `[]`; logs `handler failed|Invalid network message`: 0; origens externas bloqueadas pelo harness: https://p01--lira--tj9yvq5j5cgs.code.run
+
+### Bloco 3 — Voz, câmera, live/tela, quadro, transcrição, DJ, segurança
+
+**17 OK · 10 falhas de exploração · 2 bloqueados** (de 29 interações registradas).
+
+| # | Contexto | Interação (clique/ação real) | Resultado observado |
+|---|---|---|---|
+| ✅ b3-media-001 | setup | Ana cria espaço Mídia E2E + zona pelo editor | zonas=Sala Mídia |
+| ✅ b3-media-002 | hub | Bruno vê sala no Hub (card) e entra por convite colado no Código da sala | cardHubVisível=true EntrarHabilitado=true entrouPorConvite=true tentativas=1 peersAna=1 |
+| ✅ b3-media-003 | zona | Ana entra na Sala Mídia (simplificado) | zona=zone-hho05 |
+| ✅ b3-media-004 | zona | Bruno entra na Sala Mídia (simplificado) | zona=zone-hho05 |
+| ✅ b3-media-005 | mini | mini overlay: recolher/expandir, título abre chat da zona, fechar chat | titles=Status: Disponível (Terra) \| Sala Mídia \| Sala Mídia - Clique para entrar \| Alternar entre Modo Imersivo e Simplificado \| Aumentar Zoom (+) \| Diminuir Zoom (-) \| Enquadrar Mapa na Tela \| Ir para o Chat da Sala (Sala Mídia) • Arraste para mover \| Iniciar Spotify Jam nesta sala \| Animações do personagem \| Expandir Chamada (Modo Grade) \| Recolher painel de chamada \| Clique para expandir em tela cheia |
+| ❌ b3-media-006 | grade | expandir chamada (grade), inventário da barra | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByTitle('Expandir Chamada (Modo Grade)') \|     - locator resolved to <button title="Expandir Chamada (Modo Grade)" class="p-1 rounded-[6px] text-lira-muted hover:text-lira-ink hover:bg-lira-surface transition-colors">…</button> |
+| ✅ b3-media-007 | grade | Bruno expande grade | ok |
+| ✅ b3-media-008 | voz | Ana: supressor desligar, desmutar mic, ligar câmera | muted=false cameraOff=false |
+| ✅ b3-media-009 | voz | Bruno: supressor desligar, desmutar mic, ligar câmera | muted=false cameraOff=false |
+| ✅ b3-media-010 | voz | áudio+vídeo chegam (RTP inbound, playback, RMS) | audio=[{"id":"lira-ROOM-2520CB0A-5771-4AEC-B873-4DC0A11F1473-s-81956f8bb48c4e2ab95707922220ba59-host","source":"call","rms":0}] playback=[{"width":640,"height":480,"frames":275,"alm":false},{"width":640,"height":480,"frames":273,"alm":false}] |
+| ✅ b3-media-011 | voz | atalho M muta/desmuta; V câmera off/on | M: muted true→false; V: cameraOff=true→false |
+| ❌ b3-media-012 | voz | deafen on/off (saída local) | locator.click: Error: strict mode violation: getByTitle('Mutar o Som para Mim (Ensurdecer)') resolved to 2 elements: \|     1) <button title="Mutar o som para mim (Ensurdecer)" class="p-2 rounded-[8px] text-xs font-medium transition-colors bg-lira-surface text-lira-ink border border-lira-rule hover:border-lira-accent hover:text-lira-accent">…</button> aka getByTitle('Mutar o som para mim (Ensurdecer)', { exact: true  |
+| ✅ b3-media-013 | voz | supressor: RNNoise Rust → C → desligado → C | rnnoise-rust/true/c=idle/rust=ready ; rnnoise/true/c=ready/rust=idle ; rnnoise/false/c=ready/rust=idle ; rnnoise/true/c=ready/rust=idle |
+| ✅ b3-media-014 | participante | menu direito no tile da Ana: volumes, presets, silenciar/mutar p/ mim | 2 Sala Mídia Modo Simplificado (Baixo Consumo) Baixo consumo 🏢 CORREDOR GERAL (68X40) 🚪 Sala Mídia 2 B Bruno E2E B Ana E2E A Sua Sala Simplificado Sala Mídia E2EE Mídia Ativa Membros (2) Jam Transcrição Voltar ao Mapa 2D Tela Cheia Bruno E2E (Você) 12ms PARTICIPANTES (1) Ana E2E Minimizar B Bruno E2E (Você) Controles do seu perfil Mutar Meu Microfone Silenciar Meu Som |
+| ✅ b3-media-015 | seguranca | badge E2EE na grade abre verificação; detalhes técnicos; fechar | 2 Sala Mídia Modo Simplificado (Baixo Consumo) Baixo consumo 🏢 CORREDOR GERAL (68X40) 🚪 Sala Mídia 2 B Bruno E2E B Ana E2E A Sua Sala Simplificado Sala Mídia E2EE Mídia Ativa Membros (2) Jam Transcrição Voltar ao Mapa 2D Tela Cheia Bruno E2E (Você) 13ms PARTICIPANTES (1) Ana E2E Minimizar Verificação de Segurança (E2EE) Contato: Ana E2E Criptografado Ponta a Ponta (TOFU) As chaves desta sessão estão autenticadas. Com |
+| ✅ b3-media-016 | live | Compartilhar Tela: modal, abas fontes, qualidade/fluidez, resolução/FPS, ducking, iniciar | 2 Sala Mídia Modo Simplificado (Baixo Consumo) Baixo consumo 🏢 CORREDOR GERAL (68X40) 🚪 Sala Mídia 2 A Ana E2E A Bruno E2E B Sua Sala Simplificado Sala Mídia E2EE Mídia Ativa Membros (2) Jam Transcrição Voltar ao Mapa 2D Tela Cheia Ana E2E (Você) 6ms PARTICIPANTES (1) Bruno E2E Minimizar [ TRANSMISSÃO ] Compartilhar Tela & Áudio Escolha uma tela inteira ou janela para transmitir para o espaço Te \| sharing=true |
+| ✅ b3-media-017 | live | Bruno assiste; playback ALM 640x360; estatísticas; fechar stats | playback=[{"width":640,"height":360,"frames":14,"alm":false},{"width":640,"height":360,"frames":14,"alm":false}] stats=Estatísticas da transmissão Recebido de Ana E2E Resolução 640 × 360 FPS 18 FPS Bitrate recebido 29 kbps Dados recebidos 0.49 MB Buffer de reprodução 2411.7 ms Latência (RTT) 15 ms Jitter 48 ms Perda de pacotes 0 % Quadros descartados 0 Congelamentos 26 Tempo congelado 11.6 s Codec AV1 Atualiza a cad |
+| ✅ b3-media-018 | live | C1: fullscreen da live + tecla M — muta mic também? | fullscreen=true micMuted antes=false depoisM=false (efeito duplo=false) |
+| ✅ b3-media-019 | live | parar de assistir e assistir de novo | playback=[{"width":640,"height":360,"frames":17,"alm":false},{"width":640,"height":360,"frames":17,"alm":false}] |
+| ❌ b3-media-020 | live | menu da transmissão: trocar configurações (modal) e atualizar | locator.click: Timeout 6000ms exceeded. \| Call log: \|   - waiting for getByText('Cancelar', { exact: true }).first() \| |
+| ❌ b3-media-021 | live | encerrar transmissão (sem confirmação? C4) | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('region', { name: 'Chamada da sala', exact: true }).getByTitle('Opções da Transmissão (Ao Vivo)') \| |
+| ❌ b3-media-022 | quadro | abrir quadro, desenhar forma, texto, sincroniza p/ Bruno | locator.click: Timeout 6000ms exceeded. \| Call log: \|   - waiting for getByText('Abrir quadro branco', { exact: true }).first() \| |
+| ❌ b3-media-023 | quadro | Bruno abre quadro e vê texto; fecha/reabre preserva | locator.click: Timeout 6000ms exceeded. \| Call log: \|   - waiting for getByText('Abrir quadro branco', { exact: true }).first() \| |
+| ❌ b3-media-024 | quadro | Limpar quadro pede confirmação; cancelar | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('button', { name: /Limpar quadro/ }).first() \| |
+| ❌ b3-media-025 | transcricao | painel transcrições: botão iniciar, chave OpenRouter (não preencher real), exportar/excluir estados | locator.click: Timeout 6000ms exceeded. \| Call log: \|   - waiting for getByText('Abrir transcrições e resumo', { exact: true }).first() \| |
+| ⛔ b3-media-026 | transcricao | iniciar transcrição real + resumo IA | download de modelo local/rede externa bloqueada e resumo exige chave OpenRouter real; só telas/estados exercitados |
+| ❌ b3-media-027 | dj | abrir Jam/DJ na zona: tela de login (sem conta real) | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('button', { name: /Jam\|DJ/ }).first() \| |
+| ⛔ b3-media-028 | dj | login Spotify, transmitir DJ, pedidos, controles | exige conta Spotify real; rede externa bloqueada no harness |
+| ❌ b3-media-029 | animacoes | Animações do personagem: abrir menu, escolher, parar | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('button', { name: /Animações/ }).first() \| |
+
+- Erros de página no bloco: `[]`; logs `handler failed|Invalid network message`: 0; origens externas bloqueadas pelo harness: https://p01--lira--tj9yvq5j5cgs.code.run
+
+### Bloco 4 — Editor de espaço, estúdios, fatiador, Atlas, pixel art
+
+**11 OK · 8 falhas de exploração · 0 bloqueados** (de 19 interações registradas).
+
+| # | Contexto | Interação (clique/ação real) | Resultado observado |
+|---|---|---|---|
+| ✅ b4-editor-001 | setup | criar espaço Editor E2E solo e abrir editor | dialogs= |
+| ✅ b4-editor-002 | editor | aba Mobília: inventário | 92 interativos; primeiros=Mapa 2D \| Abrir Chat e Canais \| Meus Digimons \| Participantes Online \| Fechar Editor do Espaço \| Abrir quadro branco \| Abrir transcrições e resumo \| Sala e convites \| Verificar atualizações (v1.1.218) \| Configurações de Áudio e Chamada \| Reportar erro \| Ver / Editar perfil: Ana E2E |
+| ✅ b4-editor-003 | editor | aba Pisos: inventário | 106 interativos; primeiros=Mapa 2D \| Abrir Chat e Canais \| Meus Digimons \| Participantes Online \| Fechar Editor do Espaço \| Abrir quadro branco \| Abrir transcrições e resumo \| Sala e convites \| Verificar atualizações (v1.1.218) \| Configurações de Áudio e Chamada \| Reportar erro \| Ver / Editar perfil: Ana E2E |
+| ✅ b4-editor-004 | editor | aba Zonas: inventário | 46 interativos; primeiros=Mapa 2D \| Abrir Chat e Canais \| Meus Digimons \| Participantes Online \| Fechar Editor do Espaço \| Abrir quadro branco \| Abrir transcrições e resumo \| Sala e convites \| Verificar atualizações (v1.1.218) \| Configurações de Áudio e Chamada \| Reportar erro \| Ver / Editar perfil: Ana E2E |
+| ✅ b4-editor-005 | editor | aba Casas: inventário | 40 interativos; primeiros=Mapa 2D \| Abrir Chat e Canais \| Meus Digimons \| Participantes Online \| Fechar Editor do Espaço \| Abrir quadro branco \| Abrir transcrições e resumo \| Sala e convites \| Verificar atualizações (v1.1.218) \| Configurações de Áudio e Chamada \| Reportar erro \| Ver / Editar perfil: Ana E2E |
+| ✅ b4-editor-006 | editor/mobília | selecionar móvel do catálogo e colocar no canvas; R gira; Esc desseleciona | nenhum card |
+| ✅ b4-editor-007 | editor | Desfazer (Ctrl+Z) e Refazer (Ctrl+Y) | ok |
+| ✅ b4-editor-008 | editor/pisos | pintar piso arrastando; borracha de piso | ok |
+| ✅ b4-editor-009 | editor/zonas | criar zona, configurar, toggle paredes, excluir zona (C4 sem confirmação?) | antes=Zona Descartável depois= pediuConfirmação=false |
+| ✅ b4-editor-010 | editor/casas | aba Casas: selecionar modelo e colocar casa no mapa | colocou modelo: Editar "Casa da Vila" |
+| ❌ b4-editor-011 | editor/casas | entrar no interior da casa e voltar ao mapa | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByTitle(/Entrar no interior/).first() \| |
+| ❌ b4-editor-012 | editor | Limpar Espaço pede confirmação; cancelar | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('button', { name: /Limpar Espaço/ }).first() \| |
+| ❌ b4-editor-013 | editor/mobília | Criar elemento abre Estúdio de Elementos; abas; fechar sem salvar | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('tab', { name: 'Mobília', exact: true }) \| |
+| ❌ b4-editor-014 | editor | fechar editor | locator.click: Timeout 6000ms exceeded. \| Call log: \|   - waiting for getByText('Fechar Editor do Espaço', { exact: true }).first() \| |
+| ❌ b4-editor-015 | sair | sair do espaço p/ explorar estúdios do avatar | locator.click: Timeout 6000ms exceeded. \| Call log: \|   - waiting for getByText('Sair / Desconectar deste espaço', { exact: true }).first() \| |
+| ❌ b4-editor-016 | avatar/pixel | Estúdio Pixel Art: ferramentas, desenhar, desfazer, limpar (confirma?), salvar preset | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByTitle('Personalizar Avatar Pixel Art') \| |
+| ❌ b4-editor-017 | avatar/fatiador | Fatiador: Pintar, XML, zoom/grade, remoção de fundo, fechar | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByTitle('Personalizar Avatar Pixel Art') \| |
+| ❌ b4-editor-018 | avatar/atlas | Exportar Atlas: selecionar cards e exportar (download) | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByTitle('Personalizar Avatar Pixel Art') \| |
+| ✅ b4-editor-019 | avatar | fechar avatar com Feito | dialogs=Estúdio de Elementos |
+
+- Erros de página no bloco: `[]`; logs `handler failed|Invalid network message`: 0; origens externas bloqueadas pelo harness: nenhuma
+
+### Bloco 5 — DigiBot completo
+
+**27 OK · 3 falhas de exploração · 1 bloqueados** (de 31 interações registradas).
+
+| # | Contexto | Interação (clique/ação real) | Resultado observado |
+|---|---|---|---|
+| ❌ b5-digimon-001 | digibot | abrir Meus Digimons; prévia dos 4 iniciais; escolher Agumon (+100 Bits) | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('dialog', { name: 'Meus Digimons' }).getByRole('button', { name: 'Escolher Agumon', exact: true }) \| |
+| ✅ b5-digimon-002 | digibot | visualizações RPG+Chat / RPG / Chat / Grafos | RPG,Chat,Grafos,RPG + Chat |
+| ✅ b5-digimon-003 | digibot/cuidar | aba Ações: Alimentar (sem comida), Carinho, Descansar por último | alimentar disabled=true \| Meus Digimons Cuide dos seus parceiros, acompanhe seu progresso e explore os grafos de evolução em qualquer sala. RPG + Chat RPG Chat Grafos DIGIVICE RPG • Ana E2E Entre em chamada p/ XP 100 Bits 1/151 0m Feliz! Rookie Data IV 40.3% ABI 0 Gabumon Tendência: Centarumon (Lv.16) • Dominante: Luz Lv. 5 XP 0/150 VÍNCULO 20/100 ESTRESSE (0 ERROS) 0/100 L |
+| ❌ b5-digimon-004 | digibot/treinar | treinar 1 stat (consome carga, +estresse) | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('dialog', { name: 'Meus Digimons' }).getByRole('button', { name: /Treinar\|ATK\|DEF\|SPD\|HP\|MP\|INT/ }).first() \|     - locator resolved to <button disabled type="button" title="Treinar HP (+3) • +8 Luz • +30 Estresse" class="relative overflow-hidden rounded-lg border px-2.5 py-1.5 text-left font-mono transition-colors select-none bg |
+| ✅ b5-digimon-005 | digibot/mundo | Detectar Anomalia + Micro-Evento (escolher opção se abrir) | Meus Digimons Cuide dos seus parceiros, acompanhe seu progresso e explore os grafos de evolução em qualquer sala. RPG + Chat RPG Chat Grafos DIGIVICE RPG • Ana E2E Entre em chamada p/ XP 100 Bits 1/151 0m ANOMALIA DIGITAL: DEMIDEVIMON Rookie • Virus • Comum • Lv. 4 Fraco contra Vaccine (+30%) Batalhar com meu time MICRO-EVENTO: PAUSA NO NÚCLEO DIGITAL Os dados ao redor desaceleraram por alguns instantes. Como aprovei |
+| ✅ b5-digimon-006 | digibot/batalha | batalhar anomalia: atacar/especial/defender ou fugir | Meus Digimons Cuide dos seus parceiros, acompanhe seu progresso e explore os grafos de evolução em qualquer sala. RPG + Chat RPG Chat Grafos DIGIVICE RPG • Ana E2E Entre em chamada p/ XP 125 Bits 2/151 0m MICRO-EVENTO: PAUSA NO NÚCLEO DIGITAL Os dados ao redor desaceleraram por alguns instantes. Como aproveitar a pausa? Parceiro: Gabumon 1.Preparar ração especial 2.Praticar golpes rápidos 3.Meditar em silêncio Atacan |
+| ✅ b5-digimon-007 | digibot/teia | aba Teia: grafo, rotas, Enviar /tree | Meus Digimons Cuide dos seus parceiros, acompanhe seu progresso e explore os grafos de evolução em qualquer sala. RPG + Chat RPG Chat Grafos DIGIVICE RPG • Ana E2E Entre em chamada p/ XP 125 Bits 2/151 0m MICRO-EVENTO: PAUSA NO NÚCLEO DIGITAL Os dados ao redor desaceleraram por alguns instantes. Como aproveitar a pausa? Parceiro: Gabumon 1.Preparar ração especial 2.Praticar golpes rápidos 3.Medita |
+| ✅ b5-digimon-008 | digibot/loja | Loja: 4 categorias (C6 grid), preços, comprar Fruta Solar 30 | DigiTama:Meus Digimons Cuide dos seus parceiros, acompanhe seu progresso e explore os grafos de evolução em qualquer sala. RPG +  \|\| Catalisadores:Meus Digimons Cuide dos seus parceiros, acompanhe seu progresso e explore os grafos de evolução em qualquer sala. RPG +  \|\| Comidas:Meus Digimons Cuide dos seus parceiros, acompanhe seu progresso e explore os grafos de evolução em qualquer sala. RPG +  \|\| Ferramentas |
+| ❌ b5-digimon-009 | digibot/mochila | mochila: alimentar com Fruta Solar comprada | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('dialog', { name: 'Meus Digimons' }).getByRole('button', { name: /Alimentar\|Usar/ }).first() \|     - locator resolved to <button disabled type="button" class="px-2.5 py-1 rounded-md bg-lira-accent text-lira-ground text-[10px] font-bold hover:bg-lira-ink disabled:opacity-40 shrink-0 transition-colors">Alimentar</button> |
+| ✅ b5-digimon-010 | digibot/equipe | aba Equipe: ativar/info/digidex; liberar até confirmação inline e não confirmar | Meus Digimons Cuide dos seus parceiros, acompanhe seu progresso e explore os grafos de evolução em qualquer sala. RPG + Chat RPG Chat Grafos DIGIVICE RPG • Ana E2E Entre em chamada p/ XP 95 Bits 2/151 0m MICRO-EVENTO: PAUSA NO NÚCLEO DIGITAL Os dados \|\| catálogo: Meus Digimons Cuide dos seus parceiros, acompanhe seu progresso e explore os grafos de evolução em qualquer sala. RPG + Chat RPG Chat Grafos 151 disponíve |
+| ✅ b5-digimon-011 | digibot/grafos | Grafos: dropdowns, escopo, busca catálogo, filtros, limpar | Meus Digimons Cuide dos seus parceiros, acompanhe seu progresso e explore os grafos de evolução em qualquer sala. RPG + Chat RPG Chat Grafos 151 disponíveis 151/151 Voxel 3D Verificado no sistema: 151 espécies • 1 teias/linhas (187 rotas) • 0 sem evolução • 2/151 na sua DigiDex Grafos de Evolução Todos os Digimons (151) Grafo Teia: Koromon, Tsunomon, Tokomon (+24) (151) Digimon #007 Gabumon (Rooki |
+| ✅ b5-digimon-012 | digibot | voltar RPG + Chat; apelido editar/salvar/reset | Meus Digimons Cuide dos seus parceiros, acompanhe seu progresso e explore os grafos de evolução em qualquer sala. RPG + Chat RPG Chat Grafos DIGIVICE RPG • Ana E2E Entre em chamada p/ XP 95 Bits 2/151 0m MICRO-EVENTO: PAUSA NO NÚCLEO DIGITAL Os dados ao redor desaceleraram por alguns instantes. Como |
+| ✅ b5-digimon-013 | digibot/cmd | comando /help | /battle [attack\|special\|defend\|switch\|flee], /hint, /capture (dá Bits, XP e drops) DIGIVICE (MÁX. 5, EXPANSÍVEL ATÉ 8) /start, /pick, /hatch, /digimon, /select <nº>, /info [nº] EVOLUÇÃO & CUIDADO /tree [espécie], /care, /train <stat>, /event, /dedigivolve LOJA & COLEÇÃO /shop, /buy <item>, /catalyst, /digidex, /nickna |
+| ✅ b5-digimon-014 | digibot/cmd | comando /digihelp | IGITAIS Anomalias surgem no seu Digivice com /anomaly ou por atividade no DigiBot com nível escalado pelo seu time. Batalhe com /battle (bloqueado se Estresse ≥ 80 ou descansando) para ganhar +25 a +75 Bits, +15 a +35 XP bônus e drops, gerando +50 Estresse ao final. Derrota coloca o time em recuperação (5 min) e fugir |
+| ✅ b5-digimon-015 | digibot/cmd | comando /info | 5) Estágio: Rookie • Atributo: Data XP: 15/150 • Tempo em chamada: 0 min Tendência atual: Centarumon (Lv.16 • Luz) CUIDADO & PERSONALIDADE Vínculo: 20/100 • Estresse: 50/100 Erros de cuidado: 0 • ABI: 0 • Cargas de treino: 0 Dominante: Luz EMOÇÕES Luz: 18 • Fúria: 10 • Harmonia: 10 • Sombra: 10 DADOS / IVS (40.3%) + TR |
+| ✅ b5-digimon-016 | digibot/cmd | comando /digimon | Luz EMOÇÕES Luz: 18 • Fúria: 10 • Harmonia: 10 • Sombra: 10 DADOS / IVS (40.3%) + TREINO HP 21/21 • ATK 0/0 • DEF 6/6 • SPA 28/28 • SPD 7/7 • SPE 13/13 Ver Teia Cuidar Treinar Parceiro selecionado atualmente @Ana E2E Não há nenhuma Anomalia Digital ativa agora. Use /anomaly para rastrear uma! @Ana E2E Digivice de Ana E |
+| ✅ b5-digimon-017 | digibot/cmd | comando /tree | — Lv.16 • Fúria • ATK • ??? *(não descoberto)* — Lv.16 • Sombra • ≥ 2 erros • Dark (Bloqueado: Requer ≥ 2 erros de cuidado (ou Chip Sombrio)) • ??? *(não descoberto)* — Lv.16 • Sombra • ≥ 4 erros • Dark (Bloqueado: Requer ≥ 4 erros de cuidado (ou Chip Sombrio)) Estado atual: Luz: 18 • Fúria: 10 • Harmonia: 10 • Sombra |
+| ✅ b5-digimon-018 | digibot/cmd | comando /shop | ivice. • Rede de Captura (capture_net) — 150 Bits • Kit de Reparo (repair_kit) — 60 Bits • Dados de Experiência (xp_dice) — 50 Bits • Brinquedo Digital (toy_digital) — 25 Bits • Suplemento de Treino (training_supplement) — 40 Bits • Expansão de Digivice (digivice_expansion) — 500 Bits • Dados de IV (iv_dice) — 200 Bits |
+| ✅ b5-digimon-019 | digibot/cmd | comando /digidex | Vaccine) [ ] #006 Tsunomon (In-Training • Data) [x] #007 Gabumon (Rookie • Data) [ ] #008 Garurumon (Champion • Vaccine) [ ] #009 WereGarurumon (Ultimate • Vaccine) [ ] #010 MetalGarurumon (Mega • Data) [ ] #011 Omnimon (Mega • Vaccine) [ ] #012 Tokomon (In-Training • Data) [ ] #013 Patamon (Rookie • Data) [ ] #014 Ang |
+| ✅ b5-digimon-020 | digibot/cmd | comando /ranking | ate • Vaccine) [ ] #010 MetalGarurumon (Mega • Data) [ ] #011 Omnimon (Mega • Vaccine) [ ] #012 Tokomon (In-Training • Data) [ ] #013 Patamon (Rookie • Data) [ ] #014 Angemon (Champion • Vaccine) [ ] #015 MagnaAngemon (Ultimate • Vaccine) Página 1/11 • Use /digidex <página> ou /digidex <nome> @Ana E2E Não há nenhuma An |
+| ✅ b5-digimon-021 | digibot/cmd | comando /hint | Vaccine) [ ] #015 MagnaAngemon (Ultimate • Vaccine) Página 1/11 • Use /digidex <página> ou /digidex <nome> @Ana E2E Não há nenhuma Anomalia Digital ativa agora. Use /anomaly para rastrear uma! @Ana E2E Meu progresso no DigiBot DIGIDEX 2 PARCEIROS 1 BITS 95 @Ana E2E Não há nenhuma Anomalia Digital ativa agora. Use /anom |
+| ✅ b5-digimon-022 | digibot/cmd | comando /anomaly | igiBot ou execute /anomaly. @Ana E2E Não há nenhuma Anomalia Digital ativa agora. Use /anomaly para rastrear uma! Anomalia Digital detectada: Hawkmon! Enfrente Hawkmon com o seu time usando /battle para ganhar Bits, XP bônus no seu parceiro e chance de Catalisador! ESTÁGIO Rookie ATRIBUTO Data RARIDADE Comum NÍVEL Lv. |
+| ✅ b5-digimon-023 | digibot/cmd | comando /preview Gabumon | GIEVOLUÇÃO Gabumon → Garurumon (Lv.16) → WereGarurumon (Lv.30) → MetalGarurumon (Lv.45) → Omnimon (Lv.55) Ramos diretos: • Garurumon (Lv.16 • Harmonia • SPE) • Centarumon (Lv.16 • Luz • DEF) • Drimogemon (Lv.16 • Fúria • ATK) • Ogremon (Lv.16 • Sombra • ≥ 2 erros • Dark) • Sukamon (Lv.16 • Sombra • ≥ 4 erros • Dark) AT |
+| ✅ b5-digimon-024 | digibot/cmd | comando /care | 54 • ATK 64 • DEF 54 SPA 56 • SPD 52 • SPE 58 Ver Agumon Ver Patamon Ver Veemon DigiBot • Prévia de espécie @Ana E2E Você ainda não entrou em batalha contra Hawkmon. @Ana E2E Cuidado — Gabumon "Explorador" Vínculo: 20/100 • Estresse: 50/100 • Erros: 0 Luz: 18 • Fúria: 10 • Harmonia: 10 • Sombra: 10 Alimentar (2:13) De |
+| ✅ b5-digimon-025 | digibot/cmd | comando /event | • Descansar trava por 5:00 @Ana E2E Você ainda não entrou em batalha contra Hawkmon. @Ana E2E Micro-Evento: Pausa no Núcleo Digital Os dados ao redor desaceleraram por alguns instantes. Como aproveitar a pausa? Parceiro vinculado: Gabumon "Explorador" 1. Preparar ração especial 2. Praticar golpes rápidos 3. Meditar em |
+| ✅ b5-digimon-026 | digibot/cmd | comando /train atk | o aproveitar a pausa? Parceiro vinculado: Gabumon "Explorador" 1. Preparar ração especial 2. Praticar golpes rápidos 3. Meditar em silêncio Preparar ração especial Praticar golpes rápidos Meditar em silêncio Escolha uma opção abaixo ou use /event <1\|2\|3> @Ana E2E Você ainda não entrou em batalha contra Hawkmon. @Ana E2 |
+| ✅ b5-digimon-027 | digibot/cmd | comando /battle | ara ganhar +1 carga por nível! @Ana E2E Batalha de Anomalia — Ana E2E (Turno 1) Inimigo: Hawkmon (Lv. 4 • Data) HP: ██████████ 59/59 Ativo: Gabumon (Lv. 5 • Data) HP: ██████████ 83/83 • Neutro Time: #1 Gabumon "Explorador" (Lv.5) — 83/83 HP [Ativo] Combate: ⚔️ Gabumon "Explorador" (Lv. 5) entrou em combate contra a Ano |
+| ✅ b5-digimon-028 | digibot/cmd | comando /comando-que-nao-existe | ██ 59/59 Ativo: Gabumon (Lv. 5 • Data) HP: ██████████ 83/83 • Neutro Time: #1 Gabumon "Explorador" (Lv.5) — 83/83 HP [Ativo] Combate: ⚔️ Gabumon "Explorador" (Lv. 5) entrou em combate contra a Anomalia Hawkmon (Lv. 4)! Atacar Especial Defender Fugir Use os botões abaixo ou /battle <attack\|special\|defend\|switch n\|flee> |
+| ✅ b5-digimon-029 | digibot/cmd | /dedigivolve pede confirmação; cancelar | u da batalha contra Hawkmon. A anomalia continua no canal. Você poderá iniciar outra batalha em 5:00. @Ana E2E Você ainda não entrou em batalha contra Hawkmon. @Ana E2E De-Digivolution: Gabumon → Tsunomon! Tsunomon voltou ao estágio In-Training (Lv. 1) com Sincronia (ABI) 5, Estresse reduzido e emoções reiniciadas (Luz |
+| ⛔ b5-digimon-030 | digibot/cmd | /release, /buy item caro, /capture sem rede, /hatch sem DigiTama | release é irreversível sem confirmação (C4) — não executado; demais dependem de saldo/itens, estados vistos na loja/mochila |
+| ✅ b5-digimon-031 | digibot | fechar e reabrir: parceiro/saldo persistem | saldo antes=95 Bits depois=95 Bits dialogs= |
+
+- Erros de página no bloco: `[]`; logs `handler failed|Invalid network message`: 0; origens externas bloqueadas pelo harness: https://digi-api.com
+
+### Bloco 6 — Revisão dirigida (itens que falharam por seletor/overlay nos blocos anteriores)
+
+**19 OK · 2 falhas de exploração · 0 bloqueados** (de 21 interações registradas).
+
+| # | Contexto | Interação (clique/ação real) | Resultado observado |
+|---|---|---|---|
+| ✅ b6-retries-001 | perfil/medalhas | Clique para editar medalhas: selecionar, Limpar todas, concluir | Carregar mais jogos Medalhas do Perfil Selecione até 8 medalhas para destacar. Equipadas: 1/8 Limpar todas Pioneiro Lira LENDÁRIO Membro da primeira geração de exploradores do Lira. Gamer RARO Sempre pronto para jogar e compartilhar conquis |
+| ✅ b6-retries-002 | avatar/pixel | Estúdio Pixel Art: abrir, desenhar, ferramentas, desfazer/refazer, fechar | titles=Transcrições e resumos salvos neste dispositivo \| Meus Digimons \| Versão atual do Lira: v1.1.218. Clique para verificar atualizações. \| Configurações \| Clique para visualizar ou personalizar seu perfil completo \| Status: Disponível (Terra) \| Abrir personalização de perfil \| Personalizar Avatar Pixel Art \| Mostrar ou ocultar nomes em cima do personagem e do pet \| Baixar Avatar e dialogs=Editar Avatar |
+| ✅ b6-retries-003 | avatar/atlas | Importar Atlas e Exportar Atlas (telas) | importar: nagem 1 Novo Personagem Annzinh Personagem 1 Cancelar Feito Importar Atlas Sparrow Personagem Selecione os arquivos .xml e .png correspondentes para importar os presets. Clique para selecionar os arquivos .xml e .png Você pode selecionar os dois arquivos simultaneamente na caixa de diálogo Arquivo XML (.xml) Folha PNG (.png) Cancelar Importar Atlas \|\| exportar: thia Lysandre Wallace Hoenn Melony Iono Soph |
+| ✅ b6-retries-004 | setup | Ana cria Revisão E2E + zona; Bruno entra por convite | ambos na zona |
+| ✅ b6-retries-005 | chat/anexo | anexar arquivo de texto e enviar; Bruno vê no chat | préviaAna=true brunoViu=true |
+| ✅ b6-retries-006 | dj | Iniciar Spotify Jam nesta sala: tela de login | 2 Sala Revisão Modo Simplificado (Baixo Consumo) Baixo consumo 🏢 CORREDOR GERAL (68X40) 🚪 Sala Revisão 2 A Ana E2E A Bruno E2E B Sua Sala Simplificado Sala Revisão 2 online Jam Ana E2E (Você) Bruno E2E DJ SALA REVISÃO Músicas exclusivas para quem estiver nesta sala Entre no Spotify pelo navegador antes de transmitir. Você pode usar sua conta Google. Não foi possível verificar o login do Spotify. Tente novamente. Entr |
+| ✅ b6-retries-007 | animacoes | Animações do personagem: menu, Dormir, parar | 2 Sala Revisão Modo Simplificado (Baixo Consumo) Baixo consumo 🏢 CORREDOR GERAL (68X40) 🚪 Sala Revisão 2 A Ana E2E A Bruno E2E B Sua Sala Simplificado Sala Revisão 2 online Jam Ana E2E (Você) Bruno E2E Animações × Este personagem ainda não tem animações. Parar animação |
+| ✅ b6-retries-008 | voz | deafen on/off pelo mini (title exato) | deafened true→false |
+| ❌ b6-retries-009 | quadro | quadro branco: texto sincroniza, Bruno reabre, Limpar pede confirmação (cancelar) | locator.waitFor: Timeout 30000ms exceeded. \| Call log: \|   - waiting for locator('canvas.interactive') to be visible \| |
+| ✅ b6-retries-010 | transcricao | painel transcrições dentro do espaço: estado do botão iniciar | 2 Sala Revisão Modo Simplificado (Baixo Consumo) Baixo consumo 🏢 CORREDOR GERAL (68X40) 🚪 Sala Revisão 2 A Ana E2E A Bruno E2E B Sua Sala Simplificado Sala Revisão 2 online Jam Ana E2E (Você) Bruno E2E |
+| ✅ b6-retries-011 | amigos | adicionar Bruno; Bruno aceita | amizade aceita |
+| ✅ b6-retries-012 | moderacao | cargos Admin→Visitante→Membro + permissão de mapa (cliques forçados no painel) | Admin=false Visitante=false Membro=false perm=sem botão |
+| ✅ b6-retries-013 | moderacao | Expulsar abre confirmação; cancelar | confirmação=false |
+| ✅ b6-retries-014 | amigos | C3: Remover dos amigos (participantes) — pede confirmação? | clicou=true pediuConfirmação=false aindaAmigoNaLista=false |
+| ✅ b6-retries-015 | zona | restringir zona p/ knock | locked=[true] |
+| ✅ b6-retries-016 | knock | Bruno sai p/ corredor e bate na porta | zona=corredor |
+| ✅ b6-retries-017 | knock | C2: X Ignorar (clique forçado) — Bruno é negado ou segue aguardando? | clicou=true notificaçãoSumiuAna=true brunoRecusado=true brunoAguardando=false |
+| ✅ b6-retries-018 | live | Ana compartilha tela e encerra pelo menu (C4 sem confirmação?) | sharing=true→false pediuConfirmação=false |
+| ❌ b6-retries-019 | editor | colocar móvel do catálogo (card), menu do móvel, apagar (C4) | Cannot read properties of null (reading 'x') |
+| ✅ b6-retries-020 | editor | Limpar e reiniciar mapa: confirmação e cancelar | confirmação=true trecho=uarda roupas 15.625×15.625 monkey Apagar Mobília Limpar Espaço Sala Revisão 1 online Jam Ana E2E (Você) Limpar Espaço de Trabalho Confirmação de Ação Tem certeza que deseja limpar todo o mapa e começar um espaço em branco? Esta ação apagará todas as mobílias e divisórias atuais. Cancelar Limpar Tudo |
+| ✅ b6-retries-021 | editor/estudio | Desenhar mobília no estúdio: abas Desenhar/Importar/Montagem, cancelar | dialogs= |
+
+- Erros de página no bloco: `[]`; logs `handler failed|Invalid network message`: 0; origens externas bloqueadas pelo harness: https://images.igdb.com, https://shared.fastly.steamstatic.com, https://p01--lira--tj9yvq5j5cgs.code.run
 ### Inventários de interativos visíveis por tela (runtime)
 
 Contagem de elementos interativos visíveis (botões/links/inputs/tabs/switches) enumerados na tela real em cada contexto visitado:
@@ -717,6 +853,37 @@ Contagem de elementos interativos visíveis (botões/links/inputs/tabs/switches)
 | zona/config | 55 |
 | knock/notificacao | 42 |
 | salvas/depois | 21 |
+| mini/Ana | 29 |
+| mini/Bruno | 32 |
+| grade/menu-participante | 37 |
+| seguranca/modal | 39 |
+| live/modal | 54 |
+| live/fullscreen | 45 |
+| live/menu | 40 |
+| editor/mobília | 92 |
+| editor/Mobília | 92 |
+| editor/Pisos | 106 |
+| editor/Zonas | 46 |
+| editor/Casas | 40 |
+| editor/zonas-lista | 36 |
+| editor/casas | 40 |
+| digibot/inicial | 37 |
+| digibot/rpg-chat | 44 |
+| digibot/acoes | 44 |
+| digibot/batalha | 62 |
+| digibot/teia | 54 |
+| digibot/loja | 59 |
+| digibot/equipe | 56 |
+| digibot/catalogo | 178 |
+| digibot/grafos | 51 |
+| perfil/medalhas2 | 71 |
+| pixel2 | 143 |
+| atlas/importar2 | 93 |
+| atlas/exportar2 | 153 |
+| dj2 | 38 |
+| animacoes2 | 34 |
+| transcricao2 | 32 |
+| estudio2 | 144 |
 
 ## 4. Bugs e comportamentos estranhos
 
@@ -735,24 +902,49 @@ Contagem de elementos interativos visíveis (botões/links/inputs/tabs/switches)
 | C9 | Info | Não há ban/blacklist — só expulsar | busca em componentes/store/p2p |
 | C10 | Info | Sem botão de nova reação no chat (só alternar existentes); sem "sair da chamada" no mini sem casa própria | `ChatDrawer.tsx`, `MiniCallOverlay.tsx` |
 
-Bugs de runtime: ⏳ aguardando exploração clicada.
+### Veredito em runtime dos achados C1–C10
+
+| # | Veredito clicando | Evidência |
+|---|---|---|
+| C1 | ❌ **Não reproduziu** neste caminho: `M` na live fullscreen não mutou o mic do espectador | b3-media-018: `fullscreen=true micMuted antes=false depoisM=false` |
+| C2 | ✅ **Confirmado**: X "Ignorar" do knock nega o pedido (Bruno viu recusa, não ficou aguardando) | b6-retries-017 |
+| C3 | ✅ **Confirmado**: "Remover dos amigos" remove na hora, sem confirmação | b6-retries-014: `pediuConfirmação=false aindaAmigoNaLista=false` |
+| C4 | ✅ **Confirmado em parte**: excluir zona sem confirmação (b4-editor-009: zona sumiu, `pediuConfirmação=false`); encerrar transmissão sem confirmação (b6-retries-018); limpar medalhas/mural sem diálogo (b1/b6). Contra-exemplos com confirmação: excluir canal (b2-space-016), limpar espaço (b6-retries-020), sair do espaço (b2-space-031/032) | seção 3 |
+| C5 | Código morto segue não clicável (não apareceu em nenhum inventário de tela) | 73 inventários |
+| C6 | Loja com 4 categorias exercitada; grid não quebrou o uso (b5-digimon-008) | seção 3 |
+| C7 | Copiar pelo popover devolveu o link completo do convite; "Convite por ID" não foi isolado do link no clipboard falso — inconclusivo em runtime | b2-space-005 |
+| C8 | Escudo "Gerenciar Usuários com Permissão de Entrada" visível no mini dos dois usuários (host e convidado) | inventários mini/Ana e mini/Bruno |
+| C9 | Sem ban: moderação só expulsar (painel de ações inventariado) | participantes/acoes |
+| C10 | Sem botão de nova reação observado no chat; mini sem "sair da chamada" sem casa própria | inventários chat/mini |
+
+### Achados novos de runtime
+
+| # | Sev. | Achado | Evidência |
+|---|---|---|---|
+| R1 | Média (ambiente) | Nesta VM o UDP é bloqueado (EPERM até em loopback): convite/hub/direto **não conectam** sem relay — o convidado fica em "Conectando ao espaço…" e cai para o fluxo de resposta direta, que também falha por ICE. Com TURN/TCP local + `iceTransportPolicy=relay` a entrada funciona de primeira (convite e card do Hub). Não é bug do produto em rede normal, mas mostra que o fallback direto não salva quando o UDP é totalmente bloqueado | probe-join/probe-direct; b2-space-002/035 com relay |
+| R2 | Baixa | "Tornar Host" apareceu desabilitado para o host com convidado conectado (aguardando conexão segura?) — transferência não pôde ser exercitada | b2-space-024 |
+| R3 | Baixa | Alerta "Sincronização local de DMs indisponível" (armazenamento seguro indisponível no Linux da VM) aparece sobre o lobby e pode cobrir cliques | b1 (screenshot do modal de amizade) |
+| R4 | Info | Nenhum erro de página (`pageerror`) em nenhum dos 6 blocos; live chegou por RTP (640×360, frames fluindo), não pelo caminho ALM, neste harness | PAGEERRORS [] em todos os blocos; b3-media-017 |
+| R5 | Info | Várias falhas ❌ da seção 3 são do roteiro de exploração (seletor/overlay/modal cobrindo o alvo), não do app — a maioria foi recuperada no bloco 6 com clique dirigido. Restaram sem exercício completo: quadro branco desenhando/sincronizando (canvas não ficou visível no modo simplificado, b6-retries-009), cargos Admin/Visitante/Membro e expulsar até a confirmação (painel fechou antes, b6-retries-012/013), colocar móvel do catálogo no canvas (b6-retries-019) e interior de casa colocada (b4-editor-011) | seção 3 |
 
 ## 5. Matriz de cobertura
 
 | Área | Inventário código | Runtime | Observações |
 |---|---|---|---|
-| Lobby/hub/salvas/amigos/direto | ✅ | ⏳ bloqueado | |
-| Perfil/avatar/pet/efeitos/estúdios | ✅ | ⏳ bloqueado | |
-| Conta/configurações/update/report | ✅ | ⏳ bloqueado | sem credenciais reais |
-| Mapa/casas/zonas/knock/cama | ✅ | ⏳ bloqueado | |
-| Chat/canais/DM/comandos | ✅ | ⏳ bloqueado | |
-| Participantes/host/moderação | ✅ | ⏳ bloqueado | sem ban no código |
-| Voz/câmera/live/tela/grade | ✅ | ⏳ bloqueado | mídia fake do harness |
-| Quadro/transcrição/resumo | ✅ | ⏳ bloqueado | resumo exige chave: só telas |
-| Spotify DJ | ✅ | ⏳ bloqueado | sem login real |
-| Editor/assets/Atlas/pixel art | ✅ | ⏳ bloqueado | |
-| Digimon/DigiBot/grafos/voxel | ✅ | ⏳ bloqueado | Bits só do perfil teste |
-| Segurança E2EE/atalhos | ✅ | ⏳ bloqueado | |
+| Lobby/hub/salvas/amigos/direto | ✅ | ✅ | hub card + convite entraram (com relay local); direto gerou convite/resposta, ICE bloqueado sem relay |
+| Perfil/avatar/pet/efeitos/estúdios | ✅ | ✅ | bio/nota/mural/medalhas/editores; pixel art, fatiador, Atlas importar/exportar, criador de efeito |
+| Conta/configurações/update/report | ✅ | ✅ | 5 abas, testes de câmera/mic/som, DSP/motores, conta deslogado+validações, report sem enviar, update verificar |
+| Mapa/casas/zonas/knock/cama | ✅ | ◐ | clique/WASD/zoom/iluminação/simplificado, zona criar/entrar/restringir, knock permitir e Ignorar=negar; casa interior e cama não exercitados |
+| Chat/canais/DM/comandos | ✅ | ✅ | mensagens 2 sentidos, canal novo/silenciar/excluir c/ confirmação, menção, anexo, DM, amizade aceitar/remover |
+| Participantes/host/moderação | ✅ | ◐ | painel/ações inventariados, amizade; cargos/expulsar/transferir host não completados (R2/R5) |
+| Voz/câmera/live/tela/grade | ✅ | ✅ | RTP áudio/vídeo, mute/deafen, M/V, supressor Rust/C/off, live assistir/fullscreen/stats/parar/encerrar |
+| Quadro/transcrição/resumo | ✅ | ◐ | painéis abertos e estados vistos; desenhar/sincronizar quadro não completou; transcrição/resumo ⛔ (modelo/chave) |
+| Spotify DJ | ✅ | ◐ | modal Jam aberto (login); transmitir/pedidos ⛔ sem conta real |
+| Editor/assets/Atlas/pixel art | ✅ | ◐ | 4 abas inventariadas, zona/piso/casa modelo, excluir zona, limpar c/ confirmação, estúdio de elementos; colocar móvel e interior pendentes |
+| Digimon/DigiBot/grafos/voxel | ✅ | ✅ | inicial/prévias, care/train/evento/batalha, loja 4 categorias+compra, equipe, grafos/catálogo, 16 comandos, persistência |
+| Segurança E2EE/atalhos | ✅ | ✅ | badge/modal de verificação; C/E/M/V exercitados |
+
+**Totais:** 194 interações registradas — 157 ✅, 33 ❌ (falhas do roteiro/overlay, maioria recuperada no bloco 6), 4 ⛔ bloqueadas por escopo (bandeja/encerrar app, transcrição+resumo, DJ com login, `/release` e afins). 73 telas/contextos com inventário de interativos visíveis. Zero erros de página.
 
 ## 6. Sugestões de testes E2E automatizados (a partir do inventário)
 
