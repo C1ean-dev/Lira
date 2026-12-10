@@ -236,7 +236,14 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await ana.getByTitle('Compartilhar Tela / Janela', { exact: true }).click()
       await ana.getByRole('button', { name: 'Iniciar Apresentação', exact: true }).click()
       await bruno.getByRole('button', { name: /Assistir/ }).first().click()
-      await bruno.waitForFunction(() => window.liraE2E.playback().some(video => video.alm && video.width === 640 && video.height === 360 && video.frames > 5), null, { timeout: 60000 })
+      try {
+        await bruno.waitForFunction(() => window.liraE2E.playback().some(video => video.alm && video.width === 640 && video.height === 360 && video.frames > 5), null, { timeout: 60000 })
+      } catch (error) {
+        const diagnostics = await Promise.allSettled([ana, bruno].map(page =>
+          page.evaluate(() => ({ ...window.liraE2E.liveDiagnostics(), playback: window.liraE2E.playback() }))))
+        t.diagnostic('Estado da live no timeout: ' + JSON.stringify(diagnostics))
+        throw error
+      }
       const theater = system.users[1].native.visible ? bruno.getByRole('dialog', { name: 'Transmissão em tela cheia' }) : null
       if (theater) {
         await call(bruno).getByRole('button', { name: 'Tela Cheia', exact: true }).click()

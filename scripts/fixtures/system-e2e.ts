@@ -9,6 +9,7 @@ import { useWhiteboardStore } from '../../src/store/useWhiteboardStore'
 import { useChatStore } from '../../src/store/useChatStore'
 import { parseNetworkMessage } from '../../src/validation/schemas'
 import { almAudioOutput, isAlmStream } from '../../src/media/almStreams'
+import { appTrail } from '../../src/utils/breadcrumbs'
 
 SHARED_RTC_CONFIG.iceServers = []
 useMediaStore.setState({ soundEffectsEnabled: false, soundEffectsVolume: 0 })
@@ -106,6 +107,17 @@ Object.assign(window, { liraE2E: {
     return Promise.all(Array.from(document.querySelectorAll('audio'))
       .filter(element => element.srcObject instanceof MediaStream && element.srcObject.getAudioTracks().length)
       .map(async element => ({ muted: element.muted, paused: element.paused, rms: await rms(element.srcObject as MediaStream) })))
+  },
+  liveDiagnostics() {
+    const media = useMediaStore.getState()
+    return {
+      sharing: media.isScreenSharing,
+      screens: Object.values(media.peerScreenStreams).map(stream => ({
+        alm: isAlmStream(stream),
+        video: stream.getVideoTracks().map(track => ({ state: track.readyState, ...track.getSettings() })),
+      })),
+      events: appTrail.list().filter(event => event.cat === 'screenshare').slice(-18),
+    }
   },
   playback() {
     const media = useMediaStore.getState()
