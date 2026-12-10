@@ -61,8 +61,10 @@ export class AlmAudioSource {
   async start(track: MediaStreamTrack): Promise<AudioDecoderConfig> {
     if (this.closed) throw new Error('ALM audio capture closed')
     try {
-      const { sampleRate, channels } = await this.capture.start(track)
+      const { sampleRate, channels, firstTimestampUs, firstDurationUs } = await this.capture.start(track)
       if (this.closed) throw new Error('ALM audio capture closed')
+      // Anchor on the first captured PCM, before encoder initialization can delay it.
+      this.clock.stamp('audio', firstTimestampUs, firstDurationUs)
       const encoder = await createAlmOpusEncoder(sampleRate, channels)
       if (this.closed) { encoder.free(); throw new Error('ALM audio capture closed') }
       this.encoder = encoder

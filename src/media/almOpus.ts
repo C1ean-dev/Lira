@@ -45,6 +45,7 @@ export class AlmOpusPlayout {
   private cursor?: Cursor
   private timer?: ReturnType<typeof setTimeout>
   private consecutiveLosses = 0
+  private resetBeforeDecode = false
   private closed = false
   private recovery = { fecAttempts: 0, plcFrames: 0 }
 
@@ -84,6 +85,8 @@ export class AlmOpusPlayout {
         const frame = this.frames.get(sequence)
         if (frame) {
           this.frames.delete(sequence)
+          if (this.resetBeforeDecode) this.decoder.reset()
+          this.resetBeforeDecode = false
           const pcm = this.decoder.decodeFloat(frame.data)
           this.consecutiveLosses = 0
           this.advance(sequence, frame.timestamp, pcm, true)
@@ -99,17 +102,23 @@ export class AlmOpusPlayout {
           return
         }
 
-        // Stop concealing after a short outage, but keep the usual deadline
-        // for real packets that are still in flight.
+        const durationUs = samplesToUs(samples, this.sampleRate)
         if (concealmentExhausted) {
           const resume = this.frames.get(Math.min(...this.frames.keys()))!
-          this.decoder.reset()
-          this.cursor = { sequence: resume.sequence, timestamp: resume.timestamp, samples }
+          const missing = resume.sequence - sequence
+          // Skip only expired slots. The oldest queued packet may have
+          // overtaken an earlier packet whose deadline is still ahead.
+          const skip = Math.min(missing, 1 + Math.floor(-remaining * 1000 / durationUs))
+          this.resetBeforeDecode = true
+          this.cursor = {
+            sequence: sequence + skip,
+            timestamp: skip === missing ? resume.timestamp : timestamp + skip * durationUs,
+            samples,
+          }
           continue
         }
 
         const next = this.frames.get(sequence + 1)
-        const durationUs = samplesToUs(samples, this.sampleRate)
         const canTryFec = next && Math.abs(next.timestamp - timestamp - durationUs) <= ALM_AUDIO_TIMESTAMP_TOLERANCE_US
         let pcm: Float32Array
         if (canTryFec) {

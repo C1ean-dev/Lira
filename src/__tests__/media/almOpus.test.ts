@@ -113,6 +113,24 @@ describe('ALM Opus loss recovery', () => {
     } finally { playout.close() }
   })
 
+  it.each([true, false])('skips expired gaps without discarding a reordered packet that is still due (in time: %s)', async arrives => {
+    const [first, , , , , fifth, sixth] = await encodePackets()
+    const { playout, output, failed } = await openPlayout()
+    vi.useFakeTimers({ now: 0 })
+    try {
+      playout.push(first)
+      vi.advanceTimersByTime(190)
+      playout.push(sixth)
+      expect(output).toHaveBeenCalledTimes(4)
+      vi.advanceTimersByTime(arrives ? 17 : 19)
+      playout.push(fifth)
+      const received = output.mock.calls.filter(([, , real]) => real).map(([, timestamp]) => timestamp)
+      expect(received).toEqual(arrives ? [0, 100_000, 120_000] : [0, 120_000])
+      expect(playout.stats).toEqual({ fecAttempts: 0, plcFrames: 3 })
+      expect(failed).not.toHaveBeenCalled()
+    } finally { playout.close() }
+  })
+
   it('plays PLC when the following packet comes from a legacy encoder without FEC', async () => {
     const [first, , next] = await encodePackets(false)
     const plc = await createDecoder({ channels })

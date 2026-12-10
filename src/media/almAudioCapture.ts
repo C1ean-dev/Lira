@@ -44,9 +44,11 @@ export class AlmAudioCapture {
         this.resampler.createMediaStreamSource(new MediaStream([capture])).connect(output)
         this.reader = new Processor({ track: resampled }).readable.getReader()
         void this.resampler.resume().catch(error => { if (!this.closed) this.failed(error) })
+        first = (await this.reader.read()).value
+        if (this.closed || !first) throw new Error('Live audio capture ended')
       }
       this.first = first
-      return { sampleRate, channels }
+      return { sampleRate, channels, firstTimestampUs: first.timestamp, firstDurationUs: first.duration }
     } catch (error) {
       first?.close()
       this.close()
