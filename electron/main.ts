@@ -10,11 +10,13 @@ import { spawn, exec, execFileSync, execFile } from 'child_process'
 import { release as getOsRelease } from 'os'
 import { guardIpcMain } from './ipcGuard'
 import {
+  allowLlmEndpointUrl,
   allowWindowsReleaseUrl,
   applyContentSecurityPolicyHeaders,
   externalAppLink,
   externalWebUrl,
   isAppDocument,
+  sanitizeLlmRequestHeaders,
 } from './securityPolicy'
 
 declare const __LIRA_TURN_CREDENTIALS_URL__: string | undefined
@@ -2476,6 +2478,36 @@ ipcMain.handle('secure-storage:decrypt', (event, ciphertextB64: string) => {
     return isDmHistory(value) ? value : null
   } catch {
     return null
+  }
+})
+
+ipcMain.handle('meeting-summary:request', async (
+  event,
+  payload: { url?: unknown; headers?: unknown; body?: unknown },
+) => {
+  if (!isTrustedAppFrame(event)) {
+    return { ok: false, status: 0, bodyText: '', error: 'forbidden' }
+  }
+  const url = allowLlmEndpointUrl(payload?.url)
+  if (!url) {
+    return { ok: false, status: 0, bodyText: '', error: 'invalid_url' }
+  }
+  const headers = sanitizeLlmRequestHeaders(payload?.headers)
+  if (!headers || typeof payload?.body !== 'string' || !payload.body.length || payload.body.length > 2_000_000) {
+    return { ok: false, status: 0, bodyText: '', error: 'invalid_payload' }
+  }
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: payload.body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(60000),
+    })
+    const bodyText = (await response.text()).slice(0, 2_000_000)
+    return { ok: response.ok, status: response.status, bodyText }
+  } catch {
+    return { ok: false, status: 0, bodyText: '', error: 'network_error' }
   }
 })
 
