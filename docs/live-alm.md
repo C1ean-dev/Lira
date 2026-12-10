@@ -88,7 +88,11 @@ Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
   restaura RTP para aquele espectador. Após o início da reprodução pelo ALM com
   GStreamer, três segundos sem exibir vídeo disparam a recuperação. A abertura
   da sessão direta e a chegada do primeiro quadro ainda dependem da rede.
-  A renovação da intenção de assistir permite uma nova tentativa posterior.
+  Após um fallback na mesma sessão da Live, o cliente aplica espera progressiva
+  (30 s, depois 120 s e, na terceira falha, permanece na rota direta até uma nova
+  sessão da Live ou o espectador sair e reentrar na transmissão) para evitar
+  alternâncias repetidas de rota e piscadas de tela preta. Trinta segundos de
+  reprodução estável zeram o contador de recuo.
 - Quando a live tem áudio ALM, três segundos sem agendar áudio após o início da
   reprodução disparam a volta para a rota direta na próxima verificação, que
   roda a cada dois segundos. Blocos silenciosos agendados contam como áudio ativo.

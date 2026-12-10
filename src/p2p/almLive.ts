@@ -52,6 +52,7 @@ interface Link {
   rttMs: number | null
   statsPending: boolean
   receiptAt: number
+  lastReceiptSentAt: number
   fallbackRequested: boolean
 }
 interface Session {
@@ -64,7 +65,9 @@ interface Session {
   clock: AlmPlayoutClock
   localLayer: number
   videoTimestamp?: number
+  videoFramesReceived: number
   renderedFrames: number
+  e2eeMissingKeys: number
   viewHeights: Map<string, number | null>
   capacity: AlmCapacity
   measured?: ReturnType<AlmCapacity['observe']>
@@ -91,6 +94,7 @@ interface Session {
   capture?: AlmLiveCapture
   lastShed: number
   confirmedInput?: string
+  confirmedAt?: number
   inputTimestamp?: number
   liveKey?: { keyRaw: Uint8Array; salt: Uint8Array; generation: number }
   distributedViewers?: Set<string>
@@ -117,6 +121,9 @@ const ALM_E2EE_FRAME_MAGIC = 0x41
 const NATIVE_VIDEO_STALL_MS = 3000
 const AUDIO_START_TIMEOUT_MS = 12_000
 const AUDIO_STALL_MS = 3_000
+const RECEIPT_MIN_OPEN_MS = 1_000
+const FALLBACK_COOLDOWN_MS = [30_000, 120_000] as const
+const FALLBACK_RESET_STABLE_MS = 30_000
 // Version 3 separates the audio and video nonce spaces. Mixed versions keep RTP.
 export const ALM_CONTROL_VERSION = 3
 
@@ -150,6 +157,7 @@ export class AlmLive {
   private configuring = new Map<string, symbol>()
   private pendingSignals: Array<{ from: string; message: any; at: number }> = []
   private wantedHeights = new Map<string, number | null>()
+  private fallbackBackoff = new Map<string, { epoch: string; count: number; until: number }>()
 
   constructor(private deps: AlmLiveDeps) {}
 
@@ -245,6 +253,7 @@ export class AlmLive {
     if (!watch) {
       this.wantedHeights.delete(root)
       this.configuring.delete(root)
+      this.fallbackBackoff.delete(root)
       if (session && !session.tree) { this.send(root, session, { kind: 'leave' }); this.dispose(session) }
       return
     }
@@ -254,6 +263,8 @@ export class AlmLive {
       if (level !== session.localLayer) { session.localLayer = level; session.queue?.reset(); this.requestKey(session) }
     }
     if (!supportsAlmPlayback()) return
+    const backoff = this.fallbackBackoff.get(root)
+    if (!session && backoff && Date.now() < backoff.until) return
     this.deps.send(root, { kind: 'join', root, h: height, v: ALM_CONTROL_VERSION })
     this.arm()
   }
@@ -265,7 +276,11 @@ export class AlmLive {
     const root = message.root
     let session = this.sessions.get(root)
     if (message.kind === 'available') {
-      if (from === root && this.deps.watching(root)) this.watch(root, true, this.wantedHeights.get(root) ?? null)
+      if (from === root && this.deps.watching(root)) {
+        const backoff = this.fallbackBackoff.get(root)
+        if (backoff && typeof message.epoch === 'string' && backoff.epoch !== message.epoch) this.fallbackBackoff.delete(root)
+        this.watch(root, true, this.wantedHeights.get(root) ?? null)
+      }
       return
     }
     if (message.kind === 'join') {
@@ -286,6 +301,11 @@ export class AlmLive {
     if (message.kind === 'config') {
       if (from !== root || root === me || !this.deps.watching(root) || !supportsAlmPlayback() ||
         typeof message.epoch !== 'string' || message.epoch.length > 80 || !this.validConfig(message.config)) return
+      const backoff = this.fallbackBackoff.get(root)
+      if (backoff) {
+        if (backoff.epoch === message.epoch && Date.now() < backoff.until) return
+        if (backoff.epoch !== message.epoch) this.fallbackBackoff.delete(root)
+      }
       if (session && session.epoch === message.epoch) { this.send(root, session, { kind: 'ready' }); return }
       if (this.configuring.has(root)) return
       const token = Symbol()
@@ -382,9 +402,12 @@ export class AlmLive {
     }
     if (message.kind === 'receipt') {
       const link = session.links.get(message.edge)
-      if (!link || link.edge.child !== from || link.edge.parent !== me || !Number.isSafeInteger(message.bytes) || message.bytes < 0 ||
+      if (!link || link.edge.child !== from || link.edge.parent !== me || link.channel?.readyState !== 'open' ||
+        !Number.isSafeInteger(message.bytes) || message.bytes < 0 ||
         !Number.isFinite(message.interval) || message.interval < 200 || message.interval > 10_000) return
       if (message.bytes >= link.reportedBytes) {
+        // Ignore empty receipts before video starts flowing so a brand-new edge keeps its startup budget.
+        if (message.bytes === 0 && link.videoFramesSent === 0) return
         link.deliveredBps = (message.bytes - link.reportedBytes) * 8000 / message.interval
         link.reportedBytes = message.bytes
         link.receiptAt = Date.now()
@@ -426,7 +449,8 @@ export class AlmLive {
     return { root, epoch, config, revision: 0, edges: [], links: new Map(), lastRenderedAt: Date.now(),
       lastKeyRequest: 0, lastRenew: Date.now(), viewers: new Map(), playing: new Set(), rtpOnly: new Set(), retired: new Map(), lastShed: 0,
       clock: new AlmPlayoutClock(), localLayer: this.layerFor(this.wantedHeights.get(root) ?? null, config),
-      viewHeights: new Map(), capacity: new AlmCapacity(), lastSample: performance.now(), createdAt: Date.now(), audioFrames: 0, renderedFrames: 0 }
+      viewHeights: new Map(), capacity: new AlmCapacity(), lastSample: performance.now(), createdAt: Date.now(),
+      audioFrames: 0, videoFramesReceived: 0, renderedFrames: 0, e2eeMissingKeys: 0 }
   }
 
   private validHeight(height: unknown): number | null {
@@ -444,6 +468,7 @@ export class AlmLive {
     this.deps.stream(session.root, session.sink!.stream)
     if (session.confirmedInput !== session.input && timestamp >= (session.inputTimestamp ?? Infinity)) {
       session.confirmedInput = session.input
+      session.confirmedAt ??= Date.now()
       this.send(session.root, session, { kind: 'playing', edge: session.input })
       if (session.nativeVideo && session.videoWatchdog === undefined) this.watchNativeVideo(session)
     }
@@ -519,7 +544,8 @@ export class AlmLive {
     const pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle', iceCandidatePoolSize: 0 })
     const link: Link = { edge, pc, candidates: [], assembler: new AlmAssembler(), sendQueue: new AlmSendQueue(() => this.requestKey(session)),
       seen: new Set(), openedAt: Date.now(), blocked: 0, sent: 0,
-      received: 0, videoBytes: 0, videoFramesSent: 0, reportedBytes: 0, deliveredBps: null, rttMs: null, statsPending: false, receiptAt: 0, fallbackRequested: false }
+      received: 0, videoBytes: 0, videoFramesSent: 0, reportedBytes: 0, deliveredBps: null, rttMs: null, statsPending: false,
+      receiptAt: 0, lastReceiptSentAt: 0, fallbackRequested: false }
     session.links.set(edge.id, link)
     const other = offer ? edge.child : edge.parent
     pc.onicecandidate = event => {
@@ -547,8 +573,9 @@ export class AlmLive {
 
   private attachChannel(session: Session, link: Link, channel: RTCDataChannel): void {
     link.channel = channel
+    if (channel.readyState === 'open') link.lastReceiptSentAt = performance.now()
     channel.binaryType = 'arraybuffer'
-    channel.onopen = () => { link.openedAt = Date.now(); this.requestKey(session) }
+    channel.onopen = () => { link.openedAt = Date.now(); link.lastReceiptSentAt = performance.now(); this.requestKey(session) }
     channel.onclose = () => {
       if (session.links.get(link.edge.id) === link) this.linkFailed(session, link.edge, new Error('Channel closed'))
     }
@@ -574,6 +601,7 @@ export class AlmLive {
         session.queue?.reset()
       }
       this.forward(session, frame, assembly)
+      if (frame.media !== 'audio') session.videoFramesReceived++
       if (!this.deps.e2ee?.getLiveKey) {
         if (frame.media === 'audio') { session.audioFrames++; session.audioSink?.decode(frame) }
         else if ((frame.temporalLayer ?? 0) <= session.localLayer) {
@@ -592,7 +620,7 @@ export class AlmLive {
         if (payload.byteLength < 18 || payload[0] !== ALM_E2EE_FRAME_MAGIC) return
         const keyGen = payload[1]
         const key = getLiveKey(session.root, session.epoch, keyGen)
-        if (!key) return
+        if (!key) { session.e2eeMissingKeys++; return }
         const aad = buildAlmFrameAad(session.root, session.epoch, keyGen, {
           ...frame,
           sequence: wireSeq,
@@ -850,9 +878,34 @@ export class AlmLive {
 
   private fallback(session: Session, error: unknown): void {
     if (this.sessions.get(session.root) !== session) return
-    this.deps.log('fallback', { root: session.root, error: String(error), audioFrames: session.audioFrames,
-      audioRecovery: session.audioSink?.recoveryStats, audioPlayback: session.audioSink?.playbackDiagnostics,
-      videoAgeMs: Date.now() - session.lastRenderedAt })
+    const now = Date.now()
+    const prev = this.fallbackBackoff.get(session.root)
+    const count = prev && prev.epoch === session.epoch ? prev.count + 1 : 1
+    const cooldown = count <= FALLBACK_COOLDOWN_MS.length ? FALLBACK_COOLDOWN_MS[count - 1] : Infinity
+    this.fallbackBackoff.set(session.root, {
+      epoch: session.epoch,
+      count,
+      until: Number.isFinite(cooldown) ? now + cooldown : Infinity,
+    })
+    const incoming = [...session.links.values()].find(link => link.edge.child === this.deps.id())
+    this.deps.log('fallback', {
+      root: session.root,
+      error: String(error),
+      audioFrames: session.audioFrames,
+      audioRecovery: session.audioSink?.recoveryStats,
+      audioPlayback: session.audioSink?.playbackDiagnostics,
+      videoAgeMs: now - session.lastRenderedAt,
+      videoFramesReceived: session.videoFramesReceived,
+      renderedFrames: session.renderedFrames,
+      hasInput: session.input !== undefined,
+      confirmed: session.confirmedInput !== undefined,
+      channelState: incoming?.channel?.readyState ?? null,
+      clock: session.clock.describe(),
+      videoStats: session.clock.videoStats(),
+      e2eeMissingKeys: session.e2eeMissingKeys,
+      fallbackCount: count,
+      cooldownMs: Number.isFinite(cooldown) ? cooldown : null,
+    })
     this.send(session.root, session, { kind: 'fallback' })
     this.dispose(session)
   }
@@ -886,16 +939,26 @@ export class AlmLive {
             this.fallback(session, new Error('ALM audio stalled')); continue
           }
         }
+        if (session.confirmedAt !== undefined && now - session.confirmedAt >= FALLBACK_RESET_STABLE_MS) {
+          this.fallbackBackoff.delete(session.root)
+        }
         if (now - session.lastRenderedAt > 10_000) { this.fallback(session, new Error('No video played')); continue }
       }
       for (const link of session.links.values()) {
         if (link.channel?.readyState !== 'open' && now - link.openedAt > 12_000) this.linkFailed(session, link.edge, new Error('Channel timeout'))
       }
-      const elapsed = Math.max(1, performance.now() - session.lastSample)
-      session.lastSample = performance.now()
+      const perfNow = performance.now()
+      const elapsed = Math.max(1, perfNow - session.lastSample)
+      session.lastSample = perfNow
       const outgoing = [...session.links.values()].filter(link => link.edge.parent === this.deps.id())
       const incoming = [...session.links.values()].filter(link => link.edge.child === this.deps.id())
-      for (const link of incoming) this.send(link.edge.parent, session, { kind: 'receipt', edge: link.edge.id, bytes: link.received, interval: elapsed })
+      for (const link of incoming) {
+        if (link.channel?.readyState !== 'open' || link.lastReceiptSentAt <= 0) continue
+        const linkElapsed = perfNow - link.lastReceiptSentAt
+        if (linkElapsed < RECEIPT_MIN_OPEN_MS) continue
+        link.lastReceiptSentAt = perfNow
+        this.send(link.edge.parent, session, { kind: 'receipt', edge: link.edge.id, bytes: link.received, interval: linkElapsed })
+      }
       const rtts = outgoing.map(link => link.rttMs).filter((rtt): rtt is number => rtt !== null)
       const measured = session.capacity.observe({
         sentBps: outgoing.reduce((sum, link) => sum + link.sent, 0) * 8000 / elapsed,
@@ -930,6 +993,7 @@ export class AlmLive {
   }
 
   peerLeft(peer: string): void {
+    this.fallbackBackoff.delete(peer)
     for (const session of this.sessions.values()) {
       if (session.root === peer) this.dispose(session)
       else if (session.tree?.parents.has(peer)) this.removeViewer(session, peer)
@@ -1019,6 +1083,7 @@ export class AlmLive {
 
   close(): void {
     this.configuring.clear()
+    this.fallbackBackoff.clear()
     this.stopSource()
     for (const session of this.sessions.values()) this.dispose(session)
     if (this.timer) clearInterval(this.timer)

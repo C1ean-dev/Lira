@@ -16,7 +16,7 @@ const scope = self as unknown as {
   addEventListener(type: string, listener: (event: Event) => void): void
   postMessage(value: GStreamerEncodedVideoMessage, transfer?: Transferable[]): void
 }
-const MAX_PENDING = 4
+const MAX_PENDING = 12
 const MAX_FRAME_BYTES = 4 * 1024 * 1024
 let transformer: PreviewTransform | undefined
 let enabled = false
