@@ -73,8 +73,7 @@ const api = {
     const identity = crypto.randomUUID()
     useGameStore.getState().setLocalPlayer({ id: identity, gameId: identity, name, currentZoneId: 'audio-room', isScreenSharing: false, isMuted: false, isCameraOff: true })
     useMediaStore.setState({ isMuted: false, isCameraOff: true, isDeafened: false, isScreenSharing: false,
-      audioProcessorMode: selectedMode === 'bypass' ? 'rnnoise' : selectedMode as any,
-      hasUserChosenProcessorMode: true, inputVolume: 100, outputVolume: 100,
+      inputVolume: 100, outputVolume: 100,
       sensitivityMode: variant === 'settled-open-gate' ? 'manual' : 'auto',
       manualSensitivityThreshold: variant === 'settled-open-gate' ? 0 : 20, isNoiseSuppressionEnabled: true,
       selectedAudioInput: 'default', selectedAudioOutput: 'default', isTestingMic: false,
@@ -110,7 +109,6 @@ const api = {
   },
   assertMode() {
     const state = useMediaStore.getState()
-    if (mode === 'rnnoise-rust' && state.rnnoiseRustStatus !== 'ready') throw new Error('RNNoise Rust unavailable/fallback: ' + state.rnnoiseRustError)
     if (mode === 'rnnoise' && state.rnnoiseStatus !== 'ready') throw new Error('RNNoise unavailable/fallback: ' + state.rnnoiseError)
   },
   async create(room: string) {
@@ -157,7 +155,7 @@ const api = {
   status() {
     api.assertMode()
     const state = useMediaStore.getState()
-    return { selectedMode: state.audioProcessorMode, rnnoiseRustStatus: state.rnnoiseRustStatus, stalls,
+    return { selectedMode: 'rnnoise', stalls,
       executionMode: 'worklet',
       rnnoiseStatus: state.rnnoiseStatus, playbackTracks: (audio as any)?.captureStream().getAudioTracks().length || 0,
       audioElement: { paused: audio?.paused, currentTime: audio?.currentTime, readyState: audio?.readyState },

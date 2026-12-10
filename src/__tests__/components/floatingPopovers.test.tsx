@@ -166,8 +166,6 @@ describe('Floating popovers jsdom integration', () => {
       const user = userEvent.setup()
       useMediaStore.setState({
         isNoiseSuppressionEnabled: true,
-        audioProcessorMode: 'rnnoise',
-        hasUserChosenProcessorMode: true,
         rnnoiseStatus: 'ready',
       })
 
@@ -179,7 +177,7 @@ describe('Floating popovers jsdom integration', () => {
       )
 
       const root = screen.getByTestId('call-root')
-      const noiseTrigger = screen.getByTitle(/Supressor de Ruído/i)
+      const noiseTrigger = screen.getByRole('button', { name: 'Supressão de ruído' })
       await user.click(noiseTrigger)
 
       const header = await screen.findByText('Supressor de Ruído')

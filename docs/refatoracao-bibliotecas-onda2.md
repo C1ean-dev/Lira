@@ -11,7 +11,7 @@ Decisões arquiteturais:
 - **Menus de contexto por coordenada `{ x, y }` vs trigger DOM:** menus abertos programaticamente a partir de estado `{ x, y }` ou contendo controles interativos (como os sliders de volume e troca de rota em `ParticipantContextMenu.tsx`) usam um primitivo compartilhado baseado em `Popover` + `PopoverAnchor` com `virtualRef` (`getBoundingClientRect` no ponto `(x, y)`) e `avoidCollisions`. Onde houver trigger DOM direto de clique direito, avaliar `@radix-ui/react-context-menu`.
 - **Hover cards / popovers:** para `UpdateChangelogHover.tsx`, avaliar `@radix-ui/react-hover-card` ou `Popover` com gatilho de hover/clique, preservando a prop `forceOpen` e os modos `placement="bottom" | "right"`.
 - **Preservar visual e contratos:** manter os tokens `lira-*`, bordas tracejadas (`border-dashed border-lira-rule`), tipografia (`font-mono` / `font-display`) e as props públicas dos componentes consumidores.
-- **Esclarecimento sobre RNNoise (fora desta onda):** `src/media/RnnoiseProcessor.ts` (motor `'rnnoise'`) **já utiliza `@jitsi/rnnoise-wasm`** (compilação WASM do RNNoise em C), enquanto `native/rnnoise-rust` (motor `'rnnoise-rust'`) é o segundo motor. Nenhum motor de supressão de ruído é alterado nesta onda; uma eventual inclusão de um terceiro motor (por exemplo, via crate `nnnoiseless`) fica fora deste roteiro para decisão separada.
+- **RNNoise (fora desta onda).** O motor de supressão do Lira usa o RNNoise 0.2 em WebAssembly via módulo síncrono de `@jitsi/rnnoise-wasm`, carregado por `src/media/RnnoiseProcessor.ts`.
 
 ## Regras, contratos e ambiente
 

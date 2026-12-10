@@ -53,7 +53,7 @@ Object.assign(window, { liraE2E: {
       media: {
         muted: media.isMuted, cameraOff: media.isCameraOff, sharing: media.isScreenSharing,
         deafened: media.isDeafened, noiseEnabled: media.isNoiseSuppressionEnabled,
-        noiseMode: media.audioProcessorMode, rnnoise: media.rnnoiseStatus, 'rnnoise-rust': media.rnnoiseRustStatus,
+        rnnoise: media.rnnoiseStatus,
       },
     }
   },

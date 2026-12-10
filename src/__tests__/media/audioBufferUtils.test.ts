@@ -53,7 +53,7 @@ describe('audioBufferUtils', () => {
 
   it('processAudioBufferOffline should fallback gracefully when OfflineAudioContext is not present', async () => {
     const buffer = createMockAudioBuffer(1000, 48000)
-    const processed = await processAudioBufferOffline(buffer, 'soft', 25)
+    const processed = await processAudioBufferOffline(buffer, 25)
     expect(processed).toBeDefined()
   })
 })

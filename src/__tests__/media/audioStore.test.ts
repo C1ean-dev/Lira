@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { useMediaStore } from '../../store/useMediaStore'
-import { resolveNoiseProcessorPreference } from '../../media/noiseSuppressionStatus'
-import { normalizeAudioProcessorMode } from '../../types/audio'
 
 describe('Audio & Media Store - Expected Behaviors', () => {
   beforeEach(() => {
@@ -43,20 +41,6 @@ describe('Audio & Media Store - Expected Behaviors', () => {
     expect(state.duckingEnabled).toBe(true)
     expect(state.isMuted).toBe(true)
     expect(state.isCameraOff).toBe(true)
-    expect(state.audioProcessorMode).toBe('rnnoise-rust')
-  })
-
-  it('uses Rust for automatic and obsolete preferences while honoring an explicit C selection', () => {
-    expect(resolveNoiseProcessorPreference({})).toBe('rnnoise-rust')
-    expect(resolveNoiseProcessorPreference({
-      audioProcessorMode: 'rnnoise',
-      hasUserChosenProcessorMode: false,
-    })).toBe('rnnoise-rust')
-    expect(resolveNoiseProcessorPreference({
-      audioProcessorMode: 'rnnoise',
-      hasUserChosenProcessorMode: true,
-    })).toBe('rnnoise')
-    expect(normalizeAudioProcessorMode('deepfilter')).toBe('rnnoise-rust')
   })
 
   it('should update input volume (microphone gain) correctly', () => {

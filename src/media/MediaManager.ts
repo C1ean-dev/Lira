@@ -1,7 +1,5 @@
 import { RnnoiseProcessor } from './RnnoiseProcessor'
-import { RnnoiseRustProcessor } from './RnnoiseRustProcessor'
-import { resolveNoiseProcessorPreference } from './noiseSuppressionStatus'
-import { MicCalibrator, ProcessedSampleInfo } from './MicCalibrator'
+import { MicCalibrator, type CalibrationResult } from './MicCalibrator'
 import { CallAudioIsolator } from './CallAudioIsolator'
 import { ProcessAudioCapture } from './ProcessAudioCapture'
 import { NativeGStreamerCapture } from './gstreamerReceiver'
@@ -11,7 +9,7 @@ import { useGameStore } from '../store/useGameStore'
 import { useSpotifyJamStore } from '../store/useSpotifyJamStore'
 import { setDjListeningVolume } from './djListeningVolume'
 import { PeerManager } from '../p2p/PeerManager'
-import { DEFAULT_AUDIO_PROCESSOR_MODE, SensitivityMode, AudioProcessorMode } from '../types/audio'
+import { SensitivityMode } from '../types/audio'
 
 export interface ScreenShareConfig {
   captureMethod?: 'auto' | 'wgc' | 'dxgi' | 'bitblt' | 'graphics-hook'
@@ -26,23 +24,6 @@ export interface ScreenShareConfig {
   isolateCallAudio?: boolean
 }
 
-interface AudioEngine {
-  processStream(
-    inputStream: MediaStream,
-    enableSuppression: boolean,
-    initialInputVolume: number,
-    sensitivityMode: SensitivityMode,
-    manualThresholdPercent: number,
-    onAudioLevel?: (level: number, gateOpen: boolean, rawRms: number, dynamicThresholdPercent?: number) => void
-  ): MediaStream | Promise<MediaStream>
-  setInputVolume(percentage: number): void
-  setSensitivity(mode: SensitivityMode, manualThresholdPercent: number): void
-  setSuppressionEnabled(enabled: boolean): void
-  setTestLoopback(enabled: boolean): void
-  resumeContext(): Promise<void>
-  dispose(): void
-}
-
 function errShort(err: unknown): string {
   if (err instanceof Error) return `${err.name}: ${err.message}`.slice(0, 300)
   return String(err).slice(0, 300)
@@ -50,9 +31,7 @@ function errShort(err: unknown): string {
 export class MediaManager {
   private static instance: MediaManager
   private rnnoiseEngine: RnnoiseProcessor
-  private rnnoiseRustEngine: RnnoiseRustProcessor
-  private activeEngine: AudioEngine | null = null
-  private readonly failedAudioEngines = new Map<AudioEngine, string>()
+  private activeEngine: RnnoiseProcessor | null = null
   private mediaGeneration = 0
   private screenShareGeneration = 0
   private screenShareSelection?: number
@@ -65,7 +44,6 @@ export class MediaManager {
   private screenGainNode: GainNode | null = null
   private screenDuckInterval: number | null = null
   private callAudioIsolator: CallAudioIsolator | null = null
-  private currentProcessorMode: AudioProcessorMode = DEFAULT_AUDIO_PROCESSOR_MODE
 
   private isRecoveringScreenShare: boolean = false
   private isStoppingScreenShare: boolean = false
@@ -108,20 +86,19 @@ export class MediaManager {
 
   private constructor() {
     this.rnnoiseEngine = new RnnoiseProcessor()
-    this.rnnoiseRustEngine = new RnnoiseRustProcessor()
-    this.rnnoiseEngine.setRuntimeFailureHandler((cause) => {
-      void this.handleAudioEngineRuntimeFailure(this.rnnoiseEngine, cause)
-    })
-    this.rnnoiseRustEngine.setRuntimeFailureHandler((cause) => {
-      void this.handleAudioEngineRuntimeFailure(this.rnnoiseRustEngine, cause)
-    })
+    this.rnnoiseEngine.setRuntimeFailureHandler(() => this.handleAudioEngineRuntimeFailure())
     this.initDeviceWatcher()
   }
 
-  private async handleAudioEngineRuntimeFailure(engine: AudioEngine, cause: string) {
-    if (this.activeEngine !== engine || this.failedAudioEngines.has(engine)) return
-    this.failedAudioEngines.set(engine, cause)
-    await this.replaceProcessedStream(false)
+  private handleAudioEngineRuntimeFailure(): void {
+    if (!this.activeEngine || !this.rawUserStream) return
+    this.activeEngine = null
+    this.rnnoiseEngine.dispose()
+    try {
+      this.publishProcessedStream(this.rawUserStream)
+    } catch (err) {
+      console.warn('[MediaManager] Could not switch to the raw microphone:', err)
+    }
   }
 
   public static getInstance(): MediaManager {
@@ -211,81 +188,40 @@ export class MediaManager {
     }
   }
 
-  private selectEngine(): AudioEngine {
+  public async calibrateMicrophone(
+    inputStream: MediaStream,
+    durationMs: number = 5000,
+    onProgress?: (elapsedMs: number, totalMs: number, currentDb: number, liveWaveform?: number[]) => void
+  ): Promise<CalibrationResult> {
     const state = useMediaStore.getState()
-    const mode = resolveNoiseProcessorPreference(state)
-    this.currentProcessorMode = mode
-    return mode === 'rnnoise-rust' ? this.rnnoiseRustEngine : this.rnnoiseEngine
-  }
-
-    public async calibrateMicrophone(
-      inputStream: MediaStream,
-      durationMs: number = 5000,
-      onProgress?: (elapsedMs: number, totalMs: number, currentDb: number, liveWaveform?: number[]) => void
-    ): Promise<{
-      noiseFloorDb: number
-      peakRmsDb: number
-      snrDb: number
-      recommendedMode: AudioProcessorMode
-      recommendedSensitivity: number
-      gateMode: SensitivityMode
-      rawAudioUrl?: string
-      processedAudioUrl?: string
-      rawWaveform?: number[]
-      processedWaveform?: number[]
-      processedSamples?: {
-        rnnoise: ProcessedSampleInfo
-        'rnnoise-rust': ProcessedSampleInfo
-      }
-    }> {
-      const state = useMediaStore.getState()
-      const deviceId = state.selectedAudioInput
-      const gateMode: SensitivityMode = state.sensitivityMode === 'manual' ? 'manual' : 'auto'
-      state.setIsCalibrating(true)
-      try {
-        const calibrator = new MicCalibrator()
-        const result = await calibrator.calibrate(
-          inputStream,
-          durationMs,
-          (p) => {
-            onProgress?.(p.elapsedMs, p.totalMs, p.currentRmsDb, p.liveWaveform)
-          },
-          { gateMode }
-        )
-        const cal = {
-          noiseFloorDb: result.noiseFloorDb,
-          peakRmsDb: result.peakRmsDb,
-          snrDb: result.snrDb,
-          recommendedMode: result.recommendedMode,
-          recommendedSensitivity: result.recommendedSensitivity,
-          calibratedAt: Date.now(),
-        }
-        state.setMicCalibration(deviceId, cal)
-
-        return {
-          noiseFloorDb: cal.noiseFloorDb,
-          peakRmsDb: cal.peakRmsDb,
-          snrDb: cal.snrDb,
-          recommendedMode: cal.recommendedMode,
-          recommendedSensitivity: cal.recommendedSensitivity,
-          gateMode: result.gateMode ?? gateMode,
-          rawAudioUrl: result.rawAudioUrl,
-          processedAudioUrl: result.processedAudioUrl,
-          rawWaveform: result.rawWaveform,
-          processedWaveform: result.processedWaveform,
-          processedSamples: result.processedSamples,
-        }
-      } finally {
-        useMediaStore.getState().setIsCalibrating(false)
-      }
+    const deviceId = state.selectedAudioInput
+    state.setIsCalibrating(true)
+    try {
+      const calibrator = new MicCalibrator()
+      const result = await calibrator.calibrate(
+        inputStream,
+        durationMs,
+        (p) => onProgress?.(p.elapsedMs, p.totalMs, p.currentRmsDb, p.liveWaveform),
+        { gateMode: state.sensitivityMode }
+      )
+      state.setMicCalibration(deviceId, {
+        noiseFloorDb: result.noiseFloorDb,
+        peakRmsDb: result.peakRmsDb,
+        snrDb: result.snrDb,
+        recommendedSensitivity: result.recommendedSensitivity,
+        calibratedAt: Date.now(),
+      })
+      return result
+    } finally {
+      useMediaStore.getState().setIsCalibrating(false)
     }
+  }
 
   private runQueue: Promise<void> = Promise.resolve()
 
   private async runEngine(
     inputStream: MediaStream,
-    levelCallback: (level: number, isGateOpen: boolean, rawRms?: number, dynamicThresholdPercent?: number) => void,
-    retryFailedEngines = true
+    levelCallback: (level: number, isGateOpen: boolean, rawRms?: number, dynamicThresholdPercent?: number) => void
   ): Promise<MediaStream> {
     const generation = this.mediaGeneration
     const prev = this.runQueue
@@ -294,7 +230,6 @@ export class MediaManager {
     await prev
     try {
       if (generation !== this.mediaGeneration) return inputStream
-      if (retryFailedEngines) this.failedAudioEngines.clear()
       return await this.doRunEngine(inputStream, levelCallback)
     } finally {
       release()
@@ -307,60 +242,27 @@ export class MediaManager {
   ): Promise<MediaStream> {
     const generation = this.mediaGeneration
     const state = useMediaStore.getState()
-    const preferredEngine = this.selectEngine()
-    const prefersRust = preferredEngine === this.rnnoiseRustEngine
-    const fallbackEngine = prefersRust ? this.rnnoiseEngine : this.rnnoiseRustEngine
-    const setPreferredStatus = prefersRust ? state.setRnnoiseRustStatus : state.setRnnoiseStatus
-    const setFallbackStatus = prefersRust ? state.setRnnoiseStatus : state.setRnnoiseRustStatus
-    const preferredFailure = this.failedAudioEngines.get(preferredEngine)
-
-    if (preferredFailure) {
-      setPreferredStatus('fallback', preferredFailure)
-    } else if (!this.failedAudioEngines.has(fallbackEngine)) {
-      setFallbackStatus('idle', null)
+    this.activeEngine = this.rnnoiseEngine
+    this.levelForwardLastSent = 0
+    let processed = inputStream
+    let failure: string | null = null
+    try {
+      processed = await this.rnnoiseEngine.processStream(
+        inputStream, state.isNoiseSuppressionEnabled, state.inputVolume,
+        state.sensitivityMode, state.manualSensitivityThreshold, levelCallback,
+      )
+    } catch (err) {
+      failure = errShort(err)
+    }
+    if (generation !== this.mediaGeneration) return inputStream
+    if (processed !== inputStream) {
+      if (useMediaStore.getState().isTestingMic) this.rnnoiseEngine.setTestLoopback(true)
+      return processed
     }
 
-    let preferredError = preferredFailure
-    for (const candidate of [preferredEngine, fallbackEngine]) {
-      if (this.failedAudioEngines.has(candidate)) continue
-      if (this.activeEngine && this.activeEngine !== candidate) this.activeEngine.dispose()
-      this.activeEngine = candidate
-      this.levelForwardLastSent = 0
-      let processed = inputStream
-      let failure: string | null = null
-      try {
-        processed = await candidate.processStream(
-          inputStream, state.isNoiseSuppressionEnabled, state.inputVolume,
-          state.sensitivityMode, state.manualSensitivityThreshold, levelCallback,
-        )
-      } catch (error) {
-        processed = inputStream
-        failure = errShort(error)
-      }
-      if (generation !== this.mediaGeneration) return inputStream
-      if (processed !== inputStream) {
-        if (useMediaStore.getState().isTestingMic) candidate.setTestLoopback(true)
-        return processed
-      }
-      candidate.dispose()
-      this.activeEngine = null
-      const currentState = useMediaStore.getState()
-      const isRust = candidate === this.rnnoiseRustEngine
-      const message = failure
-        || (isRust ? currentState.rnnoiseRustError : currentState.rnnoiseError)
-        || (isRust ? 'RNNoise Rust failed to initialise' : 'RNNoise C failed to initialise')
-      this.failedAudioEngines.set(candidate, message)
-      if (candidate === preferredEngine) {
-        preferredError = message
-        setPreferredStatus('fallback', message)
-      } else {
-        setFallbackStatus('error', message)
-      }
-    }
-
-    this.activeEngine?.dispose()
+    this.rnnoiseEngine.dispose()
     this.activeEngine = null
-    setPreferredStatus('error', preferredError || (prefersRust ? 'RNNoise Rust failed to initialise' : 'RNNoise C failed to initialise'))
+    state.setRnnoiseStatus('error', failure || useMediaStore.getState().rnnoiseError || 'RNNoise C failed to initialise')
     return inputStream
   }
 
@@ -531,7 +433,7 @@ export class MediaManager {
 
     useMediaStore.getState().setLocalStream(processedStream)
     diagLog('media', 'startMedia.ready', {
-      engine: this.currentProcessorMode,
+      engine: 'rnnoise',
       tracks: summarizeStream(processedStream),
       isMuted,
       isCameraOff,
@@ -811,9 +713,9 @@ export class MediaManager {
     } catch {}
 
     if (!isMuted && this.activeEngine) {
-      try {
-        ;(this.activeEngine as any).resumeContext?.()
-      } catch {}
+      // The raw input can still be disabled from when it was the outgoing track.
+      this.rawUserStream?.getAudioTracks().forEach(track => { track.enabled = true })
+      void this.activeEngine.resumeContext()
     }
     const nextMutedByAdmin = isMutedByAdmin !== undefined ? isMutedByAdmin : false
     try {
@@ -905,7 +807,6 @@ export class MediaManager {
 
       if (useMediaStore.getState().isTestingMic) {
         this.rnnoiseEngine.setTestLoopback(true)
-        this.rnnoiseRustEngine.setTestLoopback(true)
       }
 
       const isMuted = useMediaStore.getState().isMuted
@@ -950,9 +851,6 @@ export class MediaManager {
       })
       if (typeof (this.rnnoiseEngine as any).updateAudioOutput === 'function') {
         ;(this.rnnoiseEngine as any).updateAudioOutput(deviceId)
-      }
-      if (typeof (this.rnnoiseRustEngine as any).updateAudioOutput === 'function') {
-        ;(this.rnnoiseRustEngine as any).updateAudioOutput(deviceId)
       }
       return true
     } catch (err) {
@@ -1891,14 +1789,10 @@ export class MediaManager {
     }
     try {
       this.rnnoiseEngine.dispose()
-      this.rnnoiseRustEngine.dispose()
       this.activeEngine = null
     } catch (e) {}
     useMediaStore.getState().setRnnoiseStatus('idle')
     useMediaStore.getState().setRnnoiseStage('')
-    useMediaStore.getState().setRnnoiseRustStatus('idle')
-    useMediaStore.getState().setRnnoiseRustStage('')
-    this.failedAudioEngines.clear()
   }
 
   public updateScreenShareAudioVolume(percent: number) {
@@ -1921,17 +1815,14 @@ export class MediaManager {
 
   public updateInputVolume(vol: number) {
     this.rnnoiseEngine.setInputVolume(vol)
-    this.rnnoiseRustEngine.setInputVolume(vol)
   }
 
   public updateSensitivity(mode: SensitivityMode, thresholdPercent: number) {
     this.rnnoiseEngine.setSensitivity(mode, thresholdPercent)
-    this.rnnoiseRustEngine.setSensitivity(mode, thresholdPercent)
   }
 
   public updateNoiseSuppression(enabled: boolean) {
     this.rnnoiseEngine.setSuppressionEnabled(enabled)
-    this.rnnoiseRustEngine.setSuppressionEnabled(enabled)
   }
 
   private captureProcessingQueue: Promise<void> = Promise.resolve()
@@ -1962,40 +1853,30 @@ export class MediaManager {
     return this.captureProcessingQueue
   }
 
-  public updateAudioProcessorMode(_mode: AudioProcessorMode) {
-  }
-
-  public reprocessStream(): Promise<boolean> {
-    return this.replaceProcessedStream(true)
-  }
-
-  private async replaceProcessedStream(retryFailedEngines: boolean): Promise<boolean> {
+  public async reprocessStream(): Promise<boolean> {
     if (!this.rawUserStream) return false
     const generation = this.mediaGeneration
     try {
-      const processed = await this.runEngine(
-        this.rawUserStream,
-        this.handleEngineLevel,
-        retryFailedEngines
-      )
+      const processed = await this.runEngine(this.rawUserStream, this.handleEngineLevel)
       if (generation !== this.mediaGeneration) return false
-      const isMuted = useMediaStore.getState().isMuted
-      processed.getAudioTracks().forEach((track) => {
-        track.enabled = !isMuted
-      })
-      const existingVideo = useMediaStore.getState().localStream?.getVideoTracks() ?? []
-      existingVideo.forEach((v) => processed.addTrack(v))
-
-      useMediaStore.getState().setLocalStream(processed)
-      const newAudioTrack = processed.getAudioTracks()[0]
-      if (newAudioTrack) {
-        PeerManager.getInstance().replaceAudioTrack(newAudioTrack)
-      }
+      this.publishProcessedStream(processed)
       return true
     } catch (err) {
       console.warn('[MediaManager] reprocessStream failed:', err)
       return false
     }
+  }
+
+  private publishProcessedStream(processed: MediaStream): void {
+    const state = useMediaStore.getState()
+    const [audioTrack] = processed.getAudioTracks()
+    if (audioTrack) audioTrack.enabled = !state.isMuted
+    const existingVideo = state.localStream?.getVideoTracks() ?? []
+    for (const video of existingVideo) {
+      if (!processed.getVideoTracks().includes(video)) processed.addTrack(video)
+    }
+    state.setLocalStream(processed)
+    if (audioTrack) PeerManager.getInstance().replaceAudioTrack(audioTrack)
   }
 
   public async setTestMic(enabled: boolean): Promise<void> {
@@ -2012,10 +1893,8 @@ export class MediaManager {
       }
 
       this.rnnoiseEngine.setTestLoopback(true)
-      this.rnnoiseRustEngine.setTestLoopback(true)
     } else {
       this.rnnoiseEngine.setTestLoopback(false)
-      this.rnnoiseRustEngine.setTestLoopback(false)
     }
   }
 

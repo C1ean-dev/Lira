@@ -13,27 +13,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify-rnnoise-wasm:
-    name: Verify RNNoise Rust WASM
-    runs-on: windows-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: '.node-version'
-
-      - name: Run native RNNoise tests
-        working-directory: native/rnnoise-rust
-        run: cargo test --locked
-
-      - name: Verify packaged WASM against the locked build
-        run: node --test scripts/rnnoise-rust-artifact.test.mjs
-
   test-unit-and-browser:
     name: Unit and Core Browser Tests
     runs-on: ubuntu-latest

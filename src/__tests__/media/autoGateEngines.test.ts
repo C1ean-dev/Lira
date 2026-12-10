@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { RnnoiseProcessor } from '../../media/RnnoiseProcessor'
-import { RnnoiseRustProcessor } from '../../media/RnnoiseRustProcessor'
 
 class MockAudioParam {
   value = 1
@@ -94,22 +93,13 @@ if (typeof (globalThis as any).requestAnimationFrame === 'undefined') {
   ;(globalThis as any).cancelAnimationFrame = (id: any) => clearTimeout(id)
 }
 
-type Engine = RnnoiseProcessor | RnnoiseRustProcessor
-
-const engines: { name: string; create: () => Engine; minOpenRms: number }[] = [
-  { name: 'RnnoiseProcessor', create: () => new RnnoiseProcessor(), minOpenRms: 0.025 / 6 },
-  { name: 'RnnoiseRustProcessor', create: () => new RnnoiseRustProcessor(), minOpenRms: 0.025 / 6 },
-]
-
-vi.mock('../../media/rnnoiseRustAssets', () => ({ buildRnnoiseRustModule: async (procName: string) => ({ blobUrl: 'blob:test', procName, debug: 'test', processorOptions: {} }) }))
-
 const mockStream = {
   getAudioTracks: () => [{ id: 'mic', kind: 'audio', enabled: true }],
   getVideoTracks: () => [],
 } as any
 
 async function start(
-  engine: Engine,
+  engine: RnnoiseProcessor,
   mode: 'auto' | 'manual' = 'auto',
   manualPercent = 20
 ) {
@@ -125,13 +115,13 @@ async function start(
       seen.thresholdPercent = thresholdPercent
     }
   )
-  const analyser = ((engine as any).engine ?? engine).analyser as MockAnalyserNode
+  const analyser = (engine as any).analyser as MockAnalyserNode
   expect(analyser).toBeDefined()
   return { seen, analyser }
 }
 
-describe.each(engines)('Automatic gate learns the room - $name', ({ create, minOpenRms }) => {
-  let engine: Engine | null = null
+describe('RNNoise automatic gate', () => {
+  let engine: RnnoiseProcessor | null = null
 
   const begin = () =>
     vi.useFakeTimers({
@@ -146,20 +136,20 @@ describe.each(engines)('Automatic gate learns the room - $name', ({ create, minO
 
   it('keeps its minimum threshold in a quiet room', async () => {
     begin()
-    engine = create()
+    engine = new RnnoiseProcessor()
     const { seen, analyser } = await start(engine)
 
     analyser.mockValue = 0.0005
     vi.advanceTimersByTime(5000)
 
-    expect(engine.getCurrentThreshold()).toBeCloseTo(minOpenRms, 5)
+    expect(engine.getCurrentThreshold()).toBeCloseTo(0.025 / 6, 5)
     expect(seen.thresholdPercent).toBeLessThanOrEqual(3)
     expect(seen.gateOpen).toBe(false)
   })
 
   it('learns steady noise above the quiet-room threshold and stops letting it through', async () => {
     begin()
-    engine = create()
+    engine = new RnnoiseProcessor()
     const { seen, analyser } = await start(engine)
 
     analyser.mockValue = 0.01
@@ -173,7 +163,7 @@ describe.each(engines)('Automatic gate learns the room - $name', ({ create, minO
 
   it('opens for a voice over that noise and closes again when the voice stops', async () => {
     begin()
-    engine = create()
+    engine = new RnnoiseProcessor()
     const { seen, analyser } = await start(engine)
 
     analyser.mockValue = 0.01
@@ -191,7 +181,7 @@ describe.each(engines)('Automatic gate learns the room - $name', ({ create, minO
 
   it('moves the threshold marker on the meter with the room', async () => {
     begin()
-    engine = create()
+    engine = new RnnoiseProcessor()
     const { seen, analyser } = await start(engine)
 
     analyser.mockValue = 0.0005
@@ -212,7 +202,7 @@ describe.each(engines)('Automatic gate learns the room - $name', ({ create, minO
 
   it('keeps opening for quiet speech (RMS 0.0065) over a quiet room, burst after burst', async () => {
     begin()
-    engine = create()
+    engine = new RnnoiseProcessor()
     const { seen, analyser } = await start(engine)
 
     const openAtEndOfBurst: boolean[] = []
@@ -229,7 +219,7 @@ describe.each(engines)('Automatic gate learns the room - $name', ({ create, minO
 
   it('does not learn while it is being tuned by hand (manual mode)', async () => {
     begin()
-    engine = create()
+    engine = new RnnoiseProcessor()
     const { seen, analyser } = await start(engine, 'manual', 30)
 
     analyser.mockValue = 0.01
@@ -244,7 +234,7 @@ describe.each(engines)('Automatic gate learns the room - $name', ({ create, minO
 
   it('has forgotten the previous room when it is started again', async () => {
     begin()
-    engine = create()
+    engine = new RnnoiseProcessor()
     const first = await start(engine)
     first.analyser.mockValue = 0.01
     vi.advanceTimersByTime(10000)
@@ -253,7 +243,7 @@ describe.each(engines)('Automatic gate learns the room - $name', ({ create, minO
     const second = await start(engine)
     second.analyser.mockValue = 0.0005
     vi.advanceTimersByTime(50)
-    expect(engine.getCurrentThreshold()).toBeCloseTo(minOpenRms, 5)
+    expect(engine.getCurrentThreshold()).toBeCloseTo(0.025 / 6, 5)
   })
 })
 

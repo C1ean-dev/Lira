@@ -34,7 +34,7 @@ export const audioSettingsSchema = z.object({
   inputVolume: optionalFinite, outputVolume: optionalFinite, manualSensitivityThreshold: optionalFinite,
   screenShareAudioVolume: optionalFinite, isNoiseSuppressionEnabled: optionalBool,
   echoCancellation: optionalBool, autoGainControl: optionalBool, duckingEnabled: optionalBool,
-  screenShareIsolateCallAudio: optionalBool, hasUserChosenProcessorMode: optionalBool,
+  screenShareIsolateCallAudio: optionalBool,
 }).catchall(z.union([text, finite, z.boolean(), z.null(), z.array(finite), object]))
 export const attachmentSchema = z.object({ id, name: text, size: finite.nonnegative(), type: text,
   dataUrl: text.startsWith('data:') }).passthrough()

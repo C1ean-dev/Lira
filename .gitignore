@@ -87,7 +87,6 @@ out/
 .vite/
 native/bin/
 native/process-audio-capture/obj/
-native/rnnoise-rust/target/
 *.apk
 src/data/spaces/
 

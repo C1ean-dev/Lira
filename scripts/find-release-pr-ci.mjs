@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 
 const requiredJobs = [
-  'Verify RNNoise Rust WASM',
   'Unit and Core Browser Tests',
   'Windows Installer Tests',
 ]

@@ -1,7 +1,7 @@
 import { createStoredState } from './persistedState'
 import { audioSettingsSchema } from '../validation/schemas'
 import { create } from 'zustand'
-import { DEFAULT_AUDIO_PROCESSOR_MODE, SensitivityMode, AudioProcessorMode, SoundTheme, NoiseEngineStatus, normalizeAudioProcessorMode } from '../types/audio'
+import { SensitivityMode, SoundTheme, NoiseEngineStatus } from '../types/audio'
 import { useGameStore } from './useGameStore'
 import { diagLog, shortId, summarizeStream } from '../utils/diagnosticLogger'
 import { registerReportContext } from '../utils/reportContext'
@@ -19,7 +19,6 @@ export interface MicCalibration {
   noiseFloorDb: number
   peakRmsDb: number
   snrDb: number
-  recommendedMode: AudioProcessorMode
   recommendedSensitivity: number
   calibratedAt: number
 }
@@ -68,8 +67,6 @@ interface MediaStore {
   manualSensitivityThreshold: number
   echoCancellation: boolean
   autoGainControl: boolean
-  audioProcessorMode: AudioProcessorMode
-  hasUserChosenProcessorMode: boolean
   screenShareAudioVolume: number
   duckingEnabled: boolean
   screenShareIsolateCallAudio: boolean
@@ -94,7 +91,6 @@ interface MediaStore {
   setManualSensitivityThreshold: (val: number) => void
   setEchoCancellation: (enabled: boolean) => void
   setAutoGainControl: (enabled: boolean) => void
-  setAudioProcessorMode: (mode: AudioProcessorMode) => void
   setScreenShareAudioVolume: (vol: number) => void
   setDuckingEnabled: (enabled: boolean) => void
   setScreenShareIsolateCallAudio: (enabled: boolean) => void
@@ -111,17 +107,11 @@ interface MediaStore {
   setHardwareAccelerationEnabled: (enabled: boolean) => void
   toggleHardwareAcceleration: () => void
 
-  rnnoiseStatus: 'idle' | 'loading' | 'ready' | 'fallback' | 'error'
+  rnnoiseStatus: NoiseEngineStatus
   rnnoiseError: string | null
-  setRnnoiseStatus: (status: 'idle' | 'loading' | 'ready' | 'fallback' | 'error', error?: string | null) => void
+  setRnnoiseStatus: (status: NoiseEngineStatus, error?: string | null) => void
   rnnoiseStage: string
   setRnnoiseStage: (stage: string) => void
-  rnnoiseRustStatus: NoiseEngineStatus
-  rnnoiseRustError: string | null
-  rnnoiseRustStage: string
-  setRnnoiseRustStatus: (status: NoiseEngineStatus, error?: string | null) => void
-  setRnnoiseRustStage: (stage: string) => void
-
   micCalibrations: Record<string, MicCalibration>
   isCalibrating: boolean
   setMicCalibration: (deviceId: string, cal: MicCalibration) => void
@@ -215,10 +205,6 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
   manualSensitivityThreshold: saved.manualSensitivityThreshold !== undefined ? saved.manualSensitivityThreshold : 20,
   echoCancellation: saved.echoCancellation !== undefined ? saved.echoCancellation : true,
   autoGainControl: saved.autoGainControl !== undefined ? saved.autoGainControl : true,
-  audioProcessorMode: saved.hasUserChosenProcessorMode === true
-    ? normalizeAudioProcessorMode(saved.audioProcessorMode)
-    : DEFAULT_AUDIO_PROCESSOR_MODE,
-  hasUserChosenProcessorMode: saved.hasUserChosenProcessorMode === true,
   screenShareAudioVolume: saved.screenShareAudioVolume !== undefined ? saved.screenShareAudioVolume : 100,
   duckingEnabled: saved.duckingEnabled !== undefined ? saved.duckingEnabled : true,
   screenShareIsolateCallAudio: saved.screenShareIsolateCallAudio !== undefined ? saved.screenShareIsolateCallAudio : true,
@@ -244,10 +230,9 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
       : getHwCodecEnabled(),
 
   micCalibrations: Object.fromEntries(Object.entries(saved.micCalibrations || {}).map(([id, value]) => {
-    const calibration = value as MicCalibration
+    const { recommendedMode: _legacyMode, ...calibration } = value as MicCalibration & { recommendedMode?: unknown }
     return [id, {
       ...calibration,
-      recommendedMode: normalizeAudioProcessorMode(calibration.recommendedMode),
       ...(Number.isFinite(calibration.noiseFloorDb)
         ? { recommendedSensitivity: calculateRecommendedSensitivityFromDb(calibration.noiseFloorDb) }
         : {}),
@@ -267,19 +252,6 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
     if (get().rnnoiseStage === rnnoiseStage) return
     set({ rnnoiseStage })
   },
-  rnnoiseRustStatus: 'idle',
-  rnnoiseRustError: null,
-  setRnnoiseRustStatus: (rnnoiseRustStatus, rnnoiseRustError = null) => {
-    const prev = get()
-    if (prev.rnnoiseRustStatus === rnnoiseRustStatus && prev.rnnoiseRustError === rnnoiseRustError) return
-    set({ rnnoiseRustStatus, rnnoiseRustError })
-  },
-  rnnoiseRustStage: '',
-  setRnnoiseRustStage: (rnnoiseRustStage) => {
-    if (get().rnnoiseRustStage === rnnoiseRustStage) return
-    set({ rnnoiseRustStage })
-  },
-
   setSelectedAudioInput: (selectedAudioInput) => {
     saveAudioSettings({ selectedAudioInput })
     set({ selectedAudioInput })
@@ -322,13 +294,6 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
   setAutoGainControl: (autoGainControl) => {
     saveAudioSettings({ autoGainControl })
     set({ autoGainControl })
-  },
-  setAudioProcessorMode: (audioProcessorMode) => {
-    saveAudioSettings({
-      audioProcessorMode,
-      hasUserChosenProcessorMode: true,
-    })
-    set({ audioProcessorMode, hasUserChosenProcessorMode: true })
   },
   setScreenShareAudioVolume: (screenShareAudioVolume) => {
     const clamped = Math.max(0, Math.min(200, Math.round(screenShareAudioVolume)))
@@ -796,11 +761,9 @@ registerReportContext('media', () => {
     cameraOff: state.isCameraOff,
     screenSharing: state.isScreenSharing,
     deafened: state.isDeafened,
-    processor: state.audioProcessorMode,
-    processorMode: state.audioProcessorMode,
-    userChosenMode: state.hasUserChosenProcessorMode,
+    processor: 'rnnoise',
+    processorMode: 'rnnoise',
     rnnoise: { status: state.rnnoiseStatus, stage: state.rnnoiseStage, error: state.rnnoiseError },
-    rnnoiseRust: { status: state.rnnoiseRustStatus, stage: state.rnnoiseRustStage, error: state.rnnoiseRustError },
     noiseSuppression: state.isNoiseSuppressionEnabled,
     sensitivityMode: state.sensitivityMode,
     threshold: state.manualSensitivityThreshold,
@@ -826,7 +789,6 @@ registerReportContext('media', () => {
 })
 
 const TRACKED_MEDIA_SETTINGS = [
-  'audioProcessorMode',
   'isNoiseSuppressionEnabled',
   'echoCancellation',
   'autoGainControl',

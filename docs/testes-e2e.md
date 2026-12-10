@@ -42,7 +42,7 @@ WebRTC, quadros reproduzidos e níveis de áudio.
 | Ensurdecer | Silenciar a saída local de reprodução e restaurá-la. |
 | Live | Vídeo e áudio recebidos, voz separada, mute independente, estatísticas do ALM (em tela cheia no modo visível) e encerramento. |
 | Recuperação da live | Simula o diagnóstico de um decodificador H.264 com falha e confirma que o Electron reproduz o vídeo com VP8 em uma nova conexão real. |
-| Supressor | Trocar DSP, RNNoise e DeepFilterNet reais; áudio decodificado e identificação explícita de fallback. |
+| Supressor | Desligar e religar o RNNoise C e confirmar a recepção de áudio pela outra ponta. |
 | Configurar sala | Nome e boas-vindas chegam ao outro participante; chat da zona funciona. |
 | Transcrições | O painel oferece início pelo mapa, sem abrir a grade da chamada. |
 | Outro espaço | Bruno cria o próprio espaço e convida Ana pelo chat entre espaços. |
@@ -86,9 +86,7 @@ Em cada pasta de saída ficam:
 - `failure-0.png`, `failure-1.png` e `diagnostics-*.json`: contexto da falha.
 - `microphone.wav`: entrada sintética reproduzível.
 
-`report.json` registra o resultado de cada motor em `engines`. Um fallback para
-RNNoise não é contabilizado como processamento ativo do DeepFilterNet. O teste
-exige que a interface informe a troca e que a chamada continue recebendo áudio.
+`report.json` registra em `engines` o estado do RNNoise após desligar e religar a supressão. O teste verifica que o outro participante continua recebendo amostras de áudio.
 
 Para inspecionar os traces:
 

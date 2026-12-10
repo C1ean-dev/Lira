@@ -187,7 +187,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
     await step('áudio e câmera chegam aos dois usuários; mutar e desmutar altera o som recebido', async () => {
       for (const page of [ana, bruno]) {
         await page.getByTitle('Expandir Chamada (Modo Grade)', { exact: true }).click()
-        await call(page).getByTitle(/Supressor de Ruído Ativo|Aguardando microfone|Carregando RNNoise/).click()
+        await call(page).getByRole('button', { name: 'Supressão de ruído' }).click()
         await page.getByRole('button', { name: 'Supressor desligado', exact: true }).click()
         await page.getByTitle('Desmutar Microfone (M)', { exact: true }).click()
         await page.getByTitle('Ligar Câmera (V)', { exact: true }).click()
@@ -276,31 +276,17 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       }
     })
 
-    await step('trocar os motores mantém áudio e identifica qualquer fallback', async () => {
-      for (const [label, mode, status] of [['RNNoise Rust', 'rnnoise-rust', 'rnnoise-rust'], ['RNNoise C', 'rnnoise', 'rnnoise']]) {
-        await call(ana).getByTitle(/Ativar \/ Configurar Supressor de Ruído|Supressor de Ruído Ativo/).click()
-        await ana.getByRole('button', { name: new RegExp(`^${label} (C|Rust)`) }).click()
-        await ana.waitForFunction(({ mode, status }) => {
-          const media = window.liraE2E.snapshot().media
-          return media.noiseEnabled && media.noiseMode === mode && (!status || media[status] === 'ready')
-        }, { mode, status }, { timeout: 60000 })
-        const before = await bruno.evaluate(async () => (await window.liraE2E.rtp()).filter(row => row.type === 'inbound-rtp' && row.kind === 'audio').reduce((sum, row) => sum + (row.totalSamplesReceived || 0), 0))
-        await bruno.waitForFunction(async before => (await window.liraE2E.rtp()).filter(row => row.type === 'inbound-rtp' && row.kind === 'audio').reduce((sum, row) => sum + (row.totalSamplesReceived || 0), 0) > before + 4800, before)
-        const media = await ana.evaluate(() => window.liraE2E.snapshot().media)
-        const fallback = status && media[status] === 'fallback'
-        engines.push({ requested: mode, status: status ? media[status] : 'ready', fallback: !!fallback })
-        if (fallback) {
-          // Fallback is part of the product contract. Verify its truthful UI and
-          // continued audio, and report it separately from the requested engine.
-          const fallbackKey = mode === 'rnnoise-rust' ? 'rnnoise' : 'rnnoise-rust'
-          assert.equal(media[fallbackKey], 'ready')
-          await call(ana).getByTitle(/fallback/).waitFor()
-          t.diagnostic(`${label}: fallback para ${fallbackKey}; não contabilizado como motor solicitado ativo.`)
-        } else if (status) assert.equal(media[status], 'ready')
-      }
-      await call(ana).getByTitle(/Supressor de Ruído Ativo|fallback/).click()
-      await ana.getByRole('button', { name: /^RNNoise C C/ }).click()
-      await ana.waitForFunction(() => window.liraE2E.snapshot().media.rnnoise === 'ready')
+    await step('religar o RNNoise mantém o áudio da chamada', async () => {
+      await ana.waitForFunction(() => !window.liraE2E.snapshot().media.noiseEnabled)
+      await call(ana).getByRole('button', { name: 'Supressão de ruído' }).click()
+      await ana.getByRole('button', { name: 'Ativar RNNoise C', exact: true }).click()
+      await ana.waitForFunction(() => {
+        const media = window.liraE2E.snapshot().media
+        return media.noiseEnabled && media.rnnoise === 'ready'
+      })
+      const before = await bruno.evaluate(async () => (await window.liraE2E.rtp()).filter(row => row.type === 'inbound-rtp' && row.kind === 'audio').reduce((sum, row) => sum + (row.totalSamplesReceived || 0), 0))
+      await bruno.waitForFunction(async before => (await window.liraE2E.rtp()).filter(row => row.type === 'inbound-rtp' && row.kind === 'audio').reduce((sum, row) => sum + (row.totalSamplesReceived || 0), 0) > before + 4800, before)
+      engines.push({ requested: 'rnnoise', status: 'ready', fallback: false })
     })
     await step('configurações da sala e chat da zona são compartilhados', async () => {
       await call(ana).getByTitle('Gerenciar Usuários com Permissão de Entrada', { exact: true }).click()

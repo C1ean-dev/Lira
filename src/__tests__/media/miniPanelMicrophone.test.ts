@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MediaManager } from '../../media/MediaManager'
 import { useMediaStore } from '../../store/useMediaStore'
 import { RnnoiseProcessor } from '../../media/RnnoiseProcessor'
-import { RnnoiseRustProcessor } from '../../media/RnnoiseRustProcessor'
 
 const original = useMediaStore.getState()
 afterEach(() => { useMediaStore.setState(original); vi.restoreAllMocks() })
@@ -27,9 +26,8 @@ describe('microphone while collapsing the call panel', () => {
     expect(manager.activeEngine.resumeContext).toHaveBeenCalledOnce()
     expect(track.enabled).toBe(false)
   })
-  it.each([['rnnoise', RnnoiseProcessor], ['rnnoise-rust', RnnoiseRustProcessor]] as const)('recovers an interrupted audio context in %s', async (_name, Engine) => {
-    const instance = new Engine() as any
-    const engine = instance.engine ?? instance
+  it('recovers an interrupted RNNoise audio context', async () => {
+    const engine = new RnnoiseProcessor() as any
     engine.audioCtx = { state: 'interrupted', resume: vi.fn(async () => {}) }
     await engine.resumeContext()
     expect(engine.audioCtx.resume).toHaveBeenCalledOnce()
