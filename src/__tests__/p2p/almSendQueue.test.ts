@@ -73,27 +73,48 @@ describe('ALM live send queue', () => {
     expect(queue.send(audio(), packets(10_000), channel(360_000), 8_000_000)).toBe('blocked')
   })
 
+  it('preserves the full audio reserve with a maximum-sized recovery keyframe', () => {
+    const queue = new AlmSendQueue(vi.fn()), output = channel(8 * 1024)
+    output.send.mockImplementation(packet => { output.bufferedAmount += packet.byteLength })
+    const keyframe = packets(512 * 1024)
+    expect(queue.send(video(0, true), keyframe, output, 8_000_000)).toBe('blocked')
+    expect(output.send).not.toHaveBeenCalled()
+
+    output.bufferedAmount = 0
+    expect(queue.send(video(0, true), keyframe, output, 8_000_000)).toBe('sent')
+    expect(queue.send(audio(), packets(500), output, 8_000_000)).toBe('sent')
+    expect(queue.send(audio(), packets(8 * 1024 - 500), output, 8_000_000)).toBe('sent')
+    expect(queue.send(audio(), packets(1), output, 8_000_000)).toBe('blocked')
+  })
+
   it('retains a hard byte bound even for oversized recovery frames and fast links', () => {
     const queue = new AlmSendQueue(vi.fn()), output = channel()
-    expect(queue.send(video(0, true), packets(2 * 1024 * 1024), output, 100_000_000)).toBe('oversized-key')
+    expect(queue.send(video(0, true), packets(2 * 1024 * 1024), output, 100_000_000)).toBe('blocked')
     expect(output.send).not.toHaveBeenCalled()
     expect(queue.send(audio(), packets(500), channel(2 * 1024 * 1024), 100_000_000)).toBe('blocked')
   })
 
-  it('rejects a recovery burst that would exceed the per-edge delivery budget before writing any fragments', () => {
-    const requestKey = vi.fn(), queue = new AlmSendQueue(requestKey), output = channel()
-    expect(queue.send(video(0, true), packets(120_000), output, 2_000_000)).toBe('oversized-key')
-    expect(output.send).not.toHaveBeenCalled()
-    expect(requestKey).not.toHaveBeenCalled()
-    expect(queue.send(audio(), packets(500), output, 2_000_000)).toBe('sent')
-    expect(queue.send(video(), packets(1000), output, 2_000_000)).toBe('waiting-key')
-    expect(queue.send(video(0, true), packets(80_000), output, 2_000_000)).toBe('sent')
+  it('admits a keyframe above the recent delivery budget after a quiet desktop', () => {
+    const queue = new AlmSendQueue(vi.fn()), output = channel()
+    expect(queue.send(video(0, true), packets(96 * 1024), output, 500_000)).toBe('sent')
+    expect(output.send).toHaveBeenCalledOnce()
+    output.bufferedAmount = 96 * 1024
+    expect(queue.send(audio(), packets(500), output, 500_000)).toBe('sent')
+    expect(queue.send(video(), packets(1000), output, 500_000)).toBe('blocked')
   })
 
-  it('never lets even a fast connection queue a recovery frame larger than 512 KiB', () => {
-    const output = channel(), queue = new AlmSendQueue(vi.fn())
-    expect(queue.send(video(0, true), packets(600_000), output, 100_000_000)).toBe('oversized-key')
-    expect(output.send).not.toHaveBeenCalled()
+  it('requests fallback only after three oversized keyframes without recovery', () => {
+    const output = channel(), requestKey = vi.fn(), queue = new AlmSendQueue(requestKey)
+    const sendKey = (bytes: number) => queue.send(video(0, true), packets(bytes), output, 100_000_000)
+    expect(sendKey(600_000)).toBe('blocked')
+    expect(sendKey(600_000)).toBe('blocked')
+    expect(requestKey).toHaveBeenCalledTimes(2)
+    expect(queue.send(video(), packets(1000), output, 100_000_000)).toBe('waiting-key')
+    expect(sendKey(96 * 1024)).toBe('sent')
+    expect(sendKey(600_000)).toBe('blocked')
+    expect(sendKey(600_000)).toBe('blocked')
+    expect(sendKey(600_000)).toBe('oversized-key')
+    expect(output.send).toHaveBeenCalledOnce()
   })
 
   it('handles a partial send failure without sending dependent video afterwards', () => {

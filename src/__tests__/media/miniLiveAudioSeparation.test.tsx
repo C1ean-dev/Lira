@@ -6,6 +6,7 @@ import { MediaManager } from '../../media/MediaManager'
 import { PeerManager } from '../../p2p/PeerManager'
 import { beginScreenShare, endScreenShare, noteViewRequest } from '../../p2p/videoSendPolicy'
 import { useGameStore } from '../../store/useGameStore'
+import { useLiveWatchStore } from '../../store/useLiveWatchStore'
 import { useMediaStore } from '../../store/useMediaStore'
 
 const receivedAudio = vi.hoisted(() => [] as Array<{ stream: MediaStream; muted: boolean; volume: number }>)
@@ -160,6 +161,29 @@ describe('live audio and participant voice in the mini call', () => {
     } finally {
       manager.setGStreamerCapture(undefined)
       endScreenShare()
+    }
+  })
+
+  it('requests native delivery on fallback when ALM played before GStreamer was initialized', () => {
+    const manager = Object.create(PeerManager.prototype) as any
+    manager.peer = { id: 'viewer' }
+    vi.spyOn(manager, 'sameLiveZone').mockReturnValue(true)
+    const forward = vi.spyOn(manager, 'forwardGStreamer').mockImplementation(() => {})
+    const { watching } = useLiveWatchStore.getState()
+    const presenter = { ...originalGame.localPlayer, id: 'presenter', isScreenSharing: true }
+    useGameStore.setState({ remotePlayers: { presenter } })
+    useLiveWatchStore.setState({ watching: { presenter: Date.now() } })
+    try {
+      expect(manager.nativeLive).toBeUndefined()
+      manager.alm.deps.stream('presenter', stream(track('alm-screen', 'video')))
+      expect(forward).not.toHaveBeenCalled()
+      manager.alm.deps.stream('presenter', null)
+      expect(forward).toHaveBeenCalledWith(expect.objectContaining({ type: 'LIVE_GSTREAMER', payload: {
+        to: 'presenter', signal: expect.objectContaining({ kind: 'watch', session: expect.any(String) }),
+      } }))
+    } finally {
+      manager.nativeLive?.close()
+      useLiveWatchStore.setState({ watching })
     }
   })
 
