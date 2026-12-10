@@ -102,6 +102,42 @@ it('cancels a pending first read when the source is stopped', async () => {
   }
 })
 
+it('releases the captured frame and encoder when stopped during encoder initialization', async () => {
+  const encoder = await almOpus.createAlmOpusEncoder(48000, 2)
+  const free = vi.spyOn(encoder, 'free')
+  let finishEncoder!: (value: typeof encoder) => void
+  const pendingEncoder = new Promise<typeof encoder>(resolve => { finishEncoder = resolve })
+  const createEncoder = vi.spyOn(almOpus, 'createAlmOpusEncoder').mockReturnValue(pendingEncoder)
+  const frame = { sampleRate: 48000, numberOfChannels: 2, close: vi.fn() }
+  const captured = { stop: vi.fn() }
+  const track = { clone: () => captured } as unknown as MediaStreamTrack
+  vi.stubGlobal('MediaStreamTrackProcessor', class {
+    readable = new ReadableStream({ start: controller => controller.enqueue(frame) })
+  })
+  const output = vi.fn()
+  const failed = vi.fn()
+  const source = new AlmAudioSource(new AlmCaptureClock(), output, failed)
+  const starting = source.start(track)
+  try {
+    await vi.waitFor(() => expect(createEncoder).toHaveBeenCalledWith(48000, 2))
+    source.close()
+    expect(frame.close).toHaveBeenCalledOnce()
+    expect(captured.stop).toHaveBeenCalledOnce()
+    finishEncoder(encoder)
+    await expect(starting).rejects.toThrow('ALM audio capture closed')
+    expect(free).toHaveBeenCalledOnce()
+    expect(output).not.toHaveBeenCalled()
+    expect(failed).not.toHaveBeenCalled()
+  } finally {
+    source.close()
+    finishEncoder(encoder)
+    await starting.catch(() => {})
+    if (free.mock.calls.length === 0) encoder.free()
+    createEncoder.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('frees the Opus decoder when the playback context fails to initialize', async () => {
   const decoder = await almOpus.createAlmOpusDecoder(1)
   const free = vi.spyOn(decoder, 'free')
