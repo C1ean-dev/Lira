@@ -8,16 +8,26 @@ export const ALM_OPUS_RATE = 48_000
 const MAX_CONCEALED_PACKETS = 3
 export const ALM_AUDIO_TIMESTAMP_TOLERANCE_US = 5_000
 
+const MICROSECONDS_PER_SECOND = 1_000_000
+
 const OPUS_SAMPLE_RATES: readonly number[] = [8000, 12000, 16000, 24000, ALM_OPUS_RATE]
 
 export function isOpusSampleRate(rate: number): rate is SampleRate {
   return OPUS_SAMPLE_RATES.includes(rate)
 }
 
+function almOpusPacketSamples(sampleRate: number): number {
+  return sampleRate * ALM_OPUS_PACKET_US / MICROSECONDS_PER_SECOND
+}
+
+export function samplesToUs(samplesPerChannel: number, sampleRate: number): number {
+  return samplesPerChannel * MICROSECONDS_PER_SECOND / sampleRate
+}
+
 export async function createAlmOpusEncoder(sampleRate: SampleRate, channels: ChannelCount) {
   const { createEncoder } = await import('libopus-wasm')
   return createEncoder({
-    sampleRate, channels, frameSize: sampleRate / 50, bitrate: 96_000, fec: true, packetLossPercent: 10,
+    sampleRate, channels, frameSize: almOpusPacketSamples(sampleRate), bitrate: 96_000, fec: true, packetLossPercent: 10,
   })
 }
 
@@ -53,7 +63,7 @@ export class AlmOpusPlayout {
     if (this.closed || frame.sequence < (this.cursor?.sequence ?? 0) || this.frames.has(frame.sequence)) return
     if (this.frames.size >= 32 && frame.sequence !== this.cursor?.sequence) return
     this.frames.set(frame.sequence, frame)
-    this.cursor ??= { sequence: frame.sequence, timestamp: frame.timestamp, samples: this.decoder.sampleRate / 50 }
+    this.cursor ??= { sequence: frame.sequence, timestamp: frame.timestamp, samples: almOpusPacketSamples(this.sampleRate) }
     this.drain()
   }
 
@@ -99,8 +109,8 @@ export class AlmOpusPlayout {
         }
 
         const next = this.frames.get(sequence + 1)
-        const duration = samples * 1_000_000 / this.decoder.sampleRate
-        const canTryFec = next && Math.abs(next.timestamp - timestamp - duration) <= ALM_AUDIO_TIMESTAMP_TOLERANCE_US
+        const durationUs = samplesToUs(samples, this.sampleRate)
+        const canTryFec = next && Math.abs(next.timestamp - timestamp - durationUs) <= ALM_AUDIO_TIMESTAMP_TOLERANCE_US
         let pcm: Float32Array
         if (canTryFec) {
           // libopus uses its own PLC when this packet has no in-band redundancy.
@@ -120,8 +130,8 @@ export class AlmOpusPlayout {
   }
 
   private advance(sequence: number, timestamp: number, pcm: Float32Array, received: boolean): void {
-    const samples = pcm.length / this.decoder.channels
-    this.cursor = { sequence: sequence + 1, timestamp: timestamp + samples * 1_000_000 / this.decoder.sampleRate, samples }
+    const samples = pcm.length / this.channels
+    this.cursor = { sequence: sequence + 1, timestamp: timestamp + samplesToUs(samples, this.sampleRate), samples }
     this.output(pcm, timestamp, received)
   }
 }

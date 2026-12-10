@@ -2,7 +2,7 @@ import type { AlmFrame } from '../p2p/almPackets'
 import { AlmCaptureClock, AlmPlayoutClock } from './almClock'
 import {
   ALM_AUDIO_TIMESTAMP_TOLERANCE_US, ALM_OPUS_PACKET_US, ALM_OPUS_RATE,
-  AlmOpusPlayout, createAlmOpusDecoder, createAlmOpusEncoder, isOpusSampleRate,
+  AlmOpusPlayout, createAlmOpusDecoder, createAlmOpusEncoder, isOpusSampleRate, samplesToUs,
   type OpusDecoderHandle, type OpusEncoderHandle,
 } from './almOpus'
 import type { AlmAudioOutput } from './almStreams'
@@ -40,9 +40,12 @@ export function planAudioStart(
   return { start, offset, end: start + durationSec - offset }
 }
 
+// Older senders may advertise their 44.1 kHz capture rate in the ALM config.
+const LEGACY_ALM_AUDIO_SAMPLE_RATE = 44_100
+
 export function parseAlmAudioConfig(config: Partial<AudioDecoderConfig>): AudioDecoderConfig | undefined {
   const { codec, sampleRate, numberOfChannels } = config
-  if (codec !== 'opus' || sampleRate === undefined || (sampleRate !== 44100 && !isOpusSampleRate(sampleRate)) ||
+  if (codec !== 'opus' || sampleRate === undefined || (sampleRate !== LEGACY_ALM_AUDIO_SAMPLE_RATE && !isOpusSampleRate(sampleRate)) ||
     (numberOfChannels !== 1 && numberOfChannels !== 2)) return
   return { codec, sampleRate, numberOfChannels }
 }
@@ -115,8 +118,8 @@ export class AlmAudioSource {
           if (audio.sampleRate !== sampleRate || audio.numberOfChannels > 2)
             throw new Error('Unsupported ALM audio capture format')
           const start = this.clock.stamp('audio', audio.timestamp, audio.duration)
-          const bufferedDuration = filled * 1_000_000 / (sampleRate * channels)
-          if (timestamp === undefined || Math.abs(start - timestamp - bufferedDuration) > ALM_AUDIO_TIMESTAMP_TOLERANCE_US) {
+          const bufferedDurationUs = samplesToUs(filled / channels, sampleRate)
+          if (timestamp === undefined || Math.abs(start - timestamp - bufferedDurationUs) > ALM_AUDIO_TIMESTAMP_TOLERANCE_US) {
             if (timestamp !== undefined) encoder.reset()
             timestamp = Math.max(timestamp ?? 0, start)
             filled = 0
