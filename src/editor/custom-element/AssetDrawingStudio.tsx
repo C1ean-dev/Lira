@@ -137,11 +137,25 @@ export const AssetDrawingStudio: React.FC<Props> = ({ width, height, source, pre
           backing.current = { width: node.width, height: node.height, data: ctx.getImageData(0, 0, node.width, node.height).data.slice() }
           rasterOrigin.current = { x: preservedRaster.x, y: preservedRaster.y }
           node.width = width; node.height = height
+          ctx.imageSmoothingEnabled = false
           if (image) ctx.drawImage(image, -preservedRaster.x, -preservedRaster.y)
         } else {
-          if (image) ctx.drawImage(image, 0, 0, width, height)
-          backing.current = { width, height, data: ctx.getImageData(0, 0, width, height).data.slice() }
-          rasterOrigin.current = { x: 0, y: 0 }
+          const imgW = image ? (image.naturalWidth || image.width || width) : width
+          const imgH = image ? (image.naturalHeight || image.height || height) : height
+          if (image && (imgW > width || imgH > height)) {
+            node.width = Math.max(width, imgW); node.height = Math.max(height, imgH)
+            ctx.imageSmoothingEnabled = false
+            ctx.drawImage(image, 0, 0)
+            backing.current = { width: node.width, height: node.height, data: ctx.getImageData(0, 0, node.width, node.height).data.slice() }
+            rasterOrigin.current = { x: 0, y: 0 }
+            node.width = width; node.height = height
+            ctx.imageSmoothingEnabled = false
+            ctx.drawImage(image, 0, 0)
+          } else {
+            if (image) ctx.drawImage(image, 0, 0)
+            backing.current = { width, height, data: ctx.getImageData(0, 0, width, height).data.slice() }
+            rasterOrigin.current = { x: 0, y: 0 }
+          }
         }
         editor.current = new PixelEditor(width, height, ctx.getImageData(0, 0, width, height).data)
         published.current = { width, height, x: 0, y: 0 }
