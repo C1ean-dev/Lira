@@ -851,7 +851,8 @@ export class AlmLive {
   private fallback(session: Session, error: unknown): void {
     if (this.sessions.get(session.root) !== session) return
     this.deps.log('fallback', { root: session.root, error: String(error), audioFrames: session.audioFrames,
-      audioRecovery: session.audioSink?.recoveryStats, videoAgeMs: Date.now() - session.lastRenderedAt })
+      audioRecovery: session.audioSink?.recoveryStats, audioPlayback: session.audioSink?.playbackDiagnostics,
+      videoAgeMs: Date.now() - session.lastRenderedAt })
     this.send(session.root, session, { kind: 'fallback' })
     this.dispose(session)
   }
