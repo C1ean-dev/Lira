@@ -28,6 +28,18 @@ Ambiente virtual para coworking, reuniões e interação em tempo real, integran
 
 
 
+## Mapa do sistema
+
+Quer entender o Lira por dentro, do clique até o que aparece na tela de quem recebe? O [**mapa das funcionalidades**](docs/mapa-do-sistema.md) explica, seção por seção, como circulam salas, posição, chat, voz, câmera, live, quadro branco, conta e transcrição — com os tempos de recuperação quando o anfitrião cai e a transferência para um sucessor.
+
+Os 15 fluxogramas do mapa foram desenhados no **quadro branco colaborativo do próprio Lira**. Cada imagem tem o arquivo `.excalidraw` editável ao lado, que pode ser aberto no quadro pela opção **Abrir quadro**:
+
+<p align="center">
+  <img src="docs/assets/mapa-do-sistema/02-pares-conectados.svg" alt="Diagrama desenhado no quadro branco do Lira: anfitrião Superpeer ligado por dados da sala e sinalização aos jogadores A e B na Zona 1 e C na Zona 2; A e B também têm ligação direta de voz e vídeo WebRTC." width="760">
+</p>
+
+<p align="center"><em>Estado da sala em estrela pelo anfitrião (Superpeer); voz e vídeo em malha direta entre quem pode se ouvir. <a href="docs/mapa-do-sistema.md">Ver o mapa completo</a> · <a href="docs/assets/mapa-do-sistema/02-pares-conectados.excalidraw">arquivo editável deste diagrama</a></em></p>
+
 ## Conexões sem sinalização externa
 
 O modo automático pode criar o espaço mesmo quando os servidores externos não
@@ -399,17 +411,7 @@ O sistema adota uma arquitetura híbrida descentralizada, combinando topologia e
 
 
 
-```
-
-[Cliente A] <====== Data Channel ======> [Host da Sala / Superpeer] <====== Data Channel ======> [Cliente B]
-
-    ||                                                                                                  ||
-
-    || (Entram na mesma Zona Privada)                                                                  ||
-
-    ╚════════════════════════════════ Media Stream Direto (P2P Mesh) ═══════════════════════════════════╝
-
-```
+O diagrama dessa topologia, desenhado no quadro branco do Lira, está na seção [Mapa do sistema](#mapa-do-sistema) acima e detalhado em [como os pares se conectam](docs/mapa-do-sistema.md#como-os-pares-se-conectam).
 
 
 
