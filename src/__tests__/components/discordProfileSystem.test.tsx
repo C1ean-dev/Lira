@@ -254,6 +254,13 @@ describe('Discord-inspired Profile System', () => {
     expect(modalHtml).toContain('Nota (visível apenas para você)')
     expect(modalHtml).not.toContain('Conexões')
 
+    // Status section sits above "Sobre mim" and updates local status directly
+    expect(modalHtml.indexOf('aria-label="Alterar status"')).toBeGreaterThan(-1)
+    expect(modalHtml.indexOf('aria-label="Alterar status"')).toBeLessThan(modalHtml.indexOf('Sobre mim'))
+    fireEvent.click(getByText('Ocupado'))
+    expect(useGameStore.getState().localPlayer.status).toBe('busy')
+    expect(useGameStore.getState().localPlayer.statusText).toBe('Ocupado')
+
     // Click Banner pencil -> Banner & Tema editor
     fireEvent.click(getByLabelText('Editar banner'))
     expect(baseElement.innerHTML).toContain('Banner &amp; Tema do Cartão')

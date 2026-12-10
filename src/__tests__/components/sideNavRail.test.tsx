@@ -154,6 +154,34 @@ describe('side navigation icon rail', () => {
     expect(document.activeElement).toBe(trigger)
   })
 
+  it('opens the status popover from the rail, updates local status, and dismisses on Escape', () => {
+    const sendUpdateSpy = vi.spyOn(PeerManager.getInstance(), 'sendPlayerUpdate').mockImplementation(() => {})
+    render(<TopNavBar onOpenAvatarModal={() => {}} />)
+
+    const trigger = screen.getByRole('button', { name: 'Alterar status: Disponível' })
+    fireEvent.click(trigger)
+
+    const popover = screen.getByRole('region', { name: 'Status de disponibilidade' })
+    expect(popover).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Em foco/i }))
+    expect(useGameStore.getState().localPlayer.status).toBe('focusing')
+    expect(useGameStore.getState().localPlayer.statusText).toBe('Em foco')
+    expect(sendUpdateSpy).toHaveBeenCalledWith({
+      status: 'focusing',
+      statusText: 'Em foco',
+      statusEmoji: '',
+    })
+    expect(screen.queryByRole('region', { name: 'Status de disponibilidade' })).toBeNull()
+
+    const updatedTrigger = screen.getByRole('button', { name: 'Alterar status: Em foco' })
+    fireEvent.click(updatedTrigger)
+    expect(screen.getByRole('region', { name: 'Status de disponibilidade' })).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('region', { name: 'Status de disponibilidade' })).toBeNull()
+    expect(document.activeElement).toBe(updatedTrigger)
+  })
+
   it('asks visitors to request an invitation when they have no shareable route', async () => {
     useGameStore.setState({ isHost: false })
     vi.spyOn(PeerManager.getInstance(), 'getOnlineRoomInvite').mockReturnValue(undefined)

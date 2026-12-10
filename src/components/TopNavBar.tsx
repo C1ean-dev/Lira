@@ -31,8 +31,12 @@ import { LiraLogo } from './LiraLogo'
 import { useUpdateStore, versionBadgeLabel } from '../store/useUpdateStore'
 import { CURRENT_APP_VERSION } from '../services/updateService'
 import { PlayerAvatar } from './common/PlayerAvatar'
+import { MoonPhaseIcon } from './common/MoonPhaseIcon'
 import { resolveProfile } from '../utils/profileUtils'
 import { useProfileModalStore } from '../store/useProfileModalStore'
+import { PresenceStatus, STATUS_META, STATUS_OPTIONS } from '../types/game'
+import { idleManager } from '../services/idleManager'
+import { FriendsPresenceService } from '../services/friendsPresenceService'
 import { UpdateDownloadIndicator } from './common/UpdateDownloadIndicator'
 import { UpdateChangelogHover } from './common/UpdateChangelogHover'
 import { isAndroid } from '../utils/platform'
@@ -76,6 +80,8 @@ export const TopNavBar: React.FC<Props> = ({
   const localPlayerStatus = localPlayer.status
   const localPlayerStatusText = localPlayer.statusText
   const localPlayerCurrentZoneId = localPlayer.currentZoneId
+  const setLocalStatus = useGameStore((s) => s.setLocalStatus)
+  const currentStatusMeta = STATUS_META[localPlayerStatus] || STATUS_META.available
   const resolvedLocalProfile = useMemo(() => resolveProfile(localPlayerProfile), [localPlayerProfile])
   const roomId = useGameStore((s) => s.roomId)
   const updateInfo = useUpdateStore((s) => s.updateInfo)
@@ -137,11 +143,13 @@ export const TopNavBar: React.FC<Props> = ({
   const [showDirectConnection, setShowDirectConnection] = useState(false)
   const [autoSavedNotice, setAutoSavedNotice] = useState(false)
   const [isRoomMenuOpen, setIsRoomMenuOpen] = useState(false)
+  const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false)
   const [isReportIssueOpen, setIsReportIssueOpen] = useState(false)
 
   const prevEditorOpenRef = useRef(isEditorOpen)
   const wasReportIssueOpenRef = useRef(false)
   const roomButtonRef = useRef<HTMLButtonElement>(null)
+  const statusButtonRef = useRef<HTMLButtonElement>(null)
   const reportIssueButtonRef = useRef<HTMLButtonElement>(null)
   const directConnectionDialogRef = useRef<HTMLDialogElement>(null)
 
@@ -181,6 +189,7 @@ export const TopNavBar: React.FC<Props> = ({
 
   const handleGoToMap = () => {
     setIsRoomMenuOpen(false)
+    setIsStatusMenuOpen(false)
     setGridCallOpen(false)
     setChatOpen(false)
     setOnlineUsersOpen(false)
@@ -234,6 +243,7 @@ export const TopNavBar: React.FC<Props> = ({
 
   const openReportIssue = () => {
     setIsRoomMenuOpen(false)
+    setIsStatusMenuOpen(false)
     setIsReportIssueOpen(true)
   }
 
@@ -247,6 +257,23 @@ export const TopNavBar: React.FC<Props> = ({
     }
     wasReportIssueOpenRef.current = isReportIssueOpen
   }, [isReportIssueOpen])
+
+  const handleSelectStatus = (nextStatus: PresenceStatus) => {
+    const meta = STATUS_META[nextStatus] || STATUS_META.available
+    idleManager.cancelAutoAway()
+    setLocalStatus({
+      status: nextStatus,
+      statusText: meta.label,
+      statusEmoji: '',
+    })
+    PeerManager.getInstance().sendPlayerUpdate({
+      status: nextStatus,
+      statusText: meta.label,
+      statusEmoji: '',
+    })
+    FriendsPresenceService.getInstance().broadcastPresence()
+    setIsStatusMenuOpen(false)
+  }
 
   const roomStatusDotClass = !isRoomPublic
     ? 'bg-lira-muted/70'
@@ -612,9 +639,21 @@ export const TopNavBar: React.FC<Props> = ({
           <div className="w-7 shrink-0 border-t border-dashed border-lira-rule/50 my-0.5" aria-hidden="true" />
 
           <div className="flex flex-col items-center gap-1.5 shrink-0">
-            <CollaborationButtons orientation="vertical" onAction={() => setIsRoomMenuOpen(false)} />
+            <CollaborationButtons
+              orientation="vertical"
+              onAction={() => {
+                setIsRoomMenuOpen(false)
+                setIsStatusMenuOpen(false)
+              }}
+            />
 
-            <Popover open={isRoomMenuOpen} onOpenChange={setIsRoomMenuOpen}>
+            <Popover
+              open={isRoomMenuOpen}
+              onOpenChange={(open) => {
+                setIsRoomMenuOpen(open)
+                if (open) setIsStatusMenuOpen(false)
+              }}
+            >
               <Tooltip>
                 <TooltipTrigger asChild>
                   <PopoverTrigger asChild>
@@ -755,6 +794,7 @@ export const TopNavBar: React.FC<Props> = ({
                   type="button"
                   onClick={() => {
                     setIsRoomMenuOpen(false)
+                    setIsStatusMenuOpen(false)
                     useMediaStore.getState().setSettingsModalOpen(true)
                   }}
                   aria-label="Configurações de Áudio e Chamada"
@@ -788,6 +828,7 @@ export const TopNavBar: React.FC<Props> = ({
                   type="button"
                   onClick={() => {
                     setIsRoomMenuOpen(false)
+                    setIsStatusMenuOpen(false)
                     useProfileModalStore.getState().openLocalProfile('view')
                   }}
                   aria-label={`Ver / Editar perfil: ${localPlayerName}`}
@@ -817,6 +858,103 @@ export const TopNavBar: React.FC<Props> = ({
               </TooltipContent>
             </Tooltip>
 
+            <Popover
+              open={isStatusMenuOpen}
+              onOpenChange={(open) => {
+                setIsStatusMenuOpen(open)
+                if (open) setIsRoomMenuOpen(false)
+              }}
+            >
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <button
+                      ref={statusButtonRef}
+                      type="button"
+                      aria-label={`Alterar status: ${currentStatusMeta.label}`}
+                      aria-expanded={isStatusMenuOpen}
+                      aria-controls="space-status-popover"
+                      className={`${RAIL_ICON_BTN} ${
+                        isStatusMenuOpen
+                          ? 'bg-lira-panel border-lira-accent'
+                          : 'bg-lira-surface border-lira-quiet hover:border-lira-accent'
+                      }`}
+                    >
+                      <div
+                        className="w-6 h-6 rounded-full overflow-hidden flex items-center justify-center border border-white/15 shrink-0"
+                        style={{ backgroundColor: currentStatusMeta.bgColor }}
+                      >
+                        <MoonPhaseIcon status={localPlayerStatus} className="w-full h-full" withBackground={true} />
+                      </div>
+                    </button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="right">
+                  <div className="flex flex-col">
+                    <span className="font-bold text-lira-ink">Status: {currentStatusMeta.label}</span>
+                    <span className="text-[10px] text-lira-muted">
+                      {localPlayerStatusText && localPlayerStatusText !== currentStatusMeta.label
+                        ? localPlayerStatusText
+                        : currentStatusMeta.moonPhase}
+                    </span>
+                    <span className="text-[10px] text-lira-accent">Clique para alterar</span>
+                  </div>
+                </TooltipContent>
+              </Tooltip>
+              <PopoverContent
+                id="space-status-popover"
+                role="region"
+                aria-label="Status de disponibilidade"
+                side="right"
+                align="end"
+                sideOffset={8}
+                collisionPadding={12}
+                onEscapeKeyDown={() => {
+                  statusButtonRef.current?.focus()
+                }}
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault()
+                  statusButtonRef.current?.focus()
+                }}
+                className="z-[95] w-60 max-w-[calc(100vw-var(--rail-width)-16px)] p-2.5 flex flex-col gap-1.5 font-mono text-lira-ink shadow-xl select-none"
+              >
+                <div className="flex items-center justify-between px-1 pb-1 border-b border-dashed border-lira-rule/50">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-lira-muted">Status</span>
+                  <span className="text-[10px] text-lira-muted">Tema Cósmico</span>
+                </div>
+                <div className="flex flex-col gap-1" role="group" aria-label="Opções de status">
+                  {STATUS_OPTIONS.map((opt) => {
+                    const selected = localPlayerStatus === opt.value
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => handleSelectStatus(opt.value)}
+                        className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-[8px] border text-left transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-lira-surface border-lira-accent text-lira-ink'
+                            : 'bg-transparent border-transparent hover:bg-lira-surface/70 hover:border-lira-quiet text-lira-muted hover:text-lira-ink'
+                        }`}
+                      >
+                        <div
+                          className="w-6 h-6 rounded-full overflow-hidden shrink-0 border border-white/10"
+                          style={{ backgroundColor: opt.bgColor }}
+                        >
+                          <MoonPhaseIcon status={opt.value} className="w-full h-full" withBackground={true} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold leading-tight truncate text-lira-ink">{opt.label}</div>
+                          <div className="text-[10px] text-lira-muted leading-tight truncate">{opt.moonPhase}</div>
+                        </div>
+                        {selected && <Check className="w-3.5 h-3.5 text-lira-accent shrink-0" aria-hidden="true" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              </PopoverContent>
+            </Popover>
+
             {onDisconnect && (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -824,6 +962,7 @@ export const TopNavBar: React.FC<Props> = ({
                     type="button"
                     onClick={() => {
                       setIsRoomMenuOpen(false)
+                      setIsStatusMenuOpen(false)
                       onDisconnect()
                     }}
                     aria-label="Sair / Desconectar deste espaço"
