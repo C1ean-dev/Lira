@@ -272,6 +272,15 @@ async function connectedRenderers() {
   return { originalHost, selected }
 }
 
+async function receiveTransferReady(host: Actor, target: Actor, targetPeerId: string) {
+  await vi.waitFor(() => expect(target.manager.preparedHostTransfer?.targetPeerId).toBe(targetPeerId))
+  const connection = target.manager.connections.get(HOST)
+  expect(connection).toBeDefined()
+  await target.manager.roomControlChannels.get(connection)?.outbound
+  await vi.advanceTimersByTimeAsync(10)
+  await host.manager.e2eeInboundQueues.get(targetPeerId)
+}
+
 it('allows host transfer for guests joined from Hub/DM and supports chained handoff back', async () => {
   wire.releaseDelay = 0
   const { originalHost, selected } = await connectedRenderers()
@@ -281,10 +290,13 @@ it('allows host transfer for guests joined from Hub/DM and supports chained hand
   await vi.waitFor(() => expect(originalHost.state.remotePlayers[GUEST]).toBeDefined())
   expect(originalHost.state.hostTransferAvailable).toBe(true)
 
-  const firstTransfer = wire.run(originalHost, () => originalHost.manager.transferConnectionHost(CLIENT))
-  await vi.waitFor(() => expect(selected.manager.preparedHostTransfer?.targetPeerId).toBe(CLIENT))
-  await vi.advanceTimersByTimeAsync(50_000)
-  await firstTransfer
+  await Promise.all([
+    wire.run(originalHost, () => originalHost.manager.transferConnectionHost(CLIENT)),
+    (async () => {
+      await receiveTransferReady(originalHost, selected, CLIENT)
+      await vi.advanceTimersByTimeAsync(50_000)
+    })(),
+  ])
   expect(selected.state).toMatchObject({ isHost: true, connectionHostId: HOST })
   expect(originalHost.state).toMatchObject({ isHost: false, connectionHostId: HOST })
   await vi.waitFor(() => expect(selected.state.hostTransferAvailable).toBe(true))
@@ -315,10 +327,13 @@ it('allows host transfer for guests joined from Hub/DM and supports chained hand
   expect(receivedByGuest.mock.calls.some(([packet]) => previousHostPackets.some(message =>
     message.type === packet.type && message.senderId === packet.senderId))).toBe(false)
 
-  const chainedTransfer = wire.run(selected, () => selected.manager.transferConnectionHost(previousHostPeerId))
-  await vi.waitFor(() => expect(originalHost.manager.preparedHostTransfer?.targetPeerId).toBe(previousHostPeerId))
-  await vi.advanceTimersByTimeAsync(50_000)
-  await chainedTransfer
+  await Promise.all([
+    wire.run(selected, () => selected.manager.transferConnectionHost(previousHostPeerId)),
+    (async () => {
+      await receiveTransferReady(selected, originalHost, previousHostPeerId)
+      await vi.advanceTimersByTimeAsync(50_000)
+    })(),
+  ])
   expect(originalHost.state).toMatchObject({ isHost: true, connectionHostId: HOST })
   expect(selected.state).toMatchObject({ isHost: false, connectionHostId: HOST })
 })
@@ -329,11 +344,7 @@ it.each([0, 15_000, 30_000])('completes a two-renderer handoff when signaling re
   let outcome = 'pending'
   const pending = wire.run(originalHost, () => originalHost.manager.transferConnectionHost(CLIENT))
     .then(() => { outcome = 'confirmed' }, (error: Error) => { outcome = error.message })
-  await vi.waitFor(() => expect(selected.manager.preparedHostTransfer?.targetPeerId).toBe(CLIENT))
-  const selectedConn = selected.manager.connections.get(HOST)
-  await selected.manager.roomControlChannels.get(selectedConn)?.outbound
-  await vi.advanceTimersByTimeAsync(10)
-  await originalHost.manager.e2eeInboundQueues.get(CLIENT)
+  await receiveTransferReady(originalHost, selected, CLIENT)
   await vi.advanceTimersByTimeAsync(50_000)
   expect(outcome).toBe('confirmed')
   await pending
