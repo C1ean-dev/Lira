@@ -16,11 +16,13 @@ async function freePort() {
   return port
 }
 
+const E2E_SUITES = ['single', 'system', 'telas-single', 'telas-digibot', 'telas-duo']
+
 export function resolveE2eOutput(suite = 'system', envOutput = process.env.LIRA_E2E_OUTPUT) {
-  const safeSuite = suite === 'single' ? 'single' : 'system'
+  const safeSuite = E2E_SUITES.includes(suite) ? suite : 'system'
   const configured = typeof envOutput === 'string' ? envOutput.trim() : ''
   if (configured) return path.resolve(configured, safeSuite)
-  return path.resolve(safeSuite === 'single' ? '.scratch/e2e-single' : '.scratch/e2e-system')
+  return path.resolve(`.scratch/e2e-${safeSuite}`)
 }
 
 export async function localSystem({ suite = 'system' } = {}) {
@@ -77,6 +79,15 @@ export async function localSystem({ suite = 'system' } = {}) {
   })
   let desktopSystem
   const users = []
+  // TURN/TCP local opt-in p/ ambientes sem UDP (ver turn-tcp.mjs). Porta 0 =
+  // livre; o servidor devolve a porta real via address().
+  let turnServer = null
+  let turnPort = 0
+  if (process.env.LIRA_E2E_TURN_TCP === '1') {
+    const { startTurn } = await import('./turn-tcp.mjs')
+    turnServer = await startTurn(0)
+    turnPort = turnServer.address().port
+  }
   try {
     await vite.listen()
     const headed = process.env.LIRA_E2E_HEADED === '1'
@@ -100,7 +111,7 @@ export async function localSystem({ suite = 'system' } = {}) {
         user.network.push(url.origin)
         return route.abort()
       })
-      await context.addInitScript(({ signalingPort, relayPort }) => {
+      await context.addInitScript(({ signalingPort, relayPort, turnPort }) => {
         window.__LIRA_MUTE_SOUND_EFFECTS__ = true
         if (location.protocol === 'http:') {
           if (localStorage.getItem('lira_hw_acceleration_enabled') === null) {
@@ -116,9 +127,22 @@ export async function localSystem({ suite = 'system' } = {}) {
           write: { value: async ([item]) => { copiedText = await (await item.getType('text/plain')).text() } },
         })
         // No external STUN/TURN requests: actual ICE/DTLS/RTP runs on loopback.
+        // Opt-in LIRA_E2E_TURN_TCP=1 (ambientes sem UDP, ex.: VM local): usa o
+        // TURN/TCP local do harness com iceTransportPolicy=relay. Sem a env,
+        // o comportamento é o de sempre (CI não muda).
         const NativeRTCPeerConnection = window.RTCPeerConnection
         window.RTCPeerConnection = new Proxy(NativeRTCPeerConnection, {
-          construct(target, [configuration]) { return new target({ ...configuration, iceServers: [] }) },
+          construct(target, [configuration]) {
+            const pc = new target({ ...configuration, iceServers: [] })
+            if (turnPort) {
+              try {
+                pc.setConfiguration({ ...configuration,
+                  iceServers: [{ urls: `turn:127.0.0.1:${turnPort}?transport=tcp`, username: 'e2e', credential: 'e2e' }],
+                  iceTransportPolicy: 'relay' })
+              } catch { /* mantém loopback direto */ }
+            }
+            return pc
+          },
         })
         const NativeWebSocket = window.WebSocket
         window.WebSocket = class extends NativeWebSocket {
@@ -164,7 +188,7 @@ export async function localSystem({ suite = 'system' } = {}) {
           }, 33)
           return stream
         } })
-      }, { signalingPort: signalServer.address().port, relayPort: relayServer.address().port })
+      }, { signalingPort: signalServer.address().port, relayPort: relayServer.address().port, turnPort })
       await page.goto(`${origin}/__system-e2e.html`, { waitUntil: 'domcontentloaded', timeout: 90000 })
       await page.getByLabel('Seu Nickname').fill(name)
     }
@@ -186,11 +210,12 @@ export async function localSystem({ suite = 'system' } = {}) {
       await new Promise(resolve => relayServer.close(resolve))
       signalServer.closeAllConnections?.()
       await new Promise(resolve => signalServer.close(resolve))
+      if (turnServer) await new Promise(resolve => turnServer.close(resolve))
     } }
   } catch (error) {
     await desktopSystem?.close(); await vite.close()
     for (const socket of sockets.clients) socket.terminate()
-    sockets.close(); relayServer.close(); signalServer?.close()
+    sockets.close(); relayServer.close(); signalServer?.close(); turnServer?.close()
     throw error
   }
 }

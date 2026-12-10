@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Bell, Check, X, Lock } from 'lucide-react'
 import { useGameStore } from '../store/useGameStore'
 import { useMapStore } from '../store/useMapStore'
@@ -17,9 +17,13 @@ export const DoorKnockNotification: React.FC = () => {
   const canAnswer = canModerateZone(isHost, zone, fingerprint)
 
   const lastSeenKnockId = useRef<string | null>(null)
+  // "Ignorar" (X) só dispensa a notificação nesta tela; o pedido continua
+  // pendente e quem nega é o botão "Recusar". Antes o X negava o pedido
+  // (bug C2 da exploração E2E).
+  const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(new Set())
 
   const activeKnocks = pendingKnocks.filter(
-    (k) => canAnswer && k.zoneId === currentZoneId
+    (k) => canAnswer && k.zoneId === currentZoneId && !dismissedIds.has(k.id)
   )
 
   useEffect(() => {
@@ -53,6 +57,10 @@ export const DoorKnockNotification: React.FC = () => {
     PeerManager.getInstance().sendRoomKnockResponse(knock, false)
   }
 
+  const handleDismiss = (knock: RoomKnockRequest) => {
+    setDismissedIds((ids) => new Set(ids).add(knock.id))
+  }
+
   return (
     <div className="fixed top-4 right-4 sm:right-6 z-[80] flex flex-col gap-2.5 max-w-[min(24rem,calc(100vw-var(--rail-width)-24px))] w-full pointer-events-auto select-none font-mono">
       {activeKnocks.map((knock) => (
@@ -71,7 +79,7 @@ export const DoorKnockNotification: React.FC = () => {
               </span>
             </div>
             <button
-              onClick={() => handleDeny(knock)}
+              onClick={() => handleDismiss(knock)}
               className="text-lira-muted hover:text-lira-ink p-1 rounded-lg hover:bg-lira-surface transition-colors"
               title="Ignorar"
             >
