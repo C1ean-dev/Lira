@@ -86,7 +86,7 @@ describe('media snapshot', () => {
       },
       screenStream: null,
     })
-    expect(media.processor).toBe(useMediaStore.getState().audioProcessorMode)
+    expect(media.processor).toBe('rnnoise')
   })
 
   it('carries no stream or track object', () => {

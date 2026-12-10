@@ -5,7 +5,7 @@ import {
   processAudioBufferOffline,
 } from './audioBufferUtils'
 import { calculateRecommendedSensitivity } from './autoGate'
-import { DEFAULT_AUDIO_PROCESSOR_MODE, type AudioProcessorMode, type SensitivityMode } from '../types/audio'
+import { type SensitivityMode } from '../types/audio'
 
 export { calculateRecommendedSensitivity }
 
@@ -13,28 +13,17 @@ export interface CalibrationOptions {
   gateMode?: SensitivityMode
 }
 
-export interface ProcessedSampleInfo {
-  mode: AudioProcessorMode
-  audioUrl: string
-  waveform: number[]
-}
-
 export interface CalibrationResult {
   noiseFloorDb: number
   peakRmsDb: number
   snrDb: number
-  recommendedMode: AudioProcessorMode
   recommendedSensitivity: number
-  gateMode?: SensitivityMode
+  gateMode: SensitivityMode
   durationMs: number
   rawAudioUrl?: string
   processedAudioUrl?: string
   rawWaveform?: number[]
   processedWaveform?: number[]
-  processedSamples?: {
-    rnnoise: ProcessedSampleInfo
-    'rnnoise-rust': ProcessedSampleInfo
-  }
 }
 
 export interface CalibrationProgress {
@@ -252,35 +241,12 @@ export class MicCalibrator {
       result.rawAudioUrl = URL.createObjectURL(rawBlob)
       this.activeUrls.push(result.rawAudioUrl)
 
-      const [rnnoiseBuffer, rnnoiseRustBuffer] = await Promise.all([
-        processAudioBufferOffline(rawBuffer, 'rnnoise', result.recommendedSensitivity, gateMode),
-        processAudioBufferOffline(rawBuffer, 'rnnoise-rust', result.recommendedSensitivity, gateMode),
-      ])
+      const processed = await processAudioBufferOffline(rawBuffer, result.recommendedSensitivity, gateMode)
+      if (processed === rawBuffer) return
 
-      const rnnoiseBlob = audioBufferToWav(rnnoiseBuffer)
-      const rnnoiseUrl = URL.createObjectURL(rnnoiseBlob)
-      this.activeUrls.push(rnnoiseUrl)
-
-      const rnnoiseRustBlob = audioBufferToWav(rnnoiseRustBuffer)
-      const rnnoiseRustUrl = URL.createObjectURL(rnnoiseRustBlob)
-      this.activeUrls.push(rnnoiseRustUrl)
-
-      result.processedSamples = {
-        rnnoise: {
-          mode: 'rnnoise',
-          audioUrl: rnnoiseUrl,
-          waveform: extractWaveformData(rnnoiseBuffer, 75),
-        },
-        'rnnoise-rust': {
-          mode: 'rnnoise-rust',
-          audioUrl: rnnoiseRustUrl,
-          waveform: extractWaveformData(rnnoiseRustBuffer, 75),
-        },
-      }
-
-      const rec = result.processedSamples[result.recommendedMode]
-      result.processedAudioUrl = rec.audioUrl
-      result.processedWaveform = rec.waveform
+      result.processedAudioUrl = URL.createObjectURL(audioBufferToWav(processed))
+      this.activeUrls.push(result.processedAudioUrl)
+      result.processedWaveform = extractWaveformData(processed, 75)
     } catch (err) {
       console.warn('[MicCalibrator] Error finalizing audio samples:', err)
     }
@@ -301,7 +267,6 @@ export class MicCalibrator {
         noiseFloorDb: -100,
         peakRmsDb: -100,
         snrDb: 0,
-        recommendedMode: DEFAULT_AUDIO_PROCESSOR_MODE,
         recommendedSensitivity: calculateRecommendedSensitivity(0),
         gateMode,
         durationMs: elapsedMs,
@@ -322,7 +287,6 @@ export class MicCalibrator {
       noiseFloorDb,
       peakRmsDb,
       snrDb,
-      recommendedMode: DEFAULT_AUDIO_PROCESSOR_MODE,
       recommendedSensitivity,
       gateMode,
       durationMs: elapsedMs,

@@ -104,24 +104,6 @@ function buildWorkletModule(procName: string): {
     `registered=${namespacedSrc.includes(`registerProcessor('${procName}'`) ? 'yes' : 'NO'}`
   return { blobUrl: URL.createObjectURL(blob), procName, debug }
 }
-export interface NeuralWorkletModule {
-  blobUrl: string
-  procName: string
-  debug: string
-  processorOptions: Record<string, unknown>
-  executionMode?: 'worker' | 'worklet'
-  connect?(node: AudioWorkletNode): void
-  dispose?(): void
-}
-
-export interface NeuralAudioBackend {
-  id: 'rnnoise' | 'rnnoise-rust'
-  name: string
-  buildModule(name: string): Promise<NeuralWorkletModule>
-  setStatus(status: NoiseEngineStatus, error?: string | null): void
-  setStage(stage: string): void
-}
-
 export class RnnoiseProcessor {
   private audioCtx: AudioContext | null = null
   private sourceNode: MediaStreamAudioSourceNode | null = null
@@ -142,8 +124,6 @@ export class RnnoiseProcessor {
   private isSuppressionActive = true
   private isGateOpen = true
   private gateOutputOpen = true
-  private releaseBackend: (() => void) | null = null
-  private executionMode: 'worker' | 'worklet' = 'worklet'
   private sensitivityMode: 'auto' | 'manual' = 'auto'
   private manualThresholdPercent = 20
   private autoGate = new AutoGate({
@@ -168,29 +148,12 @@ export class RnnoiseProcessor {
 
   private onRuntimeFailure: ((message: string) => void) | null = null
 
-  constructor(private readonly backend?: NeuralAudioBackend) {}
-
   private setStatus(status: NoiseEngineStatus, error: string | null = null) {
-    if (this.backend) this.backend.setStatus(status, error)
-    else useMediaStore.getState().setRnnoiseStatus(status, error)
+    useMediaStore.getState().setRnnoiseStatus(status, error)
   }
 
   private setStage(stage: string) {
-    if (this.backend) this.backend.setStage(stage)
-    else useMediaStore.getState().setRnnoiseStage(stage)
-  }
-
-  private async createWorkletModule(name: string): Promise<NeuralWorkletModule> {
-    const generation = this.generation
-    const module: NeuralWorkletModule = this.backend ? await this.backend.buildModule(name)
-      : { ...buildWorkletModule(name), processorOptions: { wasmBytes: getWasmBytes() } }
-    if (generation !== this.generation) {
-      module.dispose?.()
-      URL.revokeObjectURL(module.blobUrl)
-      throw new Error('start cancelled')
-    }
-    this.releaseBackend = module.dispose ? () => module.dispose!() : null
-    return module
+    useMediaStore.getState().setRnnoiseStage(stage)
   }
 
   public setRuntimeFailureHandler(handler: ((message: string) => void) | null) {
@@ -253,20 +216,18 @@ export class RnnoiseProcessor {
         if (cancelled()) return inputStream
       }
       if (this.audioCtx.sampleRate !== 48000) {
-        throw new Error(`${this.backend?.name ?? 'RNNoise'} requires 48kHz AudioContext (got ${this.audioCtx.sampleRate}Hz)`)
+        throw new Error(`RNNoise requires 48kHz AudioContext (got ${this.audioCtx.sampleRate}Hz)`)
       }
       this.setStage('audioctx')
 
-      const procName = `${this.backend?.id ?? 'rnnoise'}-worklet-v${++workletProcVersion}`
+      const procName = `rnnoise-worklet-v${++workletProcVersion}`
       if (this.workletBlobUrl) {
         URL.revokeObjectURL(this.workletBlobUrl)
         this.workletBlobUrl = null
       }
-      let module = await waitForStart(this.createWorkletModule(procName))
-      if (cancelled()) { URL.revokeObjectURL(module.blobUrl); return inputStream }
-      let { blobUrl, debug, processorOptions } = module
+      const processorOptions = { wasmBytes: getWasmBytes() }
+      const { blobUrl, debug } = buildWorkletModule(procName)
       this.workletBlobUrl = blobUrl
-      this.executionMode = module.executionMode ?? 'worklet'
       this.setStage(`blob ${debug}`)
       try {
         await waitForStart(this.audioCtx.audioWorklet.addModule(blobUrl))
@@ -327,14 +288,9 @@ export class RnnoiseProcessor {
       } catch (err) {
         const msg = (err as Error)?.message ?? String(err)
         if (/not defined in AudioWorkletGlobalScope/i.test(msg)) {
-          console.warn(`[${this.backend?.name ?? 'RNNoise'}] node name missing after addModule, reloading once:`, msg)
-          const retryName = `${this.backend?.id ?? 'rnnoise'}-worklet-v${++workletProcVersion}-retry`
-          this.releaseBackend?.()
-          this.releaseBackend = null
-          const retry = await waitForStart(this.createWorkletModule(retryName))
-          module = retry
-          this.executionMode = retry.executionMode ?? 'worklet'
-          processorOptions = retry.processorOptions
+          console.warn(`[RNNoise] node name missing after addModule, reloading once:`, msg)
+          const retryName = `rnnoise-worklet-v${++workletProcVersion}-retry`
+          const retry = buildWorkletModule(retryName)
           if (this.workletBlobUrl) URL.revokeObjectURL(this.workletBlobUrl)
           this.workletBlobUrl = retry.blobUrl
           this.setStage(`blob retry ${retry.debug}`)
@@ -366,12 +322,12 @@ export class RnnoiseProcessor {
         const wasRunning = this.workletReady && !this.starting
         this.workletReady = false
         this.workletError = message
-        console.warn(`[${this.backend?.name ?? 'RNNoise'}] worklet reported error:`, message)
+        console.warn(`[RNNoise] worklet reported error:`, message)
         this.readySettler?.resolve(false)
         this.readySettler = null
         if (wasRunning) {
           this.setStatus('error', message)
-          diagLog('audio', `${this.backend?.id ?? 'rnnoise'}.runtime-failure`, { message })
+          diagLog('audio', 'rnnoise.runtime-failure', { message })
           this.onRuntimeFailure?.(message)
         }
       }
@@ -412,9 +368,8 @@ export class RnnoiseProcessor {
 
       this.workletNode.port.postMessage({
         type: 'bypass',
-        enabled: !enableSuppression,
+        enabled: !this.isSuppressionActive,
       })
-      module.connect?.(this.workletNode)
 
       this.sourceNode.connect(this.inputGainNode)
       this.inputGainNode.connect(this.highpassFilter)
@@ -444,9 +399,9 @@ export class RnnoiseProcessor {
         return inputStream
       }
       this.setStatus('ready', null)
-      diagLog('audio', `${this.backend?.id ?? 'rnnoise'}.ready`, {
+      diagLog('audio', 'rnnoise.ready', {
         sampleRate: this.audioCtx.sampleRate,
-        suppression: enableSuppression,
+        suppression: this.isSuppressionActive,
       })
 
       const outputStream = this.destination.stream
@@ -454,7 +409,7 @@ export class RnnoiseProcessor {
       return outputStream
     } catch (err) {
       if (cancelled()) return inputStream
-      console.warn(`[${this.backend?.name ?? 'RNNoise'}] processStream failed:`, err)
+      console.warn(`[RNNoise] processStream failed:`, err)
       this.starting = false
       this.dispose()
       this.setStatus('error', (err as Error)?.message ?? String(err))
@@ -636,7 +591,6 @@ export class RnnoiseProcessor {
     return this.lastVad
   }
 
-  public getExecutionMode(): 'worker' | 'worklet' { return this.executionMode }
 
   public isReady(): boolean {
     return this.workletReady
@@ -647,10 +601,6 @@ export class RnnoiseProcessor {
   }
 
   public dispose() {
-    const releaseBackend = this.releaseBackend
-    this.releaseBackend = null
-    try { releaseBackend?.() } catch { /* Continue releasing the audio graph. */ }
-    this.executionMode = 'worklet'
     if (this.animationFrameId) {
       cancelAnimationFrame(this.animationFrameId)
       this.animationFrameId = null

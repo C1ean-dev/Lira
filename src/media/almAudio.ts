@@ -153,12 +153,17 @@ export class AlmAudioSink implements AlmAudioOutput {
   private offReset: () => void
   private closed = false
   private lastScheduled?: number
+  private lastDrop?: { reason: string; leadMs: number | null; outputLatencyMs: number }
   private scheduledEnd: number | null = null
 
   get lastScheduledAt(): number | undefined { return this.lastScheduled }
   get played(): boolean { return this.lastScheduled !== undefined }
 
   get recoveryStats() { return this.playout.stats }
+
+  get playbackDiagnostics() {
+    return { state: this.context.state, pending: this.pending.size, lastDrop: this.lastDrop }
+  }
 
   static async create(config: AudioDecoderConfig, clock: AlmPlayoutClock, ready: () => void, failed: (error: unknown) => void): Promise<AlmAudioSink> {
     if (typeof AudioContext === 'undefined') throw new Error('Synchronized ALM audio playback unavailable')
@@ -217,11 +222,24 @@ export class AlmAudioSink implements AlmAudioOutput {
     const timing = this.deviceTiming()
     if (received) this.clock.ensureLead(timing.latencySec * 1000 + 40)
     const target = received ? this.clock.target(timestamp) : this.clock.project(timestamp)
-    if (target === null || this.pending.size >= 64) return
+    if (target === null || this.pending.size >= 64) {
+      if (received) {
+        const projected = this.clock.project(timestamp)
+        this.lastDrop = { reason: target === null ? 'clock' : 'queue',
+          leadMs: projected === null ? null : Math.round(projected - performance.now()),
+          outputLatencyMs: Math.round(timing.latencySec * 1000) }
+      }
+      return
+    }
     const { sampleRate, channels } = this.playout
     const frames = pcm.length / channels
-    const plan = planAudioStart(this.contextTime(target, timing), this.scheduledEnd, this.context.currentTime, frames / sampleRate)
-    if (!plan) return
+    const when = this.contextTime(target, timing)
+    const plan = planAudioStart(when, this.scheduledEnd, this.context.currentTime, frames / sampleRate)
+    if (!plan) {
+      if (received) this.lastDrop = { reason: 'late', leadMs: Math.round((when - this.context.currentTime) * 1000),
+        outputLatencyMs: Math.round(timing.latencySec * 1000) }
+      return
+    }
     const buffer = this.context.createBuffer(channels, frames, sampleRate)
     for (let channel = 0; channel < channels; channel++) {
       const plane = buffer.getChannelData(channel)

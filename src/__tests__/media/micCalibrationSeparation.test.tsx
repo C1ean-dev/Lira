@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AdvancedAudioTab } from '../../components/settings/AdvancedAudioTab'
 import { AudioDevicesTab } from '../../components/settings/AudioDevicesTab'
-import { MultiEngineAudioPlayer } from '../../components/settings/MultiEngineAudioPlayer'
 import { useMediaStore } from '../../store/useMediaStore'
 import { MediaManager } from '../../media/MediaManager'
 import { MicCalibrator } from '../../media/MicCalibrator'
@@ -38,17 +37,13 @@ describe('Microphone analysis vs Input Sensitivity (Auto Gate) separation', () =
       sensitivityMode: 'auto',
       manualSensitivityThreshold: 20,
       autoThresholdPercent: 3,
-      audioProcessorMode: 'rnnoise',
-      hasUserChosenProcessorMode: false,
       isNoiseSuppressionEnabled: true,
       rnnoiseStatus: 'ready',
-      rnnoiseRustStatus: 'idle',
       micCalibrations: {
         'mic-1': {
           noiseFloorDb: -52.2,
           peakRmsDb: -28.0,
           snrDb: 24.2,
-          recommendedMode: 'rnnoise',
           recommendedSensitivity: 3,
           calibratedAt: 1000,
         },
@@ -105,44 +100,11 @@ describe('Microphone analysis vs Input Sensitivity (Auto Gate) separation', () =
     expect(html).not.toContain('Ativar Manual')
   })
 
-  it('displays Gate: Automático vs Gate Manual cleanly in MultiEngineAudioPlayer', () => {
-    const samples = {
-      rnnoise: { audioUrl: 'blob:rn' },
-      'rnnoise-rust': { audioUrl: 'blob:rust' },
-    }
-
-    const autoHtml = renderToStaticMarkup(
-      <MultiEngineAudioPlayer
-        recommendedMode="rnnoise"
-        recommendedSensitivity={3}
-        gateMode="auto"
-        activeMode="rnnoise"
-        samples={samples}
-        onApplyEngine={() => {}}
-      />
-    )
-    expect(autoHtml).toContain('Gate: Automático')
-    expect(autoHtml).not.toContain('Gate Manual:')
-
-    const manualHtml = renderToStaticMarkup(
-      <MultiEngineAudioPlayer
-        recommendedMode="rnnoise"
-        recommendedSensitivity={12}
-        gateMode="manual"
-        activeMode="rnnoise"
-        samples={samples}
-        onApplyEngine={() => {}}
-      />
-    )
-    expect(manualHtml).toContain('Gate Manual: 12%')
-  })
-
   it('does not overwrite sensitivityMode or manualSensitivityThreshold during calibrateMicrophone', async () => {
     const calibrateSpy = vi.spyOn(MicCalibrator.prototype, 'calibrate').mockResolvedValue({
       noiseFloorDb: -40,
       peakRmsDb: -18,
       snrDb: 22,
-      recommendedMode: 'rnnoise',
       recommendedSensitivity: 12,
       gateMode: 'auto',
       durationMs: 5000,
@@ -184,12 +146,15 @@ describe('Legacy calibration migration in persisted store', () => {
       getItem: (key: string) =>
         key === 'lira_audio_settings'
           ? JSON.stringify({
+              audioProcessorMode: 'rnnoise-rust',
+              hasUserChosenProcessorMode: true,
+              isNoiseSuppressionEnabled: false,
               micCalibrations: {
                 'legacy-mic': {
                   noiseFloorDb: -52.2,
                   peakRmsDb: -28.0,
                   snrDb: 24.2,
-                  recommendedMode: 'rnnoise',
+                  recommendedMode: 'rnnoise-rust',
                   recommendedSensitivity: 30,
                   calibratedAt: 123,
                 },
@@ -203,6 +168,10 @@ describe('Legacy calibration migration in persisted store', () => {
     const { useMediaStore: freshStore } = await vi.importActual<typeof import('../../store/useMediaStore')>(
       '../../store/useMediaStore'
     )
-    expect(freshStore.getState().micCalibrations['legacy-mic'].recommendedSensitivity).toBe(3)
+    const state = freshStore.getState()
+    expect(state.isNoiseSuppressionEnabled).toBe(false)
+    expect(state).not.toHaveProperty('audioProcessorMode')
+    expect(state.micCalibrations['legacy-mic'].recommendedSensitivity).toBe(3)
+    expect(state.micCalibrations['legacy-mic']).not.toHaveProperty('recommendedMode')
   })
 })

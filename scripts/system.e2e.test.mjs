@@ -173,21 +173,32 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await ana.mouse.move(canvas.x + canvas.width * .55, canvas.y + canvas.height * .6, { steps: 12 })
       await ana.mouse.up()
       for (const page of [ana, bruno]) await page.waitForFunction(() => window.liraE2E.snapshot().zones.some(zone => zone.name === 'Sala E2E'))
+      const roomId = await ana.evaluate(() => window.liraE2E.snapshot().zones.find(zone => zone.name === 'Sala E2E').id)
       await ana.getByTitle('Fechar editor', { exact: true }).click()
       for (const page of [ana, bruno]) {
         await page.getByTitle('Alternar entre Modo Imersivo e Simplificado', { exact: true }).click()
         await page.getByRole('button', { name: /Simplificado Leve/ }).click()
-        await page.getByTitle('Sala E2E - Clique para entrar', { exact: true }).click()
+        // Use the rendered card's hit point for the real mouse click after switching maps.
+        const point = await page.waitForFunction(() => {
+          const card = document.querySelector('[title="Sala E2E - Clique para entrar"]')
+          if (!card) return null
+          const { left, top, width, height } = card.getBoundingClientRect()
+          const x = Math.round(left + width / 2)
+          const y = Math.round(top + height / 2)
+          return card.contains(document.elementFromPoint(x, y)) ? { x, y } : null
+        }, undefined, { polling: 100 })
+        const { x, y } = await point.jsonValue()
+        await point.dispose()
+        await page.mouse.click(x, y)
+        await page.waitForFunction(id => window.liraE2E.snapshot().local.currentZoneId === id, roomId)
       }
-      await Promise.all([ana, bruno].map(page => page.waitForFunction(() => {
-        const snapshot = window.liraE2E.snapshot()
-        return snapshot.local.currentZoneId && snapshot.peers.every(peer => peer.currentZoneId === snapshot.local.currentZoneId)
-      })))
+      await Promise.all([ana, bruno].map(page => page.waitForFunction(id =>
+        window.liraE2E.snapshot().peers.some(peer => peer.currentZoneId === id), roomId)))
     })
     await step('áudio e câmera chegam aos dois usuários; mutar e desmutar altera o som recebido', async () => {
       for (const page of [ana, bruno]) {
         await page.getByTitle('Expandir Chamada (Modo Grade)', { exact: true }).click()
-        await call(page).getByTitle(/Supressor de Ruído Ativo|Aguardando microfone|Carregando RNNoise/).click()
+        await call(page).getByRole('button', { name: 'Supressão de ruído' }).click()
         await page.getByRole('button', { name: 'Supressor desligado', exact: true }).click()
         await page.getByTitle('Desmutar Microfone (M)', { exact: true }).click()
         await page.getByTitle('Ligar Câmera (V)', { exact: true }).click()
@@ -225,7 +236,14 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await ana.getByTitle('Compartilhar Tela / Janela', { exact: true }).click()
       await ana.getByRole('button', { name: 'Iniciar Apresentação', exact: true }).click()
       await bruno.getByRole('button', { name: /Assistir/ }).first().click()
-      await bruno.waitForFunction(() => window.liraE2E.playback().some(video => video.alm && video.width === 640 && video.height === 360 && video.frames > 5), null, { timeout: 60000 })
+      try {
+        await bruno.waitForFunction(() => window.liraE2E.playback().some(video => video.alm && video.width === 640 && video.height === 360 && video.frames > 5), null, { timeout: 60000 })
+      } catch (error) {
+        const diagnostics = await Promise.allSettled([ana, bruno].map(page =>
+          page.evaluate(() => ({ ...window.liraE2E.liveDiagnostics(), playback: window.liraE2E.playback() }))))
+        t.diagnostic('Estado da live no timeout: ' + JSON.stringify(diagnostics))
+        throw error
+      }
       const theater = system.users[1].native.visible ? bruno.getByRole('dialog', { name: 'Transmissão em tela cheia' }) : null
       if (theater) {
         await call(bruno).getByRole('button', { name: 'Tela Cheia', exact: true }).click()
@@ -276,31 +294,17 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       }
     })
 
-    await step('trocar os motores mantém áudio e identifica qualquer fallback', async () => {
-      for (const [label, mode, status] of [['RNNoise Rust', 'rnnoise-rust', 'rnnoise-rust'], ['RNNoise C', 'rnnoise', 'rnnoise']]) {
-        await call(ana).getByTitle(/Ativar \/ Configurar Supressor de Ruído|Supressor de Ruído Ativo/).click()
-        await ana.getByRole('button', { name: new RegExp(`^${label} (C|Rust)`) }).click()
-        await ana.waitForFunction(({ mode, status }) => {
-          const media = window.liraE2E.snapshot().media
-          return media.noiseEnabled && media.noiseMode === mode && (!status || media[status] === 'ready')
-        }, { mode, status }, { timeout: 60000 })
-        const before = await bruno.evaluate(async () => (await window.liraE2E.rtp()).filter(row => row.type === 'inbound-rtp' && row.kind === 'audio').reduce((sum, row) => sum + (row.totalSamplesReceived || 0), 0))
-        await bruno.waitForFunction(async before => (await window.liraE2E.rtp()).filter(row => row.type === 'inbound-rtp' && row.kind === 'audio').reduce((sum, row) => sum + (row.totalSamplesReceived || 0), 0) > before + 4800, before)
-        const media = await ana.evaluate(() => window.liraE2E.snapshot().media)
-        const fallback = status && media[status] === 'fallback'
-        engines.push({ requested: mode, status: status ? media[status] : 'ready', fallback: !!fallback })
-        if (fallback) {
-          // Fallback is part of the product contract. Verify its truthful UI and
-          // continued audio, and report it separately from the requested engine.
-          const fallbackKey = mode === 'rnnoise-rust' ? 'rnnoise' : 'rnnoise-rust'
-          assert.equal(media[fallbackKey], 'ready')
-          await call(ana).getByTitle(/fallback/).waitFor()
-          t.diagnostic(`${label}: fallback para ${fallbackKey}; não contabilizado como motor solicitado ativo.`)
-        } else if (status) assert.equal(media[status], 'ready')
-      }
-      await call(ana).getByTitle(/Supressor de Ruído Ativo|fallback/).click()
-      await ana.getByRole('button', { name: /^RNNoise C C/ }).click()
-      await ana.waitForFunction(() => window.liraE2E.snapshot().media.rnnoise === 'ready')
+    await step('religar o RNNoise mantém o áudio da chamada', async () => {
+      await ana.waitForFunction(() => !window.liraE2E.snapshot().media.noiseEnabled)
+      await call(ana).getByRole('button', { name: 'Supressão de ruído' }).click()
+      await ana.getByRole('button', { name: 'Ativar RNNoise C', exact: true }).click()
+      await ana.waitForFunction(() => {
+        const media = window.liraE2E.snapshot().media
+        return media.noiseEnabled && media.rnnoise === 'ready'
+      })
+      const before = await bruno.evaluate(async () => (await window.liraE2E.rtp()).filter(row => row.type === 'inbound-rtp' && row.kind === 'audio').reduce((sum, row) => sum + (row.totalSamplesReceived || 0), 0))
+      await bruno.waitForFunction(async before => (await window.liraE2E.rtp()).filter(row => row.type === 'inbound-rtp' && row.kind === 'audio').reduce((sum, row) => sum + (row.totalSamplesReceived || 0), 0) > before + 4800, before)
+      engines.push({ requested: 'rnnoise', status: 'ready', fallback: false })
     })
     await step('configurações da sala e chat da zona são compartilhados', async () => {
       await call(ana).getByTitle('Gerenciar Usuários com Permissão de Entrada', { exact: true }).click()

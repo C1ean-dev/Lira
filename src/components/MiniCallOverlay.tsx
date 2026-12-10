@@ -13,7 +13,6 @@ import {
   ChevronDown,
   ChevronUp,
   Monitor,
-  Sparkles,
   MessageSquare,
   Volume2,
   Volume1,
@@ -24,7 +23,6 @@ import {
   Headphones,
   Sliders,
   StopCircle,
-  Cpu,
   Check,
   Power,
   AudioLines,
@@ -35,22 +33,6 @@ import {
   ShieldAlert,
 } from 'lucide-react'
 
-const NOISE_ENGINES = [
-  {
-    id: 'rnnoise' as const,
-    name: 'RNNoise C',
-    badge: 'C',
-    desc: 'Motor neural padrão em C (WASM)',
-    icon: Cpu,
-  },
-  {
-    id: 'rnnoise-rust' as const,
-    name: 'RNNoise Rust',
-    badge: 'Rust',
-    desc: 'Motor neural RNNoise 0.2 em Rust (WASM SIMD)',
-    icon: Sparkles,
-  },
-]
 import { useMediaStore } from '../store/useMediaStore'
 import { useGameStore } from '../store/useGameStore'
 import { useLocalPlayerDetails, useZonePeerDetails } from '../hooks/usePlayerDetails'
@@ -76,7 +58,7 @@ import { LiveWatchPrompt } from './LiveWatchPrompt'
 import { useLiveGate } from '../hooks/useLiveGate'
 import { useLiveViewBox } from '../hooks/useLiveViewBox'
 import { useLiveFrameFit } from '../hooks/useLiveFrameFit'
-import { noiseSuppressionDisplay, resolveNoiseProcessorPreference } from '../media/noiseSuppressionStatus'
+import { noiseSuppressionDisplay } from '../media/noiseSuppressionStatus'
 import { NoiseSuppressionNotice } from './common/NoiseSuppressionNotice'
 import { useLiveWatchStore } from '../store/useLiveWatchStore'
 import { PeerSecurityIconButton } from './security/PeerSecurityIconButton'
@@ -716,13 +698,9 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
   const toggleDeafen = useMediaStore((s) => s.toggleDeafen)
   const toggleCamera = useMediaStore((s) => s.toggleCamera)
   const isNoiseSuppressionEnabled = useMediaStore((s) => s.isNoiseSuppressionEnabled)
-  const audioProcessorMode = useMediaStore((s) => s.audioProcessorMode)
   const rnnoiseStatus = useMediaStore((s) => s.rnnoiseStatus)
-  const processingMode = useMediaStore(resolveNoiseProcessorPreference)
-  const rnnoiseRustStatus = useMediaStore((s) => s.rnnoiseRustStatus)
-  const noiseDisplay = noiseSuppressionDisplay(isNoiseSuppressionEnabled, processingMode, rnnoiseStatus, rnnoiseRustStatus)
+  const noiseDisplay = noiseSuppressionDisplay(isNoiseSuppressionEnabled, rnnoiseStatus)
   const toggleNoiseSuppression = useMediaStore((s) => s.toggleNoiseSuppression)
-  const setAudioProcessorMode = useMediaStore((s) => s.setAudioProcessorMode)
 
   const localPlayer = useLocalPlayerDetails()
   const peersInSameZone = useZonePeerDetails()
@@ -1393,6 +1371,7 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
                     ? 'bg-lira-online/15 text-lira-online border border-lira-online/40 hover:bg-lira-online/25'
                     : 'bg-lira-surface text-lira-muted border border-lira-rule hover:border-lira-accent hover:text-lira-ink'
                 }`}
+                aria-label="Supressão de ruído"
                 title={noiseDisplay.title}
               >
                 <AudioLines className={`w-4 h-4 ${noiseDisplay.canRetry ? 'text-lira-amber' : isNoiseSuppressionEnabled ? 'text-lira-online' : ''}`} />
@@ -1427,60 +1406,23 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
                   </div>
 
                   <NoiseSuppressionNotice message={noiseDisplay.notice} warning={noiseDisplay.canRetry} />
-                  <div className="space-y-0.5">
-                    {NOISE_ENGINES.map((engine) => {
-                      const isSelected = noiseDisplay.activeMode === engine.id
-                      const Icon = engine.icon
-                      return (
-                        <button
-                          key={engine.id}
-                          type="button"
-                          aria-pressed={isSelected}
-                          title={engine.id === processingMode && noiseDisplay.canRetry ? processingMode === 'rnnoise-rust' ? 'Tentar RNNoise Rust novamente' : 'Tentar RNNoise C novamente' : undefined}
-                          onClick={async () => {
-                            setIsNoiseMenuOpen(false)
-                            if (!isNoiseSuppressionEnabled) {
-                              toggleNoiseSuppression()
-                              MediaManager.getInstance().updateNoiseSuppression(true)
-                            }
-                            if (audioProcessorMode !== engine.id || processingMode !== engine.id || (engine.id === processingMode && noiseDisplay.canRetry)) {
-                              setAudioProcessorMode(engine.id)
-                              await MediaManager.getInstance().reprocessStream()
-                            }
-                          }}
-                          className={`w-full flex items-center justify-between px-2 py-1.5 rounded-[8px] text-xs font-medium transition-colors text-left ${
-                            isSelected
-                              ? 'bg-lira-surface text-lira-online border border-lira-online/40 font-bold'
-                              : 'text-lira-ink hover:text-lira-accent hover:bg-lira-surface border border-transparent'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <Icon
-                              className={`w-3.5 h-3.5 shrink-0 ${
-                                isSelected ? 'text-lira-online' : 'text-lira-muted'
-                              }`}
-                            />
-                            <div className="flex flex-col min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="truncate">{engine.name}</span>
-                                {engine.badge && (
-                                  <span className="text-[8px] px-1 py-0.2 rounded-[4px] bg-lira-ground border border-lira-quiet text-lira-muted font-normal">
-                                    {engine.badge}
-                                  </span>
-                                )}
-                              </div>
-                              <span className="text-[9px] text-lira-muted font-normal whitespace-normal leading-snug">
-                                {engine.id === processingMode && noiseDisplay.canRetry ? 'Indisponível · clique para tentar novamente' : engine.desc}
-                              </span>
-                            </div>
-                          </div>
-                          {isSelected && (
-                            <Check className="w-3.5 h-3.5 text-lira-online shrink-0 ml-1.5" />
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
+                  {(!isNoiseSuppressionEnabled || noiseDisplay.canRetry) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsNoiseMenuOpen(false)
+                        const media = MediaManager.getInstance()
+                        if (!isNoiseSuppressionEnabled) {
+                          toggleNoiseSuppression()
+                          media.updateNoiseSuppression(true)
+                        }
+                        if (rnnoiseStatus === 'error') void media.reprocessStream()
+                      }}
+                      className="w-full px-2 py-1.5 rounded-[8px] text-xs font-medium text-left text-lira-ink hover:text-lira-accent hover:bg-lira-surface"
+                    >
+                      {noiseDisplay.canRetry ? 'Tentar RNNoise C novamente' : 'Ativar RNNoise C'}
+                    </button>
+                  )}
 
                   <div className="my-1 border-t border-dashed border-lira-rule/60" />
 
