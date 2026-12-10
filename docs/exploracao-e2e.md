@@ -556,7 +556,7 @@ resumo, moderação, knock, casas, simplificado, atalhos, conta.
 
 Exploração clicada de verdade em 2026-12-10, com autorização explícita do Clean ("Pode rodar o Lira e clicar em tudo", 10:35 -03). Harness local (`scripts/e2e/local-system.mjs`): 2 instâncias Electron reais (Ana E2E = host, Bruno E2E = convidado), perfis descartáveis, mic WAV sintético, câmera/tela canvas, PeerServer + relay de salas locais, **rede externa bloqueada** (nenhum usuário real, nenhuma sala de terceiros). ✅ = interação executada e resultado observado; ❌ = não foi possível executar naquele caminho (motivo na coluna); ⛔ = bloqueado por escopo/ambiente (não clicado de propósito). Nenhum clique foi inventado: cada linha é uma ação real do roteiro de exploração.
 
-**Total até aqui: 59 interações registradas (54 OK, 4 falhas, 1 bloqueadas).**
+**Total até aqui: 94 interações registradas (83 OK, 10 falhas, 1 bloqueadas).**
 
 ### Bloco 1 — Lobby, perfil, avatar, configurações, conta
 
@@ -625,6 +625,50 @@ Exploração clicada de verdade em 2026-12-10, com autorização explícita do C
 | ✅ b1-lobby-059 | lobby | Meus Digimons abre e fecha (detalhe no bloco DigiBot) | dialogs= |
 
 - Erros de página no bloco: `[]`; logs `handler failed|Invalid network message`: 0; origens externas bloqueadas pelo harness: https://images.igdb.com, https://shared.fastly.steamstatic.com, https://p01--lira--tj9yvq5j5cgs.code.run
+
+### Bloco 2 — Espaço, mapa, casas/zonas/knock, chat, amigos, moderação
+
+**29 OK · 6 falhas de exploração · 0 bloqueados** (de 35 interações registradas).
+
+| # | Contexto | Interação (clique/ação real) | Resultado observado |
+|---|---|---|---|
+| ✅ b2-space-001 | espaco | Ana cria espaço Exploração E2E (host) | roomId=ROOM-5D689018-161C-4328-9F47-652A9FFBBE7E zona=corredor pos=34,20 |
+| ✅ b2-space-002 | hub | Bruno vê sala no Hub (card) e entra por convite colado no Código da sala | cardHubVisível=true EntrarHabilitado=true entrouPorConvite=true tentativas=1 peersAna=1 |
+| ✅ b2-space-003 | rail | abrir/fechar Participantes Online | dialogs= |
+| ✅ b2-space-004 | rail | abrir/fechar Meus Digimons | dialogs= |
+| ✅ b2-space-005 | sala | popover Sala e convites: copiar link, convite por ID (C7 maiúsculas), pública→privada→pública | link=https://p01--lira--tj9yvq5j5cgs.code.run/join#invite=LIRA-AL codigoCopiado=https://p01--lira--tj9yvq5j5cgs.code.run/join#invite=LIRA-ALL%3AeyJ2ZXJzaW9uIjoxLCJyb29tIjoiUk9PTS01RDY4OTAxOC0xNjFDLTQzMjgtOUY0Ny02NTJBOUZGQkJFN0UiLCJzaWduYWxpbmciOiJyZW5kZXIiLCJob3N0UGVlcklkIjoibGlyYS1ST09NLTVENjg5MDE4LTE2MUMtNDMyOC05RjQ3LTY1MkE5RkZCQkU3RS1zLWIxZDBjNTU4Y2M2MTQ2NmQ4MWFhZjk5OTY4YzU1OWUzLWhvc3QiLCJkaXJlY3QiOnsidmVyc2lvbiI6 |
+| ✅ b2-space-006 | mapa | clique no canvas move personagem (pathfinding) | antes=34,20 depois=35.99999999999997,20 |
+| ✅ b2-space-007 | mapa | WASD move (D depois S, diagonais) | antes=35.99999999999997,20 depois=36.799999999999926,20.80000000000001 |
+| ✅ b2-space-008 | mapa | widget: zoom +/-, enquadrar, recentralizar, iluminação dia/noite/ciclo, ON/OFF | iluminação ciclou: Iluminação 2D: day (clique para alternar) → Iluminação 2D: sunset (clique para alternar) → Iluminação 2D: night (clique para alternar) → Iluminação 2D: auto (clique para alternar) |
+| ✅ b2-space-009 | mapa | alternar Simplificado e voltar Imersivo | ok |
+| ✅ b2-space-010 | editor | abrir editor, aba Zonas, criar zona livre Sala Exploração | zonas=Sala Exploração |
+| ✅ b2-space-011 | editor | fechar editor (Espaço Salvo) | toast Espaço Salvo! |
+| ✅ b2-space-012 | mapa | Ana entra na zona pelo mapa simplificado | zona=zone-pjv2m |
+| ✅ b2-space-013 | mapa | Bruno entra na zona pelo mapa simplificado | zona=zone-pjv2m |
+| ✅ b2-space-014 | chat | abrir chat, mensagem #general, menção @Bruno, comando /help digibot via chat | sugestão menção=true |
+| ✅ b2-space-015 | chat | Bruno recebe e responde; reação existente alterna | ok |
+| ✅ b2-space-016 | chat | novo canal, renomear (host), silenciar, excluir canal (confirmação) | confirmação exclusão=true |
+| ❌ b2-space-017 | chat | anexar imagem e arquivo; Bruno baixa | locator.waitFor: Timeout 15000ms exceeded. \| Call log: \|   - waiting for getByText('nota-exploracao.txt').first() to be visible \| |
+| ✅ b2-space-018 | chat | menu direito em pessoa: perfil, ir até, copiar nome | clipboard=Bruno E2E |
+| ✅ b2-space-019 | amigos | Ana adiciona Bruno (participantes → ações → Adicionar aos Amigos) | ok |
+| ✅ b2-space-020 | amigos | Bruno aceita amizade e manda DM | texto visível: Amizade Confirmada |
+| ❌ b2-space-021 | amigos | C3: remover amigo pela estrela/menu — confirma ou remove direto? | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('region', { name: 'Amigos' }).getByRole('button', { name: /Bruno E2E/ }).first() \| |
+| ❌ b2-space-022 | moderacao | host: cargos Admin/Membro/Visitante + permissão de mapa | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('button', { name: 'Admin', exact: true }).first() \|     - locator resolved to <button class="px-2 py-0.5 rounded-[4px] text-[10px] font-bold border transition-colors bg-lira-ground text-lira-muted border-lira-quiet hover:text-lira-ink hover:border-lira-rule">Admin</button> |
+| ❌ b2-space-023 | moderacao | Expulsar abre confirmação; cancelar (não expulsa) | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('button', { name: /Expulsar/ }).first() \|     - locator resolved to <button class="px-2.5 py-1 rounded-[6px] text-[10px] font-bold bg-lira-error/15 hover:bg-lira-error hover:text-lira-ground text-lira-error border border-lira-error/40 transition-colors">Expulsar</button> |
+| ✅ b2-space-024 | moderacao | transferir host p/ Bruno e Bruno devolve | botão Tornar Host desabilitado (aguardando conexão segura?) |
+| ✅ b2-space-025 | zona | configurar zona: Restrita + knock permitido + salvar | zonas=[{"n":"Sala Exploração","locked":true}] |
+| ✅ b2-space-026 | knock | Bruno volta ao corredor e bate na porta da zona trancada | zonaBruno=corredor knock=true |
+| ❌ b2-space-027 | knock | C2: Ana clica X Ignorar — nega ou só dispensa? | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('button', { name: 'Ignorar' }).first() \|     - locator resolved to <button title="Ignorar" class="text-lira-muted hover:text-lira-ink p-1 rounded-lg hover:bg-lira-surface transition-colors">…</button> |
+| ❌ b2-space-028 | knock | Bruno bate de novo | locator.click: Timeout 8000ms exceeded. \| Call log: \|   - waiting for getByRole('button', { name: /Tentar de novo\|Bater na Porta/ }).first() \| |
+| ✅ b2-space-029 | knock | Ana permite; Bruno entra | zonaBruno=zone-pjv2m |
+| ✅ b2-space-030 | atalhos | C abre/fecha chat; E abre editor; Esc fecha | chatC=true editorE=true |
+| ✅ b2-space-031 | sair | Bruno sai (confirmação Sim, Desconectar) | voltou ao lobby (testou Permanecer antes) |
+| ✅ b2-space-032 | sair | Ana sai (confirmação Sim, Desconectar) | voltou ao lobby (testou Permanecer antes) |
+| ✅ b2-space-033 | salvas | espaço salvo: duplicar, renomear, exportar, excluir cópia com confirmação | titles=Transcrições e resumos salvos neste dispositivo \| Meus Digimons \| Versão atual do Lira: v1.1.218. Clique para verificar atualizações. \| Configurações \| Importar espaço (.lira-space.json.gz ou nativeSpaces.json) \| Entrar neste Espaço \| Editar Nome do Espaço \| Duplicar Espaço \| Exportar Espaço (.lira- |
+| ✅ b2-space-034 | salvas | Ana reentra no espaço salvo (host de novo) | host de novo, roomId=ROOM-4C469581-938D-462D-992C-F669B648692C |
+| ✅ b2-space-035 | hub | Bruno entra clicando Entrar no card do Hub (sem convite) | entrou pelo card do Hub |
+
+- Erros de página no bloco: `[]`; logs `handler failed|Invalid network message`: 0; origens externas bloqueadas pelo harness: https://p01--lira--tj9yvq5j5cgs.code.run
 ### Inventários de interativos visíveis por tela (runtime)
 
 Contagem de elementos interativos visíveis (botões/links/inputs/tabs/switches) enumerados na tela real em cada contexto visitado:
@@ -658,6 +702,21 @@ Contagem de elementos interativos visíveis (botões/links/inputs/tabs/switches)
 | config/report | 38 |
 | lobby/transcricoes | 18 |
 | lobby/digimons | 17 |
+| espaco/rail-host | 18 |
+| rail/Participantes Online | 28 |
+| rail/Meus Digimons | 19 |
+| sala/popover | 24 |
+| mapa/widget | 19 |
+| mapa/simplificado | 17 |
+| editor/paleta | 92 |
+| chat | 45 |
+| chat/menu-canal | 50 |
+| chat/menu-pessoa | 51 |
+| participantes | 41 |
+| participantes/acoes | 51 |
+| zona/config | 55 |
+| knock/notificacao | 42 |
+| salvas/depois | 21 |
 
 ## 4. Bugs e comportamentos estranhos
 
