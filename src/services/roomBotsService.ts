@@ -1,14 +1,14 @@
 import type { Channel } from '../types/chat'
 import { useChatStore, type ChannelEditResult } from '../store/useChatStore'
 import { useGameStore } from '../store/useGameStore'
+import { canManageRoom } from '../utils/roomPermissions'
 import { publishRoomChannels } from './roomChannelsService'
 import { getBotDefinition } from './bots/botRegistry'
 
 const HOST_REQUIRED = 'Só o anfitrião pode adicionar ou remover bots.'
 
 export function canManageRoomBots(): boolean {
-  const { roomId, isHost } = useGameStore.getState()
-  return !!roomId && isHost
+  return canManageRoom(useGameStore.getState())
 }
 
 export function getInstalledBotIds(channels: Channel[]): string[] {

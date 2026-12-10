@@ -18,7 +18,7 @@ function activeDj(zoneId: string): Session | null {
   const dj = useSpotifyJamStore.getState().djStateByZone[zoneId]
   return dj?.isDjActive && typeof dj.startedAt === 'number' && Number.isFinite(dj.startedAt) ? dj as Session : null
 }
-function isLocalDj(dj: Session): boolean {
+function isOwner(dj: Session): boolean {
   const local = useGameStore.getState().localPlayer
   return useSpotifyJamStore.getState().isDjModeActive && dj.djPeerId === local.id && local.currentZoneId === dj.zoneId
 }
@@ -44,7 +44,7 @@ async function queueTrack(dj: Session, requestId: string, track: SpotifySearchTr
     }
   } catch { result = { ok: false, uncertain: true, error: 'A conexão com o Spotify foi interrompida. Confira a fila antes de repetir o pedido.' } }
   const current = activeDj(dj.zoneId)
-  if (current && current.djPeerId === dj.djPeerId && current.startedAt === dj.startedAt && isLocalDj(current)
+  if (current && current.djPeerId === dj.djPeerId && current.startedAt === dj.startedAt && isOwner(current)
     && roomId === useGameStore.getState().roomId && current.requests?.some(request => request.id === requestId)) {
     useSpotifyJamStore.getState().setDjStateInZone(dj.zoneId, { ...current,
       requests: current.requests.map(request => request.id !== requestId ? request : { ...request,
@@ -56,7 +56,7 @@ async function queueTrack(dj: Session, requestId: string, track: SpotifySearchTr
 }
 
 function addRequest(dj: Session, requestId: string, query: string, sender: Player, track?: SpotifySearchTrack): Promise<SpotifyDjRequestResult> {
-  if (!isLocalDj(dj)) return Promise.resolve(unavailable())
+  if (!isOwner(dj)) return Promise.resolve(unavailable())
   const key = JSON.stringify([useGameStore.getState().roomId, dj.zoneId, dj.djPeerId, dj.startedAt])
   let history = received.get(key)
   if (!history) {
@@ -98,9 +98,9 @@ export function requestDjSong(zoneId: string, text: string, track?: SpotifySearc
   const dj = activeDj(zoneId)
   const game = useGameStore.getState()
   const sender = member(game.localPlayer.id, zoneId)
-  if (!dj || !sender || (dj.djPeerId === sender.id && !isLocalDj(dj))) return Promise.resolve(unavailable())
+  if (!dj || !sender || (dj.djPeerId === sender.id && !isOwner(dj))) return Promise.resolve(unavailable())
   const requestId = crypto.randomUUID()
-  if (isLocalDj(dj)) return Promise.resolve(addRequest(dj, requestId, query, sender, track))
+  if (isOwner(dj)) return Promise.resolve(addRequest(dj, requestId, query, sender, track))
   const envelope: Envelope = { zoneId, ownerId: dj.djPeerId, startedAt: dj.startedAt, requestId }
   return new Promise(resolve => {
     const timer = setTimeout(() => { pending.delete(requestId); resolve(track
@@ -137,11 +137,11 @@ export function receiveDjRequestMessage(msg: NetworkMessage): boolean {
   const query = normalizeDjSongQuery(payload.query)
   const sender = member(msg.senderId, payload.zoneId)
   if (!query || !sender || (payload.track !== undefined && !validSpotifySearchTrack(payload.track))) return false
-  if (isLocalDj(dj)) {
+  if (isOwner(dj)) {
     const roomId = useGameStore.getState().roomId
     void addRequest(dj, payload.requestId, query, sender, payload.track).then(result => {
       const current = activeDj(dj.zoneId)
-      if (!current || current.djPeerId !== dj.djPeerId || current.startedAt !== dj.startedAt || !isLocalDj(current)
+      if (!current || current.djPeerId !== dj.djPeerId || current.startedAt !== dj.startedAt || !isOwner(current)
         || roomId !== useGameStore.getState().roomId) return
       PeerManager.getInstance().broadcast({ type: 'SPOTIFY_DJ_REQUEST_RESULT', senderId: dj.djPeerId, timestamp: Date.now(),
         payload: { zoneId: dj.zoneId, ownerId: dj.djPeerId, startedAt: dj.startedAt, requestId: payload.requestId, result } })
@@ -152,7 +152,7 @@ export function receiveDjRequestMessage(msg: NetworkMessage): boolean {
 
 export function removeDjSongRequest(zoneId: string, requestId: string): SpotifyDjRequestResult {
   const dj = activeDj(zoneId)
-  if (!dj || !isLocalDj(dj)) return unavailable()
+  if (!dj || !isOwner(dj)) return unavailable()
   const requests = dj.requests || []
   if (requests.some(request => request.id === requestId && request.status === 'adding')) return { ok: false, error: 'Aguarde a inclusão no Spotify terminar antes de remover este pedido.' }
   if (!requests.some(request => request.id === requestId)) return { ok: false, error: 'Este pedido já foi atendido ou removido.' }
@@ -164,7 +164,7 @@ export function removeDjSongRequest(zoneId: string, requestId: string): SpotifyD
 
 export async function openDjSongRequest(zoneId: string, requestId: string): Promise<SpotifyDjRequestResult> {
   const dj = activeDj(zoneId)
-  if (!dj || !isLocalDj(dj)) return unavailable()
+  if (!dj || !isOwner(dj)) return unavailable()
   const request = dj.requests?.find(item => item.id === requestId)
   if (!request) return { ok: false, error: 'Este pedido já foi atendido ou removido.' }
   try {

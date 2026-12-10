@@ -776,7 +776,7 @@ describe('manual connection host transfer', () => {
   it('accepts a signed failover-roster from the current host, rejects forged rosters, and enables authenticated failover under requireFreshHostProof', async () => {
     client(A, [B, C])
     manager.localIdentity = identities.get(A)
-    manager.expectedHostKeyFp = identities.get(HOST)!.fingerprint
+    manager.expectedHostFingerprint = identities.get(HOST)!.fingerprint
     manager.requireFreshHostProof = true
     const conn = connection(HOST)
     manager.verifiedHostConnections.add(conn)
@@ -816,10 +816,10 @@ describe('manual connection host transfer', () => {
     client(B, [A])
     manager.localIdentity = identities.get(B)
     if (entry === 'invite') {
-      manager.expectedHostKeyFp = identities.get(HOST)!.fingerprint
+      manager.expectedHostFingerprint = identities.get(HOST)!.fingerprint
       manager.requireFreshHostProof = true
     } else {
-      manager.roomControlHostFingerprint = identities.get(HOST)!.fingerprint
+      manager.authenticatedHostFingerprint = identities.get(HOST)!.fingerprint
     }
     const conn = connection(HOST)
     manager.verifiedHostConnections.add(conn)

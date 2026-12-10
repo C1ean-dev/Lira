@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { canModerateZone } from '../../utils/roomPermissions'
 import { PointMenu } from '../ui/PointMenu'
 import { ScalarSlider } from '../ui/Slider'
 import {
@@ -91,9 +92,7 @@ export const ParticipantContextMenu: React.FC<Props> = ({ user, x, y, onClose })
   const currentZone = area?.zones.find((z) => z.id === localPlayer.currentZoneId)
   const fingerprint = peerManager?.getRoomControlFingerprint?.()
 
-  const isLocalAdmin = Boolean(
-    isHost || (fingerprint && Object.values(currentZone?.moderatorIdentities ?? {}).includes(fingerprint))
-  )
+  const isLocalAdmin = canModerateZone(isHost, currentZone, fingerprint)
 
   const isSilencedForMe = useMediaStore((s) => s.isUserSilenced(user.id, user.name))
   const isMutedForMe = useMediaStore((s) => s.isUserLocallyMuted(user.id, user.name))

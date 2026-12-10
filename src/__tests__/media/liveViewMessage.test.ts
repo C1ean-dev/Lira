@@ -247,6 +247,7 @@ describe('the message of a viewer to who is live', () => {
     beforeEach(async () => {
       apply = vi.spyOn(MediaCallHandler, 'applyViewerRequest').mockImplementation(() => {})
       ;({ hostConn, myId } = await join())
+      pm().roomControlChannels.set(hostConn, { session: { dtlsBound: true } })
     })
 
     it('is applied to the call with who sent it, when it is for this peer', () => {

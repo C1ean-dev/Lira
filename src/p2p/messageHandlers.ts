@@ -1,5 +1,6 @@
 import { parseNetworkMessage } from '../validation/schemas'
 import { receiveWhiteboardMessage } from '../services/whiteboardNetwork'
+import { canModerateZone } from '../utils/roomPermissions'
 import { receiveBoardPointer } from '../services/boardPointerNetwork'
 import { applyConsumptionChange } from '../services/tabletopConsumption'
 import { AtlasChunkReceiver } from '../assets/atlasChunks'
@@ -96,10 +97,6 @@ function isPeerIdentityMatch(candidateId: unknown, peerId: string, remote?: Part
   )
 }
 
-function canModerateZone(control: VerifiedRoomControl, zone?: PrivateZone): boolean {
-  return !!(control.local || Object.values(zone?.moderatorIdentities ?? {}).includes(control.fingerprint))
-}
-
 function resolveModerationTarget(control: VerifiedRoomControl, peerId: string,
   { targetUserId, targetGameId }: { targetUserId?: string; targetGameId?: string }) {
   const state = useGameStore.getState()
@@ -108,7 +105,7 @@ function resolveModerationTarget(control: VerifiedRoomControl, peerId: string,
   const map = useMapStore.getState().mapData
   const area = sender.currentHouseId ? map.houseInteriors?.[sender.currentHouseId] : map
   const zone = area?.zones.find(item => item.id === sender.currentZoneId)
-  if (!canModerateZone(control, zone)) return
+  if (!canModerateZone(control.local === true, zone, control.fingerprint)) return
 
   const target = [state.localPlayer, ...Object.values(state.remotePlayers)].find(player =>
     targetUserId ? player.id === targetUserId : !!targetGameId && player.gameId === targetGameId)
@@ -994,7 +991,7 @@ export function processNetworkMessage(
       const { mapData, activeHouseId } = useMapStore.getState()
       const zoneMap = houseId ? mapData.houseInteriors?.[houseId] : mapData
       const zone = zoneMap?.zones.find(item => item.id === zoneId)
-      if (!zone || (!fromHost && !canModerateZone(roomControl, zone))) return
+      if (!zone || (!fromHost && !canModerateZone(roomControl.local === true, zone, roomControl.fingerprint))) return
       PeerManager.getInstance().handleZoneLockToggled(zoneId)
       useMapStore.getState().updateZone(zoneId, { isLocked }, houseId ?? null)
       if (!isLocked && !houseId) {
@@ -1168,7 +1165,7 @@ export function processNetworkMessage(
           })
           return
         }
-        if (!canModerateZone(roomControl, zone)) {
+        if (!canModerateZone(roomControl.local === true, zone, roomControl.fingerprint)) {
           recordRejectedKnockAttempt({
             peerId,
             messageType: 'ROOM_KNOCK_RESPONSE',

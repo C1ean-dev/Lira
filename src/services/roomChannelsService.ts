@@ -1,13 +1,13 @@
 import { useChatStore, ChannelEditResult } from '../store/useChatStore'
 import { useGameStore } from '../store/useGameStore'
+import { canManageRoom } from '../utils/roomPermissions'
 import { useSavedSpacesStore } from '../store/useSavedSpacesStore'
 import { PeerManager } from '../p2p/PeerManager'
 import { DEFAULT_ROOM_CHANNELS, getRoomChannels, ROOM_CHANNEL_HOST_REQUIRED, sanitizeRoomChannels } from '../utils/roomChannels'
 import { sanitizeRoomCode } from '../utils/roomCode'
 
 export function canManageRoomChannels(): boolean {
-  const { roomId, isHost } = useGameStore.getState()
-  return !!roomId && isHost
+  return canManageRoom(useGameStore.getState())
 }
 
 const findSavedSpace = (roomCode: string) => {

@@ -214,7 +214,7 @@ it('keeps a copied complete invitation usable after opening and closing the manu
   const offer = await guest.joinAllInvite({ ...first, direct: { ...first.direct!, hostKeyFp: undefined } }, original.localPlayer)
   expect(decodeDirectInvite(offer!).hostKeyFp).toBe(first.hostKeyFp)
   const result = await guest.prepareDirectJoin(offer!, original.localPlayer)
-  expect((guest as any).expectedHostKeyFp).toBe(first.hostKeyFp)
+  expect((guest as any).expectedHostFingerprint).toBe(first.hostKeyFp)
   await host.acceptDirectAnswer(result.answer)
   await vi.advanceTimersByTimeAsync(0)
   await expect(result.connected).resolves.toBeUndefined()

@@ -5,6 +5,7 @@ import { signData } from '../../crypto/primitives'
 import { PeerManager } from '../../p2p/PeerManager'
 import { hostTransferBytes } from '../../p2p/hostTransferAuth'
 import { RoomControlChannel } from '../../p2p/roomControl'
+import { useChatStore } from '../../store/useChatStore'
 import { useGameStore } from '../../store/useGameStore'
 import { useMapStore } from '../../store/useMapStore'
 import { useMediaStore } from '../../store/useMediaStore'
@@ -15,6 +16,7 @@ vi.mock('../../data/nativeAssets.json', () => ({ default: { categories: [], asse
 const hostId = 'lira-ROOM-host'
 const guestId = 'guest'
 const zone = { id: 'zone', name: 'Privada', color: '#000', x: 2, y: 2, width: 4, height: 4, isLocked: true, admins: ['Original'] }
+const originalChat = useChatStore.getState()
 const originalGame = useGameStore.getState()
 const originalMap = useMapStore.getState()
 const originalMedia = useMediaStore.getState()
@@ -27,6 +29,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  useChatStore.setState(originalChat, true)
   useGameStore.setState(originalGame, true)
   useMapStore.setState(originalMap, true)
   useMediaStore.setState(originalMedia, true)
@@ -51,7 +54,7 @@ async function linked(roomHostId = hostId, roomGuestId = guestId) {
 const toggle: NetworkMessage = { type: 'ROOM_LOCK_TOGGLE', senderId: hostId, timestamp: 1,
   payload: { zoneId: zone.id, isLocked: false } }
 
-it('waits for the host handshake before applying the initial roster in a room joined by code', async () => {
+it('waits for the host handshake before applying room messages in a room joined by code', async () => {
   const hostIdentity = await createEphemeralIdentityForTests()
   const guestIdentity = await createEphemeralIdentityForTests()
   const host = new E2EESessionManager(async () => hostIdentity)
@@ -63,9 +66,24 @@ it('waits for the host handshake before applying the initial roster in a room jo
   } }
   Object.assign(manager, { peer: { id: guestId }, roomCode: 'ROOM', connections: new Map([[hostId, connection]]),
     localIdentity: guestIdentity, e2eeSessions: guest })
-  manager.handleNetworkMessage({ type: 'PLAYER_JOIN', senderId: hostId, timestamp: 1,
-    payload: { player: { id: hostId, name: 'Host', appVersion: CURRENT_LIRA_VERSION } } }, hostId)
+  const hostPackets: NetworkMessage[] = [
+    { type: 'PLAYER_JOIN', senderId: hostId, timestamp: 1,
+      payload: { player: { id: hostId, name: 'Host', appVersion: CURRENT_LIRA_VERSION } } },
+    { type: 'CHANNELS_SYNC', senderId: hostId, timestamp: 2,
+      payload: { channels: [{ id: 'work', name: 'Work' }] } },
+    { type: 'VERSION_INCOMPATIBLE', senderId: hostId, timestamp: 3,
+      payload: { minVersion: CURRENT_LIRA_VERSION } },
+    { type: 'CHAT_MESSAGE', senderId: hostId, timestamp: 4,
+      payload: { message: { id: 'welcome', senderId: hostId, senderName: 'Host', channelId: 'general', content: 'Welcome', timestamp: 4 } } },
+    { type: 'WHITEBOARD_STATE', senderId: hostId, timestamp: 5,
+      payload: { schemaVersion: 2, roomId: 'ROOM', to: guestId, operations: [] } },
+  ]
+  const initialChannels = useChatStore.getState().channels
+  for (const packet of hostPackets) manager.handleNetworkMessage(packet, hostId)
+  expect(manager.pendingHostMessages.get(connection)?.map((packet: NetworkMessage) => packet.type))
+    .toEqual(hostPackets.map(packet => packet.type))
   expect(useGameStore.getState().remotePlayers[hostId]).toBeUndefined()
+  expect(useChatStore.getState().channels).toBe(initialChannels)
 
   const guestDtls = { local: 'sha-256:11:11', remote: 'sha-256:22:22' }
   const hostDtls = { local: guestDtls.remote, remote: guestDtls.local }
@@ -76,10 +94,32 @@ it('waits for the host handshake before applying the initial roster in a room jo
   const guestInit = await guest.startHandshake(hostId, guestId, guestDtls)
   const result = await host.handleHandshake(guestInit, { localId: hostId, remotePeerId: guestId, dtls: hostDtls })
   if (!result.ok || !result.reply) throw new Error('Expected signed handshake acknowledgement')
+
+  const hostControl = new RoomControlChannel()
+  hostControl.session = result.session
+  const privilegedPackets: NetworkMessage[] = [
+    { type: 'MAP_SYNC', senderId: hostId, timestamp: 6,
+      payload: { mapData: { ...useMapStore.getState().mapData, zones: [{ ...zone, isLocked: false }] } } },
+    { type: 'ADMIN_MUTE_PARTICIPANT', senderId: hostId, timestamp: 7,
+      payload: { targetUserId: guestId, mute: true } },
+    { type: 'ADMIN_DEAFEN_PARTICIPANT', senderId: hostId, timestamp: 8,
+      payload: { targetUserId: guestId, deafen: true } },
+  ]
+  for (const packet of privilegedPackets) {
+    manager.handleNetworkMessage(await hostControl.sign('ROOM', hostId, guestId, hostIdentity.privateKey, packet), hostId)
+  }
+  expect(manager.roomControlChannels.get(connection)?.session).toBeUndefined()
+  expect(useMapStore.getState().mapData.zones[0].isLocked).toBe(true)
+  expect(useMediaStore.getState()).toMatchObject({ isMuted: false, isDeafened: false })
+
   await manager.handleIncomingE2EEHandshake(result.reply, hostId)
+  await manager.e2eeInboundQueues.get(hostId)
 
   expect(useGameStore.getState().remotePlayers[hostId]).toMatchObject({ isHost: true, role: 'host' })
-  expect(manager.roomControlHostFingerprint).toBe(hostIdentity.fingerprint)
+  expect(manager.authenticatedHostFingerprint).toBe(hostIdentity.fingerprint)
+  expect(useChatStore.getState().channels).toContainEqual(expect.objectContaining({ id: 'work' }))
+  expect(useMapStore.getState().mapData.zones[0].isLocked).toBe(false)
+  expect(useMediaStore.getState()).toMatchObject({ isMuted: true, isDeafened: true })
 })
 
 it('accepts host controls only after identity verification and rejects duplicate or modified packets', async () => {
