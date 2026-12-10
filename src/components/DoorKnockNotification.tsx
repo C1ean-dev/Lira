@@ -11,10 +11,9 @@ export const DoorKnockNotification: React.FC = () => {
   const pendingKnocks = useGameStore((s) => s.pendingKnocks)
   const currentZoneId = useGameStore((s) => s.localPlayer.currentZoneId)
   const isHost = useGameStore((s) => s.isHost)
-  const isOwner = useGameStore((s) => s.isOwner)
   const zone = useMapStore((s) => s.mapData.zones.find((item) => item.id === currentZoneId))
   const fingerprint = PeerManager.getInstance().getRoomControlFingerprint()
-  const canAnswer = isHost || isOwner || !!fingerprint && Object.values(zone?.moderatorIdentities ?? {}).includes(fingerprint)
+  const canAnswer = isHost || !!fingerprint && Object.values(zone?.moderatorIdentities ?? {}).includes(fingerprint)
 
   const lastSeenKnockId = useRef<string | null>(null)
 

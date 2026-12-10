@@ -58,8 +58,8 @@ describe('ChatContextMenu', () => {
 
   it('shows a note when there is one', () => {
     expect(render()).not.toContain('Só o dono')
-    const html = render({ items: [], note: 'Só o dono do espaço cria ou altera canais.' })
-    expect(html).toContain('Só o dono do espaço cria ou altera canais.')
+    const html = render({ items: [], note: 'Só o anfitrião pode criar ou alterar canais.' })
+    expect(html).toContain('Só o anfitrião pode criar ou alterar canais.')
     expect(menuItems(html)).toHaveLength(0)
   })
 })

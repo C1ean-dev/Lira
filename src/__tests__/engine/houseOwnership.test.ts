@@ -56,7 +56,6 @@ describe('House ownership & owner-only editing system', () => {
       remotePlayers: originalRemotePlayers,
       roomId: null,
       isHost: false,
-      isOwner: false,
     })
     useSavedSpacesStore.setState(originalSavedSpaces)
     vi.restoreAllMocks()
@@ -344,7 +343,6 @@ describe('House ownership & owner-only editing system', () => {
     useGameStore.setState({
       roomId: 'HOST9999',
       isHost: false,
-      isOwner: false,
     })
 
     useMapStore.getState().addFurniture({ id: 'h-guest-room', defId: 'lira_house_village_red_v1', x: 10, y: 10 })
@@ -456,7 +454,6 @@ describe('House ownership & owner-only editing system', () => {
     useGameStore.setState({
       roomId: 'ROOM1234',
       isHost: true,
-      isOwner: true,
     })
 
     const incomingMap = {

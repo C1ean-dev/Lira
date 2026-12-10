@@ -31,22 +31,26 @@ describe('space invitation links', () => {
     expect(() => readSpaceInviteWebLink(link)).toThrow(/inválido/)
   })
   it('round trips complete invites with all routes without changing their case', () => {
-    const ownerKeyFp = 'a'.repeat(64)
     const hostKeyFp = 'b'.repeat(64)
     const invite = encodeAllInvite({ version: 1, room: 'ROOM', signaling: 'render',
-      ipv6: { ...lanProof, addresses: ['[2001:db8::20]'] }, direct: { ...offer(), ownerKeyFp, hostKeyFp }, ownerKeyFp, hostKeyFp })
+      ipv6: { ...lanProof, addresses: ['[2001:db8::20]'] }, direct: { ...offer(), hostKeyFp }, hostKeyFp })
     expect(readSpaceInviteWebLink(createSpaceInviteLink(invite))).toBe(invite)
     expect(readSpaceInviteLink(createNativeSpaceInviteLink(invite))).toBe(invite)
     expect(normalizeSpaceInvite(`  ${createSpaceInviteLink(invite)}  `)).toBe(invite)
     expect(spaceInviteRoom(invite)).toBe('ROOM')
     expect(spaceInviteRoom(createSpaceInviteLink(invite))).toBe('ROOM')
-    expect(decodeAllInvite(invite)).toMatchObject({ ownerKeyFp, hostKeyFp, direct: { ownerKeyFp, hostKeyFp } })
+    expect(decodeAllInvite(invite)).toMatchObject({ hostKeyFp, direct: { hostKeyFp } })
   })
 
-  it('rejects a complete invite with inconsistent creator fingerprints', () => {
-    const invite = encodeAllInvite({ version: 1, room: 'ROOM', signaling: 'render',
-      ownerKeyFp: 'a'.repeat(64), direct: { ...offer(), ownerKeyFp: 'b'.repeat(64) } })
-    expect(() => decodeAllInvite(invite)).toThrow(/inválido/)
+  it('reads older invitations and keeps only the host identity', () => {
+    const hostKeyFp = 'b'.repeat(64)
+    const legacyDirect = { ...offer(), hostKeyFp, ownerKeyFp: 'a'.repeat(64) }
+    const legacyComplete = { version: 1 as const, room: 'ROOM', signaling: 'render' as const, hostKeyFp,
+      direct: legacyDirect, ownerKeyFp: legacyDirect.ownerKeyFp }
+    const invite = decodeAllInvite(encodeAllInvite(legacyComplete))
+    expect(invite).toMatchObject({ hostKeyFp, direct: { hostKeyFp } })
+    expect(invite).not.toHaveProperty('ownerKeyFp')
+    expect(invite.direct).not.toHaveProperty('ownerKeyFp')
   })
 
   it.each([() => 'room-42', () => encodeLanInvite({ ...lanProof, room: 'ROOM', host: '192.168.1.20' }),

@@ -4,11 +4,11 @@ import { useGameStore } from '../store/useGameStore'
 import { publishRoomChannels } from './roomChannelsService'
 import { getBotDefinition } from './bots/botRegistry'
 
-const NOT_OWNER = 'Só o dono do espaço pode adicionar ou remover bots.'
+const HOST_REQUIRED = 'Só o anfitrião pode adicionar ou remover bots.'
 
 export function canManageRoomBots(): boolean {
-  const { roomId, isHost, isOwner } = useGameStore.getState()
-  return !!roomId && (isHost || isOwner)
+  const { roomId, isHost } = useGameStore.getState()
+  return !!roomId && isHost
 }
 
 export function getInstalledBotIds(channels: Channel[]): string[] {
@@ -24,7 +24,7 @@ export function getBotChannel(botId: string, channels: Channel[]): Channel | und
 }
 
 export function addRoomBot(botId: string): ChannelEditResult {
-  if (!canManageRoomBots()) return { ok: false, error: NOT_OWNER }
+  if (!canManageRoomBots()) return { ok: false, error: HOST_REQUIRED }
   const bot = getBotDefinition(botId)
   if (!bot) return { ok: false, error: 'Bot não encontrado.' }
 

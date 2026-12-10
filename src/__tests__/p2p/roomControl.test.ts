@@ -8,7 +8,7 @@ import { RoomControlChannel } from '../../p2p/roomControl'
 import { useGameStore } from '../../store/useGameStore'
 import { useMapStore } from '../../store/useMapStore'
 import { useMediaStore } from '../../store/useMediaStore'
-import type { NetworkMessage } from '../../types/p2p'
+import { CURRENT_LIRA_VERSION, type NetworkMessage } from '../../types/p2p'
 
 vi.mock('../../data/nativeAssets.json', () => ({ default: { categories: [], assets: [] } }))
 
@@ -51,6 +51,37 @@ async function linked(roomHostId = hostId, roomGuestId = guestId) {
 const toggle: NetworkMessage = { type: 'ROOM_LOCK_TOGGLE', senderId: hostId, timestamp: 1,
   payload: { zoneId: zone.id, isLocked: false } }
 
+it('waits for the host handshake before applying the initial roster in a room joined by code', async () => {
+  const hostIdentity = await createEphemeralIdentityForTests()
+  const guestIdentity = await createEphemeralIdentityForTests()
+  const host = new E2EESessionManager(async () => hostIdentity)
+  const guest = new E2EESessionManager(async () => guestIdentity)
+  const manager = new (PeerManager as any)()
+  const connection = { peer: hostId, open: true, send: vi.fn(), peerConnection: {
+    localDescription: { sdp: 'a=fingerprint:sha-256 11:11' },
+    remoteDescription: { sdp: 'a=fingerprint:sha-256 22:22' },
+  } }
+  Object.assign(manager, { peer: { id: guestId }, roomCode: 'ROOM', connections: new Map([[hostId, connection]]),
+    localIdentity: guestIdentity, e2eeSessions: guest })
+  manager.handleNetworkMessage({ type: 'PLAYER_JOIN', senderId: hostId, timestamp: 1,
+    payload: { player: { id: hostId, name: 'Host', appVersion: CURRENT_LIRA_VERSION } } }, hostId)
+  expect(useGameStore.getState().remotePlayers[hostId]).toBeUndefined()
+
+  const guestDtls = { local: 'sha-256:11:11', remote: 'sha-256:22:22' }
+  const hostDtls = { local: guestDtls.remote, remote: guestDtls.local }
+  const hostInit = await host.startHandshake(guestId, hostId, hostDtls)
+  await manager.handleIncomingE2EEHandshake(hostInit, hostId)
+  expect(useGameStore.getState().remotePlayers[hostId]).toBeUndefined()
+
+  const guestInit = await guest.startHandshake(hostId, guestId, guestDtls)
+  const result = await host.handleHandshake(guestInit, { localId: hostId, remotePeerId: guestId, dtls: hostDtls })
+  if (!result.ok || !result.reply) throw new Error('Expected signed handshake acknowledgement')
+  await manager.handleIncomingE2EEHandshake(result.reply, hostId)
+
+  expect(useGameStore.getState().remotePlayers[hostId]).toMatchObject({ isHost: true, role: 'host' })
+  expect(manager.roomControlHostFingerprint).toBe(hostIdentity.fingerprint)
+})
+
 it('accepts host controls only after identity verification and rejects duplicate or modified packets', async () => {
   const keys = await linked()
   const manager = new (PeerManager as any)()
@@ -58,7 +89,7 @@ it('accepts host controls only after identity verification and rejects duplicate
   outgoing.session = keys.hostSession
   const connection = { peer: hostId, open: true, send: vi.fn() }
   Object.assign(manager, { peer: { id: guestId }, roomCode: 'ROOM', connections: new Map([[hostId, connection]]) })
-  manager.bindRoomControl(connection, keys.guestSession, keys.hostIdentity.fingerprint)
+  manager.bindRoomControl(connection, keys.guestSession)
 
   async function deliver(message: NetworkMessage) {
     manager.handleNetworkMessage(message, hostId)
@@ -130,7 +161,7 @@ it('requires current host signature and an authenticated room-control envelope f
     localIdentity: keys.guestIdentity })
   const sender = new RoomControlChannel()
   sender.session = keys.hostSession
-  manager.bindRoomControl(connection, keys.guestSession, keys.hostIdentity.fingerprint)
+  manager.bindRoomControl(connection, keys.guestSession)
 
   const plan = { kind: 'proposal' as const, id: 'handoff', targetPeerId: guestId,
     targetGameId: useGameStore.getState().localPlayer.gameId || guestId, hostFingerprint: keys.hostIdentity.fingerprint,

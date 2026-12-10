@@ -104,7 +104,6 @@ describe('room chat history sync on join', () => {
     useGameStore.setState({
       roomId: 'HIST',
       isHost: true,
-      isOwner: true,
       connectionHostId: HOST,
       localPlayer: { ...useGameStore.getState().localPlayer, id: HOST, name: 'Host' },
     })
@@ -178,7 +177,6 @@ describe('room chat history sync on join', () => {
     useGameStore.setState({
       roomId: 'HIST',
       isHost: false,
-      isOwner: false,
       connectionHostId: HOST,
       localPlayer: { ...useGameStore.getState().localPlayer, id: GUEST, name: 'Convidado' },
     })

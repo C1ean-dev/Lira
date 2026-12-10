@@ -85,7 +85,6 @@ export const ParticipantContextMenu: React.FC<Props> = ({ user, x, y, onClose })
 
   const localPlayer = useGameStore((s) => s.localPlayer)
   const isHost = useGameStore((s) => s.isHost)
-  const isOwner = useGameStore((s) => s.isOwner)
   const peerManager = typeof PeerManager?.getInstance === 'function' ? PeerManager.getInstance() : null
   const mapData = useMapStore((s) => s.mapData)
   const area = localPlayer.currentHouseId ? mapData.houseInteriors?.[localPlayer.currentHouseId] : mapData
@@ -93,7 +92,7 @@ export const ParticipantContextMenu: React.FC<Props> = ({ user, x, y, onClose })
   const fingerprint = peerManager?.getRoomControlFingerprint?.()
 
   const isLocalAdmin = Boolean(
-    isHost || isOwner || (fingerprint && Object.values(currentZone?.moderatorIdentities ?? {}).includes(fingerprint))
+    isHost || (fingerprint && Object.values(currentZone?.moderatorIdentities ?? {}).includes(fingerprint))
   )
 
   const isSilencedForMe = useMediaStore((s) => s.isUserSilenced(user.id, user.name))

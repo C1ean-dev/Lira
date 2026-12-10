@@ -55,7 +55,7 @@ export function SpotifyDjRequests({ zoneId }: { zoneId: string }) {
   }, [zoneId, dj?.djPeerId, dj?.startedAt, local.currentZoneId])
   if (!dj?.isDjActive || local.currentZoneId !== zoneId) return null
   const requests = dj.requests || []
-  const isOwner = isDjModeActive && dj.djPeerId === local.id
+  const isLocalDj = isDjModeActive && dj.djPeerId === local.id
   const pendingCount = requests.filter(request => request.status !== 'queued' && request.status !== 'error').length
   const full = pendingCount >= MAX_DJ_SONG_REQUESTS
   const blockedTracks = new Map(requests.flatMap(request => request.track && (request.status === 'adding' || request.status === 'uncertain')
@@ -135,7 +135,7 @@ export function SpotifyDjRequests({ zoneId }: { zoneId: string }) {
                 </p>}
                 {request.error && <p className="text-[10px] text-lira-amber break-words">{request.error}</p>}
               </div>
-              {isOwner && <div className="flex shrink-0 items-center gap-1">
+              {isLocalDj && <div className="flex shrink-0 items-center gap-1">
                 {(!request.status || request.status === 'error' || request.status === 'uncertain') && <button type="button" onClick={() => search(request.id)} disabled={busy !== null}
                   aria-label={`Buscar no Spotify: ${request.query}`} title="Buscar no Spotify"
                   className="p-2 rounded-lg text-lira-online hover:bg-lira-online/15 disabled:opacity-50 transition-colors">

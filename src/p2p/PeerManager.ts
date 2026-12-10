@@ -254,6 +254,7 @@ interface HostRecovery {
   preferredCandidate: string | null
   preferenceExpiresAt: number
   allowFailover: boolean
+  fallbackHostFingerprints: Set<string> | null
   round: number
   registrationFailures: number
   phase: 'waiting' | 'claiming' | 'restoring-client'
@@ -375,7 +376,6 @@ export class PeerManager {
   private roomKnocks = new RoomKnocks()
   private outgoingKnocks = new Map<string, ReturnType<typeof setTimeout>>()
   private roomControlHostFingerprint: string | null = null
-  private roomControlSuccessorFingerprint: string | null = null
   private localIdentity: LocalIdentity | null = null
   private get gstreamer(): GStreamerRoom {
     return this.nativeLive ??= new GStreamerRoom({
@@ -870,20 +870,11 @@ export class PeerManager {
     if (this.isHost) {
       return this.localIdentity?.fingerprint ?? null
     }
-    if (!this.roomCode) return this.expectedHostKeyFp ?? null
-    const hostPeerId = this.getRoomHostId()!
-    return this.e2eeSessions?.getSession(hostPeerId)?.remoteFingerprint ?? this.expectedHostKeyFp ?? null
+    return this.expectedHostKeyFp ?? this.roomControlHostFingerprint
   }
 
   private getRoomHostId(): string | null {
     return this.roomHostId ?? (this.roomCode ? `lira-${this.roomCode}-host` : null)
-  }
-
-  private async getRoomOwnerKeyFp(): Promise<string | undefined> {
-    const current = this.getRoomHostKeyFp()
-    if (current) return current
-    if (this.isHost) return (await this.ensureLocalIdentity().catch(() => null))?.fingerprint
-    return undefined
   }
 
   public getE2EESessionManager(): E2EESessionManager {
@@ -929,7 +920,6 @@ export class PeerManager {
     this.outgoingKnocks?.forEach(clearTimeout)
     this.outgoingKnocks = new Map()
     this.roomControlHostFingerprint = null
-    this.roomControlSuccessorFingerprint = null
     this.cancelPendingRoomDms()
     this.e2eeSessions?.clear()
     this.pairwiseRatchets?.clear()
@@ -1133,13 +1123,10 @@ export class PeerManager {
     if (!this.isHost || !room || !owner) return []
     const target = this.currentSignalingTier === 'local' ? owner.id : getDirectSignaling(owner)?.getLanPeerId()
     if (!target) return []
-    const [route, ownerKeyFp] = await Promise.all([
-      this.getSignedLanRoute(owner, room, target),
-      this.getRoomOwnerKeyFp(),
-    ])
+    const route = await this.getSignedLanRoute(owner, room, target)
     if (!route || this.peer !== owner || this.roomCode !== room || !this.isHost) return []
     const { addresses, ...proof } = route
-    return addresses.map(host => encodeLanInvite({ ...proof, room, host, ...(ownerKeyFp ? { ownerKeyFp } : {}) }))
+    return addresses.map(host => encodeLanInvite({ ...proof, room, host }))
   }
 
   private async registerLanPeer(id: string): Promise<Peer> {
@@ -1280,17 +1267,16 @@ export class PeerManager {
     if (!this.isHost || !room || !host) throw new Error('Somente o anfitrião pode gerar um convite direto.')
     this.cancelDirectInvite()
     const generation = this.manualGeneration
-    const [session, identity, ownerKeyFp] = await Promise.all([
+    const [session, identity] = await Promise.all([
       this.newManualConnection(),
       this.ensureLocalIdentity().catch(() => null),
-      this.getRoomOwnerKeyFp(),
     ])
     if (generation !== this.manualGeneration) {
       session.close(); this.manualConnections.delete(session)
       throw new Error('Convite direto cancelado.')
     }
     this.pendingManualInvite = session
-    return session.offer(room, host, identity?.fingerprint, ownerKeyFp)
+    return session.offer(room, host, identity?.fingerprint)
   }
   public async acceptDirectAnswer(answer: string): Promise<void> {
     const { session } = decodeDirectInvite(answer)
@@ -1303,7 +1289,7 @@ export class PeerManager {
   private async createSharedDirectOffer(
     room: string,
     host: string,
-    fingerprints: Promise<{ hostKeyFp?: string; ownerKeyFp?: string }>
+    hostFingerprint: Promise<string | undefined>
   ) {
     const generation = this.sharedInviteGeneration
     const invites = this.sharedManualInvites ??= new Map()
@@ -1312,8 +1298,8 @@ export class PeerManager {
     const session = await this.newManualConnection(() => { if (id) invites.delete(id) })
     try {
       if (generation !== this.sharedInviteGeneration) throw new Error('Convite direto expirado pelo anfitrião.')
-      const { hostKeyFp, ownerKeyFp } = await fingerprints
-      const offer = decodeDirectInvite(await session.offer(room, host, hostKeyFp, ownerKeyFp))
+      const hostKeyFp = await hostFingerprint
+      const offer = decodeDirectInvite(await session.offer(room, host, hostKeyFp))
       if (!this.manualConnections.has(session)) throw new Error('O espaço mudou. Copie o convite novamente.')
       id = offer.session
       invites.set(id, session)
@@ -1330,25 +1316,23 @@ export class PeerManager {
     const room = this.roomCode
     if (!owner || !room || !this.isHost) throw new Error('Somente o anfitrião pode gerar um convite completo.')
     const generation = this.sharedInviteGeneration
-    const fingerprints = Promise.all([this.ensureLocalIdentity().catch(() => null), this.getRoomOwnerKeyFp()])
-      .then(([identity, ownerKeyFp]) => ({ hostKeyFp: identity?.fingerprint, ownerKeyFp }))
-    const [ipv6, direct, keys] = await Promise.allSettled([
+    const hostFingerprint = this.ensureLocalIdentity().then(identity => identity.fingerprint).catch(() => undefined)
+    const [ipv6, direct, fingerprint] = await Promise.allSettled([
       this.prepareIpv6Invite(owner, room),
-      this.createSharedDirectOffer(room, owner.id, fingerprints),
-      fingerprints,
+      this.createSharedDirectOffer(room, owner.id, hostFingerprint),
+      hostFingerprint,
     ])
     if (this.peer !== owner || this.roomCode !== room || !this.isHost) throw new Error('O espaço mudou. Copie o convite novamente.')
-    const resolvedKeys = keys.status === 'fulfilled' ? keys.value : undefined
+    const hostKeyFp = fingerprint.status === 'fulfilled' ? fingerprint.value : undefined
     const tier = this.currentSignalingTier
-    const online = (tier === 'render' || tier === 'public') && !!resolvedKeys?.hostKeyFp
+    const online = (tier === 'render' || tier === 'public') && !!hostKeyFp
     const invite: AllInvite = {
       version: 1, room,
       ...(online ? { signaling: tier } : {}),
       ...(online && RANDOM_HOST_PEER_ID.test(owner.id) ? { hostPeerId: owner.id } : {}),
       ipv6: ipv6.status === 'fulfilled' ? ipv6.value : undefined,
       direct: generation === this.sharedInviteGeneration && direct.status === 'fulfilled' ? direct.value : undefined,
-      ...(resolvedKeys?.hostKeyFp ? { hostKeyFp: resolvedKeys.hostKeyFp } : {}),
-      ...(resolvedKeys?.ownerKeyFp ? { ownerKeyFp: resolvedKeys.ownerKeyFp } : {}),
+      ...(hostKeyFp ? { hostKeyFp } : {}),
     }
     if (!invite.signaling && !invite.ipv6 && !invite.direct) throw new Error('Não foi possível gerar um convite. Verifique sua conexão e tente novamente.')
     return encodeAllInvite(invite)
@@ -1369,16 +1353,15 @@ export class PeerManager {
       throw new Error('A identidade do anfitrião diverge entre as rotas do convite. Peça um novo convite.')
     }
     const hostKeyFp = invite.hostKeyFp ?? directHostKeyFp
-    const ownerKeyFp = invite.ownerKeyFp ?? invite.direct?.ownerKeyFp
     const routes = []
     if (invite.signaling && hostKeyFp) routes.push({ code: invite.room, tier: invite.signaling })
     if (invite.ipv6) {
       const { addresses, ...proof } = invite.ipv6
-      for (const host of addresses) routes.push({ code: encodeLanInvite({ ...proof, room: invite.room, host, ...(ownerKeyFp ? { ownerKeyFp } : {}) }), tier: 'local' as const })
+      for (const host of addresses) routes.push({ code: encodeLanInvite({ ...proof, room: invite.room, host }), tier: 'local' as const })
     }
     for (const { code, tier } of routes) {
       try {
-        await this.joinRoom(code, player, SIGNALING_TIERS.indexOf(tier), undefined, true, hostKeyFp, invite.hostPeerId, ownerKeyFp)
+        await this.joinRoom(code, player, SIGNALING_TIERS.indexOf(tier), undefined, true, hostKeyFp, invite.hostPeerId)
         return
       } catch (error) {
         const hasDirectFallback = invite.direct && invite.direct.expiresAt > Date.now()
@@ -1387,7 +1370,7 @@ export class PeerManager {
     }
     if (invite.direct && invite.direct.expiresAt > Date.now()) {
       this.expectedHostKeyFp = hostKeyFp ?? null
-      return encodeDirectInvite({ ...invite.direct, hostKeyFp, ownerKeyFp })
+      return encodeDirectInvite({ ...invite.direct, hostKeyFp })
     }
     throw new Error('Nenhuma rota do convite conectou. Peça ao anfitrião um novo convite.')
   }
@@ -1416,7 +1399,7 @@ export class PeerManager {
   public async prepareDirectJoin(text: string, player: Player): Promise<{ answer: string; connected: Promise<void> }> {
     const invite = decodeDirectInvite(text)
     if (invite.kind !== 'offer') throw new Error('Cole o convite enviado pelo anfitrião.')
-    const connected = this.joinRoom(invite.room, player, SIGNALING_TIERS.indexOf('direct'), invite.guest, false, invite.hostKeyFp, invite.host, invite.ownerKeyFp)
+    const connected = this.joinRoom(invite.room, player, SIGNALING_TIERS.indexOf('direct'), invite.guest, false, invite.hostKeyFp, invite.host)
     const owner = this.peer
     void connected.catch(() => {})
     try {
@@ -1602,7 +1585,6 @@ export class PeerManager {
           id,
           gameId: currentLocal.gameId || currentLocal.id,
           isHost: true,
-          isOwner: true,
           role: 'host',
         })
         if (recovering) useGameStore.getState().setConnectionHostId(id)
@@ -1699,7 +1681,6 @@ export class PeerManager {
     onlyTier = false,
     expectedHostKeyFp?: string,
     invitedHostId?: string,
-    expectedOwnerKeyFp?: string,
   ): Promise<void> {
     const generation = ++this.lanJoinGeneration
     let lanInvite: ReturnType<typeof decodeLanInvite> | undefined
@@ -1710,7 +1691,6 @@ export class PeerManager {
       if (expectedHostKeyFp && fingerprint !== expectedHostKeyFp) throw new Error('A identidade do anfitrião diverge do convite.')
       expectedHostKeyFp = fingerprint
       invitedHostId = lanInvite.hostPeerId
-      expectedOwnerKeyFp ??= lanInvite.ownerKeyFp
       roomCode = lanInvite.room
       tierIndex = SIGNALING_TIERS.indexOf('local')
       onlyTier = true
@@ -1837,7 +1817,7 @@ export class PeerManager {
         if (tierIndex < SIGNALING_TIERS.length - 1) {
           const nextTier = SIGNALING_TIERS[tierIndex + 1]
           console.log(`[P2P Join] Signaling tier '${currentTier}' unreachable. Trying fallback tier '${nextTier}'...`)
-          this.joinRoom(this.roomCode!, localPlayer, tierIndex + 1, undefined, false, expectedHostKeyFp, invitedHostId, expectedOwnerKeyFp)
+          this.joinRoom(this.roomCode!, localPlayer, tierIndex + 1, undefined, false, expectedHostKeyFp, invitedHostId)
             .then(resolve)
             .catch(reject)
         } else {
@@ -1864,7 +1844,7 @@ export class PeerManager {
         clearTimeout(joinTimeout)
         if (!onlyTier) markSignalingTierFailed(currentTier)
         if (!onlyTier && tierIndex < SIGNALING_TIERS.length - 1) {
-          this.joinRoom(this.roomCode!, localPlayer, tierIndex + 1, undefined, false, expectedHostKeyFp, invitedHostId, expectedOwnerKeyFp).then(resolve, reject)
+          this.joinRoom(this.roomCode!, localPlayer, tierIndex + 1, undefined, false, expectedHostKeyFp, invitedHostId).then(resolve, reject)
         } else reject(error)
         return
       }
@@ -1911,7 +1891,6 @@ export class PeerManager {
           id,
           gameId: currentLocal.gameId || currentLocal.id,
           isHost: false,
-          isOwner: false,
         })
         useGameStore.getState().setRoomSession(this.roomCode!, false)
         useChatStore.getState().resetRoomChannels()
@@ -2139,14 +2118,15 @@ export class PeerManager {
         const safeTier = tierIdx >= 0 ? tierIdx : 0
         const roomOptions = { roomName: state.roomName, roomDescription: state.roomDescription,
           isPublic: state.isRoomPublic, maxPlayers: state.maxPlayers, color: state.roomColor }
+        const hostFingerprint = this.expectedHostKeyFp ?? this.roomControlHostFingerprint ?? undefined
         const rejoining = this.isHost
           ? this.roomHostId
             ? this.createRoom(roomCode, localPlayer, roomOptions, safeTier, 1, true, this.roomHostId)
             : this.createRoom(roomCode, localPlayer, roomOptions, safeTier, 0, true)
           : this.lanEndpoint
-            ? this.joinRoom(encodeLanInvite(this.lanEndpoint), localPlayer, safeTier)
-            : this.roomHostId || this.expectedHostKeyFp
-              ? this.joinRoom(roomCode, localPlayer, safeTier, undefined, false, this.expectedHostKeyFp ?? undefined, this.roomHostId ?? undefined)
+            ? this.joinRoom(encodeLanInvite(this.lanEndpoint), localPlayer, safeTier, undefined, false, hostFingerprint)
+            : this.roomHostId || hostFingerprint
+              ? this.joinRoom(roomCode, localPlayer, safeTier, undefined, false, hostFingerprint, this.roomHostId ?? undefined)
               : this.joinRoom(roomCode, localPlayer, safeTier)
         rejoining.catch(error => {
           if (this.roomCode !== roomCode || this.isIntentionalDisconnect || useGameStore.getState().isConnected) return
@@ -2347,7 +2327,7 @@ export class PeerManager {
       this.pendingHeartbeats.delete(conn.peer)
       console.log('[P2P Data] Connected to peer:', conn.peer)
       this.connections.set(conn.peer, conn)
-      if (!this.requireFreshHostProof || !this.requiresHostVerification(conn.peer)) useGameStore.getState().setConnectionStatus('connected')
+      if (!this.requiresHostVerification(conn.peer)) useGameStore.getState().setConnectionStatus('connected')
       // Early inbound data can precede PeerJS's writable/open state. Register
       // ownership now, but let the open event send the initial state once.
       if (!conn.open) return
@@ -2641,7 +2621,7 @@ export class PeerManager {
     if (useGameStore.getState().hostTransferAvailable === available) return
     useGameStore.setState({ hostTransferAvailable: available })
     if (this.peer) this.broadcast({ type: 'HOST_TRANSFER', senderId: this.peer.id, timestamp: Date.now(),
-      payload: { kind: 'availability', id: 'room-owner', available } })
+      payload: { kind: 'availability', id: 'host-transfer-availability', available } })
   }
 
   private async broadcastFailoverRoster(): Promise<void> {
@@ -2806,10 +2786,9 @@ export class PeerManager {
       this.failoverRosterVersion = 0
       this.failoverRosterHostFingerprint = null
       this.requireFreshHostProof = !!this.expectedHostKeyFp && RANDOM_HOST_PEER_ID.test(hostPeerId)
-      useGameStore.setState({ isHost: false, isOwner: false })
+      useGameStore.setState({ isHost: false })
       useGameStore.getState().setLocalPlayer({
         isHost: false,
-        isOwner: false,
         role: 'member',
         permissions: { canEditMap: false, canManageRoles: false, canMuteOthers: false, canKick: false },
       })
@@ -2905,7 +2884,18 @@ export class PeerManager {
     ])].filter(id => id && id !== hostPeerId && !id.startsWith('dj-')).sort()
 
     let candidates = rawCandidates
-    let allowFailover = !this.requireFreshHostProof
+    const coordinator = !!preferredCandidate && this.hostTransfer?.coordinator
+    const hostFingerprint = coordinator ? this.localIdentity?.fingerprint : this.roomControlHostFingerprint ?? this.expectedHostKeyFp
+    const authenticateSuccessor = this.requireFreshHostProof || !!hostFingerprint
+    const knownFingerprints = new Set(this.failoverCandidates?.values())
+    if (hostFingerprint) knownFingerprints.add(hostFingerprint)
+    if (coordinator) {
+      for (const connection of this.hostTransferConnections()) {
+        const fingerprint = this.roomControlChannels.get(connection)?.session?.remoteFingerprint
+        if (fingerprint) knownFingerprints.add(fingerprint)
+      }
+    }
+    let allowFailover = !authenticateSuccessor
     let allowedFailoverFingerprints: Set<string> | null = null
     if (plan || effectivePreferred) {
       allowFailover = false
@@ -2913,9 +2903,10 @@ export class PeerManager {
         candidates.splice(candidates.indexOf(effectivePreferred), 1)
         candidates.unshift(effectivePreferred)
       }
-    } else if (this.requireFreshHostProof) {
+    } else if (authenticateSuccessor) {
       const authenticatedCandidates = rawCandidates.filter(id =>
-        id === myId ? Boolean(this.localIdentity?.fingerprint && this.failoverCandidates?.has(myId)) : Boolean(this.failoverCandidates?.has(id))
+        id === myId ? !!this.localIdentity && this.failoverCandidates?.get(id) === this.localIdentity.fingerprint
+          : Boolean(this.failoverCandidates?.has(id))
       )
       if (!authenticatedCandidates.length) {
         useGameStore.getState().setConnectionHostId(null)
@@ -2925,10 +2916,7 @@ export class PeerManager {
       }
       candidates = authenticatedCandidates
       allowFailover = true
-      allowedFailoverFingerprints = new Set<string>()
-      if (this.expectedHostKeyFp) allowedFailoverFingerprints.add(this.expectedHostKeyFp)
-      if (this.localIdentity?.fingerprint) allowedFailoverFingerprints.add(this.localIdentity.fingerprint)
-      for (const fp of this.failoverCandidates?.values() ?? []) allowedFailoverFingerprints.add(fp)
+      allowedFailoverFingerprints = knownFingerprints
     }
 
     if (plan) {
@@ -2949,9 +2937,6 @@ export class PeerManager {
     if (this.signalingReconnectTimer) clearTimeout(this.signalingReconnectTimer)
     this.signalingReconnectTimer = null
 
-    this.roomControlSuccessorFingerprint = plan?.targetFingerprint ??
-      this.failoverCandidates?.get(candidates[0]) ??
-      this.e2eeSessions?.getSession(candidates[0])?.remoteFingerprint ?? null
     this.roomKnocks = new RoomKnocks()
     useGameStore.setState({ pendingKnocks: [], myKnockStatus: {} })
     const recovery: HostRecovery = {
@@ -2961,6 +2946,7 @@ export class PeerManager {
       preferredCandidate: preferredCandidate || null,
       preferenceExpiresAt: preferredCandidate ? Date.now() + HOST_TRANSFER_CONFIRM_TIMEOUT_MS : 0,
       allowFailover,
+      fallbackHostFingerprints: effectivePreferred && authenticateSuccessor ? knownFingerprints : null,
       registrationFailures: 0, phase: 'waiting', startedAt: Date.now(),
     }
     this.hostRecovery = recovery
@@ -3081,7 +3067,10 @@ export class PeerManager {
 
   private promoteToHost(recovery: HostRecovery) {
     if (!this.isCurrentHostRecovery(recovery)) return
-    if (this.requireFreshHostProof && !recovery.allowFailover && recovery.preferredCandidate !== recovery.clientPeerId) {
+    const canRestoreHost = Date.now() >= recovery.preferenceExpiresAt && !!this.localIdentity &&
+      recovery.fallbackHostFingerprints?.has(this.localIdentity.fingerprint)
+    if ((this.requireFreshHostProof || recovery.fallbackHostFingerprints) && !recovery.allowFailover &&
+      recovery.preferredCandidate !== recovery.clientPeerId && !canRestoreHost) {
       recovery.reconnectDeadline = Date.now() + HOST_RECONNECT_ROUND_MS
       this.scheduleHostReconnect(recovery)
       return
@@ -3116,13 +3105,12 @@ export class PeerManager {
       this.failoverRosterHostFingerprint = null
       this.failoverRosterBroadcastSeq = 0
       useGameStore.getState().setSignalingTier(this.currentSignalingTier)
-      useGameStore.setState({ isHost: true, isOwner: true })
+      useGameStore.setState({ isHost: true })
       const currentLocal = useGameStore.getState().localPlayer
       useGameStore.getState().setLocalPlayer({
         id,
         gameId: currentLocal.gameId || currentLocal.id,
         isHost: true,
-        isOwner: true,
         role: 'host',
       })
       useGameStore.getState().setConnectionHostId(id)
@@ -3209,6 +3197,10 @@ export class PeerManager {
       if (!this.isCurrentHostRecovery(recovery)) return
       const preferenceRemaining = recovery.preferredCandidate ? recovery.preferenceExpiresAt - Date.now() : 0
       const waitingForPreferred = preferenceRemaining > 0
+      // The signed target keeps priority until the handoff deadline expires.
+      if (!waitingForPreferred && recovery.fallbackHostFingerprints?.size) {
+        this.allowedFailoverHostFingerprints = recovery.fallbackHostFingerprints
+      }
       if (Date.now() >= recovery.reconnectDeadline && !waitingForPreferred) {
         recovery.round++
         // Every survivor eventually gets a chance, even if the first candidate
@@ -3244,7 +3236,7 @@ export class PeerManager {
     let connection: DataConnection | undefined
     try {
       connection = this.peer.connect(recovery.hostPeerId, {
-        metadata: { ...(this.expectedHostKeyFp || this.allowedFailoverHostFingerprints?.size ? {} : { player: minimalMetadata }),
+        metadata: { ...(this.expectedHostKeyFp || this.roomControlHostFingerprint || this.allowedFailoverHostFingerprints?.size ? {} : { player: minimalMetadata }),
           assetAtlasChunks: 'binary-v1', individualLibrary: 2 },
         reliable: true,
       })
@@ -3294,8 +3286,9 @@ export class PeerManager {
       useGameStore.getState().setConnectionStatus('connected')
       this.startHeartbeat()
     }
-    if (this.requireFreshHostProof) this.afterHostVerification.set(conn, finishRecovery)
-    else conn.on('open', finishRecovery)
+    if (this.requireFreshHostProof || this.expectedHostKeyFp || this.roomControlHostFingerprint) {
+      this.afterHostVerification.set(conn, finishRecovery)
+    } else conn.on('open', finishRecovery)
     this.setupDataConnection(conn)
   }
 
@@ -3325,7 +3318,10 @@ export class PeerManager {
       }
       this.peerLastSeen.set(peerId, Date.now())
       const host = useGameStore.getState().connectionHostId ?? this.getRoomHostId()
-      if (this.requiresHostVerification(peerId)) {
+      const needsHostAuthority = isRoomControl(msg.type) || msg.type === 'PLAYER_JOIN' || msg.type === 'PLAYER_UPDATE' ||
+        msg.type === 'PLAYER_LEAVE' || msg.type === 'CHANNELS_SYNC'
+      if (this.requiresHostVerification(peerId) ||
+        (!this.isHost && peerId === host && needsHostAuthority && !this.isAuthenticatedRoomHost(peerId))) {
         // The roster and map are sent before the asynchronous identity handshake.
         // Queue those initial messages for this transport and replay only after verification.
         if (msg.type !== 'E2EE_HANDSHAKE') {
@@ -3495,7 +3491,7 @@ export class PeerManager {
           const session = channel?.session
           const isCurrent = () => this.peer === localPeer && this.roomCode === roomCode && this.isHost === isHost &&
             conn.open && this.connections.get(peerId) === conn && this.roomControlChannels.get(conn) === channel &&
-            (isHost || useGameStore.getState().connectionHostId === peerId)
+            (isHost || this.isAuthenticatedRoomHost(peerId))
           if (!channel || !session || !isCurrent()) {
             logKnockFailure('missing_e2ee_session', 'Canal E2EE de controle da sala ausente ou desatualizado.')
             return
@@ -3507,7 +3503,6 @@ export class PeerManager {
           if (msg.type === 'HOST_TRANSFER') await this.handleHostTransfer(msg, peerId)
           else this.applyRoomControl(msg, peerId, {
             knocks: this.roomKnocks, fingerprint: session.remoteFingerprint,
-            roomOwner: this.isVerifiedRoomOwner(peerId),
           })
         }).catch(() => {})
         return
@@ -3588,9 +3583,7 @@ export class PeerManager {
         (listenerId) => {
           if (this.isDjBotRunning()) this.redialDjToPeer(listenerId)
         },
-        (targetPeerId, m) => this.sendToTargetPeer(targetPeerId, m),
-        undefined,
-        (id) => this.isVerifiedRoomOwner(id)
+        (targetPeerId, m) => this.sendToTargetPeer(targetPeerId, m)
       )
       if (!this.isHost && peerId === host && msg.type === 'PLAYER_JOIN') {
         const joinedId = msg.senderId || msg.payload?.player?.id
@@ -3959,8 +3952,7 @@ export class PeerManager {
   private applyRoomControl(msg: NetworkMessage, peerId: string, control: VerifiedRoomControl) {
     processNetworkMessage(msg, peerId, this.isHost, (packet, exclude) => this.broadcast(packet, exclude),
       pid => this.removePeer(pid), player => this.checkZoneCallEligibility(player), this.peer?.id,
-      undefined, undefined, { ...control, requesterFingerprint: id => this.getRoomControlFingerprint(id) },
-      id => this.isVerifiedRoomOwner(id))
+      undefined, undefined, { ...control, requesterFingerprint: id => this.getRoomControlFingerprint(id) })
   }
 
   private publishRoomControl(msg: NetworkMessage) {
@@ -4821,11 +4813,11 @@ export class PeerManager {
       ? [...this.allowedFailoverHostFingerprints]
       : undefined
     const expectedFingerprint = isHostPeer && !allowedFingerprints
-      ? this.expectedHostKeyFp ?? undefined
+      ? this.expectedHostKeyFp ?? this.roomControlHostFingerprint ?? undefined
       : undefined
     const expectsHostKey = Boolean(expectedFingerprint || allowedFingerprints?.length)
-    const mustProveHost = this.requireFreshHostProof && isDirect && expectsHostKey && !!directConn
-    if (mustProveHost && (!dtls?.local || !dtls.remote || !payload.dtlsFingerprint || !payload.remoteDtlsFingerprint)) return
+    const mustProveHost = isHostPeer && !!directConn
+    const hasHostDtlsProof = !!(dtls?.local && dtls.remote && payload.dtlsFingerprint && payload.remoteDtlsFingerprint)
 
     const gameState = useGameStore.getState()
     const remotePlayer = gameState.remotePlayers[payload.from]
@@ -4879,7 +4871,7 @@ export class PeerManager {
         })
         diagLog('p2p', 'e2ee.handshake-failed', { peerId: payload.from, reason: res.reason })
         if (res.reason === 'host_key_mismatch') {
-          if (mustProveHost) directConn.close()
+          if (directConn && (this.requireFreshHostProof || this.hostRecovery)) directConn.close()
           else this.disconnect()
           return
         }
@@ -4892,6 +4884,7 @@ export class PeerManager {
         if (remote) this.checkZoneCallEligibility(remote)
         return
       }
+      if (mustProveHost && !hasHostDtlsProof) return
 
       this.integrityFailedPeers?.delete(payload.from)
       this.unprotectedCallPeers?.delete(payload.from)
@@ -4934,9 +4927,12 @@ export class PeerManager {
         }
       }
       const previousControlSession = directConn && this.roomControlChannels.get(directConn)?.session
-      if (directConn && !this.requiresHostVerification(transportPeerId)) {
-        const hostVerified = isHostPeer && expectsHostKey
-        if (hostVerified) {
+      if (directConn?.open) {
+        if (!isHostPeer || this.verifiedHostConnections.has(directConn)) {
+          this.bindRoomControl(directConn, res.session)
+        }
+        const hostAuthenticated = isHostPeer && this.isAuthenticatedRoomHost(transportPeerId)
+        if (hostAuthenticated && expectsHostKey) {
           this.expectedHostKeyFp = res.session.remoteFingerprint
           this.allowedFailoverHostFingerprints = null
           if (this.failoverRosterHostFingerprint !== res.session.remoteFingerprint) {
@@ -4944,18 +4940,13 @@ export class PeerManager {
             this.failoverRosterVersion = 0
           }
         }
-        if (directConn.open) {
-          this.bindRoomControl(directConn, res.session, hostVerified ? res.session.remoteFingerprint : undefined)
-        }
-        if (hostVerified) {
-          if (verifiedNow || !previousSession) this.sendPeerIntroduction(directConn)
+        if (hostAuthenticated) {
+          if (expectsHostKey && previousControlSession !== res.session) this.sendPeerIntroduction(directConn)
           const pending = this.pendingHostMessages.get(directConn)
           this.pendingHostMessages.delete(directConn)
           for (const message of pending ?? []) this.handleNetworkMessage(message, transportPeerId)
-          if (verifiedNow) {
-            this.afterHostVerification.get(directConn)?.()
-            this.afterHostVerification.delete(directConn)
-          }
+          this.afterHostVerification.get(directConn)?.()
+          this.afterHostVerification.delete(directConn)
         }
       }
       if (this.isHost && directConn && previousControlSession !== res.session &&
@@ -5003,22 +4994,18 @@ export class PeerManager {
     return next
   }
 
-  private bindRoomControl(conn: DataConnection, session: EstablishedE2EESession,
-    expectedFingerprint?: string) {
-    if (!session.dtlsBound || (!this.isHost && conn.peer !== useGameStore.getState().connectionHostId)) return
+  private bindRoomControl(conn: DataConnection, session: EstablishedE2EESession) {
+    if (!session.dtlsBound || this.connections.get(conn.peer) !== conn ||
+      (!this.isHost && (conn.peer !== this.getRoomHostId() || conn.peer !== useGameStore.getState().connectionHostId))) return
     const fingerprint = session.remoteFingerprint
     if (!this.isHost) {
-      const pinned = this.roomControlHostFingerprint
-      const allowedFailover = this.allowedFailoverHostFingerprints?.has(fingerprint) ||
-        [...(this.failoverCandidates?.values() ?? [])].includes(fingerprint)
-      if ((expectedFingerprint && fingerprint !== expectedFingerprint) ||
-        (pinned && fingerprint !== pinned && fingerprint !== this.roomControlSuccessorFingerprint &&
-          fingerprint !== expectedFingerprint && !allowedFailover)) {
+      if ((this.expectedHostKeyFp || this.roomControlHostFingerprint || this.allowedFailoverHostFingerprints?.size) &&
+        !this.isExpectedHostFingerprint(fingerprint)) {
         this.roomControlChannels.delete(conn)
         return
       }
+      // A code-only invitation learns the host key on its first authenticated connection.
       this.roomControlHostFingerprint = fingerprint
-      this.roomControlSuccessorFingerprint = null
     }
     const previous = this.roomControlChannels.get(conn)
     if (previous?.session === session) return
@@ -5241,19 +5228,22 @@ export class PeerManager {
     if (this.allowedFailoverHostFingerprints?.size) {
       return this.allowedFailoverHostFingerprints.has(fingerprint)
     }
-    return !!this.expectedHostKeyFp && fingerprint === this.expectedHostKeyFp
+    return fingerprint === (this.expectedHostKeyFp ?? this.roomControlHostFingerprint)
   }
 
   private requiresHostVerification(peerId: string): boolean {
-    const expectsHostKey = Boolean(this.expectedHostKeyFp || this.allowedFailoverHostFingerprints?.size)
-    if (this.isHost || !expectsHostKey || peerId !== this.getRoomHostId()) return false
-    const connection = this.connections.get(peerId)
-    return !this.isExpectedHostFingerprint(this.e2eeSessions?.getSession(peerId)?.remoteFingerprint) ||
-      (this.requireFreshHostProof && (!connection || !this.verifiedHostConnections.has(connection)))
+    const expectsHostKey = Boolean(this.expectedHostKeyFp || this.roomControlHostFingerprint || this.allowedFailoverHostFingerprints?.size)
+    return !this.isHost && expectsHostKey && peerId === this.getRoomHostId() && !this.isAuthenticatedRoomHost(peerId)
   }
 
-  private isVerifiedRoomOwner(peerId: string): boolean {
-    return !!peerId && peerId === this.getRoomHostId()
+  private isAuthenticatedRoomHost(peerId: string): boolean {
+    if (this.isHost || peerId !== this.getRoomHostId() || peerId !== useGameStore.getState().connectionHostId) return false
+    const connection = this.connections.get(peerId)
+    if (!connection?.open || (this.requireFreshHostProof && !this.verifiedHostConnections.has(connection))) return false
+    const session = this.roomControlChannels.get(connection)?.session
+    return !!session?.dtlsBound &&
+      (!(this.expectedHostKeyFp || this.roomControlHostFingerprint || this.allowedFailoverHostFingerprints?.size) ||
+        this.isExpectedHostFingerprint(session.remoteFingerprint))
   }
 
   private shouldUseProtectedMediaForCall(peerId: string): boolean {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { util } from 'peerjs'
 import { PeerManager, SIGNALING_TIERS } from '../../p2p/PeerManager'
 import { useGameStore } from '../../store/useGameStore'
-import { decodeLanInvite } from '../../p2p/directInvite'
+import { decodeLanInvite, verifyLanInvitation } from '../../p2p/directInvite'
 import { lanProof } from './lanFixture'
 
 const original = useGameStore.getState()
@@ -45,7 +45,8 @@ describe('rooms independent of signaling servers', () => {
     const fingerprint = manager.getRoomHostKeyFp()
     expect(fingerprint).toMatch(/^[a-f0-9]{64}$/)
     expect(invites).toEqual(['192.168.1.20', '10.0.0.4', '[2001:db8::20]'].map(host =>
-      expect.objectContaining({ room: 'ROOM', host, port: 9002, identityKey: expect.any(String), ownerKeyFp: fingerprint })
+      expect.objectContaining({ room: 'ROOM', host, port: 9002, identityKey: expect.any(String) })
     ))
+    expect(await Promise.all(invites.map(verifyLanInvitation))).toEqual([fingerprint, fingerprint, fingerprint])
   })
 })

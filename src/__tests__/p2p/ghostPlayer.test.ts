@@ -123,7 +123,7 @@ describe('Ghost avatar regression (frozen self-clone)', () => {
     expect(Object.keys(useGameStore.getState().remotePlayers)).toHaveLength(0)
   })
 
-  describe('when the original owner keeps the former host ID as its stable identity', () => {
+  describe('when the original host keeps the former host ID as its stable identity', () => {
     const hostId = 'lira-TEST-host'
     const successor = makePlayer({ id: hostId, gameId: 'successor-game', name: 'Successor' })
 
@@ -154,27 +154,27 @@ describe('Ghost avatar regression (frozen self-clone)', () => {
     })
   })
 
-  describe('on the elected host receiving the original owner again', () => {
+  describe('on the elected host receiving the original host again', () => {
     const hostId = 'lira-TEST-host'
-    const ownerId = 'lira-TEST-peer-returning-owner'
-    const owner = makePlayer({ id: ownerId, gameId: hostId, name: 'Owner', isOwner: true })
+    const previousHostId = 'lira-TEST-peer-returning-host'
+    const previousHost = makePlayer({ id: previousHostId, gameId: hostId, name: 'Previous host' })
 
     beforeEach(() => {
       useGameStore.setState(state => ({ localPlayer: { ...state.localPlayer, id: hostId, gameId: 'successor-game' } }))
     })
 
-    it('adds the returning player whose stable identity equals the host transport without trusting the owner claim', () => {
-      processNetworkMessage(makeJoinMsg(owner, ownerId), ownerId, true, noopBroadcast, noopRemovePeer, noopEligibility, hostId)
-      expect(useGameStore.getState().remotePlayers[ownerId]).toMatchObject({ gameId: hostId, isOwner: false })
+    it('adds the returning player whose stable identity equals the host transport as a room member', () => {
+      processNetworkMessage(makeJoinMsg(previousHost, previousHostId), previousHostId, true, noopBroadcast, noopRemovePeer, noopEligibility, hostId)
+      expect(useGameStore.getState().remotePlayers[previousHostId]).toMatchObject({ gameId: hostId })
     })
 
-    it.each(['PLAYER_MOVE', 'PLAYER_UPDATE'] as const)('applies %s for the returning owner', type => {
-      useGameStore.setState({ remotePlayers: { [ownerId]: owner } })
+    it.each(['PLAYER_MOVE', 'PLAYER_UPDATE'] as const)('applies %s for the returning host', type => {
+      useGameStore.setState({ remotePlayers: { [previousHostId]: previousHost } })
       const payload = type === 'PLAYER_MOVE' ? { x: 8, y: 9, direction: 'up', isMoving: true }
         : { player: { gameId: hostId, x: 8, y: 9 } }
-      processNetworkMessage({ type, senderId: ownerId, payload, timestamp: Date.now() }, ownerId, true,
+      processNetworkMessage({ type, senderId: previousHostId, payload, timestamp: Date.now() }, previousHostId, true,
         noopBroadcast, noopRemovePeer, noopEligibility, hostId)
-      expect(useGameStore.getState().remotePlayers[ownerId]).toMatchObject({ x: 8, y: 9 })
+      expect(useGameStore.getState().remotePlayers[previousHostId]).toMatchObject({ x: 8, y: 9 })
     })
   })
 })

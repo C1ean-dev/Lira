@@ -203,6 +203,7 @@ describe('saying that this app waits for a click before a live', () => {
 
   it('survives the updates a player sends afterwards', async () => {
     const { hostConn } = await join()
+    pm().roomControlChannels.set(hostConn, { session: { dtlsBound: true } })
     const peerId = 'lira-CODE-AAA-peer-new01'
     hostConn.emit('data', {
       type: 'PLAYER_JOIN',

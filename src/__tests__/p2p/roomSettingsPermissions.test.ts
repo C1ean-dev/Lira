@@ -17,8 +17,7 @@ describe('Room Settings Permissions & Admin/Member Deletion', () => {
         avatar: { ...DEFAULT_AVATAR },
         status: 'available',
         lastUpdated: Date.now(),
-        isOwner: true,
-        role: 'owner',
+        role: 'host',
       },
       remotePlayers: {
         'remote-peer-2': {
@@ -154,7 +153,6 @@ describe('Room Settings Permissions & Admin/Member Deletion', () => {
         avatar: { ...DEFAULT_AVATAR },
         status: 'available',
         lastUpdated: Date.now(),
-        isOwner: false,
         role: 'guest',
         currentZoneId: null,
       },

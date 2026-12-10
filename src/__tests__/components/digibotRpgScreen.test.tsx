@@ -67,7 +67,6 @@ describe('DigibotRpgScreen & personal panel integration', () => {
 
       roomId: 'ROOM-RPG-UI-TEST',
       isConnected: true,
-      isOwner: false,
       isHost: false,
       localPlayer: {
         ...useGameStore.getState().localPlayer,

@@ -41,13 +41,12 @@ const savedChannels = () => useSavedSpacesStore.getState().savedSpaces[0]?.chann
 
 let broadcastChannels: ReturnType<typeof vi.spyOn>
 
-const enter = (isOwner: boolean) =>
+const enter = (isHost: boolean) =>
   useGameStore.setState({
     roomId: 'ROOM-1',
-    isOwner,
-    isHost: isOwner,
+    isHost,
     connectionHostId: HOST,
-    localPlayer: { ...useGameStore.getState().localPlayer, id: isOwner ? HOST : CLIENT },
+    localPlayer: { ...useGameStore.getState().localPlayer, id: isHost ? HOST : CLIENT },
   })
 
 beforeEach(() => {
@@ -62,11 +61,11 @@ afterEach(() => {
 })
 
 describe('who manages the channels of a space', () => {
-  it('is its owner, while inside it', () => {
+  it('is its current host, while inside it', () => {
     expect(canManageRoomChannels()).toBe(true)
     enter(false)
     expect(canManageRoomChannels()).toBe(false)
-    useGameStore.setState({ roomId: null, isOwner: true })
+    useGameStore.setState({ roomId: null, isHost: true })
     expect(canManageRoomChannels()).toBe(false)
   })
 
@@ -75,7 +74,7 @@ describe('who manages the channels of a space', () => {
     const created = createRoomChannel('projetos')
     const renamed = renameRoomChannel('social', 'café')
     expect(created.ok).toBe(false)
-    expect(created.ok ? '' : created.error).toMatch(/dono/)
+    expect(created.ok ? '' : created.error).toMatch(/anfitrião/)
     expect(renamed.ok).toBe(false)
     expect(deleteRoomChannel('social')).toBe(false)
 
@@ -85,7 +84,7 @@ describe('who manages the channels of a space', () => {
   })
 })
 
-describe('changing the channels as the owner', () => {
+describe('changing the channels as the host', () => {
   it('tells everyone in the space and saves the list with the space', () => {
     const result = createRoomChannel('Projetos')
     expect(result.ok).toBe(true)

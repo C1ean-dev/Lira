@@ -65,7 +65,6 @@ describe('Vertical Room Connection (topNeighbor / bottomNeighbor)', () => {
         id: 'outsider-user',
         name: 'Outsider',
         role: 'member',
-        isOwner: false,
         isHost: false,
         currentZoneId: null,
       } as any,
