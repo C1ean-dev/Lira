@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { AlmAudioSource, planAudioStart } from '../../media/almAudio'
-import { AlmCaptureClock } from '../../media/almClock'
+import { AlmAudioSink, AlmAudioSource, planAudioStart } from '../../media/almAudio'
+import { AlmCaptureClock, AlmPlayoutClock } from '../../media/almClock'
+import * as almOpus from '../../media/almOpus'
 
 it('snaps neighbouring buffers to the exact end of the previous one', () => {
   // Wall-clock targets jitter by fractions of a millisecond; without the
@@ -98,5 +99,27 @@ it('cancels a pending first read when the source is stopped', async () => {
   } finally {
     source.close()
     vi.unstubAllGlobals()
+  }
+})
+
+it('frees the Opus decoder when the playback context fails to initialize', async () => {
+  const decoder = await almOpus.createAlmOpusDecoder(1)
+  const free = vi.spyOn(decoder, 'free')
+  const createDecoder = vi.spyOn(almOpus, 'createAlmOpusDecoder').mockResolvedValue(decoder)
+  const error = new Error('AudioContext unavailable')
+  vi.stubGlobal('AudioContext', class {
+    constructor() { throw error }
+  })
+  const clock = new AlmPlayoutClock()
+  try {
+    const config = { codec: 'opus', sampleRate: 44100, numberOfChannels: 1 }
+    await expect(AlmAudioSink.create(config, clock, vi.fn(), vi.fn())).rejects.toBe(error)
+    expect(createDecoder).toHaveBeenCalledWith(1)
+    expect(free).toHaveBeenCalledOnce()
+  } finally {
+    if (free.mock.calls.length === 0) decoder.free()
+    createDecoder.mockRestore()
+    vi.unstubAllGlobals()
+    clock.close()
   }
 })

@@ -1,6 +1,8 @@
 import type { ChannelCount, OpusDecoderHandle, SampleRate } from 'libopus-wasm'
 import type { AlmFrame } from '../p2p/almPackets'
 
+export type { OpusDecoderHandle, OpusEncoderHandle } from 'libopus-wasm'
+
 export const ALM_OPUS_PACKET_US = 20_000
 export const ALM_OPUS_RATE = 48_000
 const MAX_CONCEALED_PACKETS = 3
@@ -17,6 +19,12 @@ export async function createAlmOpusEncoder(sampleRate: SampleRate, channels: Cha
   return createEncoder({
     sampleRate, channels, frameSize: sampleRate / 50, bitrate: 96_000, fec: true, packetLossPercent: 10,
   })
+}
+
+export async function createAlmOpusDecoder(channels: ChannelCount) {
+  const { createDecoder } = await import('libopus-wasm')
+  // Decode at 48 kHz even when an older sender advertises 44.1 kHz.
+  return createDecoder({ sampleRate: ALM_OPUS_RATE, channels })
 }
 
 type Cursor = { sequence: number; timestamp: number; samples: number }
@@ -37,6 +45,8 @@ export class AlmOpusPlayout {
     private failed: (error: unknown) => void,
   ) {}
 
+  get sampleRate() { return this.decoder.sampleRate }
+  get channels() { return this.decoder.channels }
   get stats() { return { ...this.recovery } }
 
   push(frame: AlmFrame): void {

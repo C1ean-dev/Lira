@@ -1,9 +1,9 @@
-import type { OpusDecoderHandle, OpusEncoderHandle } from 'libopus-wasm'
 import type { AlmFrame } from '../p2p/almPackets'
 import { AlmCaptureClock, AlmPlayoutClock } from './almClock'
 import {
   ALM_AUDIO_TIMESTAMP_TOLERANCE_US, ALM_OPUS_PACKET_US, ALM_OPUS_RATE,
-  AlmOpusPlayout, createAlmOpusEncoder, isOpusSampleRate,
+  AlmOpusPlayout, createAlmOpusDecoder, createAlmOpusEncoder, isOpusSampleRate,
+  type OpusDecoderHandle, type OpusEncoderHandle,
 } from './almOpus'
 import type { AlmAudioOutput } from './almStreams'
 
@@ -171,9 +171,7 @@ export class AlmAudioSink implements AlmAudioOutput {
 
   static async create(config: AudioDecoderConfig, clock: AlmPlayoutClock, ready: () => void, failed: (error: unknown) => void): Promise<AlmAudioSink> {
     if (typeof AudioContext === 'undefined') throw new Error('Synchronized ALM audio playback unavailable')
-    const { createDecoder } = await import('libopus-wasm')
-    // Decode at 48 kHz even when an older sender advertises 44.1 kHz.
-    const decoder = await createDecoder({ sampleRate: ALM_OPUS_RATE, channels: config.numberOfChannels === 1 ? 1 : 2 })
+    const decoder = await createAlmOpusDecoder(config.numberOfChannels === 1 ? 1 : 2)
     let context: AudioContext | undefined
     try {
       context = new AudioContext({ sampleRate: decoder.sampleRate, latencyHint: 'interactive' })
@@ -198,7 +196,7 @@ export class AlmAudioSink implements AlmAudioOutput {
       const target = clock.project(timestamp)
       // Leave a small scheduling margin before the AudioContext needs samples.
       return target === null ? 0 : (this.contextTime(target) - this.context.currentTime) * 1000 - 12
-    }, (pcm, timestamp, received) => this.schedule(pcm, timestamp, received, decoder.channels), this.failed)
+    }, (pcm, timestamp, received) => this.schedule(pcm, timestamp, received), this.failed)
   }
 
   decode(frame: AlmFrame): void {
@@ -221,12 +219,12 @@ export class AlmAudioSink implements AlmAudioOutput {
     return timing.contextSec + (targetMs - timing.performanceMs) / 1000
   }
 
-  private schedule(pcm: Float32Array, timestamp: number, received: boolean, channels: number): void {
+  private schedule(pcm: Float32Array, timestamp: number, received: boolean): void {
     const timing = this.deviceTiming()
     if (received) this.clock.ensureLead(timing.latencySec * 1000 + 40)
     const target = received ? this.clock.target(timestamp) : this.clock.project(timestamp)
     if (target === null || this.pending.size >= 64) return
-    const sampleRate = ALM_OPUS_RATE
+    const { sampleRate, channels } = this.playout
     const frames = pcm.length / channels
     const plan = planAudioStart(this.contextTime(target, timing), this.scheduledEnd, this.context.currentTime, frames / sampleRate)
     if (!plan) return
