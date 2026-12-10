@@ -4,7 +4,13 @@ import type { AlmFrame } from '../p2p/almPackets'
 export const ALM_OPUS_PACKET_US = 20_000
 export const ALM_OPUS_RATE = 48_000
 const MAX_CONCEALED_PACKETS = 3
-const TIMESTAMP_TOLERANCE_US = 5_000
+export const ALM_AUDIO_TIMESTAMP_TOLERANCE_US = 5_000
+
+const OPUS_SAMPLE_RATES: readonly number[] = [8000, 12000, 16000, 24000, ALM_OPUS_RATE]
+
+export function isOpusSampleRate(rate: number): rate is SampleRate {
+  return OPUS_SAMPLE_RATES.includes(rate)
+}
 
 export async function createAlmOpusEncoder(sampleRate: SampleRate, channels: ChannelCount) {
   const { createEncoder } = await import('libopus-wasm')
@@ -64,24 +70,27 @@ export class AlmOpusPlayout {
           continue
         }
 
-        // After a short outage, let the watchdog see the stall and resume
-        // from a real packet when one arrives.
-        if (this.consecutiveLosses >= MAX_CONCEALED_PACKETS) {
-          if (this.frames.size === 0) return
-          const resume = this.frames.get(Math.min(...this.frames.keys()))!
-          this.decoder.reset()
-          this.cursor = { sequence: resume.sequence, timestamp: resume.timestamp, samples }
-          continue
-        }
+        const concealmentExhausted = this.consecutiveLosses >= MAX_CONCEALED_PACKETS
+        if (concealmentExhausted && this.frames.size === 0) return
 
         const remaining = this.timeUntilDeadline(timestamp)
         if (remaining > 0) {
           this.timer = setTimeout(() => this.drain(), Math.ceil(remaining))
           return
         }
+
+        // Stop concealing after a short outage, but keep the usual deadline
+        // for real packets that are still in flight.
+        if (concealmentExhausted) {
+          const resume = this.frames.get(Math.min(...this.frames.keys()))!
+          this.decoder.reset()
+          this.cursor = { sequence: resume.sequence, timestamp: resume.timestamp, samples }
+          continue
+        }
+
         const next = this.frames.get(sequence + 1)
         const duration = samples * 1_000_000 / this.decoder.sampleRate
-        const canTryFec = next && Math.abs(next.timestamp - timestamp - duration) <= TIMESTAMP_TOLERANCE_US
+        const canTryFec = next && Math.abs(next.timestamp - timestamp - duration) <= ALM_AUDIO_TIMESTAMP_TOLERANCE_US
         let pcm: Float32Array
         if (canTryFec) {
           // libopus uses its own PLC when this packet has no in-band redundancy.

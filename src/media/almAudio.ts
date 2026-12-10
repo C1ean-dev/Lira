@@ -1,7 +1,10 @@
-import type { ChannelCount, OpusDecoderHandle, OpusEncoderHandle, SampleRate } from 'libopus-wasm'
+import type { OpusDecoderHandle, OpusEncoderHandle } from 'libopus-wasm'
 import type { AlmFrame } from '../p2p/almPackets'
 import { AlmCaptureClock, AlmPlayoutClock } from './almClock'
-import { ALM_OPUS_PACKET_US, ALM_OPUS_RATE, AlmOpusPlayout, createAlmOpusEncoder } from './almOpus'
+import {
+  ALM_AUDIO_TIMESTAMP_TOLERANCE_US, ALM_OPUS_PACKET_US, ALM_OPUS_RATE,
+  AlmOpusPlayout, createAlmOpusEncoder, isOpusSampleRate,
+} from './almOpus'
 import type { AlmAudioOutput } from './almStreams'
 
 type AudioProcessor = { readable: ReadableStream<AudioData> }
@@ -37,19 +40,18 @@ export function planAudioStart(
   return { start, offset, end: start + durationSec - offset }
 }
 
-const OPUS_RATES: readonly number[] = [8000, 12000, 16000, 24000, 48000]
-
-export async function createAlmAudioDecoder(config: AudioDecoderConfig): Promise<OpusDecoderHandle> {
-  if (typeof AudioContext === 'undefined') throw new Error('Synchronized ALM audio playback unavailable')
-  const { createDecoder } = await import('libopus-wasm')
-  // Opus packets also decode at 48 kHz when an older sender advertises 44.1 kHz.
-  return createDecoder({ sampleRate: ALM_OPUS_RATE, channels: config.numberOfChannels as ChannelCount })
+export function parseAlmAudioConfig(config: Partial<AudioDecoderConfig>): AudioDecoderConfig | undefined {
+  const { codec, sampleRate, numberOfChannels } = config
+  if (codec !== 'opus' || sampleRate === undefined || (sampleRate !== 44100 && !isOpusSampleRate(sampleRate)) ||
+    (numberOfChannels !== 1 && numberOfChannels !== 2)) return
+  return { codec, sampleRate, numberOfChannels }
 }
 
 export class AlmAudioSource {
   private encoder?: OpusEncoderHandle
   private reader?: ReadableStreamDefaultReader<AudioData>
   private resampler?: AudioContext
+  private tracks: MediaStreamTrack[] = []
   private closed = false
   private sequence = 0
 
@@ -58,47 +60,63 @@ export class AlmAudioSource {
   async start(track: MediaStreamTrack): Promise<AudioDecoderConfig> {
     const Processor = (globalThis as AudioScope).MediaStreamTrackProcessor
     if (!Processor) throw new Error('Synchronized ALM audio capture unavailable')
-    const settings = track.getSettings()
-    const channels: ChannelCount = settings.channelCount === 1 ? 1 : 2
-    const captureRate = settings.sampleRate || ALM_OPUS_RATE
-    const sampleRate = (OPUS_RATES.includes(captureRate) ? captureRate : ALM_OPUS_RATE) as SampleRate
-    const encoder = await createAlmOpusEncoder(sampleRate, channels)
-    if (this.closed) { encoder.free(); throw new Error('ALM audio capture closed') }
-    this.encoder = encoder
+    if (this.closed) throw new Error('ALM audio capture closed')
     const capture = track.clone()
+    this.tracks.push(capture)
+    let first: AudioData | undefined
     try {
+      this.reader = new Processor({ track: capture }).readable.getReader()
+      // Tracks may omit sampleRate in getSettings() or report a different rate
+      // from what the processor delivers.
+      first = (await this.reader.read()).value
+      if (this.closed || !first) throw new Error('Live audio capture ended')
+      if (first.numberOfChannels !== 1 && first.numberOfChannels !== 2)
+        throw new Error('Unsupported ALM audio capture format')
+      const channels = first.numberOfChannels
+      const captureRate = first.sampleRate
+      const sampleRate = isOpusSampleRate(captureRate) ? captureRate : ALM_OPUS_RATE
       if (sampleRate !== captureRate) {
+        first.close()
+        first = undefined
+        await this.reader.cancel()
+        if (this.closed) throw new Error('ALM audio capture closed')
         this.resampler = new AudioContext({ sampleRate })
         const output = this.resampler.createMediaStreamDestination()
+        const resampled = output.stream.getAudioTracks()[0]
+        this.tracks.push(resampled)
         this.resampler.createMediaStreamSource(new MediaStream([capture])).connect(output)
-        const readerTrack = output.stream.getAudioTracks()[0]
-        this.reader = new Processor({ track: readerTrack }).readable.getReader()
+        this.reader = new Processor({ track: resampled }).readable.getReader()
         void this.resampler.resume().catch(error => { if (!this.closed) this.failed(error) })
-        void this.pump(encoder, [capture, readerTrack])
-      } else {
-        this.reader = new Processor({ track: capture }).readable.getReader()
-        void this.pump(encoder, [capture])
       }
-    } catch (error) { capture.stop(); this.close(); throw error }
-    return { codec: 'opus', sampleRate, numberOfChannels: channels }
+      const encoder = await createAlmOpusEncoder(sampleRate, channels)
+      if (this.closed) { encoder.free(); throw new Error('ALM audio capture closed') }
+      this.encoder = encoder
+      void this.pump(encoder, first)
+      return { codec: 'opus', sampleRate, numberOfChannels: channels }
+    } catch (error) {
+      first?.close()
+      this.close()
+      throw error
+    }
   }
 
-  private async pump(encoder: OpusEncoderHandle, tracks: MediaStreamTrack[]): Promise<void> {
+  private async pump(encoder: OpusEncoderHandle, first?: AudioData): Promise<void> {
     const { channels, frameSize, sampleRate } = encoder
     const pcm = new Float32Array(frameSize * channels)
     let timestamp: number | undefined
     let filled = 0
     try {
       while (!this.closed) {
-        const { value: audio, done } = await this.reader!.read()
-        if (done) break
+        const audio = first ?? (await this.reader!.read()).value
+        first = undefined
+        if (!audio) break
         try {
           if (this.closed) break
           if (audio.sampleRate !== sampleRate || audio.numberOfChannels > 2)
             throw new Error('Unsupported ALM audio capture format')
           const start = this.clock.stamp('audio', audio.timestamp, audio.duration)
           const bufferedDuration = filled * 1_000_000 / (sampleRate * channels)
-          if (timestamp === undefined || Math.abs(start - timestamp - bufferedDuration) > 5_000) {
+          if (timestamp === undefined || Math.abs(start - timestamp - bufferedDuration) > ALM_AUDIO_TIMESTAMP_TOLERANCE_US) {
             if (timestamp !== undefined) encoder.reset()
             timestamp = Math.max(timestamp ?? 0, start)
             filled = 0
@@ -121,23 +139,20 @@ export class AlmAudioSource {
       }
       if (!this.closed) this.failed(new Error('Live audio capture ended'))
     } catch (error) { if (!this.closed) this.failed(error) }
-    finally {
-      for (const track of tracks) track.stop()
-      this.close()
-    }
+    finally { this.close() }
   }
 
   close(): void {
     if (this.closed) return
     this.closed = true
     void this.reader?.cancel().catch(() => {})
+    for (const track of this.tracks) track.stop()
     this.encoder?.free()
     void this.resampler?.close().catch(() => {})
   }
 }
 
 export class AlmAudioSink implements AlmAudioOutput {
-  private context: AudioContext
   private playout: AlmOpusPlayout
   private gain: GainNode
   private analyser: AnalyserNode
@@ -154,8 +169,24 @@ export class AlmAudioSink implements AlmAudioOutput {
 
   get recoveryStats() { return this.playout.stats }
 
-  constructor(decoder: OpusDecoderHandle, private clock: AlmPlayoutClock, private ready: () => void, failed: (error: unknown) => void) {
-    this.context = new AudioContext({ sampleRate: decoder.sampleRate, latencyHint: 'interactive' })
+  static async create(config: AudioDecoderConfig, clock: AlmPlayoutClock, ready: () => void, failed: (error: unknown) => void): Promise<AlmAudioSink> {
+    if (typeof AudioContext === 'undefined') throw new Error('Synchronized ALM audio playback unavailable')
+    const { createDecoder } = await import('libopus-wasm')
+    // Decode at 48 kHz even when an older sender advertises 44.1 kHz.
+    const decoder = await createDecoder({ sampleRate: ALM_OPUS_RATE, channels: config.numberOfChannels === 1 ? 1 : 2 })
+    let context: AudioContext | undefined
+    try {
+      context = new AudioContext({ sampleRate: decoder.sampleRate, latencyHint: 'interactive' })
+      return new AlmAudioSink(context, decoder, clock, ready, failed)
+    } catch (error) {
+      decoder.free()
+      void context?.close().catch(() => {})
+      throw error
+    }
+  }
+
+  private constructor(private context: AudioContext, decoder: OpusDecoderHandle, private clock: AlmPlayoutClock,
+    private ready: () => void, private failed: (error: unknown) => void) {
     this.gain = this.context.createGain()
     this.gain.gain.value = 0
     this.analyser = this.context.createAnalyser()
@@ -167,33 +198,32 @@ export class AlmAudioSink implements AlmAudioOutput {
       const target = clock.project(timestamp)
       // Leave a small scheduling margin before the AudioContext needs samples.
       return target === null ? 0 : (this.contextTime(target) - this.context.currentTime) * 1000 - 12
-    }, (pcm, timestamp, received) => this.schedule(pcm, timestamp, received, decoder.channels), failed)
-    void this.context.resume().catch(error => { if (!this.closed) failed(error) })
+    }, (pcm, timestamp, received) => this.schedule(pcm, timestamp, received, decoder.channels), this.failed)
   }
 
   decode(frame: AlmFrame): void {
     if (this.closed) return
-    if (this.context.state === 'suspended') void this.context.resume().catch(() => {})
+    if (this.context.state === 'suspended') void this.context.resume().catch(error => { if (!this.closed) this.failed(error) })
     this.playout.push(frame)
   }
 
   private deviceTiming() {
     const output = this.context.getOutputTimestamp?.()
-    const deviceLatency = (this.context.baseLatency || 0) + (this.context.outputLatency || 0)
-    const time = output?.contextTime, performanceTime = output?.performanceTime
-    if (typeof time === 'number' && typeof performanceTime === 'number' && performanceTime > 0) {
-      return { time, performance: performanceTime, latency: Math.max(0, this.context.currentTime - time) }
+    const contextSec = output?.contextTime, performanceMs = output?.performanceTime
+    if (typeof contextSec === 'number' && typeof performanceMs === 'number' && performanceMs > 0) {
+      return { contextSec, performanceMs, latencySec: Math.max(0, this.context.currentTime - contextSec) }
     }
-    return { time: this.context.currentTime - deviceLatency, performance: performance.now(), latency: deviceLatency }
+    const latencySec = (this.context.baseLatency || 0) + (this.context.outputLatency || 0)
+    return { contextSec: this.context.currentTime - latencySec, performanceMs: performance.now(), latencySec }
   }
 
-  private contextTime(target: number, timing = this.deviceTiming()): number {
-    return timing.time + (target - timing.performance) / 1000
+  private contextTime(targetMs: number, timing = this.deviceTiming()): number {
+    return timing.contextSec + (targetMs - timing.performanceMs) / 1000
   }
 
   private schedule(pcm: Float32Array, timestamp: number, received: boolean, channels: number): void {
     const timing = this.deviceTiming()
-    if (received) this.clock.ensureLead(timing.latency * 1000 + 40)
+    if (received) this.clock.ensureLead(timing.latencySec * 1000 + 40)
     const target = received ? this.clock.target(timestamp) : this.clock.project(timestamp)
     if (target === null || this.pending.size >= 64) return
     const sampleRate = ALM_OPUS_RATE

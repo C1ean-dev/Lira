@@ -76,6 +76,8 @@ Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
   apresentador, mas preserva a recuperação sem reduzir a qualidade global
   do encoder compartilhado. Quadros não ficam retidos para envio posterior.
 - Pacotes Opus usam uma sequência separada, com 20 ms de áudio por pacote.
+  O apresentador configura a libopus pela taxa das amostras capturadas e
+  reamostra para 48 kHz se a taxa de entrada não for aceita pelo codec.
   O encoder usa FEC in-band, com alvo de 96 kbps e estimativa de perda de 10%.
   O espectador espera até o prazo de reprodução dentro da margem de A/V existente.
   Se o pacote seguinte já estiver disponível, o decoder tenta recuperar o anterior
@@ -170,7 +172,10 @@ a captura ou mudar suas dimensões/FPS cria uma nova sessão.
 
 O relatório diagnóstico inclui `liveDistribution`, com topologia, codec, estado
 das arestas, vazão entregue, RTT, SVC, sincronização e filas. Estatísticas RTP existentes não medem o vídeo dos
-DataChannels. Eventos `alm-*` registram decisões e retornos ao RTP.
+DataChannels. Eventos `alm-*` registram decisões e retornos ao RTP. Os contadores
+`audioRecovery` registram tentativas de FEC e quadros preenchidos diretamente
+com PLC. Uma tentativa de FEC também pode resultar em PLC quando o pacote
+seguinte não contém redundância.
 
 ## Validação
 

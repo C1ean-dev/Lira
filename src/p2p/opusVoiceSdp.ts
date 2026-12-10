@@ -28,10 +28,12 @@ export function opusVoiceSdp(sdp: string): string {
         const values = new Map<string, string>()
         if (index >= 0) {
           for (const part of section[index].slice(prefix.length).split(';')) {
-            const [key, ...value] = part.trim().split('=')
-            if (key) values.set(key.toLowerCase(), value.join('='))
+            const [name, ...value] = part.split('=')
+            const key = name.trim().toLowerCase()
+            if (key) values.set(key, value.join('=').trim())
           }
         }
+        values.delete('packetlossperc')
         for (const [key, value] of Object.entries(parameters)) {
           values.set(key, value)
         }

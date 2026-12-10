@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest'
-import { planAudioStart } from '../../media/almAudio'
+import { expect, it, vi } from 'vitest'
+import { AlmAudioSource, planAudioStart } from '../../media/almAudio'
+import { AlmCaptureClock } from '../../media/almClock'
 
 it('snaps neighbouring buffers to the exact end of the previous one', () => {
   // Wall-clock targets jitter by fractions of a millisecond; without the
@@ -24,4 +25,78 @@ it('trims a slightly late buffer and drops a mostly late one', () => {
   expect(trimmed.offset).toBeCloseTo(0.005, 10)
   expect(trimmed.end).toBeCloseTo(10.02, 10)
   expect(planAudioStart(10, null, 10.015, 0.02)).toBeNull()
+})
+
+it('resamples 44.1 kHz PCM when the capture track omits sampleRate', async () => {
+  const rawTrack = { stop: vi.fn() }
+  const resampledTrack = { stop: vi.fn() }
+  const track = { getSettings: () => ({}), clone: () => rawTrack } as unknown as MediaStreamTrack
+  const frame = (sampleRate: number) => ({
+    sampleRate, numberOfChannels: 2, numberOfFrames: sampleRate / 50, timestamp: 0, duration: 20_000,
+    close: vi.fn(), copyTo: (plane: Float32Array) => plane.fill(0.1),
+  }) as unknown as AudioData
+  const first = frame(44100)
+  const resampled = frame(48000)
+  const stopRawReader = vi.fn()
+  const graph = { connect: vi.fn(), close: vi.fn(async () => {}) }
+
+  vi.stubGlobal('MediaStream', class {})
+  vi.stubGlobal('MediaStreamTrackProcessor', class {
+    readable: ReadableStream<AudioData>
+    constructor({ track }: { track: unknown }) {
+      this.readable = new ReadableStream({
+        start: controller => controller.enqueue(track === rawTrack ? first : resampled),
+        cancel: track === rawTrack ? stopRawReader : undefined,
+      })
+    }
+  })
+  const makeContext = vi.fn(function () {
+    return {
+      createMediaStreamDestination: () => ({ stream: { getAudioTracks: () => [resampledTrack] } }),
+      createMediaStreamSource: () => ({ connect: graph.connect }),
+      resume: async () => {},
+      close: graph.close,
+    }
+  })
+  vi.stubGlobal('AudioContext', makeContext)
+  const output = vi.fn()
+  const failed = vi.fn()
+  const source = new AlmAudioSource(new AlmCaptureClock(), output, failed)
+  try {
+    await expect(source.start(track)).resolves.toEqual({ codec: 'opus', sampleRate: 48000, numberOfChannels: 2 })
+    expect(makeContext).toHaveBeenCalledWith({ sampleRate: 48000 })
+    expect(stopRawReader).toHaveBeenCalledOnce()
+    expect(first.close).toHaveBeenCalledOnce()
+    expect(resampled.close).toHaveBeenCalledOnce()
+    expect(output).toHaveBeenCalledWith(expect.objectContaining({ duration: 20_000, data: expect.any(Uint8Array) }))
+    expect(failed).not.toHaveBeenCalled()
+  } finally {
+    source.close()
+    vi.unstubAllGlobals()
+  }
+  expect(rawTrack.stop).toHaveBeenCalledOnce()
+  expect(resampledTrack.stop).toHaveBeenCalledOnce()
+  expect(graph.close).toHaveBeenCalledOnce()
+})
+
+it('cancels a pending first read when the source is stopped', async () => {
+  const stop = vi.fn()
+  const cancel = vi.fn()
+  const track = { clone: () => ({ stop }) } as unknown as MediaStreamTrack
+  vi.stubGlobal('MediaStreamTrackProcessor', class {
+    readable = new ReadableStream({ cancel })
+  })
+  const failed = vi.fn()
+  const source = new AlmAudioSource(new AlmCaptureClock(), vi.fn(), failed)
+  try {
+    const start = source.start(track)
+    source.close()
+    await expect(start).rejects.toThrow('Live audio capture ended')
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(stop).toHaveBeenCalledOnce()
+    expect(failed).not.toHaveBeenCalled()
+  } finally {
+    source.close()
+    vi.unstubAllGlobals()
+  }
 })

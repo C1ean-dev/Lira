@@ -3,8 +3,7 @@ import { AlmAssembler, AlmFrameQueue, packetizeFrame, type AlmAssembly, type Alm
 import { AlmVideoSink, AlmVideoSource, supportsAlmEncoding, supportsAlmPlayback, type AlmVideoConfig } from '../media/almVideo'
 import { AlmNativeVideoSource, isAlmH264Codec } from '../media/almNativeVideo'
 import type { GStreamerEncodedCapture } from '../media/gstreamerEncodedVideo'
-import type { OpusDecoderHandle } from 'libopus-wasm'
-import { AlmAudioSource, AlmAudioSink, createAlmAudioDecoder } from '../media/almAudio'
+import { AlmAudioSource, AlmAudioSink, parseAlmAudioConfig } from '../media/almAudio'
 import { AlmCaptureClock, AlmPlayoutClock } from '../media/almClock'
 import { markAlmStream } from '../media/almStreams'
 import { AlmCapacity } from './almCapacity'
@@ -147,6 +146,7 @@ export class AlmLive {
   private timer: ReturnType<typeof setInterval> | null = null
   private generation = 0
   private pendingSource?: LiveVideoSource
+  private pendingAudioSource?: AlmAudioSource
   private configuring = new Map<string, symbol>()
   private pendingSignals: Array<{ from: string; message: any; at: number }> = []
   private wantedHeights = new Map<string, number | null>()
@@ -204,7 +204,11 @@ export class AlmLive {
       }
       if (generation !== this.generation) { source.close(); return }
       if (!this.validConfig(config)) throw new Error('Invalid ALM video configuration')
-      const audioConfig = audio ? await audioSource!.start(audio) : undefined
+      let audioConfig: AudioDecoderConfig | undefined
+      if (audio && audioSource) {
+        this.pendingAudioSource = audioSource
+        audioConfig = await audioSource.start(audio)
+      }
       if (generation !== this.generation) { source.close(); audioSource?.close(); return }
       const session = this.makeSession(root, crypto.randomUUID(), config)
       session.source = source
@@ -228,9 +232,10 @@ export class AlmLive {
     } catch (error) {
       source?.close()
       audioSource?.close()
-      this.deps.log('source-unavailable', { error: String(error) })
+      if (generation === this.generation) this.deps.log('source-unavailable', { error: String(error) })
     } finally {
       if (this.pendingSource === source) this.pendingSource = undefined
+      if (this.pendingAudioSource === audioSource) this.pendingAudioSource = undefined
     }
   }
 
@@ -290,30 +295,33 @@ export class AlmLive {
         codedHeight: message.config.codedHeight, optimizeForLatency: true,
         temporalLayers: message.config.temporalLayers ?? 1,
       }
-      let audioDecoder: OpusDecoderHandle | undefined
+      let audioSink: AlmAudioSink | undefined
+      let installed: Session | undefined
       try {
         if (!(await VideoDecoder.isConfigSupported(config)).supported || !this.deps.watching(root) || this.configuring.get(root) !== token) return
-        let audioConfig: AudioDecoderConfig | undefined
-        if (message.audio) {
-          if (message.audio.codec !== 'opus' || ![8000, 12000, 16000, 24000, 44100, 48000].includes(message.audio.sampleRate) ||
-            ![1, 2].includes(message.audio.numberOfChannels)) return
-          audioConfig = { codec: 'opus', sampleRate: message.audio.sampleRate, numberOfChannels: message.audio.numberOfChannels }
-          audioDecoder = await createAlmAudioDecoder(audioConfig)
+        const audioConfig = message.audio ? parseAlmAudioConfig(message.audio) : undefined
+        if (message.audio && !audioConfig) return
+        const viewer = this.makeSession(root, message.epoch, config)
+        viewer.audioConfig = audioConfig
+        viewer.nativeVideo = message.nativeVideo === true
+        if (audioConfig) {
+          audioSink = await AlmAudioSink.create(audioConfig, viewer.clock, () => this.notifyPlaying(viewer),
+            error => this.fallback(viewer, error))
           if (this.configuring.get(root) !== token || !this.deps.watching(root)) return
         }
         if (session) this.dispose(session)
-        session = this.makeSession(root, message.epoch, config)
-        session.audioConfig = audioConfig
-        session.nativeVideo = message.nativeVideo === true
-        this.sessions.set(root, session)
-        this.prepareSink(session, audioDecoder)
-        this.send(root, session, { kind: 'ready' })
+        this.sessions.set(root, viewer)
+        installed = viewer
+        viewer.audioSink = audioSink
+        audioSink = undefined
+        this.prepareSink(viewer)
+        this.send(root, viewer, { kind: 'ready' })
         this.arm()
       } catch (error) {
         this.deps.log('decoder-unavailable', { error: String(error) })
-        if (session && session.epoch === message.epoch) this.dispose(session)
+        if (installed) this.dispose(installed)
       } finally {
-        if (!session?.audioSink || session.epoch !== message.epoch) audioDecoder?.free()
+        audioSink?.close()
         if (this.configuring.get(root) === token) this.configuring.delete(root)
       }
       return
@@ -429,27 +437,25 @@ export class AlmLive {
     return height !== null && height <= 360 ? 0 : (config.temporalLayers ?? 1) - 1
   }
 
-  private prepareSink(session: Session, audioDecoder?: OpusDecoderHandle): void {
+  private notifyPlaying(session: Session): void {
+    if (this.sessions.get(session.root) !== session) return
+    const timestamp = session.videoTimestamp
+    if (timestamp === undefined || (session.audioSink && !session.audioSink.played)) return
+    this.deps.stream(session.root, session.sink!.stream)
+    if (session.confirmedInput !== session.input && timestamp >= (session.inputTimestamp ?? Infinity)) {
+      session.confirmedInput = session.input
+      this.send(session.root, session, { kind: 'playing', edge: session.input })
+      if (session.nativeVideo && session.videoWatchdog === undefined) this.watchNativeVideo(session)
+    }
+  }
+
+  private prepareSink(session: Session): void {
     session.sink?.close()
-    const notify = () => {
-      if (this.sessions.get(session.root) !== session) return
-      const timestamp = session.videoTimestamp
-      if (timestamp === undefined || (session.audioSink && !session.audioSink.played)) return
-      this.deps.stream(session.root, session.sink!.stream)
-      if (session.confirmedInput !== session.input && timestamp >= (session.inputTimestamp ?? Infinity)) {
-        session.confirmedInput = session.input
-        this.send(session.root, session, { kind: 'playing', edge: session.input })
-        if (session.nativeVideo && session.videoWatchdog === undefined) this.watchNativeVideo(session)
-      }
-    }
-    if (audioDecoder) {
-      session.audioSink = new AlmAudioSink(audioDecoder, session.clock, notify, error => this.fallback(session, error))
-    }
     session.sink = new AlmVideoSink(session.config, timestamp => {
       session.videoTimestamp = timestamp
       session.lastRenderedAt = Date.now()
       session.renderedFrames++
-      notify()
+      this.notifyPlaying(session)
     },
       error => this.fallback(session, error), session.clock)
     // Keep the raw canvas video out of the browser's separate live-audio buffer.
@@ -985,6 +991,8 @@ export class AlmLive {
     this.generation++
     this.pendingSource?.close()
     this.pendingSource = undefined
+    this.pendingAudioSource?.close()
+    this.pendingAudioSource = undefined
     for (const session of this.sessions.values()) {
       if (!session.tree) continue
       for (const viewer of session.viewers.keys()) this.send(viewer, session, { kind: 'stop' })
