@@ -413,4 +413,139 @@ describe('ALM live delivery over native channel handlers', () => {
     internal.updateBitrate(8_000_000)
     expect(start).toHaveBeenCalledWith({ ...session.capture, fps: settings.frameRate })
   })
+
+  it('applies progressive backoff after viewer fallbacks and resets on a new epoch or explicit unwatch', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('VideoDecoder', class { static async isConfigSupported() { return { supported: true } } })
+    vi.stubGlobal('HTMLCanvasElement', class { captureStream() {} })
+    vi.stubGlobal('document', {})
+    const { live, internal, session, deps, incoming } = await harness()
+    const triggerFallback = (epoch: string) => {
+      const s = internal.makeSession('presenter', epoch, { codec: 'vp8', codedWidth: 640, codedHeight: 480, temporalLayers: 1 })
+      internal.sessions.set('presenter', s)
+      s.links.set(incoming.link.edge.id, incoming.link)
+      internal.fallback(s, new Error('Native ALM video stalled'))
+    }
+    try {
+      // 1st fallback: 30 s cooldown + enriched diagnostics.
+      internal.fallback(session, new Error('Native ALM video stalled'))
+      expect(deps.log).toHaveBeenLastCalledWith('fallback', expect.objectContaining({
+        root: 'presenter',
+        error: 'Error: Native ALM video stalled',
+        videoFramesReceived: 0,
+        renderedFrames: 0,
+        hasInput: false,
+        confirmed: false,
+        channelState: 'open',
+        e2eeMissingKeys: 0,
+        fallbackCount: 1,
+        cooldownMs: 30_000,
+      }))
+      vi.mocked(deps.send).mockClear()
+
+      // 10 s renewals during cooldown must not re-join ALM.
+      vi.advanceTimersByTime(10_000)
+      live.watch('presenter', true, 1080)
+      expect(deps.send).not.toHaveBeenCalled()
+
+      // After 30 s cooldown expires, renewal can try ALM again.
+      vi.advanceTimersByTime(20_000)
+      live.watch('presenter', true, 1080)
+      expect(deps.send).toHaveBeenCalledWith('presenter', expect.objectContaining({ kind: 'join' }))
+
+      // 2nd fallback in same epoch: 120 s cooldown.
+      triggerFallback('epoch')
+      expect(deps.log).toHaveBeenLastCalledWith('fallback', expect.objectContaining({ fallbackCount: 2, cooldownMs: 120_000 }))
+      vi.mocked(deps.send).mockClear()
+      vi.advanceTimersByTime(60_000)
+      live.watch('presenter', true, 1080)
+      expect(deps.send).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(60_000)
+      live.watch('presenter', true, 1080)
+      expect(deps.send).toHaveBeenCalledWith('presenter', expect.objectContaining({ kind: 'join' }))
+
+      // 3rd fallback in same epoch: stays on direct route for the rest of the epoch.
+      triggerFallback('epoch')
+      expect(deps.log).toHaveBeenLastCalledWith('fallback', expect.objectContaining({ fallbackCount: 3, cooldownMs: null }))
+      vi.mocked(deps.send).mockClear()
+      vi.advanceTimersByTime(600_000)
+      live.watch('presenter', true, 1080)
+      expect(deps.send).not.toHaveBeenCalled()
+
+      // New live epoch announced via 'available' clears backoff and re-joins immediately.
+      await live.receive('presenter', { v: ALM_CONTROL_VERSION, root: 'presenter', epoch: 'epoch-2', kind: 'available' })
+      expect(deps.send).toHaveBeenCalledWith('presenter', expect.objectContaining({ kind: 'join' }))
+
+      // Explicit unwatch clears backoff too.
+      triggerFallback('epoch-2')
+      vi.mocked(deps.send).mockClear()
+      live.watch('presenter', false)
+      live.watch('presenter', true, 1080)
+      expect(deps.send).toHaveBeenCalledWith('presenter', expect.objectContaining({ kind: 'join' }))
+    } finally { live.close() }
+  })
+
+  it('clears fallback backoff after 30 seconds of confirmed stable playback', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('VideoDecoder', class { static async isConfigSupported() { return { supported: true } } })
+    vi.stubGlobal('HTMLCanvasElement', class { captureStream() {} })
+    vi.stubGlobal('document', {})
+    const { live, internal, session, deps } = await harness()
+    try {
+      internal.fallback(session, new Error('Native ALM video stalled'))
+      vi.advanceTimersByTime(30_000)
+      const recovered = internal.makeSession('presenter', 'epoch', { codec: 'vp8', codedWidth: 640, codedHeight: 480, temporalLayers: 1 })
+      internal.sessions.set('presenter', recovered)
+      recovered.confirmedInput = 'input'
+      recovered.confirmedAt = Date.now()
+      recovered.lastRenderedAt = Date.now()
+      vi.advanceTimersByTime(30_000)
+      recovered.lastRenderedAt = Date.now()
+      internal.tick()
+      // Backoff was cleared, so a future fallback starts back at count 1 (30 s) instead of 2 (120 s).
+      internal.fallback(recovered, new Error('Native ALM video stalled'))
+      expect(deps.log).toHaveBeenLastCalledWith('fallback', expect.objectContaining({ fallbackCount: 1, cooldownMs: 30_000 }))
+    } finally { live.close() }
+  })
+
+  it('does not poison startup throughput with pre-open or zero-traffic receipts', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const { live, internal, session, incoming, deps } = await harness()
+    const source = await presenter()
+    try {
+      // Unopened incoming channel must not send receipts on tick.
+      incoming.channel.readyState = 'connecting'
+      incoming.link.lastReceiptSentAt = 0
+      vi.mocked(deps.send).mockClear()
+      vi.advanceTimersByTime(2000)
+      internal.tick()
+      expect(deps.send).not.toHaveBeenCalledWith('presenter', expect.objectContaining({ kind: 'receipt' }))
+
+      // Newly opened channel waits at least 1 s before sending its first receipt.
+      incoming.channel.readyState = 'open'
+      incoming.channel.onopen!()
+      vi.advanceTimersByTime(500)
+      internal.tick()
+      expect(deps.send).not.toHaveBeenCalledWith('presenter', expect.objectContaining({ kind: 'receipt' }))
+      vi.advanceTimersByTime(600)
+      internal.tick()
+      expect(deps.send).toHaveBeenCalledWith('presenter', expect.objectContaining({ kind: 'receipt', edge: 'input' }))
+
+      // Parent ignores zero-byte receipts before sending any video frames so startup budget stays intact.
+      expect(source.child.link.deliveredBps).toBeNull()
+      await source.live.receive('viewer', {
+        v: ALM_CONTROL_VERSION, root: source.session.root, epoch: source.session.epoch,
+        kind: 'receipt', edge: 'child', bytes: 0, interval: 2000,
+      })
+      expect(source.child.link.deliveredBps).toBeNull()
+
+      // Once traffic flows, receipts update deliveredBps normally.
+      source.child.link.videoFramesSent = 1
+      await source.live.receive('viewer', {
+        v: ALM_CONTROL_VERSION, root: source.session.root, epoch: source.session.epoch,
+        kind: 'receipt', edge: 'child', bytes: 1_000_000, interval: 2000,
+      })
+      expect(source.child.link.deliveredBps).toBe(4_000_000)
+    } finally { live.close(); source.live.close() }
+  })
 })
