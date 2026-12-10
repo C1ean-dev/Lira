@@ -34,7 +34,7 @@ Object.assign(window, { Worker: RecognitionWorker, transcriptionTesting: {
   workers, meetings: useMeetingStore, setGridOpen: useMediaStore.getState().setGridCallOpen,
 } })
 const game = useGameStore.getState(), map = useMapStore.getState().mapData
-useGameStore.setState({ roomId: 'transcription-browser-test', isConnected: true, isOwner: false, remotePlayers: {},
+useGameStore.setState({ roomId: 'transcription-browser-test', isConnected: true, remotePlayers: {},
   localPlayer: { ...game.localPlayer, id: 'local', name: 'Ana', currentZoneId: 'review-zone' },
 })
 useMapStore.setState({ mapData: { ...map, zones: [{ id: 'review-zone', name: 'Reunião de produto', color: '#6366f1', x: 0, y: 0, width: 5, height: 5 }] } })

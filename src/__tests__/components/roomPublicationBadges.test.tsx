@@ -26,7 +26,7 @@ describe('room publication in the navigation rail', () => {
   })
 
   beforeEach(() => {
-    useGameStore.setState({ roomId: 'TEST', isRoomPublic: true, isOwner: true, signalingTier: 'render' })
+    useGameStore.setState({ roomId: 'TEST', isRoomPublic: true, isHost: true, signalingTier: 'render' })
     publication.servers = []
   })
 

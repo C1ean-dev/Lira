@@ -16,7 +16,7 @@ function buildLockedZoneMap(): MapData {
     height: 8,
     hasWalls: true,
     isLocked: true,
-    admins: ['RoomOwner'],
+    admins: ['RoomHost'],
     members: [],
   }
 
@@ -92,10 +92,10 @@ describe('Locked Room Mouse Pathfinding to Door', () => {
       localPlayer: {
         ...useGameStore.getState().localPlayer,
         id: 'local-guest',
-        name: 'RoomOwner',
+        name: 'RoomHost',
       },
     })
-    useMapStore.getState().authorizePeerInZone('locked-room-1', 'local-guest', 'RoomOwner')
+    useMapStore.getState().authorizePeerInZone('locked-room-1', 'local-guest', 'RoomHost')
 
     const path = findPath(15, 15, 15, 8, map)
 

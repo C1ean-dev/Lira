@@ -5,16 +5,16 @@ import { useMapStore } from '../store/useMapStore'
 import { PeerManager } from '../p2p/PeerManager'
 import { RoomKnockRequest } from '../types/game'
 import { sendNotification } from '../services/notificationService'
+import { canModerateZone } from '../utils/roomPermissions'
 import { PlayerAvatar } from './common/PlayerAvatar'
 
 export const DoorKnockNotification: React.FC = () => {
   const pendingKnocks = useGameStore((s) => s.pendingKnocks)
   const currentZoneId = useGameStore((s) => s.localPlayer.currentZoneId)
   const isHost = useGameStore((s) => s.isHost)
-  const isOwner = useGameStore((s) => s.isOwner)
   const zone = useMapStore((s) => s.mapData.zones.find((item) => item.id === currentZoneId))
   const fingerprint = PeerManager.getInstance().getRoomControlFingerprint()
-  const canAnswer = isHost || isOwner || !!fingerprint && Object.values(zone?.moderatorIdentities ?? {}).includes(fingerprint)
+  const canAnswer = canModerateZone(isHost, zone, fingerprint)
 
   const lastSeenKnockId = useRef<string | null>(null)
 

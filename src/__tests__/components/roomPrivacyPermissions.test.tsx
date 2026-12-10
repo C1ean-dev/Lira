@@ -42,7 +42,7 @@ describe('room privacy permissions', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     vi.spyOn(PublicRoomsService, 'getInstance').mockReturnValue({ startHosting: vi.fn(), stopHosting: vi.fn() } as any)
-    useGameStore.setState({ roomId: 'PRIVACY-TEST', isRoomPublic: false, isOwner: false, isHost: true })
+    useGameStore.setState({ roomId: 'PRIVACY-TEST', isRoomPublic: false, isHost: true })
   })
 
   it('lets the current host who did not create the room change privacy from the room popover', () => {
@@ -59,8 +59,8 @@ describe('room privacy permissions', () => {
     }
   })
 
-  it.each([false, true])('does not offer changes to a non-host, including a former owner=%s', isOwner => {
-    useGameStore.setState({ isHost: false, isOwner })
+  it('does not offer changes to a guest', () => {
+    useGameStore.setState({ isHost: false })
     const buttons = privacyButtons()
     expect(buttons).toHaveLength(1)
     expect(buttons[0].props.disabled).toBe(true)

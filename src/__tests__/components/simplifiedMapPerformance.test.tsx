@@ -47,7 +47,7 @@ beforeEach(() => {
   subscriptions = []
   captured.elements = []
   useGameStore.setState({
-    localPlayer: { ...originalGame.localPlayer, name: 'Alice', currentZoneId: null, x: 2, y: 2, isOwner: false, role: 'member' },
+    localPlayer: { ...originalGame.localPlayer, name: 'Alice', currentZoneId: null, x: 2, y: 2, role: 'member' },
     remotePlayers: { peer: { ...originalGame.localPlayer, id: 'peer', name: 'Bob', currentZoneId: null } },
   })
   useMapStore.setState({ mapData: { ...originalMap.mapData, width: 40, height: 30, zones: [room], furniture: [], walls: [] } })

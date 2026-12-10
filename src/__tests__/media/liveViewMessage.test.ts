@@ -203,6 +203,7 @@ describe('saying that this app waits for a click before a live', () => {
 
   it('survives the updates a player sends afterwards', async () => {
     const { hostConn } = await join()
+    pm().roomControlChannels.set(hostConn, { session: { dtlsBound: true } })
     const peerId = 'lira-CODE-AAA-peer-new01'
     hostConn.emit('data', {
       type: 'PLAYER_JOIN',
@@ -246,6 +247,7 @@ describe('the message of a viewer to who is live', () => {
     beforeEach(async () => {
       apply = vi.spyOn(MediaCallHandler, 'applyViewerRequest').mockImplementation(() => {})
       ;({ hostConn, myId } = await join())
+      pm().roomControlChannels.set(hostConn, { session: { dtlsBound: true } })
     })
 
     it('is applied to the call with who sent it, when it is for this peer', () => {

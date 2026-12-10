@@ -73,6 +73,7 @@ import { getChatUserFriendState } from '../utils/chatUserActions'
 import { buildChatPeople, findActiveChatPerson, openChatPerson, ChatPerson } from '../utils/chatPeople'
 import { ChatPersonAction, getChatPersonMenu } from '../utils/chatPersonMenu'
 import { ChannelAction, getChannelMenu } from '../utils/roomChannels'
+import { canManageRoom } from '../utils/roomPermissions'
 import { getRoomInviteState, readRoomInvite } from '../utils/roomInvite'
 import { goToPlayer } from '../utils/goToPlayer'
 import { createRoomChannel, deleteRoomChannel, renameRoomChannel } from '../services/roomChannelsService'
@@ -245,8 +246,7 @@ const ChatDrawerInner: React.FC = () => {
   const friends = useGameStore((s) => s.friends)
   const friendProfiles = useGameStore((s) => s.friendProfiles)
   const roomId = useGameStore((s) => s.roomId)
-  const isHost = useGameStore((s) => s.isHost)
-  const isOwner = useGameStore((s) => s.isOwner)
+  const canManageChannels = useGameStore(canManageRoom)
   const removeFriend = useGameStore((s) => s.removeFriend)
   const isGridCallOpen = useMediaStore((s) => s.isGridCallOpen)
   const securityPeers = useSecurityStore((s) => s.peers)
@@ -470,7 +470,6 @@ const ChatDrawerInner: React.FC = () => {
   })
   const activeDmPerson = findActiveChatPerson(people, activeChannel)
 
-  const canManageChannels = !!roomId && (isHost || isOwner)
 
   const isRequestPending = (person: ChatPerson) =>
     [person.contactId, person.playerId, person.name].some(

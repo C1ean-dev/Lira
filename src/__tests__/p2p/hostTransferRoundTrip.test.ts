@@ -104,9 +104,12 @@ vi.mock('peerjs', () => {
           const mgr = this.actor.manager
           if (!mgr.isHost && outbound.peer === mgr.getRoomHostId() && !mgr.requiresHostVerification(outbound.peer)) {
             const session = mgr.e2eeSessions.getSession(outbound.peer)
-            if (session?.remoteFingerprint && (mgr.expectedHostKeyFp || mgr.allowedFailoverHostFingerprints?.size)) {
-              mgr.expectedHostKeyFp = session.remoteFingerprint
-              mgr.allowedFailoverHostFingerprints = null
+            if (session?.remoteFingerprint) {
+              if (mgr.hasExpectedHostIdentity()) {
+                mgr.expectedHostFingerprint = session.remoteFingerprint
+                mgr.allowedFailoverHostFingerprints = null
+              }
+              mgr.authenticatedHostFingerprint = session.remoteFingerprint
             }
             mgr.afterHostVerification.get(outbound)?.()
             mgr.afterHostVerification.delete(outbound)
@@ -125,6 +128,9 @@ vi.mock('../../services/publicRoomsService', () => ({
 import Peer from 'peerjs'
 import { PeerManager } from '../../p2p/PeerManager'
 import { useGameStore } from '../../store/useGameStore'
+import { useMapStore } from '../../store/useMapStore'
+import { useChatStore } from '../../store/useChatStore'
+import type { NetworkMessage } from '../../types/p2p'
 import { createEphemeralIdentityForTests, type LocalIdentity } from '../../crypto/identityStore'
 import { RoomControlChannel } from '../../p2p/roomControl'
 
@@ -135,9 +141,11 @@ type Actor = { state: ReturnType<typeof useGameStore.getState>; manager: any }
 const actors: Actor[] = []
 const context = new AsyncLocalStorage<Actor>()
 const initialState = useGameStore.getState()
+const initialMap = useMapStore.getState()
+const initialChat = useChatStore.getState()
 const getState = useGameStore.getState
 const setState = useGameStore.setState
-let ownerIdentity: LocalIdentity
+let originalHostIdentity: LocalIdentity
 let selectedIdentity: LocalIdentity
 let guestIdentity: LocalIdentity
 
@@ -154,7 +162,7 @@ function bindTestSession(recipient: Actor, connection: { peer: string }, sender:
 }
 
 beforeAll(async () => {
-  [ownerIdentity, selectedIdentity, guestIdentity] = await Promise.all([
+  [originalHostIdentity, selectedIdentity, guestIdentity] = await Promise.all([
     createEphemeralIdentityForTests(), createEphemeralIdentityForTests(), createEphemeralIdentityForTests(),
   ])
 })
@@ -208,14 +216,16 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
   useGameStore.setState(initialState, true)
+  useMapStore.setState(initialMap, true)
+  useChatStore.setState(initialChat, true)
 })
 
 function renderer(id: string, isHost: boolean, options: { hostId?: string; requireFreshHostProof?: boolean } = {}) {
   const hostId = options.hostId ?? HOST
-  const actor = { state: { ...initialState, remotePlayers: {}, isOwner: isHost, isHost, isConnected: true,
+  const actor = { state: { ...initialState, remotePlayers: {}, isHost, isConnected: true,
     connectionStatus: 'connected' as const, connectionHostId: hostId, roomId: 'TEST', isRoomPublic: false,
     localPlayer: { ...initialState.localPlayer, id, gameId: `game-${id}`, name: isHost ? 'Host' : id === GUEST ? 'Guest' : 'Selected',
-      isOwner: isHost, isHost, role: isHost ? 'host' as const : 'member' as const } }, manager: null as any }
+      isHost, role: isHost ? 'host' as const : 'member' as const } }, manager: null as any }
   actors.push(actor)
   wire.run(actor, () => {
     const sessions = new Map()
@@ -229,12 +239,13 @@ function renderer(id: string, isHost: boolean, options: { hostId?: string; requi
       liveVoiceReadyTimers: new Map(), liveVoiceRetryCounts: new Map(), pendingZoneCalls: new Map(),
       zoneCallTimer: null, heartbeatInterval: null, staleCheckInterval: null, hostRecovery: null,
       hostTransfer: null, preparedHostTransfer: null, signalingReconnectTimer: null, signalingReconnectAttempts: 0,
-      expectedHostKeyFp: isHost ? null : ownerIdentity.fingerprint,
+      expectedHostFingerprint: isHost ? null : originalHostIdentity.fingerprint,
+      authenticatedHostFingerprint: null,
       requireFreshHostProof: !isHost && Boolean(options.requireFreshHostProof),
       acceptedHostTransfers: new Map(), e2eeInboundQueues: new Map(),
       failoverCandidates: new Map(), failoverRosterVersion: 0, failoverRosterBroadcastSeq: 0,
       allowedFailoverHostFingerprints: null,
-      localIdentity: isHost ? ownerIdentity : id === GUEST ? guestIdentity : selectedIdentity,
+      localIdentity: isHost ? originalHostIdentity : id === GUEST ? guestIdentity : selectedIdentity,
       testSessions: sessions, e2eeSessions: { getSession: sessions.get.bind(sessions), removePeer: sessions.delete.bind(sessions), clear: sessions.clear.bind(sessions) },
       currentSignalingTier: 'render', djPeer: null, djMediaCalls: new Map(),
       individualLibrarySessions: new WeakMap(), individualLibraryPeers: new WeakSet(),
@@ -250,62 +261,87 @@ function renderer(id: string, isHost: boolean, options: { hostId?: string; requi
 }
 
 async function connectedRenderers() {
-  const owner = renderer(HOST, true)
+  const originalHost = renderer(HOST, true)
   const selected = renderer(CLIENT, false)
   await vi.advanceTimersByTimeAsync(10)
   wire.run(selected, () => selected.manager.setupDataConnection(selected.manager.peer.connect(HOST)))
   await vi.advanceTimersByTimeAsync(30)
-  await vi.waitFor(() => expect(owner.state.hostTransferAvailable).toBe(true))
-  expect(owner.state.remotePlayers[CLIENT]?.gameId).toBe(`game-${CLIENT}`)
+  await vi.waitFor(() => expect(originalHost.state.hostTransferAvailable).toBe(true))
+  expect(originalHost.state.remotePlayers[CLIENT]?.gameId).toBe(`game-${CLIENT}`)
   expect(selected.state.remotePlayers[HOST]?.gameId).toBe(`game-${HOST}`)
-  return { owner, selected }
+  return { originalHost, selected }
 }
 
-it('allows host transfer for guests joined from Hub/DM without ownerKeyFp and supports chained handoff back', async () => {
+it('allows host transfer for guests joined from Hub/DM and supports chained handoff back', async () => {
   wire.releaseDelay = 0
-  const { owner, selected } = await connectedRenderers()
+  const { originalHost, selected } = await connectedRenderers()
   const guest = renderer(GUEST, false)
   await vi.advanceTimersByTimeAsync(10)
   wire.run(guest, () => guest.manager.setupDataConnection(guest.manager.peer.connect(HOST)))
-  await vi.waitFor(() => expect(owner.state.remotePlayers[GUEST]).toBeDefined())
-  expect(owner.state.hostTransferAvailable).toBe(true)
+  await vi.waitFor(() => expect(originalHost.state.remotePlayers[GUEST]).toBeDefined())
+  expect(originalHost.state.hostTransferAvailable).toBe(true)
 
-  const firstTransfer = wire.run(owner, () => owner.manager.transferConnectionHost(CLIENT))
+  const firstTransfer = wire.run(originalHost, () => originalHost.manager.transferConnectionHost(CLIENT))
   await vi.waitFor(() => expect(selected.manager.preparedHostTransfer?.targetPeerId).toBe(CLIENT))
   await vi.advanceTimersByTimeAsync(50_000)
   await firstTransfer
-  expect(selected.state).toMatchObject({ isHost: true, isOwner: true, connectionHostId: HOST })
-  expect(owner.state).toMatchObject({ isHost: false, isOwner: false, connectionHostId: HOST })
+  expect(selected.state).toMatchObject({ isHost: true, connectionHostId: HOST })
+  expect(originalHost.state).toMatchObject({ isHost: false, connectionHostId: HOST })
   await vi.waitFor(() => expect(selected.state.hostTransferAvailable).toBe(true))
+  expect(guest.state.remotePlayers[HOST]?.gameId).toBe(`game-${CLIENT}`)
 
-  const formerOwnerPeerId = owner.state.localPlayer.id
-  const chainedTransfer = wire.run(selected, () => selected.manager.transferConnectionHost(formerOwnerPeerId))
-  await vi.waitFor(() => expect(owner.manager.preparedHostTransfer?.targetPeerId).toBe(formerOwnerPeerId))
+  const previousHostPeerId = originalHost.state.localPlayer.id
+  const zone = { id: 'handoff-zone', name: 'Handoff', color: '#000', x: 2, y: 2, width: 4, height: 4, isLocked: false }
+  useMapStore.setState({ mapData: { ...initialMap.mapData, zones: [zone] } })
+  const channelsBefore = useChatStore.getState().channels
+  const receivedByHost = vi.spyOn(selected.manager, 'handleNetworkMessage')
+  const receivedByGuest = vi.spyOn(guest.manager, 'handleNetworkMessage')
+  const previousHostPackets: NetworkMessage[] = [
+    { type: 'ROOM_LOCK_TOGGLE', senderId: previousHostPeerId, timestamp: Date.now(),
+      payload: { zoneId: zone.id, isLocked: true } },
+    { type: 'CHANNELS_SYNC', senderId: previousHostPeerId, timestamp: Date.now(),
+      payload: { channels: [{ id: 'work', name: 'Work' }] } },
+  ]
+  wire.run(originalHost, () => {
+    for (const packet of previousHostPackets) originalHost.manager.broadcast(packet)
+  })
+  for (const packet of previousHostPackets) {
+    await vi.waitFor(() => expect(receivedByHost).toHaveBeenCalledWith(expect.objectContaining(packet), previousHostPeerId))
+  }
+  await selected.manager.e2eeInboundQueues.get(previousHostPeerId)
+  await vi.advanceTimersByTimeAsync(10)
+  expect(useMapStore.getState().mapData.zones[0].isLocked).toBe(false)
+  expect(useChatStore.getState().channels).toBe(channelsBefore)
+  expect(receivedByGuest.mock.calls.some(([packet]) => previousHostPackets.some(message =>
+    message.type === packet.type && message.senderId === packet.senderId))).toBe(false)
+
+  const chainedTransfer = wire.run(selected, () => selected.manager.transferConnectionHost(previousHostPeerId))
+  await vi.waitFor(() => expect(originalHost.manager.preparedHostTransfer?.targetPeerId).toBe(previousHostPeerId))
   await vi.advanceTimersByTimeAsync(50_000)
   await chainedTransfer
-  expect(owner.state).toMatchObject({ isHost: true, isOwner: true, connectionHostId: HOST })
-  expect(selected.state).toMatchObject({ isHost: false, isOwner: false, connectionHostId: HOST })
+  expect(originalHost.state).toMatchObject({ isHost: true, connectionHostId: HOST })
+  expect(selected.state).toMatchObject({ isHost: false, connectionHostId: HOST })
 })
 
 it.each([0, 15_000, 30_000])('completes a two-renderer handoff when signaling reserves retired IDs for %i ms', async releaseDelay => {
   wire.releaseDelay = releaseDelay
-  const { owner, selected } = await connectedRenderers()
+  const { originalHost, selected } = await connectedRenderers()
   let outcome = 'pending'
-  const pending = wire.run(owner, () => owner.manager.transferConnectionHost(CLIENT))
+  const pending = wire.run(originalHost, () => originalHost.manager.transferConnectionHost(CLIENT))
     .then(() => { outcome = 'confirmed' }, (error: Error) => { outcome = error.message })
   await vi.waitFor(() => expect(selected.manager.preparedHostTransfer?.targetPeerId).toBe(CLIENT))
   const selectedConn = selected.manager.connections.get(HOST)
   await selected.manager.roomControlChannels.get(selectedConn)?.outbound
   await vi.advanceTimersByTimeAsync(10)
-  await owner.manager.e2eeInboundQueues.get(CLIENT)
+  await originalHost.manager.e2eeInboundQueues.get(CLIENT)
   await vi.advanceTimersByTimeAsync(50_000)
   expect(outcome).toBe('confirmed')
   await pending
-  expect(selected.state).toMatchObject({ isHost: true, isOwner: true, connectionHostId: HOST,
+  expect(selected.state).toMatchObject({ isHost: true, connectionHostId: HOST,
     localPlayer: { id: HOST, gameId: `game-${CLIENT}`, role: 'host' } })
-  expect(owner.state).toMatchObject({ isHost: false, isOwner: false, connectionHostId: HOST })
-  expect(owner.state.remotePlayers[HOST]).toMatchObject({ gameId: `game-${CLIENT}`, isHost: true, isOwner: true })
-  expect(Object.values(selected.state.remotePlayers)).toContainEqual(expect.objectContaining({ gameId: `game-${HOST}`, isHost: false, isOwner: false }))
+  expect(originalHost.state).toMatchObject({ isHost: false, connectionHostId: HOST })
+  expect(originalHost.state.remotePlayers[HOST]).toMatchObject({ gameId: `game-${CLIENT}`, isHost: true })
+  expect(Object.values(selected.state.remotePlayers)).toContainEqual(expect.objectContaining({ gameId: `game-${HOST}`, isHost: false }))
 })
 
 it('promotes an authenticated survivor automatically when the host drops unexpectedly under requireFreshHostProof', async () => {
@@ -323,20 +359,23 @@ it('promotes an authenticated survivor automatically when the host drops unexpec
     expect(peerB.manager.failoverCandidates.size).toBe(2)
   })
 
+  expect(peerA.manager.authenticatedHostFingerprint).toBe(originalHostIdentity.fingerprint)
   // Host drops abruptly without a manual transfer
   wire.run(host, () => host.manager.peer.destroy())
   await vi.advanceTimersByTimeAsync(5_000)
 
-  expect(peerA.state).toMatchObject({ isHost: true, isOwner: true, isConnected: true, connectionHostId: hostId })
+  expect(peerA.state).toMatchObject({ isHost: true, isConnected: true, connectionHostId: hostId })
   expect(peerA.state.localPlayer.role).toBe('host')
-  expect(peerB.state).toMatchObject({ isHost: false, isOwner: false, isConnected: true, connectionHostId: hostId })
+  expect(peerA.manager.expectedHostFingerprint).toBeNull()
+  expect(peerA.manager.authenticatedHostFingerprint).toBeNull()
+  expect(peerB.state).toMatchObject({ isHost: false, isConnected: true, connectionHostId: hostId })
   expect(peerB.manager.connections.get(hostId)?.open).toBe(true)
 })
 
 it('recovers the room without confirming a handoff if the selected renderer exits while registration is blocked', async () => {
-  const { owner, selected } = await connectedRenderers()
+  const { originalHost, selected } = await connectedRenderers()
   let outcome = 'pending'
-  const pending = wire.run(owner, () => owner.manager.transferConnectionHost(CLIENT))
+  const pending = wire.run(originalHost, () => originalHost.manager.transferConnectionHost(CLIENT))
     .then(() => { outcome = 'confirmed' }, () => { outcome = 'failed' })
   await vi.waitFor(() => expect(selected.manager.preparedHostTransfer?.targetPeerId).toBe(CLIENT))
   await vi.advanceTimersByTimeAsync(2000)
@@ -345,7 +384,7 @@ it('recovers the room without confirming a handoff if the selected renderer exit
   await vi.advanceTimersByTimeAsync(60_000)
   await pending
   expect(outcome).toBe('failed')
-  expect(owner.state).toMatchObject({ isConnected: true, isHost: true, isOwner: true, connectionHostId: HOST })
+  expect(originalHost.state).toMatchObject({ isConnected: true, isHost: true, connectionHostId: HOST })
   expect(selected.state.isConnected).toBe(false)
   expect(wire.registrations.filter(entry => entry.actor === selected)).toHaveLength(claimsAtExit)
 })

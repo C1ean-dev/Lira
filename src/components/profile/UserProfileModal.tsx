@@ -150,7 +150,6 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
   const effectiveZoneId = isLocal ? localPlayer.currentZoneId : liveRemote?.currentZoneId ?? target?.currentZoneId
   const effectiveSpotify = isLocal ? localPlayer.spotifyActivity : liveRemote?.spotifyActivity ?? target?.spotifyActivity
   const effectiveRole = isLocal ? localPlayer.role : liveRemote?.role ?? target?.role
-  const effectiveIsOwner = isLocal ? localPlayer.isOwner : liveRemote?.isOwner ?? target?.isOwner
   const effectiveIsHost = isLocal ? localPlayer.isHost : liveRemote?.isHost ?? target?.isHost
 
   const activeEditorKind = isLocal ? mapSectionToInlineKind(editorSection) : null
@@ -389,13 +388,13 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
                     )}
                   </button>
 
-                  {(effectiveIsHost || effectiveIsOwner) && (
+                  {effectiveIsHost && (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 inline-flex items-center gap-1">
                       <Crown className="w-3 h-3" />
                       Host
                     </span>
                   )}
-                  {!effectiveIsHost && !effectiveIsOwner && effectiveRole === 'admin' && (
+                  {!effectiveIsHost && effectiveRole === 'admin' && (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 inline-flex items-center gap-1">
                       <Shield className="w-3 h-3" />
                       Admin

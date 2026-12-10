@@ -43,7 +43,6 @@ describe('Call Controls, Audio Deafen & Moderation Features', () => {
         isCameraOff: false,
         isScreenSharing: false,
         role: 'member',
-        isOwner: false,
         avatar: {
           style: 'human',
           skinColor: '#ffe0bd',

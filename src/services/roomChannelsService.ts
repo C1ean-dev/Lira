@@ -1,15 +1,13 @@
 import { useChatStore, ChannelEditResult } from '../store/useChatStore'
 import { useGameStore } from '../store/useGameStore'
+import { canManageRoom } from '../utils/roomPermissions'
 import { useSavedSpacesStore } from '../store/useSavedSpacesStore'
 import { PeerManager } from '../p2p/PeerManager'
-import { DEFAULT_ROOM_CHANNELS, getRoomChannels, sanitizeRoomChannels } from '../utils/roomChannels'
+import { DEFAULT_ROOM_CHANNELS, getRoomChannels, ROOM_CHANNEL_HOST_REQUIRED, sanitizeRoomChannels } from '../utils/roomChannels'
 import { sanitizeRoomCode } from '../utils/roomCode'
 
-const NOT_OWNER = 'Só o dono do espaço cria ou altera canais.'
-
 export function canManageRoomChannels(): boolean {
-  const { roomId, isHost, isOwner } = useGameStore.getState()
-  return !!roomId && (isHost || isOwner)
+  return canManageRoom(useGameStore.getState())
 }
 
 const findSavedSpace = (roomCode: string) => {
@@ -27,14 +25,14 @@ export function publishRoomChannels(): void {
 }
 
 export function createRoomChannel(name: string): ChannelEditResult {
-  if (!canManageRoomChannels()) return { ok: false, error: NOT_OWNER }
+  if (!canManageRoomChannels()) return { ok: false, error: ROOM_CHANNEL_HOST_REQUIRED }
   const result = useChatStore.getState().createRoomChannel(name)
   if (result.ok) publishRoomChannels()
   return result
 }
 
 export function renameRoomChannel(channelId: string, name: string): ChannelEditResult {
-  if (!canManageRoomChannels()) return { ok: false, error: NOT_OWNER }
+  if (!canManageRoomChannels()) return { ok: false, error: ROOM_CHANNEL_HOST_REQUIRED }
   const result = useChatStore.getState().renameRoomChannel(channelId, name)
   if (result.ok) publishRoomChannels()
   return result

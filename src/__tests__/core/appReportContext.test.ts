@@ -17,7 +17,7 @@ const fakeStream = (tracks: ReturnType<typeof fakeTrack>[]) =>
 
 describe('room snapshot', () => {
   it('describes the lobby', () => {
-    useGameStore.setState({ roomId: null, isOwner: false, isHost: false, isConnected: false, connectionStatus: 'disconnected', remotePlayers: {}, callStates: {} })
+    useGameStore.setState({ roomId: null, isHost: false, isConnected: false, connectionStatus: 'disconnected', remotePlayers: {}, callStates: {} })
 
     expect(collectReportContext().room).toMatchObject({ inRoom: false, players: 0, calls: {} })
   })
@@ -25,7 +25,6 @@ describe('room snapshot', () => {
   it('describes the room, the role of this player and the state of the calls', () => {
     useGameStore.setState({
       roomId: 'ROOM-1',
-      isOwner: true,
       isHost: true,
       isConnected: true,
       connectionStatus: 'connected',
@@ -40,7 +39,6 @@ describe('room snapshot', () => {
       inRoom: true,
       roomId: 'ROOM-1',
       role: 'host',
-      owner: true,
       connected: true,
       status: 'connected',
       hostId: 'lira-ROOM-1-host',
@@ -52,8 +50,8 @@ describe('room snapshot', () => {
   })
 
   it('says a guest is a guest', () => {
-    useGameStore.setState({ roomId: 'ROOM-1', isHost: false, isOwner: false })
-    expect(collectReportContext().room).toMatchObject({ role: 'guest', owner: false })
+    useGameStore.setState({ roomId: 'ROOM-1', isHost: false })
+    expect(collectReportContext().room).toMatchObject({ role: 'guest' })
   })
 })
 

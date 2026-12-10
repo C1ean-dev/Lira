@@ -29,10 +29,10 @@ const original = useGameStore.getState()
 beforeEach(() => {
   vi.spyOn(console, 'debug').mockImplementation(() => {})
   controls.pending = null; controls.failure = null
-  const base = { ...original.localPlayer, x: 0, y: 0, isOwner: false, isHost: false, role: 'member' as const }
+  const base = { ...original.localPlayer, x: 0, y: 0, isHost: false, role: 'member' as const }
   useGameStore.setState({
-    isOnlineUsersOpen: true, isOwner: true, isHost: true, connectionHostId: HOST, hostTransferAvailable: true,
-    localPlayer: { ...base, id: HOST, gameId: 'owner', name: 'Owner', isOwner: true, isHost: true, role: 'owner' },
+    isOnlineUsersOpen: true, isHost: true, connectionHostId: HOST, hostTransferAvailable: true,
+    localPlayer: { ...base, id: HOST, gameId: 'host', name: 'Ana', isHost: true, role: 'host' },
     remotePlayers: { [TARGET]: { ...base, id: TARGET, gameId: 'target', name: 'Target' } },
   })
 })
@@ -42,7 +42,7 @@ const transferButton = (html: string) => (html.match(/<button\b[^>]*>.*?<\/butto
 
 describe('manual host transfer controls', () => {
   it('requires being the active host to offer a manual transfer', () => {
-    useGameStore.setState({ isHost: false, isOwner: true })
+    useGameStore.setState({ isHost: false })
     expect(transferButton(render())).toBeUndefined()
   })
 
@@ -71,7 +71,7 @@ describe('manual host transfer controls', () => {
     expect(html).not.toContain('Host Ativo')
   })
 
-  it('uses a single Host role without separating Dono from Host de Conexão', () => {
+  it('shows a single Host badge', () => {
     const html = render()
     expect(html.match(/>Host<\//g)).toHaveLength(1)
     expect(html).not.toContain('>Dono<')

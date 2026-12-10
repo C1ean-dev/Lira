@@ -269,7 +269,7 @@ export interface AvatarConfig {
   otherColor: string
 }
 
-export type UserRole = 'owner' | 'host' | 'admin' | 'member' | 'guest'
+export type UserRole = 'host' | 'admin' | 'member' | 'guest'
 
 export interface PlayerPermissions {
   canEditMap?: boolean
@@ -302,7 +302,6 @@ export interface Player {
   currentZoneId?: string | null
   currentHouseId?: string | null
   lastUpdated: number
-  isOwner?: boolean
   isHost?: boolean
   ping?: number
   role?: UserRole

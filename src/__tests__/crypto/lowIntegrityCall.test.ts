@@ -185,7 +185,7 @@ describe('Warn-only low-integrity call participation', () => {
 
     pm.localIdentity = localId
     pm.e2eeSessions = new E2EESessionManager(async () => localId)
-    pm.expectedHostKeyFp = realHostId.fingerprint
+    pm.expectedHostFingerprint = realHostId.fingerprint
     vi.spyOn(pm.mediaE2EE, 'isAvailable').mockReturnValue(true)
 
     const hostPeerId = 'lira-ROOM1-host'
