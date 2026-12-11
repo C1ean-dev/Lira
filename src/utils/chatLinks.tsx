@@ -1,12 +1,18 @@
 import React from 'react'
 import { mentionSegments } from './chatMentions'
 import type { ChatMention } from '../types/chat'
-import { isSpaceInviteWebLink, normalizeSpaceInvite } from './spaceInviteLink'
+import { isShortRoomLink, isSpaceInviteWebLink, normalizeSpaceInvite, resolveShortRoomLink } from './spaceInviteLink'
 import { useRoomJoinStore } from '../store/useRoomJoinStore'
 
 const URL_REGEX = /(https?:\/\/[^\s<]+|lira:\/\/[^\s<]+|www\.[^\s<]+)/gi
 
 export function openExternalUrl(rawUrl: string): void {
+  if (isShortRoomLink(rawUrl)) {
+    resolveShortRoomLink(rawUrl)
+      .then(code => useRoomJoinStore.getState().requestJoin(code))
+      .catch(() => {})
+    return
+  }
   if (/^lira:/i.test(rawUrl) || isSpaceInviteWebLink(rawUrl)) {
     try { useRoomJoinStore.getState().requestJoin(normalizeSpaceInvite(rawUrl)) } catch {}
     return

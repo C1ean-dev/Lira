@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { decodeAllInvite, encodeAllInvite, encodeDirectInvite, encodeLanInvite } from '../../p2p/directInvite'
-import { createNativeSpaceInviteLink, createSpaceInviteLink, MAX_SPACE_INVITE_LINK_LENGTH, normalizeSpaceInvite, readSpaceInviteLink, readSpaceInviteWebLink, spaceInviteRoom } from '../../utils/spaceInviteLink'
+import { createNativeSpaceInviteLink, createShortRoomLink, createSpaceInviteLink, isShortRoomLink, MAX_SPACE_INVITE_LINK_LENGTH, normalizeSpaceInvite, readSpaceInviteLink, readSpaceInviteWebLink, resolveShortRoomLink, shortRoomCode, spaceInviteRoom } from '../../utils/spaceInviteLink'
 import { createSpaceInviteInbox } from '../../../electron/spaceInviteInbox'
 import { useRoomJoinStore } from '../../store/useRoomJoinStore'
 import { lanProof } from '../p2p/lanFixture'
@@ -118,5 +118,56 @@ describe('OS invitation delivery', () => {
     expect(useRoomJoinStore.getState().pendingRoomCode).toBe(invite)
     useRoomJoinStore.getState().requestJoin('lira://invalid')
     expect(useRoomJoinStore.getState().pendingRoomCode).toBe(invite)
+  })
+})
+
+describe('short public-room links', () => {
+  it('derives the short code from the shared formula', async () => {
+    // base64url(SHA-256('lira:room-short-link:v1:ROOM-42'))[:10]
+    await expect(shortRoomCode('ROOM-42')).resolves.toBe('yq7rsknPxO')
+    await expect(shortRoomCode('room-42')).resolves.toBe('yq7rsknPxO')
+    await expect(createShortRoomLink('ROOM-42')).resolves.toBe(
+      'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO')
+  })
+
+  it.each([
+    'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO',
+    'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO/',
+  ])('recognizes short links: %s', link => {
+    expect(isShortRoomLink(link)).toBe(true)
+  })
+
+  it.each([
+    'https://example.com/r/yq7rsknPxO',
+    'https://p01--lira--tj9yvq5j5cgs.code.run/r/curto',
+    'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO/extra',
+    'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO?format=json',
+    'https://p01--lira--tj9yvq5j5cgs.code.run/join#invite=ROOM-42',
+    'ROOM-42',
+  ])('rejects non-short links: %s', link => {
+    expect(isShortRoomLink(link)).toBe(false)
+  })
+
+  it('resolves a short link to the room code', async () => {
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ code: 'ROOM-42' }), { status: 200 }))
+    await expect(resolveShortRoomLink(
+      'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO', fetchFn as typeof fetch)).resolves.toBe('ROOM-42')
+    expect(fetchFn).toHaveBeenCalledWith(
+      'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO?format=json',
+      { headers: { accept: 'application/json' } })
+  })
+
+  it('explains when the public room behind a short link is gone', async () => {
+    const fetchFn = vi.fn(async () => new Response('{}', { status: 404 }))
+    await expect(resolveShortRoomLink(
+      'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO', fetchFn as typeof fetch))
+      .rejects.toThrow('Esta sala pública não está mais ativa. Peça um novo link ao anfitrião.')
+  })
+
+  it('rejects malformed short links without fetching', async () => {
+    const fetchFn = vi.fn()
+    await expect(resolveShortRoomLink('https://example.com/r/yq7rsknPxO', fetchFn as typeof fetch))
+      .rejects.toThrow(/Link curto inválido/)
+    expect(fetchFn).not.toHaveBeenCalled()
   })
 })

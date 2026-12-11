@@ -43,7 +43,7 @@ import { isAndroid } from '../utils/platform'
 import { useRoomPublication } from '../hooks/useRoomPublication'
 import { DirectConnectionPanel } from './lobby/DirectConnectionPanel'
 import { ReportIssueModal } from './ReportIssueModal'
-import { createSpaceInviteLink } from '../utils/spaceInviteLink'
+import { createShortRoomLink, createSpaceInviteLink, shortRoomCode } from '../utils/spaceInviteLink'
 import { canPlayerEditHouse, getHouseOwner, resolveHouseOwnerDisplayName } from '../engine/houseOwnership'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/Tooltip'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/Popover'
@@ -140,6 +140,8 @@ export const TopNavBar: React.FC<Props> = ({
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copying' | 'copied' | 'error'>('idle')
   const [linkStatus, setLinkStatus] = useState<'idle' | 'copying' | 'copied' | 'error'>('idle')
   const [linkError, setLinkError] = useState('')
+  const [copyError, setCopyError] = useState('')
+  const [shortLinkCode, setShortLinkCode] = useState('')
   const [showDirectConnection, setShowDirectConnection] = useState(false)
   const [autoSavedNotice, setAutoSavedNotice] = useState(false)
   const [isRoomMenuOpen, setIsRoomMenuOpen] = useState(false)
@@ -184,7 +186,6 @@ export const TopNavBar: React.FC<Props> = ({
     : isAndroidPlatform
     ? 'Atualizar Lira'
     : 'Instalar atualização'
-  const displayRoomId = isAndroidPlatform && roomId ? roomId.slice(0, 8) : roomId
   const isMapActive = !isGridCallOpen && !isChatOpen
 
   const handleGoToMap = () => {
@@ -195,14 +196,33 @@ export const TopNavBar: React.FC<Props> = ({
     setOnlineUsersOpen(false)
   }
 
-  const handleCopyCode = async () => {
+  useEffect(() => {
+    let cancelled = false
+    setShortLinkCode('')
+    if (roomId) {
+      shortRoomCode(roomId)
+        .then((code) => { if (!cancelled) setShortLinkCode(code) })
+        .catch(() => { if (!cancelled) setShortLinkCode('') })
+    }
+    return () => { cancelled = true }
+  }, [roomId])
+
+  const handleCopyShortLink = async () => {
     if (!roomId || copyStatus === 'copying') return
+    if (!isRoomPublic) {
+      setCopyStatus('error')
+      setCopyError('Torne a sala pública para usar o link curto.')
+      setTimeout(() => setCopyStatus((current) => (current === 'copying' ? current : 'idle')), 3500)
+      return
+    }
     setCopyStatus('copying')
+    setCopyError('')
     try {
-      await navigator.clipboard.writeText(roomId.toUpperCase())
+      await navigator.clipboard.writeText(await createShortRoomLink(roomId))
       setCopyStatus('copied')
     } catch {
       setCopyStatus('error')
+      setCopyError('Não foi possível copiar o link curto. Tente novamente.')
     } finally {
       setTimeout(() => setCopyStatus((current) => (current === 'copying' ? current : 'idle')), 2500)
     }
@@ -308,8 +328,8 @@ export const TopNavBar: React.FC<Props> = ({
               onClick={handleCopyLink}
               disabled={linkStatus === 'copying'}
               aria-busy={linkStatus === 'copying'}
-              aria-label={linkStatus === 'copied' ? 'Link do convite copiado' : 'Copiar link do convite'}
-              title={linkStatus === 'error' ? linkError : 'Copiar link para abrir o Lira e entrar no espaço'}
+              aria-label={linkStatus === 'copied' ? 'Link de convite completo copiado' : 'Link de convite completo'}
+              title={linkStatus === 'error' ? linkError : 'Copiar o link de convite completo para abrir o Lira e entrar no espaço'}
               className="flex w-full items-center gap-2.5 rounded-[8px] border border-lira-quiet bg-lira-surface px-3 py-2 text-xs font-semibold text-lira-accent transition-colors enabled:hover:border-lira-accent enabled:hover:text-lira-ink disabled:opacity-50 text-left"
             >
               {linkStatus === 'copying' ? (
@@ -323,29 +343,35 @@ export const TopNavBar: React.FC<Props> = ({
               )}
               <span className="truncate">
                 {linkStatus === 'copied'
-                  ? 'Link do convite copiado'
+                  ? 'Link de convite completo copiado'
                   : linkStatus === 'error'
                   ? 'Erro ao copiar link'
-                  : 'Copiar link do convite'}
+                  : 'Link de convite completo'}
               </span>
               <span className="sr-only" role="status">
-                {linkStatus === 'error' ? linkError : linkStatus === 'copied' ? 'Link copiado' : ''}
+                {linkStatus === 'error' ? linkError : linkStatus === 'copied' ? 'Link de convite completo copiado' : ''}
               </span>
             </button>
 
             <button
               type="button"
-              onClick={handleCopyCode}
+              onClick={handleCopyShortLink}
               disabled={copyStatus === 'copying'}
               aria-busy={copyStatus === 'copying'}
               aria-label={
                 copyStatus === 'copying'
-                  ? 'Copiando ID'
-                  : copyStatus === 'error'
-                  ? 'Falha ao copiar. Tente novamente.'
-                  : 'Copiar ID do espaço'
+                  ? 'Copiando link curto da sala'
+                  : copyStatus === 'copied'
+                  ? 'Link curto da sala copiado'
+                  : 'Link curto da sala'
               }
-              title={`ID do Espaço: ${roomId}\nClique para copiar o ID`}
+              title={
+                copyStatus === 'error'
+                  ? copyError
+                  : isRoomPublic
+                  ? 'Copiar o link curto desta sala pública'
+                  : 'O link curto só funciona em sala pública. Torne a sala pública para usar o link curto.'
+              }
               className="flex w-full items-center justify-between gap-2.5 rounded-[8px] border border-lira-quiet bg-lira-surface px-3 py-2 text-xs font-semibold text-lira-accent transition-colors enabled:hover:border-lira-accent enabled:hover:text-lira-ink disabled:opacity-50 text-left"
             >
               <span className="flex shrink-0 items-center gap-2">
@@ -358,18 +384,22 @@ export const TopNavBar: React.FC<Props> = ({
                 ) : (
                   <Copy className="h-4 w-4 shrink-0" />
                 )}
-                <span className="whitespace-nowrap">
-                  {copyStatus === 'copied' ? 'ID copiado!' : 'Convite por ID'}
+                <span className="truncate">
+                  {copyStatus === 'copied'
+                    ? 'Link curto copiado!'
+                    : copyStatus === 'error'
+                    ? copyError || 'Erro ao copiar link curto'
+                    : 'Link curto da sala'}
                 </span>
               </span>
               <span className="min-w-0 max-w-[80px] sm:max-w-[108px] truncate rounded-[4px] border border-lira-quiet bg-lira-ground px-1.5 py-0.5 font-mono text-[10px] text-lira-muted">
-                {displayRoomId}
+                {shortLinkCode ? `/r/${shortLinkCode}` : '/r/…'}
               </span>
               <span className="sr-only" role="status">
                 {copyStatus === 'error'
-                  ? 'Falha ao copiar. Tente novamente.'
+                  ? copyError
                   : copyStatus === 'copied'
-                  ? 'ID do espaço copiado'
+                  ? 'Link curto da sala copiado'
                   : ''}
               </span>
             </button>
