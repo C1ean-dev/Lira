@@ -13,7 +13,13 @@ const OVERSIZED_KEYS_BEFORE_FALLBACK = 3
 // admitted, the budget stays at the floor, and every P frame behind each
 // recovery IDR blocks forever (field test: 1 FPS / 1.11 Mbps at the receiver
 // on a link that had only stalled transiently, #345/#347).
-const KEYFRAME_HEADROOM_BYTES = 128 * 1024
+// The headroom scales with delivered throughput, though: a fixed 128 KiB on
+// a ~1.7 Mbps edge is over a second of queued video ahead of the audio that
+// shares the channel, blowing the 120 ms playout lead on every GOP
+// (v1.1.299 field test: 26.9 FPS with video and audio stalls). 200 ms of
+// delivered throughput keeps probing while bounding queueing delay.
+const MAX_KEYFRAME_HEADROOM_BYTES = 128 * 1024
+const MIN_KEYFRAME_HEADROOM_BYTES = 16 * 1024
 
 type Channel = Pick<RTCDataChannel, 'bufferedAmount' | 'send'>
 export type AlmSendResult = 'sent' | 'blocked' | 'waiting-key' | 'oversized-key'
@@ -56,8 +62,10 @@ export class AlmSendQueue {
     // probing headroom. A floor also permits bursts from a quiet desktop;
     // unknown/stale samples use a bounded default.
     const bps = deliveredBps !== null && Number.isFinite(deliveredBps) && deliveredBps >= 0 ? deliveredBps : STARTUP_BPS
+    const headroom = Math.max(MIN_KEYFRAME_HEADROOM_BYTES,
+      Math.min(MAX_KEYFRAME_HEADROOM_BYTES, bps * QUEUE_MS / 8000))
     const floor = this.keyframeBytes
-      ? Math.min(MAX_VIDEO_BYTES, Math.max(MIN_VIDEO_BYTES, this.keyframeBytes + KEYFRAME_HEADROOM_BYTES))
+      ? Math.min(MAX_VIDEO_BYTES, Math.max(MIN_VIDEO_BYTES, this.keyframeBytes + headroom))
       : MIN_VIDEO_BYTES
     const videoBytes = Math.max(floor, Math.min(MAX_VIDEO_BYTES, bps * QUEUE_MS / 8000))
     this.budgetBytes = videoBytes

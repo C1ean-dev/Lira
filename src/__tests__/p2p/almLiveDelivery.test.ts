@@ -548,4 +548,24 @@ describe('ALM live delivery over native channel handlers', () => {
       expect(source.child.link.deliveredBps).toBe(4_000_000)
     } finally { live.close(); source.live.close() }
   })
+
+  it('sends audio on its own channel so it never queues behind a video burst', async () => {
+    const { internal, session, child } = await harness()
+    const audioChannel = {
+      readyState: 'open', bufferedAmount: 0, send: vi.fn(), close: vi.fn(),
+      onmessage: null as ((event: { data: ArrayBuffer }) => void) | null,
+    }
+    internal.attachChannel(session, child.link, audioChannel, true)
+    child.channel.bufferedAmount = 400_000
+    const audio = { ...video(0), media: 'audio' as const, data: new Uint8Array([1, 2]) }
+    internal.forward(session, audio)
+    expect(audioChannel.send).toHaveBeenCalledOnce()
+    expect(child.channel.send).not.toHaveBeenCalled()
+    // Peer without the audio channel: closing it falls back to the main one.
+    ;(audioChannel as any).onclose()
+    expect(child.link.audioChannel).toBeUndefined()
+    child.channel.bufferedAmount = 0
+    internal.forward(session, { ...audio, sequence: 1 })
+    expect(child.channel.send).toHaveBeenCalledOnce()
+  })
 })

@@ -63,6 +63,21 @@ Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
   e a vazão entregue volta a refletir a capacidade real. Os contadores da
   fila (`blocked`, `waitingKey`, `budgetBytes`, `keyframeBytes`) vão no
   `describe()` de cada aresta para identificar uma aresta faminta nos logs.
+- A fonte nativa GStreamer é CBR (8 Mbps em 1080p60) e não muda de bitrate
+  em runtime. Se as arestas entregam muito menos que isso com quadros
+  bloqueados por três amostras consecutivas (~6 s), a sessão ALM reinicia
+  sobre o encoder Chromium adaptativo no bitrate que o enlace demonstrou
+  carregar, em vez de congelar uma vez por GOP (teste de campo v1.1.299:
+  26,9 FPS / 1,66 Mbps com travamentos de vídeo e áudio). No modo adaptativo
+  o bitrate recua quando há bloqueio e sonda para cima devagar quando a
+  entrega acompanha, sem passar do teto original; um teto aprendido do
+  último bitrate saudável evita a espiral de sondagem. A margem de sondagem
+  da fila escala com a vazão entregue (200 ms, entre 16 KiB e 128 KiB) para
+  não enfileirar mais de um segundo de vídeo num enlace lento.
+- O áudio da Live usa um DataChannel próprio (`lira-alm-audio-v1`, também
+  não ordenado e sem retransmissão) para os pacotes Opus não esperarem atrás
+  de uma rajada de vídeo na fila SCTP. Pares antigos fecham o canal
+  desconhecido e o áudio volta ao canal principal automaticamente.
 - Camadas temporais adicionais usam metade do orçamento de vídeo, preservando
   espaço para a base. Um descarte suprime aquela camada e suas dependentes
   até enviar um IDR completo com sucesso, sem bloquear áudio ou outros filhos.

@@ -8,6 +8,7 @@ import { AlmCaptureClock, AlmPlayoutClock } from '../media/almClock'
 import { markAlmStream } from '../media/almStreams'
 import { AlmCapacity } from './almCapacity'
 import { AlmSendQueue } from './almSendQueue'
+import { AlmSourceAdapter, nativeSourceBitrate } from './almSourceAdaptation'
 import type { AlmTransmissionCounters } from '../media/liveTransmissionStats'
 import { randomBytes, utf8Bytes } from '../crypto/primitives'
 import { decryptRawMediaPayload, encryptRawMediaPayload } from '../crypto/sframe'
@@ -29,7 +30,7 @@ export interface AlmLiveE2EE {
 export interface AlmEdge { id: string; parent: string; child: string; maxLayer?: number }
 export type AlmLiveCapture = { track: MediaStreamTrack; audio?: MediaStreamTrack } & (
   { kind: 'chromium'; bitrate: number; fps: number; hardware: boolean } |
-  { kind: 'gstreamer'; encoded?: GStreamerEncodedCapture }
+  { kind: 'gstreamer'; encoded?: GStreamerEncodedCapture; hardware?: boolean }
 )
 type LiveVideoSource = Pick<AlmVideoSource, 'requestKey' | 'close'> &
   Partial<Pick<AlmVideoSource, 'updateBitrate' | 'svcObserved'>>
@@ -37,6 +38,7 @@ interface Link {
   edge: AlmEdge
   pc: RTCPeerConnection
   channel?: RTCDataChannel
+  audioChannel?: RTCDataChannel
   candidates: RTCIceCandidateInit[]
   assembler: AlmAssembler
   sendQueue: AlmSendQueue
@@ -91,6 +93,7 @@ interface Session {
   rtpOnly: Set<string>
   retired: Map<string, { edge: AlmEdge; until: number }>
   source?: LiveVideoSource
+  adapter?: AlmSourceAdapter
   capture?: AlmLiveCapture
   lastShed: number
   confirmedInput?: string
@@ -169,7 +172,7 @@ export class AlmLive {
     if (!this.timer) this.timer = setInterval(() => this.tick(), 2000)
   }
 
-  async start(capture: AlmLiveCapture): Promise<void> {
+  async start(capture: AlmLiveCapture, adaptedCap?: number): Promise<void> {
     this.stopSource()
     const generation = ++this.generation
     const root = this.deps.id()
@@ -219,6 +222,15 @@ export class AlmLive {
       }
       if (generation !== this.generation) { source.close(); audioSource?.close(); return }
       const session = this.makeSession(root, crypto.randomUUID(), config)
+      // Native CBR cannot slow down in runtime; the adapter watches edge
+      // receipts and, under sustained starvation, restarts this session on
+      // the adaptive Chromium encoder instead of freezing once per GOP.
+      session.adapter = capture.kind === 'chromium'
+        ? new AlmSourceAdapter(adaptedCap ?? capture.bitrate, capture.bitrate, true)
+        : new AlmSourceAdapter(
+            nativeSourceBitrate(config.codedHeight ?? 1080, Math.round(track.getSettings().frameRate || 60)),
+            nativeSourceBitrate(config.codedHeight ?? 1080, Math.round(track.getSettings().frameRate || 60)),
+            false)
       session.source = source
       session.audioSource = audioSource
       session.audioConfig = audioConfig
@@ -555,28 +567,44 @@ export class AlmLive {
       if (pc.connectionState === 'failed') this.linkFailed(session, edge, new Error('ICE failed'))
     }
     pc.ondatachannel = event => {
-      if (offer || event.channel.label !== 'lira-alm-v2' || event.channel.ordered || event.channel.maxRetransmits !== 0 || link.channel) {
+      const audio = event.channel.label === 'lira-alm-audio-v1'
+      if (offer || (!audio && event.channel.label !== 'lira-alm-v2') || event.channel.ordered ||
+        event.channel.maxRetransmits !== 0 || (audio ? link.audioChannel : link.channel)) {
         event.channel.close(); return
       }
-      this.attachChannel(session, link, event.channel)
+      this.attachChannel(session, link, event.channel, audio)
     }
     const ice = await this.deps.ice()
     if (this.sessions.get(session.root) !== session || session.links.get(edge.id) !== link) { pc.close(); return null }
     pc.setConfiguration({ ...pc.getConfiguration(), ...ice })
     if (offer) {
       this.attachChannel(session, link, pc.createDataChannel('lira-alm-v2', { ordered: false, maxRetransmits: 0 }))
+      // Audio gets its own channel so Opus packets never queue behind a
+      // video burst in the SCTP send buffer (that FIFO delay, not loss, is
+      // what made the sound stall together with the picture). Older peers
+      // close the unknown label and audio falls back to the main channel.
+      this.attachChannel(session, link, pc.createDataChannel('lira-alm-audio-v1', { ordered: false, maxRetransmits: 0 }), true)
       await pc.setLocalDescription(await pc.createOffer())
       await this.sendSignedSignal(other, session, edge.id, pc.localDescription?.toJSON())
     }
     return link
   }
 
-  private attachChannel(session: Session, link: Link, channel: RTCDataChannel): void {
-    link.channel = channel
-    if (channel.readyState === 'open') link.lastReceiptSentAt = performance.now()
+  private attachChannel(session: Session, link: Link, channel: RTCDataChannel, audio = false): void {
+    if (audio) link.audioChannel = channel
+    else link.channel = channel
+    if (!audio && channel.readyState === 'open') link.lastReceiptSentAt = performance.now()
     channel.binaryType = 'arraybuffer'
-    channel.onopen = () => { link.openedAt = Date.now(); link.lastReceiptSentAt = performance.now(); this.requestKey(session) }
+    channel.onopen = () => {
+      if (audio) return
+      link.openedAt = Date.now(); link.lastReceiptSentAt = performance.now(); this.requestKey(session)
+    }
     channel.onclose = () => {
+      if (audio) {
+        // Peer without the audio channel (or it died): audio rejoins video.
+        if (link.audioChannel === channel) link.audioChannel = undefined
+        return
+      }
       if (session.links.get(link.edge.id) === link) this.linkFailed(session, link.edge, new Error('Channel closed'))
     }
     channel.onmessage = event => {
@@ -672,7 +700,9 @@ export class AlmLive {
       // received buffers after complete-frame validation, before local sequence remapping.
       packets ??= packetizeFrame(frame)
       const deliveredBps = Date.now() - link.receiptAt < 6000 ? link.deliveredBps : null
-      const result = link.sendQueue.send(frame, packets, link.channel, deliveredBps)
+      const channel = frame.media === 'audio' && link.audioChannel?.readyState === 'open'
+        ? link.audioChannel : link.channel
+      const result = link.sendQueue.send(frame, packets, channel, deliveredBps)
       if (result === 'sent') {
         link.sent += packets.reduce((sum, packet) => sum + packet.byteLength, 0)
         if (frame.media !== 'audio') {
@@ -921,6 +951,7 @@ export class AlmLive {
 
   private tick(): void {
     const now = Date.now()
+    let pendingSwitch: (() => void) | undefined
     for (const session of this.sessions.values()) {
       if (session.tree) {
         for (const [viewer, seen] of session.viewers) {
@@ -978,6 +1009,25 @@ export class AlmLive {
         rttMs: rtts.length ? Math.max(...rtts) : null,
       }, outgoing.length)
       session.measured = measured
+      if (session.tree && session.adapter && outgoing.some(link => link.channel?.readyState === 'open')) {
+        const fresh = outgoing.filter(link => link.deliveredBps !== null && now - link.receiptAt < 6000)
+        const delivered = fresh.length ? Math.min(...fresh.map(link => link.deliveredBps!)) : null
+        const blocked = outgoing.reduce((sum, link) => sum + link.blocked, 0)
+        const action = session.adapter.observe(delivered, blocked)
+        if (action?.type === 'bitrate') {
+          this.deps.log('source-bitrate', { bitrate: action.bitrate, deliveredBps: delivered, blocked })
+          session.source?.updateBitrate?.(action.bitrate)
+        } else if (action?.type === 'switch-to-adaptive' && session.capture?.kind === 'gstreamer') {
+          const capture = session.capture
+          this.deps.log('source-adapt-switch', { bitrate: action.bitrate, deliveredBps: delivered, blocked })
+          pendingSwitch = () => void this.start({
+            kind: 'chromium', track: capture.track, audio: capture.audio,
+            bitrate: action.bitrate,
+            fps: Math.round(capture.track.getSettings().frameRate || 60),
+            hardware: capture.hardware ?? true,
+          }, session.adapter!.cap)
+        }
+      }
       for (const link of outgoing) { link.blocked = 0; link.sent = 0 }
       for (const link of [...outgoing, ...incoming]) {
         if (!link.statsPending && typeof link.pc.getStats === 'function') {
@@ -999,6 +1049,7 @@ export class AlmLive {
     }
     this.pendingSignals = this.pendingSignals.filter(entry => now - entry.at < 5000)
     if (!this.sessions.size && this.timer) { clearInterval(this.timer); this.timer = null }
+    pendingSwitch?.()
   }
 
   peerLeft(peer: string): void {
@@ -1021,6 +1072,7 @@ export class AlmLive {
         void this.start({ ...capture, bitrate, fps })
         return
       }
+      session.adapter?.setCap(bitrate)
       session.source?.updateBitrate?.(bitrate)
     }
   }
@@ -1031,10 +1083,12 @@ export class AlmLive {
       revision: session.revision, edges: session.edges, input: session.input ?? null,
       temporalLayers: session.config.temporalLayers, svcObserved: session.source?.svcObserved,
       localTemporalLayer: session.localLayer, audio: !!session.audioConfig,
+      sourceBitrate: session.adapter?.bitrate ?? null, sourceAdaptive: session.adapter?.isAdaptive ?? null,
       audioRecovery: session.audioSink?.recoveryStats, ...session.clock.describe(), capacity: session.measured ?? null,
       links: [...session.links.values()].map(link => ({
         ...link.edge, state: link.pc.connectionState, bufferedBytes: link.channel?.bufferedAmount ?? 0,
         deliveredBps: link.deliveredBps, rttMs: link.rttMs, queue: link.sendQueue.stats(),
+        audioBufferedBytes: link.audioChannel?.bufferedAmount ?? null,
       })),
     }))
   }
