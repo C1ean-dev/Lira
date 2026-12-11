@@ -63,14 +63,18 @@ describe('ALM live send queue', () => {
     expect(queue.send(video(), packets(1000), output, 8_000_000)).toBe('sent')
   })
 
-  it('allows one large recovery keyframe on a drained queue without admitting more video behind it', () => {
+  it('allows one large recovery keyframe on a drained queue and probing video behind it', () => {
     const queue = new AlmSendQueue(vi.fn()), output = channel(1000)
     expect(queue.send(video(0, true), packets(350_000), output, 8_000_000)).toBe('sent')
     output.bufferedAmount = 351_000
     expect(queue.send(audio(), packets(500), output, 8_000_000)).toBe('sent')
+    // P frames behind the IDR probe the link within the keyframe floor;
+    // blocking them here is what collapsed the live to IDR-only (#345/#347).
+    expect(queue.send(video(), packets(1000), output, 8_000_000)).toBe('sent')
+    output.bufferedAmount = 500_000
     expect(queue.send(video(), packets(1000), output, 8_000_000)).toBe('blocked')
     expect(queue.send(video(0, true), packets(350_000), output, 8_000_000)).toBe('blocked')
-    expect(queue.send(audio(), packets(10_000), channel(360_000), 8_000_000)).toBe('blocked')
+    expect(queue.send(audio(), packets(10_000), channel(490_000), 8_000_000)).toBe('blocked')
   })
 
   it('preserves the full audio reserve with a maximum-sized recovery keyframe', () => {
@@ -100,6 +104,10 @@ describe('ALM live send queue', () => {
     expect(output.send).toHaveBeenCalledOnce()
     output.bufferedAmount = 96 * 1024
     expect(queue.send(audio(), packets(500), output, 500_000)).toBe('sent')
+    // The delivered sample predates this IDR, so it must not starve the
+    // P frames behind it: the budget floor covers keyframe + headroom.
+    expect(queue.send(video(), packets(1000), output, 500_000)).toBe('sent')
+    output.bufferedAmount = 96 * 1024 + 128 * 1024
     expect(queue.send(video(), packets(1000), output, 500_000)).toBe('blocked')
   })
 
@@ -131,6 +139,49 @@ describe('ALM live send queue', () => {
     expect(queue.send(audio(), packets(100), output, 8_000_000)).toBe('blocked')
     expect(queue.send(video(), packets(100), output, 8_000_000)).toBe('sent')
     expect(requestKey).not.toHaveBeenCalled()
+  })
+
+  // Regression (#345/#347, v1.1.298 field test): 1080p60 native source
+  // (IDR ~140 KB every second, P ~16 KB) over a link slower than the 8 Mbps
+  // source collapsed to exactly 1 FPS / 1.11 Mbps at the receiver and never
+  // recovered, even after a transient stall on a fast link. The admission
+  // budget was 200 ms of *delivered* throughput; once a frame blocked, the
+  // rest of the GOP was suppressed, delivered throughput fell to IDR-only,
+  // and the shrunken budget (32 KiB floor) then blocked every P frame behind
+  // each recovery IDR forever — a self-fulfilling measurement.
+  it('does not collapse to IDR-only when the link is slower than the source', () => {
+    const simulate = (capacityBps: (second: number) => number, seconds = 12) => {
+      const queue = new AlmSendQueue(vi.fn())
+      const output = channel()
+      output.send.mockImplementation(packet => { output.bufferedAmount += packet.byteLength })
+      let deliveredBps: number | null = null
+      let receivedWindow = 0
+      const fpsPerWindow: number[] = []
+      let sentWindow = 0
+      for (let frame = 0; frame < seconds * 60; frame++) {
+        const second = frame / 60
+        output.bufferedAmount = Math.max(0, output.bufferedAmount - capacityBps(second) / 8 / 60)
+        const key = frame % 60 === 0
+        const bytes = key ? 140_000 : 16_000
+        if (queue.send(video(0, key), packets(bytes), output, deliveredBps) === 'sent') {
+          receivedWindow += bytes
+          sentWindow++
+        }
+        if ((frame + 1) % 120 === 0) {
+          deliveredBps = receivedWindow * 8 / 2
+          receivedWindow = 0
+          fpsPerWindow.push(sentWindow / 2)
+          sentWindow = 0
+        }
+      }
+      return fpsPerWindow
+    }
+    // Sustained 6 Mbps link, 8.67 Mbps source: degrade, do not collapse to 1.
+    const slow = simulate(() => 6_000_000)
+    expect(slow[slow.length - 1]).toBeGreaterThan(20)
+    // Transient 1.5 s stall on a 20 Mbps link: recover to full frame rate.
+    const transient = simulate(second => second >= 3 && second < 4.5 ? 0 : 20_000_000)
+    expect(transient[transient.length - 1]).toBe(60)
   })
 
   it('requests recovery if packetization rejects a video frame instead of sending its dependents', () => {
