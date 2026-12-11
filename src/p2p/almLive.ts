@@ -1034,7 +1034,7 @@ export class AlmLive {
       audioRecovery: session.audioSink?.recoveryStats, ...session.clock.describe(), capacity: session.measured ?? null,
       links: [...session.links.values()].map(link => ({
         ...link.edge, state: link.pc.connectionState, bufferedBytes: link.channel?.bufferedAmount ?? 0,
-        deliveredBps: link.deliveredBps, rttMs: link.rttMs,
+        deliveredBps: link.deliveredBps, rttMs: link.rttMs, queue: link.sendQueue.stats(),
       })),
     }))
   }

@@ -54,6 +54,15 @@ Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
   da capacidade da rede. Uma amostra recente de vazão zero usa o piso de 32 KiB.
   O limite é de admissão na fila do DataChannel, não uma garantia de latência
   total; os pisos e os quadros de recuperação também podem exceder 200 ms.
+  A vazão entregue mede o tráfego que a própria fila admitiu, então o piso do
+  orçamento nunca fica abaixo do último IDR enviado mais 128 KiB de margem:
+  sem isso, um bloqueio derrubava a amostra para "só IDRs", o orçamento
+  encolhia para 32 KiB e todo quadro P atrás de cada IDR de recuperação
+  bloqueava para sempre — a live colapsava para 1 FPS mesmo após a rede se
+  recuperar (#345/#347). Com o piso, os quadros atrás do IDR sondam o enlace
+  e a vazão entregue volta a refletir a capacidade real. Os contadores da
+  fila (`blocked`, `waitingKey`, `budgetBytes`, `keyframeBytes`) vão no
+  `describe()` de cada aresta para identificar uma aresta faminta nos logs.
 - Camadas temporais adicionais usam metade do orçamento de vídeo, preservando
   espaço para a base. Um descarte suprime aquela camada e suas dependentes
   até enviar um IDR completo com sucesso, sem bloquear áudio ou outros filhos.
