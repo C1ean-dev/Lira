@@ -57,8 +57,8 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await bruno.getByText('Escritório E2E', { exact: true }).waitFor()
     })
     await step('convite é colado na barra Código da sala, sem navegar pelo link', async () => {
-      await ana.getByRole('button', { name: 'Copiar link do convite' }).click()
-      await ana.getByRole('button', { name: 'Link do convite copiado' }).waitFor()
+      await ana.getByRole('button', { name: 'Link de convite completo' }).click()
+      await ana.getByRole('button', { name: 'Link de convite completo copiado' }).waitFor()
       const link = await ana.evaluate(() => navigator.clipboard.readText())
       assert.match(link, /join/)
       await bruno.getByRole('tab', { name: 'Conectar', exact: true }).click()
