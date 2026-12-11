@@ -240,10 +240,22 @@ test('um usuário usa o DigiBot completo e o editor de espaço', {
       const arena = dialog.getByTestId('digibot-battle-arena')
       await arena.waitFor({ timeout: 30000 })
       // Turnos até a arena fechar: defender quando o inimigo carrega o
-      // ataque pesado, especial quando disponível, senão atacar. Se em 15
-      // turnos não resolver, fugir encerra sem travar o parceiro (derrota
-      // travaria por 5 min de recuperação).
-      for (let turn = 0; turn < 15 && await arena.isVisible().catch(() => false); turn++) {
+      // ataque pesado, especial quando disponível, senão atacar. O desfecho
+      // é aleatório (inimigo/dano/crítico): no CI o parceiro já caiu em 4
+      // turnos e a derrota trava TODAS as interações por 5 min de
+      // recuperação (inclusive "Editar apelido", passo seguinte). Por isso
+      // a fuga é por HP, não por contagem de turnos: com o parceiro a
+      // <=65% do HP, fugir antes do próximo golpe inimigo — vitória só é
+      // perseguida enquanto há margem segura. Teto de 8 turnos como
+      // segunda trava de exposição.
+      const hpFraction = async label => {
+        const bar = arena.getByRole('progressbar', { name: label, exact: true })
+        const now = Number(await bar.getAttribute('aria-valuenow'))
+        const max = Number(await bar.getAttribute('aria-valuemax'))
+        return max > 0 ? now / max : 1
+      }
+      for (let turn = 0; turn < 8 && await arena.isVisible().catch(() => false); turn++) {
+        if (await hpFraction('HP Parceiro') <= 0.65) break
         const charging = await arena.getByText(/Carregando ataque pesado/).isVisible().catch(() => false)
         const special = arena.getByRole('button', { name: /^Especial/ })
         const action = charging
@@ -262,7 +274,11 @@ test('um usuário usa o DigiBot completo e o editor de espaço', {
         await arena.getByRole('button', { name: 'Fugir', exact: true }).click()
         await arena.waitFor({ state: 'hidden', timeout: 30000 })
       }
-      await dialog.getByText(/Anomalia Derrotada|Anomalia Escapou|recuou da batalha/).first().waitFor({ timeout: 30000 })
+      await dialog.getByText(/Anomalia Derrotada|recuou da batalha/).first().waitFor({ timeout: 30000 })
+      // Derrota não é desfecho aceito aqui: ela travaria o parceiro por
+      // 5 min e derrubaria os passos seguintes (apelido/comandos).
+      assert.doesNotMatch(await dialog.innerText(), /foi derrotado|em recuperação por 5:00/,
+        'batalha não termina em derrota (fuga por HP antes do golpe letal)')
       assert.ok(await bits() >= before, 'saldo não diminui com a batalha (vitória paga Bits)')
     })
 
@@ -353,7 +369,10 @@ test('um usuário usa o DigiBot completo e o editor de espaço', {
       await command('/shop', /Loja Digital — Saldo:/)
       await command('/care', /Cuidado — Agumon/)
       await command('/ranking', /Meu progresso no DigiBot/)
-      await command('/hint', /Anomalia|Digivice|progresso/)
+      // /hint depende do spawn: vitória limpa a anomalia ("Não há nenhuma
+      // Anomalia..."), fuga mantém o spawn ativo e a resposta é a dica
+      // tática contra ele.
+      await command('/hint', /Anomalia|Dica tática/)
       await command('/preview gabumon', /Prévia do Parceiro — Gabumon/)
       await command('/digidex', /Página 1\//)
       // /train e /anomaly dependem do estado deixado pelos passos anteriores

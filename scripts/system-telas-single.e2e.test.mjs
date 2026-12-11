@@ -519,8 +519,13 @@ test('um usuário navega pelas telas do lobby, perfil, avatar e configurações'
       await ana.getByPlaceholder(/Explique detalhadamente o que aconteceu/)
         .fill('Preenchido pela suíte E2E de telas; não enviar.')
       await ana.getByRole('button', { name: /Criar Issue no GitHub/ }).waitFor()
-      // NÃO clicar em "Criar Issue no GitHub": fechar sem enviar.
-      await ana.keyboard.press('Escape')
+      // NÃO clicar em "Criar Issue no GitHub": fechar sem enviar pelo X do
+      // diálogo (caminho do usuário). Escape aqui já falhou 3x no CI com o
+      // diálogo aninhado nas configurações (primeiro Escape consumido sem
+      // fechar; o segundo, da limpeza do harness, fechava), embora feche
+      // local e no unitário dialogsBatchB, que cobre o Escape aninhado.
+      await ana.getByRole('dialog', { name: 'Reportar problema' })
+        .getByTitle('Fechar', { exact: true }).click()
       await ana.getByRole('dialog', { name: 'Reportar problema' }).waitFor({ state: 'hidden' })
       await configDialog().waitFor()
       await ana.getByLabel('Fechar configurações', { exact: true }).click()
