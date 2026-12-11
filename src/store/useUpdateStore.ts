@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { UpdateInfo, UpdateProgress, UpdateService } from '../services/updateService'
 import { isAndroid } from '../utils/platform'
+import { normalizeVersion } from '../utils/versionUtils'
 
 export type UpdateStatus = 'idle' | 'checking' | 'downloading' | 'ready' | 'installing' | 'error'
 
@@ -46,6 +47,7 @@ export interface UpdateStore {
 let unsubProgress: (() => void) | null = null
 let unsubDownloaded: (() => void) | null = null
 let checkInFlight: Promise<void> | null = null
+let applyInFlight = false
 let manualFeedbackTimer: ReturnType<typeof setTimeout> | null = null
 
 export const useUpdateStore = create<UpdateStore>((set, get) => ({
@@ -67,22 +69,28 @@ export const useUpdateStore = create<UpdateStore>((set, get) => ({
 
   checkForUpdatesAndDownload: () => {
     const currentStatus = get().status
-    if (currentStatus === 'downloading' || currentStatus === 'ready' || currentStatus === 'installing') {
+    if (currentStatus === 'downloading' || currentStatus === 'installing' || applyInFlight) {
       return Promise.resolve()
     }
     if (checkInFlight) return checkInFlight
 
-    const known = { status: currentStatus, error: get().error }
-    set({ status: 'checking', error: null })
+    const wasReady = currentStatus === 'ready'
+    const known = { status: currentStatus, error: get().error, updateInfo: get().updateInfo }
+    if (!wasReady) {
+      set({ status: 'checking', error: null })
+    }
 
+    let downloadStarted = false
     checkInFlight = (async () => {
       try {
         const info = await UpdateService.checkForUpdates()
+        if (applyInFlight || get().status === 'installing') return
+
         if (!info || info.checkFailed) {
           set({
             status: known.status === 'checking' ? 'idle' : known.status,
             error: known.error,
-            updateInfo: get().updateInfo ?? info,
+            updateInfo: known.updateInfo ?? info,
             lastCheckAt: Date.now(),
             lastCheckFailed: true,
             consecutiveCheckFailures: get().consecutiveCheckFailures + 1,
@@ -92,41 +100,57 @@ export const useUpdateStore = create<UpdateStore>((set, get) => ({
 
         set({ lastCheckAt: Date.now(), lastCheckFailed: false, consecutiveCheckFailures: 0 })
         if (!info.hasUpdate) {
-          set({ status: 'idle', updateInfo: info })
+          set({
+            status: 'idle',
+            updateInfo: info,
+            error: null,
+            progress: { percent: 0, downloaded: 0, total: 0 },
+          })
           return
         }
 
-        set({ updateInfo: info })
-
         if (isAndroid()) {
-          set({ status: 'idle' })
+          set({ updateInfo: info, status: 'idle', error: null })
           return
         }
 
         const alreadyDownloaded = await UpdateService.isUpdateDownloaded(info.latestVersion)
+        if (applyInFlight || get().status === 'installing') return
+
         if (alreadyDownloaded) {
           set({
+            updateInfo: info,
             status: 'ready',
+            error: null,
             progress: { percent: 100, downloaded: 1, total: 1 },
           })
           return
         }
 
+        downloadStarted = true
+        const targetNormalized = normalizeVersion(info.latestVersion)
         set({
+          updateInfo: info,
           status: 'downloading',
+          error: null,
           progress: { percent: 0, downloaded: 0, total: 0 },
         })
 
         if (unsubProgress) unsubProgress()
         unsubProgress = UpdateService.onProgress((p) => {
+          if (get().status !== 'downloading') return
           const prev = get().progress
           if (prev.percent === p.percent && prev.downloaded === p.downloaded && prev.total === p.total) return
           set({ progress: p })
         })
 
         if (unsubDownloaded) unsubDownloaded()
-        unsubDownloaded = UpdateService.onUpdateDownloaded(() => {
-          if (get().status === 'installing') return
+        unsubDownloaded = UpdateService.onUpdateDownloaded((payload) => {
+          if (applyInFlight || get().status === 'installing') return
+          if (payload?.version && targetNormalized) {
+            const payloadNormalized = normalizeVersion(payload.version)
+            if (payloadNormalized && payloadNormalized !== targetNormalized) return
+          }
           set({
             status: 'ready',
             progress: { percent: 100, downloaded: 1, total: 1 },
@@ -134,8 +158,8 @@ export const useUpdateStore = create<UpdateStore>((set, get) => ({
         })
 
         const success = await UpdateService.downloadUpdate(info.downloadUrl, info.latestVersion)
+        if (applyInFlight || get().status === 'installing') return
         if (success) {
-          if (get().status === 'installing') return
           set({
             status: 'ready',
             progress: { percent: 100, downloaded: 1, total: 1 },
@@ -147,7 +171,19 @@ export const useUpdateStore = create<UpdateStore>((set, get) => ({
           })
         }
       } catch (err: any) {
+        if (applyInFlight || get().status === 'installing') return
         console.error('[Updater] Error during check and download:', err)
+        if (!downloadStarted && wasReady) {
+          set({
+            status: 'ready',
+            error: known.error,
+            updateInfo: known.updateInfo,
+            lastCheckAt: Date.now(),
+            lastCheckFailed: true,
+            consecutiveCheckFailures: get().consecutiveCheckFailures + 1,
+          })
+          return
+        }
         set({
           status: 'error',
           error: err?.message || 'Erro ao processar atualização.',
@@ -195,86 +231,91 @@ export const useUpdateStore = create<UpdateStore>((set, get) => ({
   },
 
   applyUpdate: async () => {
-    if (get().status === 'installing') {
+    if (applyInFlight || get().status === 'installing') {
       return false
     }
 
-    const info = get().updateInfo
-    const targetVer = info?.latestVersion
+    applyInFlight = true
+    try {
+      const info = get().updateInfo
+      const targetVer = info?.latestVersion
 
-    if (isAndroid()) {
-      if (!info?.downloadUrl) {
-        if (info?.releaseUrl && typeof window !== 'undefined') {
-          window.open(info.releaseUrl, '_blank')
+      if (isAndroid()) {
+        if (!info?.downloadUrl) {
+          if (info?.releaseUrl && typeof window !== 'undefined') {
+            window.open(info.releaseUrl, '_blank')
+          }
+          return false
         }
-        return false
+
+        set({
+          status: 'downloading',
+          isUpdateScreenOpen: true,
+          error: null,
+          progress: { percent: 0, downloaded: 0, total: 0 },
+        })
+
+        if (unsubProgress) unsubProgress()
+        unsubProgress = UpdateService.onProgress((p) => {
+          const prev = get().progress
+          if (prev.percent !== p.percent || prev.downloaded !== p.downloaded || prev.total !== p.total) {
+            set({ progress: p })
+          }
+          if (p.percent >= 100 && get().status !== 'installing') {
+            set({ status: 'installing' })
+          }
+        })
+
+        try {
+          const success = await UpdateService.installUpdate(info.downloadUrl, info.releaseUrl, targetVer)
+          if (success) {
+            set({ status: 'ready' })
+            return true
+          } else {
+            set({ status: 'error', error: 'Falha ao iniciar o instalador do APK.' })
+            return false
+          }
+        } catch (err: any) {
+          set({ status: 'error', error: err?.message || 'Erro ao processar atualização no Android.' })
+          return false
+        }
       }
-
-      set({
-        status: 'downloading',
-        isUpdateScreenOpen: true,
-        error: null,
-        progress: { percent: 0, downloaded: 0, total: 0 },
-      })
-
-      if (unsubProgress) unsubProgress()
-      unsubProgress = UpdateService.onProgress((p) => {
-        const prev = get().progress
-        if (prev.percent !== p.percent || prev.downloaded !== p.downloaded || prev.total !== p.total) {
-          set({ progress: p })
-        }
-        if (p.percent >= 100 && get().status !== 'installing') {
-          set({ status: 'installing' })
-        }
-      })
 
       try {
-        const success = await UpdateService.installUpdate(info.downloadUrl, info.releaseUrl, targetVer)
-        if (success) {
-          set({ status: 'ready' })
-          return true
-        } else {
-          set({ status: 'error', error: 'Falha ao iniciar o instalador do APK.' })
-          return false
+        const isDownloaded = await UpdateService.isUpdateDownloaded(targetVer)
+        if (!isDownloaded) {
+          set({ status: 'downloading', isUpdateScreenOpen: true, error: null })
+          const downloaded = await UpdateService.downloadUpdate(info?.downloadUrl || null, targetVer)
+          if (!downloaded) {
+            set({ status: 'error', error: 'Falha ao baixar o instalador da atualização.' })
+            return false
+          }
         }
       } catch (err: any) {
-        set({ status: 'error', error: err?.message || 'Erro ao processar atualização no Android.' })
+        set({ status: 'error', error: err?.message || 'Falha ao baixar o instalador da atualização.' })
         return false
       }
-    }
 
-    try {
-      const isDownloaded = await UpdateService.isUpdateDownloaded(targetVer)
-      if (!isDownloaded) {
-        set({ status: 'downloading', isUpdateScreenOpen: true, error: null })
-        const downloaded = await UpdateService.downloadUpdate(info?.downloadUrl || null, targetVer)
-        if (!downloaded) {
-          set({ status: 'error', error: 'Falha ao baixar o instalador da atualização.' })
+      set({ status: 'installing', isUpdateScreenOpen: true, error: null })
+      try {
+        const success = await UpdateService.applyUpdate(info?.releaseUrl, targetVer)
+        if (!success) {
+          set({
+            status: 'error',
+            error: 'Falha ao iniciar o instalador da nova versão.',
+          })
           return false
         }
-      }
-    } catch (err: any) {
-      set({ status: 'error', error: err?.message || 'Falha ao baixar o instalador da atualização.' })
-      return false
-    }
-
-    set({ status: 'installing', isUpdateScreenOpen: true, error: null })
-    try {
-      const success = await UpdateService.applyUpdate(info?.releaseUrl, targetVer)
-      if (!success) {
+        return true
+      } catch (err: any) {
         set({
           status: 'error',
-          error: 'Falha ao iniciar o instalador da nova versão.',
+          error: err?.message || 'Falha ao aplicar atualização.',
         })
         return false
       }
-      return true
-    } catch (err: any) {
-      set({
-        status: 'error',
-        error: err?.message || 'Falha ao aplicar atualização.',
-      })
-      return false
+    } finally {
+      applyInFlight = false
     }
   },
 

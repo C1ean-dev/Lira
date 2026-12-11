@@ -63,7 +63,12 @@ import type { SpotifyPlaybackCommand } from '../src/types/spotifyPlayback'
 import { SpotifyWindowHost } from './spotifyWindowHost'
 import { SpotifyNativeWindowBridge } from './spotifyNativeWindow'
 import { resolveSpotifyDjIconPath } from './spotifyDjIcon'
-import { createThrottledProgressEmitter, createUpdateDownloadGate, singleFlightDownload } from './updateDownload'
+import {
+  createThrottledProgressEmitter,
+  createUpdateDownloadGate,
+  createVerifiedReleaseRegistry,
+  singleFlightDownload,
+} from './updateDownload'
 import { checkCachedUpdate } from '../src/services/updateCheck'
 import { downloadUpdateFile, updateDownloadErrorMessage } from './updateFileDownload'
 import { pinnedUpdateFetch } from './updateTlsPinning'
@@ -1075,7 +1080,7 @@ ipcMain.handle('check-update', async () => {
 
 type WindowsRelease = Awaited<ReturnType<typeof checkCachedUpdate>>
 type VerifiedWindowsRelease = WindowsRelease & { signedRelease: Buffer; manifestHash: string }
-let verifiedWindowsRelease: VerifiedWindowsRelease | null = null
+const verifiedWindowsReleases = createVerifiedReleaseRegistry<VerifiedWindowsRelease>()
 
 async function checkWindowsUpdate(timeout?: number): Promise<WindowsRelease> {
   const currentVersion = app.getVersion() || '1.0.0'
@@ -1084,7 +1089,9 @@ async function checkWindowsUpdate(timeout?: number): Promise<WindowsRelease> {
   })
   if (info.checkFailed) return info
   if (!info.hasUpdate) {
-    verifiedWindowsRelease = null
+    if (!applyingUpdate && activeUpdateDownloads === 0) {
+      verifiedWindowsReleases.clear()
+    }
     return info
   }
   try {
@@ -1092,19 +1099,20 @@ async function checkWindowsUpdate(timeout?: number): Promise<WindowsRelease> {
       targetVersion: info.latestVersion, installedVersion: currentVersion, timeoutMs: timeout ?? 15_000, attempts: 1,
     })
     const release = { ...info, assetDigest: authenticateWindowsInstaller(metadata.Installer, info) }
-    verifiedWindowsRelease = { ...release, signedRelease: envelope, manifestHash: metadata.IncrementalManifestSha256 }
+    verifiedWindowsReleases.record({
+      ...release,
+      signedRelease: envelope,
+      manifestHash: metadata.IncrementalManifestSha256,
+    })
     return release
   } catch (error) {
-    verifiedWindowsRelease = null
     console.warn('[Updater] Could not authenticate the Windows release:', error)
     return { ...info, hasUpdate: false, downloadUrl: null, checkFailed: true }
   }
 }
 
 function matchesUpdateVersion(version: unknown): boolean {
-  return !!verifiedWindowsRelease && (version === undefined || (typeof version === 'string' &&
-    /^v?\d+\.\d+\.\d+$/.test(version) &&
-    version.replace(/^v/, '') === verifiedWindowsRelease.latestVersion.replace(/^v/, '')))
+  return verifiedWindowsReleases.matchesLatest(version)
 }
 
 async function matchesInstallerDigest(filePath: string, expected?: string): Promise<boolean> {
@@ -1183,20 +1191,21 @@ async function isIncrementalUpdateStaged(release: VerifiedWindowsRelease): Promi
 }
 
 async function checkIsUpdateDownloaded(targetVersion?: string): Promise<boolean> {
-  const release = verifiedWindowsRelease
-  if (!release || !matchesUpdateVersion(targetVersion)) return false
+  const release = verifiedWindowsReleases.resolve(targetVersion)
+  if (!release) return false
   return await isIncrementalUpdateStaged(release) ||
     await matchesInstallerDigest(getInstallerPath(release.latestVersion), release.assetDigest)
 }
 
 const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targetVersion?: string): Promise<boolean> => {
-  const release = verifiedWindowsRelease
+  const release = verifiedWindowsReleases.latest
   if (!release || downloadUrl !== release.downloadUrl || !matchesUpdateVersion(targetVersion)) return false
 
   const ver = release.latestVersion
   const installerPath = getInstallerPath(ver)
   const tempInstallerPath = `${installerPath}.tmp`
 
+  verifiedWindowsReleases.keepOnlyLatest()
   cleanupOldInstallers(installerPath)
 
   const stagedIncremental = await isIncrementalUpdateStaged(release)
@@ -1269,6 +1278,9 @@ const downloadUpdateOnce = singleFlightDownload(async (downloadUrl: string, targ
         try { fs.unlinkSync(installerPath) } catch {}
       }
       fs.renameSync(tempInstallerPath, installerPath)
+      if (process.platform === 'win32' && app.isPackaged) {
+        fs.promises.rm(getIncrementalStageDir(getCurrentInstallDir()), { recursive: true, force: true }).catch(() => {})
+      }
 
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('update-download-progress', { percent: 100, downloaded: 1, total: 1 })
@@ -1310,8 +1322,8 @@ function exitForUpdate() {
 }
 
 async function performApplyUpdate(targetVersion?: string): Promise<boolean> {
-  const release = verifiedWindowsRelease
-  if (!release || !matchesUpdateVersion(targetVersion) || maintainingUpdateBackup || applyingUpdate) return false
+  const release = verifiedWindowsReleases.resolve(targetVersion)
+  if (!release || maintainingUpdateBackup || applyingUpdate) return false
   targetVersion = release.latestVersion
   updateDownloadGate.resume()
   applyingUpdate = true
@@ -1592,8 +1604,9 @@ ipcMain.handle('clear-update-backups', async (event) => {
 })
 
 ipcMain.handle('download-update', async (event, downloadUrl: string, targetVersion?: string) => {
-  if (!isTrustedAppFrame(event) || !matchesUpdateVersion(targetVersion) || downloadUrl !== verifiedWindowsRelease?.downloadUrl) return false
-  return await performDownloadUpdate(downloadUrl, verifiedWindowsRelease?.latestVersion)
+  const release = verifiedWindowsReleases.latest
+  if (!isTrustedAppFrame(event) || !matchesUpdateVersion(targetVersion) || downloadUrl !== release?.downloadUrl) return false
+  return await performDownloadUpdate(downloadUrl, release.latestVersion)
 })
 
 ipcMain.handle('set-update-download-paused', (_event, paused: boolean) => {
@@ -1612,8 +1625,9 @@ ipcMain.handle('is-update-downloaded', (_event, targetVersion?: string) => {
 })
 
 ipcMain.handle('download-and-install-update', async (event, downloadUrl: string, targetVersion?: string) => {
-  if (!isTrustedAppFrame(event) || !matchesUpdateVersion(targetVersion) || downloadUrl !== verifiedWindowsRelease?.downloadUrl) return false
-  const version = verifiedWindowsRelease?.latestVersion
+  const release = verifiedWindowsReleases.latest
+  if (!isTrustedAppFrame(event) || !matchesUpdateVersion(targetVersion) || downloadUrl !== release?.downloadUrl) return false
+  const version = release.latestVersion
   const ok = await performDownloadUpdate(downloadUrl, version)
   if (ok) {
     return await performApplyUpdate(version)
@@ -2658,7 +2672,7 @@ app.whenReady().then(async () => {
       prepareIncremental: (options) => prepareIncrementalUpdate({
         ...options,
         installedVersion: app.getVersion() || '1.0.0',
-        signedRelease: verifiedWindowsRelease?.signedRelease,
+        signedRelease: verifiedWindowsReleases.latest?.signedRelease,
       }),
       fallbackSilentFullUpdate: async (info, launchAfter) => {
         if (!info.downloadUrl || !info.assetDigest) return false
