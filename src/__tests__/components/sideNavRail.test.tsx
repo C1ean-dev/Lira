@@ -143,8 +143,8 @@ describe('side navigation icon rail', () => {
 
     const popover = screen.getByRole('region', { name: 'Sala e convites' })
     expect(popover.textContent).not.toContain('Local Atual:')
-    expect(screen.getByRole('button', { name: 'Copiar link do convite' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Copiar ID do espaço' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Link de convite completo' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Link curto da sala' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Copiar convite completo' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Convites individuais' })).toBeTruthy()
     expect(screen.getByRole('button', { name: /Sala (Pública|Privada)/ })).toBeTruthy()
@@ -188,10 +188,29 @@ describe('side navigation icon rail', () => {
 
     render(<TopNavBar onOpenAvatarModal={() => {}} />)
     fireEvent.click(screen.getByRole('button', { name: 'Sala e convites' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Copiar link do convite' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Link de convite completo' }))
 
     expect(await screen.findByText('Peça ao anfitrião um convite para compartilhar este espaço.')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Link do convite copiado' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Link de convite completo copiado' })).toBeNull()
+  })
+
+  it('warns that the short link needs a public room', async () => {
+    render(<TopNavBar onOpenAvatarModal={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Sala e convites' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Link curto da sala' }))
+    expect((await screen.findAllByText('Torne a sala pública para usar o link curto.')).length).toBeGreaterThan(0)
+  })
+
+  it('copies the short public-room link', async () => {
+    useGameStore.setState({ isRoomPublic: true })
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    render(<TopNavBar onOpenAvatarModal={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Sala e convites' }))
+    expect(await screen.findByText('/r/SwXGZeROKT')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Link curto da sala' }))
+    expect((await screen.findAllByText('Link curto copiado!')).length).toBeGreaterThan(0)
+    expect(writeText).toHaveBeenCalledWith('https://p01--lira--tj9yvq5j5cgs.code.run/r/SwXGZeROKT')
   })
 
   it('displays the current zone or Corredor Geral in CurrentLocationPill', () => {

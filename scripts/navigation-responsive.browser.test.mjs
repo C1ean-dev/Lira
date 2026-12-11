@@ -182,20 +182,20 @@ test('navigation rail fits the viewport, uses icon-only controls, and stays abov
       }
     })
 
-    await t.test('the host copies room ID and invite link from the room popover', async () => {
+    await t.test('the host copies short room link and full invite link from the room popover', async () => {
       await page.setViewportSize({ width: 1366, height: 768 })
-      await reset({})
+      await reset({ publicRoom: true })
       await openRoomMenu()
       assert.equal(await page.getByRole('button', { name: 'Copiar convite completo' }).count(), 0)
       await page.evaluate(() => {
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-          async writeText(value) { window.copiedRoomId = value },
+          async writeText(value) { window.copiedShortLink = value },
           async write([item]) { window.copiedRoomInvite = await (await item.getType('text/plain')).text() },
         } })
       })
-      await page.getByRole('button', { name: 'Copiar ID do espaço', exact: true }).click()
-      await page.waitForFunction(() => window.copiedRoomId === '651CAA21-6733-4B2C-8208-3C2617900000')
-      await page.getByRole('button', { name: 'Copiar link do convite', exact: true }).click()
+      await page.getByRole('button', { name: 'Link curto da sala', exact: true }).click()
+      await page.waitForFunction(() => window.copiedShortLink === 'https://p01--lira--tj9yvq5j5cgs.code.run/r/zFl1Jhw55_')
+      await page.getByRole('button', { name: 'Link de convite completo', exact: true }).click()
       await page.waitForFunction(() => window.copiedRoomInvite?.startsWith('https://p01--lira--tj9yvq5j5cgs.code.run/join#invite='))
       const copied = new URL(await page.evaluate(() => window.copiedRoomInvite))
       assert.equal(new URLSearchParams(copied.hash.slice(1)).get('invite'), 'LIRA-ALL:eyJ2ZXJzaW9uIjoxLCJyb29tIjoiUk9PTSIsInNpZ25hbGluZyI6InJlbmRlciJ9')
