@@ -12,7 +12,8 @@ export class AlmCaptureClock {
 /** Both decoded tracks use one receiver timeline, independent of network hops. */
 export class AlmPlayoutClock {
   private anchor: { source: number; local: number } | null = null
-  private latest = -Infinity
+  private latestAudio = -Infinity
+  private latestVideo = -Infinity
   private pending = new Map<ReturnType<typeof setTimeout>, () => void>()
   private listeners = new Set<() => void>()
   private lastAudio: { source: number; local: number; duration: number } | null = null
@@ -41,24 +42,29 @@ export class AlmPlayoutClock {
     return this.anchor && this.anchor.local + (timestamp - this.anchor.source) / 1000
   }
 
-  target(timestamp: number): number | null {
+  target(timestamp: number, media: 'audio' | 'video' = 'audio'): number | null {
     const now = this.now()
+    const latest = media === 'video' ? this.latestVideo : this.latestAudio
     if (!this.anchor) this.anchor = { source: timestamp, local: now + this.minimumLead }
     let target = this.anchor.local + (timestamp - this.anchor.source) / 1000
     if (target < now - 80) {
-      if (timestamp < this.latest) return null
+      // Track monotonicity per media so faster-arriving audio cannot deadlock
+      // monotonically advancing video frames when video pipeline latency exceeds lead.
+      if (timestamp < latest) return null
+      if (media === 'video' && this.latestAudio - timestamp > 1_500_000) return null
       this.cancel()
       this.anchor = { source: timestamp, local: now + this.minimumLead }
       this.resets++
       for (const listener of this.listeners) listener()
       target = now + this.minimumLead
     }
-    this.latest = Math.max(this.latest, timestamp)
+    if (media === 'video') this.latestVideo = Math.max(this.latestVideo, timestamp)
+    else this.latestAudio = Math.max(this.latestAudio, timestamp)
     return target > now + 2000 ? null : target
   }
 
   schedule(timestamp: number, show: () => void, release: () => void): void {
-    const target = this.target(timestamp)
+    const target = this.target(timestamp, 'video')
     if (target === null || this.pending.size >= 32) {
       this.dropVideoFrame()
       release()

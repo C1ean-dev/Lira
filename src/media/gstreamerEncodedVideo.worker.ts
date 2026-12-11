@@ -16,7 +16,7 @@ const scope = self as unknown as {
   addEventListener(type: string, listener: (event: Event) => void): void
   postMessage(value: GStreamerEncodedVideoMessage, transfer?: Transferable[]): void
 }
-const MAX_PENDING = 4
+const MAX_PENDING = 12
 const MAX_FRAME_BYTES = 4 * 1024 * 1024
 let transformer: PreviewTransform | undefined
 let enabled = false
@@ -53,9 +53,8 @@ scope.addEventListener('rtctransform', (event: Event) => {
   void requestKey()
   const tap = new TransformStream<EncodedVideo, EncodedVideo>({
     transform(frame, controller) {
-      controller.enqueue(frame)
-      if (!enabled) return
       try {
+        if (!enabled) return
         const key = frame.type === 'key'
         const { rtpTimestamp, mimeType } = frame.getMetadata()
         if (pending >= MAX_PENDING || frame.data.byteLength > MAX_FRAME_BYTES || rtpTimestamp === undefined) {
@@ -68,6 +67,7 @@ scope.addEventListener('rtctransform', (event: Event) => {
           waitingForKey = false
         }
       } catch (error) { reportFailure(error, false) }
+      finally { controller.enqueue(frame) }
     },
   })
   void transformer.readable.pipeThrough(tap).pipeTo(transformer.writable).catch(error => reportFailure(error, true))

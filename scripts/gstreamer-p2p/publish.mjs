@@ -83,7 +83,7 @@ export function pipeline(options) {
   ]
   return [
     '-v', ...capture,
-    '!', 'amfh264enc', 'usage=low-latency', 'rate-control=cbr', 'cabac=false',
+    '!', 'amfh264enc', 'usage=webcam', 'b-frames=0', 'rate-control=cbr', 'cabac=false', 'aud=false',
     `bitrate=${bitrate}`, `gop-size=${fps}`,
     '!', 'h264parse', 'config-interval=-1',
     // AMF may emit Baseline. AVC carries SPS/PPS in the caps for webrtcsink discovery.

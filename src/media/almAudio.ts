@@ -154,6 +154,7 @@ export class AlmAudioSink implements AlmAudioOutput {
   private closed = false
   private lastScheduled?: number
   private lastDrop?: { reason: string; leadMs: number | null; outputLatencyMs: number }
+  private consecutiveLateDrops = 0
   private scheduledEnd: number | null = null
 
   get lastScheduledAt(): number | undefined { return this.lastScheduled }
@@ -233,13 +234,33 @@ export class AlmAudioSink implements AlmAudioOutput {
     }
     const { sampleRate, channels } = this.playout
     const frames = pcm.length / channels
-    const when = this.contextTime(target, timing)
-    const plan = planAudioStart(when, this.scheduledEnd, this.context.currentTime, frames / sampleRate)
+    let effectiveTarget = target
+    let when = this.contextTime(effectiveTarget, timing)
+    let plan = planAudioStart(when, this.scheduledEnd, this.context.currentTime, frames / sampleRate)
+    if (!plan && received) {
+      const shortfallMs = (this.context.currentTime - when) * 1000
+      this.consecutiveLateDrops++
+      // Audio can arrive behind the video anchor yet still inside AlmPlayoutClock's -80 ms
+      // window, causing outputLatency to push `when` behind AudioContext.currentTime.
+      // Raise the shared playout lead on startup (or sustained lateness) so audio and video
+      // shift together instead of dropping every audio packet until timeout.
+      if (shortfallMs > 0 && (!this.played || this.consecutiveLateDrops >= 3)) {
+        const currentLead = this.clock.describe().playoutLeadMs
+        this.clock.ensureLead(currentLead + shortfallMs + 40)
+        const retried = this.clock.project(timestamp)
+        if (retried !== null && retried <= performance.now() + 2000) {
+          effectiveTarget = retried
+          when = this.contextTime(effectiveTarget, timing)
+          plan = planAudioStart(when, this.scheduledEnd, this.context.currentTime, frames / sampleRate)
+        }
+      }
+    }
     if (!plan) {
       if (received) this.lastDrop = { reason: 'late', leadMs: Math.round((when - this.context.currentTime) * 1000),
         outputLatencyMs: Math.round(timing.latencySec * 1000) }
       return
     }
+    if (received) this.consecutiveLateDrops = 0
     const buffer = this.context.createBuffer(channels, frames, sampleRate)
     for (let channel = 0; channel < channels; channel++) {
       const plane = buffer.getChannelData(channel)
@@ -252,7 +273,7 @@ export class AlmAudioSink implements AlmAudioOutput {
     source.onended = () => { this.pending.delete(source); source.disconnect() }
     this.scheduledEnd = plan.end
     source.start(plan.start, plan.offset)
-    this.clock.audio(timestamp, target, buffer.duration * 1000)
+    this.clock.audio(timestamp, effectiveTarget, buffer.duration * 1000)
     if (received && this.context.state === 'running') {
       const first = !this.played
       this.lastScheduled = Date.now()
