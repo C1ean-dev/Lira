@@ -5,6 +5,7 @@ import { createServer as createSocketServer } from 'node:net'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { electronSystem } from './electron-system.mjs'
+import { startTurnServer } from './turn-server.mjs'
 
 async function freePort() {
   const server = createSocketServer()
@@ -59,6 +60,7 @@ export async function localSystem({ suite = 'system' } = {}) {
     })
   })
   await new Promise(resolve => relayServer.listen(0, '127.0.0.1', resolve))
+  const turnServer = await startTurnServer()
   const vite = await createServer({
     cacheDir: 'node_modules/.cache/system-e2e-vite',
     server: { host: '127.0.0.1', port: await freePort(), strictPort: true, open: false, hmr: false,
@@ -90,7 +92,7 @@ export async function localSystem({ suite = 'system' } = {}) {
       users.push(user)
       page.setDefaultTimeout(15000)
       page.on('pageerror', error => user.errors.push(error.stack || error.message))
-      page.on('console', message => { user.logs.push(message.text()); if (user.logs.length > 150) user.logs.shift() })
+      page.on('console', message => { user.logs.push(message.text()); if (user.logs.length > 2000) user.logs.shift() })
       await context.route('**/*', route => {
         const url = new URL(route.request().url())
         // Keep the development server's native-file writer away from user data.
@@ -100,7 +102,7 @@ export async function localSystem({ suite = 'system' } = {}) {
         user.network.push(url.origin)
         return route.abort()
       })
-      await context.addInitScript(({ signalingPort, relayPort }) => {
+      await context.addInitScript(({ signalingPort, relayPort, turnPort }) => {
         window.__LIRA_MUTE_SOUND_EFFECTS__ = true
         if (location.protocol === 'http:') {
           if (localStorage.getItem('lira_hw_acceleration_enabled') === null) {
@@ -115,10 +117,33 @@ export async function localSystem({ suite = 'system' } = {}) {
           writeText: { value: async text => { copiedText = text } },
           write: { value: async ([item]) => { copiedText = await (await item.getType('text/plain')).text() } },
         })
-        // No external STUN/TURN requests: actual ICE/DTLS/RTP runs on loopback.
+        // No external STUN/TURN requests: ICE/DTLS/RTP runs on loopback.
+        // Host candidates alone depend on hairpin UDP to this machine's own
+        // interface address, which sandboxes/VMs may reject outright (UDP
+        // send EPERM) and runners may drop; ICE then sits in `checking`
+        // until it fails and the join dies on its transport timeout. The
+        // harness TURN server offers a relay candidate over TCP loopback
+        // instead, so connectivity never depends on that UDP path. The
+        // app's transport-priority layer also reconfigures ICE servers via
+        // setConfiguration, so pin those calls to the same local relay.
+        const localIceServers = [{ urls: `turn:127.0.0.1:${turnPort}?transport=tcp`, username: 'e2e', credential: 'e2e' }]
         const NativeRTCPeerConnection = window.RTCPeerConnection
+        let pcSeq = 0
         window.RTCPeerConnection = new Proxy(NativeRTCPeerConnection, {
-          construct(target, [configuration]) { return new target({ ...configuration, iceServers: [] }) },
+          construct(target, [configuration]) {
+            const pc = new target({ ...configuration, iceServers: localIceServers })
+            const nativeSetConfiguration = pc.setConfiguration.bind(pc)
+            pc.setConfiguration = config => nativeSetConfiguration({ ...config, iceServers: localIceServers })
+            const id = ++pcSeq
+            const t0 = performance.now()
+            const log = (event, extra = '') => console.log(`[e2e-ice] pc${id} +${Math.round(performance.now() - t0)}ms ${event} ice=${pc.iceConnectionState} conn=${pc.connectionState} sig=${pc.signalingState} gather=${pc.iceGatheringState} ${extra}`)
+            pc.addEventListener('icecandidate', e => log('candidate', e.candidate ? e.candidate.candidate : '(end)'))
+            pc.addEventListener('iceconnectionstatechange', () => log('ice-state'))
+            pc.addEventListener('connectionstatechange', () => log('conn-state'))
+            pc.addEventListener('icegatheringstatechange', () => log('gather-state'))
+            pc.addEventListener('icecandidateerror', e => log('candidate-error', `${e.errorCode} ${e.errorText} ${e.url}`))
+            return pc
+          },
         })
         const NativeWebSocket = window.WebSocket
         window.WebSocket = class extends NativeWebSocket {
@@ -164,7 +189,7 @@ export async function localSystem({ suite = 'system' } = {}) {
           }, 33)
           return stream
         } })
-      }, { signalingPort: signalServer.address().port, relayPort: relayServer.address().port })
+      }, { signalingPort: signalServer.address().port, relayPort: relayServer.address().port, turnPort: turnServer.port })
       await page.goto(`${origin}/__system-e2e.html`, { waitUntil: 'domcontentloaded', timeout: 90000 })
       await page.getByLabel('Seu Nickname').fill(name)
     }
@@ -186,11 +211,13 @@ export async function localSystem({ suite = 'system' } = {}) {
       await new Promise(resolve => relayServer.close(resolve))
       signalServer.closeAllConnections?.()
       await new Promise(resolve => signalServer.close(resolve))
+      await turnServer.close()
     } }
   } catch (error) {
     await desktopSystem?.close(); await vite.close()
     for (const socket of sockets.clients) socket.terminate()
     sockets.close(); relayServer.close(); signalServer?.close()
+    await turnServer.close().catch(() => {})
     throw error
   }
 }
