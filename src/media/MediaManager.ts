@@ -1043,32 +1043,27 @@ export class MediaManager {
             maxWidth: width, maxHeight: height, maxFrameRate: effectiveFps,
           } } as MediaTrackConstraints,
         } : null
-        // Background native recovery has no user gesture; skip getDisplayMedia so Electron's
-        // setDisplayMediaRequestHandler does not reject with an unhandled TypeError.
-        if (useChromium && isElectronCapture && desktopUserMediaConstraints &&
+        // Always prefer getDisplayMedia first (even on background native recovery) so
+        // Electron uses modern WGC GPU capture instead of legacy GDI chromeMediaSource
+        // getUserMedia, which collapses to 1-5 FPS on hardware-accelerated windows.
+        try {
+          screenStream = await navigator.mediaDevices.getDisplayMedia(displayMediaOptions)
+        } catch (error) {
+          const name = (error as Error)?.name
+          if (!isCurrent() || ['NotAllowedError', 'AbortError', 'SecurityError'].includes(name)) throw error
+          const canUseDesktopUserMedia =
+            isElectronCapture &&
+            Boolean(desktopUserMediaConstraints) &&
             typeof navigator.mediaDevices.getUserMedia === 'function' &&
-            (navigator as Navigator & { userActivation?: { isActive?: boolean } }).userActivation?.isActive === false) {
-          screenStream = await navigator.mediaDevices.getUserMedia(desktopUserMediaConstraints)
-        } else {
-          try {
-            screenStream = await navigator.mediaDevices.getDisplayMedia(displayMediaOptions)
-          } catch (error) {
-            const name = (error as Error)?.name
-            if (!isCurrent() || ['NotAllowedError', 'AbortError', 'SecurityError'].includes(name)) throw error
-            const canUseDesktopUserMedia =
-              isElectronCapture &&
-              Boolean(desktopUserMediaConstraints) &&
-              typeof navigator.mediaDevices.getUserMedia === 'function' &&
-              ((name === 'InvalidStateError' && (triedNative || useChromium)) || name === 'NotReadableError')
-            if (canUseDesktopUserMedia && desktopUserMediaConstraints) {
-              // The GStreamer probe, user gesture expiry, or DXGI display-media failure
-              // can still be captured directly via desktop media source constraints.
-              screenStream = await navigator.mediaDevices.getUserMedia(desktopUserMediaConstraints)
-            } else if (displayMediaOptions.audio) {
-              screenStream = await navigator.mediaDevices.getDisplayMedia({ ...displayMediaOptions, audio: false })
-            } else {
-              throw error
-            }
+            ((name === 'InvalidStateError' && (triedNative || useChromium)) || name === 'NotReadableError')
+          if (canUseDesktopUserMedia && desktopUserMediaConstraints) {
+            // The GStreamer probe, user gesture expiry, or DXGI display-media failure
+            // can still be captured directly via desktop media source constraints.
+            screenStream = await navigator.mediaDevices.getUserMedia(desktopUserMediaConstraints)
+          } else if (displayMediaOptions.audio) {
+            screenStream = await navigator.mediaDevices.getDisplayMedia({ ...displayMediaOptions, audio: false })
+          } else {
+            throw error
           }
         }
       }
