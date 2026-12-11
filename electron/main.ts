@@ -140,16 +140,11 @@ app.commandLine.appendSwitch(
 )
 
 let mainWindow: BrowserWindow | null = null
-const RECOVERY_DISPLAY_MEDIA_TTL_MS = 15_000
-const nativeLives = new Map<string, { capture?: ReturnType<typeof launchGStreamer>; sourceId?: string }>()
-let authorizedRecoverySource: { sourceId: string; expiresAt: number } | null = null
+const nativeLives = new Map<string, { capture?: ReturnType<typeof launchGStreamer> }>()
 
 function stopNativeLive(id: string) {
   const entry = nativeLives.get(id)
   nativeLives.delete(id)
-  if (entry?.sourceId && authorizedRecoverySource?.sourceId === entry.sourceId) {
-    authorizedRecoverySource = { sourceId: entry.sourceId, expiresAt: Date.now() + RECOVERY_DISPLAY_MEDIA_TTL_MS }
-  }
   entry?.capture?.stop()
 }
 
@@ -665,7 +660,7 @@ ipcMain.handle('gstreamer-start', async (event, id: unknown, request: unknown) =
   if (!width || capture.width !== width) return false
   // Keep the active capture alive while a replacement proves it can deliver video.
   if (nativeLives.has(id) || nativeLives.size >= 2) return false
-  const pending: { capture?: ReturnType<typeof launchGStreamer>; sourceId?: string } = { sourceId: capture.sourceId }
+  const pending: { capture?: ReturnType<typeof launchGStreamer> } = {}
   nativeLives.set(id, pending)
   try {
     const sources = await desktopCapturer.getSources({
@@ -688,7 +683,6 @@ ipcMain.handle('gstreamer-start', async (event, id: unknown, request: unknown) =
       stopNativeLive(id)
       return false
     }
-    authorizedRecoverySource = { sourceId: capture.sourceId, expiresAt: Infinity }
     const handle = launchGStreamer(root, path.join(app.getPath('userData'), 'gstreamer-registry.bin'), source,
       { width, height: capture.height!, fps: capture.fps }, signal => {
         if (nativeLives.get(id) !== pending || event.sender.isDestroyed()) return
@@ -805,29 +799,18 @@ function createWindow() {
 
   session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
     if (!request.frame || request.frame !== mainWindow?.webContents.mainFrame ||
-        !isAppDocument(request.frame.url, appDocumentUrl)) {
-      try { callback({}) } catch {}
+        !isAppDocument(request.frame.url, appDocumentUrl) || !request.userGesture) {
+      callback({})
       return
     }
     const now = Date.now()
     const requestedAudio = pendingScreenCapture?.withAudio ?? request.audioRequested
     const captureMethod = pendingScreenCapture?.captureMethod || 'auto'
-    const wantedId = now - lastSelectedSourceTime < 30000 ? pendingScreenCapture?.sourceId || lastSelectedSourceId : null
-    const recoveryAllowed = Boolean(
-      wantedId &&
-      typeof authorizedRecoverySource !== 'undefined' &&
-      authorizedRecoverySource &&
-      authorizedRecoverySource.sourceId === wantedId &&
-      now <= authorizedRecoverySource.expiresAt
-    )
-    if (!request.userGesture && !recoveryAllowed) {
-      try { callback({}) } catch {}
-      return
-    }
     console.info(`[Electron] display capture method=${captureMethod}`)
+    const wantedId = now - lastSelectedSourceTime < 30000 ? pendingScreenCapture?.sourceId || lastSelectedSourceId : null
     pendingScreenCapture = null
     if (!wantedId) {
-      try { callback({}) } catch {}
+      callback({})
       return
     }
 
@@ -835,12 +818,12 @@ function createWindow() {
       .getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 }, fetchWindowIcons: false })
       .then((sources) => {
         if (!sources || sources.length === 0) {
-          try { callback({}) } catch {}
+          callback({})
           return
         }
         const picked = sources.find((s) => s.id === wantedId)
         if (!picked) {
-          try { callback({}) } catch {}
+          callback({})
           return
         }
 
@@ -850,9 +833,6 @@ function createWindow() {
           )
         }
 
-        if (typeof authorizedRecoverySource !== 'undefined') {
-          authorizedRecoverySource = { sourceId: picked.id, expiresAt: Infinity }
-        }
         try {
           callback({ video: picked })
         } catch (err) {
@@ -903,7 +883,6 @@ function createWindow() {
     lastSelectedSourceName = null
     lastSelectedSourceTime = 0
     pendingScreenCapture = null
-    authorizedRecoverySource = null
     writeMainAudioDiagnostic('screen-capture-stopped', { previousSourceId: prevSourceId })
     if (process.platform === 'win32' && prevSourceId && prevSourceId.startsWith('window:')) {
       refreshWindowDwmBorder(prevSourceId)

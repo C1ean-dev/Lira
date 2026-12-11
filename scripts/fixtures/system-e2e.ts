@@ -14,7 +14,7 @@ import { appTrail } from '../../src/utils/breadcrumbs'
 SHARED_RTC_CONFIG.iceServers = []
 useMediaStore.setState({ soundEffectsEnabled: false, soundEffectsVolume: 0 })
 const meters = new WeakMap<MediaStream, AnalyserNode>()
-const videoDecoder = Object.getOwnPropertyDescriptor(globalThis, 'VideoDecoder')
+const trackProcessor = Object.getOwnPropertyDescriptor(globalThis, 'MediaStreamTrackProcessor')
 let audioContext: AudioContext | undefined
 const received: unknown[] = [], observed = new WeakSet<object>()
 setInterval(() => {
@@ -67,9 +67,9 @@ Object.assign(window, { liraE2E: {
     }))).flat()
   },
   useRtpOnly(enabled: boolean) {
-    if (enabled) Object.defineProperty(globalThis, 'VideoDecoder', { value: undefined, configurable: true })
-    else if (videoDecoder) Object.defineProperty(globalThis, 'VideoDecoder', videoDecoder)
-    else Reflect.deleteProperty(globalThis, 'VideoDecoder')
+    if (enabled) Object.defineProperty(globalThis, 'MediaStreamTrackProcessor', { value: undefined, configurable: true })
+    else if (trackProcessor) Object.defineProperty(globalThis, 'MediaStreamTrackProcessor', trackProcessor)
+    else Reflect.deleteProperty(globalThis, 'MediaStreamTrackProcessor')
   },
   simulateRtpDecoderFailure() {
     const call = [...PeerManager.getInstance().mediaCalls.values()][0]

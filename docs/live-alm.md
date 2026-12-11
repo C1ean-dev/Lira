@@ -1,10 +1,7 @@
 # Distribuição da Live por árvore P2P
 
 O apresentador coordena uma árvore ALM independente por Live, com até três filhos
-por participante. A captura Chromium usa WebCodecs para codificar o vídeo da árvore.
-Com GStreamer, o ALM reaproveita o H.264 já codificado por uma sessão WebRTC
-loopback dedicada, mantendo a prévia local livre de `RTCRtpScriptTransform`.
-Cada retransmissor
+por participante. Ele comprime a captura uma vez com WebCodecs. Cada retransmissor
 valida os blocos, encaminha os mesmos bytes comprimidos aos filhos e decodifica
 somente para reprodução local. O canvas de reprodução gera uma trilha bruta;
 essa trilha nunca alimenta o transporte nem outro encoder.
@@ -21,9 +18,7 @@ da remontagem.
 Para 12 participantes compatíveis, são 11 arestas: o apresentador envia até três
 cópias e os demais retransmitem. A redução de upload do apresentador depende da
 adesão à árvore; clientes incompatíveis e clientes em recuperação recebem o
-vídeo direto enquanto necessário. Com captura GStreamer, a sessão nativa é
-encerrada por espectador após a confirmação de reprodução na árvore e pode ser
-aberta novamente se o espectador sair do ALM. A voz permanece nas conexões existentes.
+vídeo RTP direto enquanto necessário. A voz permanece nas conexões existentes.
 O áudio da Live é codificado uma vez em Opus e percorre a mesma árvore do vídeo.
 Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
 
@@ -36,7 +31,7 @@ Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
   `maxRetransmits: 0`. É SCTP/DTLS sobre ICE, com controle de congestionamento,
   e não UDP puro. STUN, Cloudflare e Metered configurados ficam disponíveis para
   ICE; estas conexões nativas não usam os prazos de escalonamento do PeerJS.
-- Na captura Chromium, a raiz consulta o suporte WebCodecs antes de criar o encoder. Em cada tentativa,
+- A raiz consulta o suporte WebCodecs antes de criar o encoder. Em cada tentativa,
   prefere H.264 High, depois Baseline e depois VP8. Com aceleração solicitada,
   testa primeiro os encoders de hardware e recorre aos de software se necessário.
   H.264 usa Annex B; os IDRs incluem os parâmetros necessários ao decoder.
@@ -54,45 +49,18 @@ Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
   da capacidade da rede. Uma amostra recente de vazão zero usa o piso de 32 KiB.
   O limite é de admissão na fila do DataChannel, não uma garantia de latência
   total; os pisos e os quadros de recuperação também podem exceder 200 ms.
-  A vazão entregue mede o tráfego que a própria fila admitiu, então o piso do
-  orçamento nunca fica abaixo do último IDR enviado mais 128 KiB de margem:
-  sem isso, um bloqueio derrubava a amostra para "só IDRs", o orçamento
-  encolhia para 32 KiB e todo quadro P atrás de cada IDR de recuperação
-  bloqueava para sempre — a live colapsava para 1 FPS mesmo após a rede se
-  recuperar (#345/#347). Com o piso, os quadros atrás do IDR sondam o enlace
-  e a vazão entregue volta a refletir a capacidade real. Os contadores da
-  fila (`blocked`, `waitingKey`, `budgetBytes`, `keyframeBytes`) vão no
-  `describe()` de cada aresta para identificar uma aresta faminta nos logs.
-- A fonte nativa GStreamer é CBR (8 Mbps em 1080p60) e não muda de bitrate
-  em runtime. Se as arestas entregam muito menos que isso com quadros
-  bloqueados por três amostras consecutivas (~6 s), a sessão ALM reinicia
-  sobre o encoder Chromium adaptativo no bitrate que o enlace demonstrou
-  carregar, em vez de congelar uma vez por GOP (teste de campo v1.1.299:
-  26,9 FPS / 1,66 Mbps com travamentos de vídeo e áudio). No modo adaptativo
-  o bitrate recua quando há bloqueio e sonda para cima devagar quando a
-  entrega acompanha, sem passar do teto original; um teto aprendido do
-  último bitrate saudável evita a espiral de sondagem. A margem de sondagem
-  da fila escala com a vazão entregue (200 ms, entre 16 KiB e 128 KiB) para
-  não enfileirar mais de um segundo de vídeo num enlace lento.
-- O áudio da Live usa um DataChannel próprio (`lira-alm-audio-v1`, também
-  não ordenado e sem retransmissão) para os pacotes Opus não esperarem atrás
-  de uma rajada de vídeo na fila SCTP. Pares antigos fecham o canal
-  desconhecido e o áudio volta ao canal principal automaticamente.
 - Camadas temporais adicionais usam metade do orçamento de vídeo, preservando
   espaço para a base. Um descarte suprime aquela camada e suas dependentes
   até enviar um IDR completo com sucesso, sem bloquear áudio ou outros filhos.
   Pedidos de recuperação são agrupados com intervalo mínimo de 500 ms.
-- Um IDR maior que o orçamento normal pode entrar se houver até 8 KiB na fila
-  e se a ocupação após o envio ficar em até 512 KiB. Isso preserva 8 KiB para
-  áudio. O teto independe da vazão recente, que pode estar baixa em uma tela estática.
+- Um IDR maior que o orçamento normal pode entrar sozinho, com até 8 KiB já
+  na fila. A rajada fica limitada ao dobro do orçamento normal da aresta,
+  com teto de 512 KiB de dados de vídeo e reserva adicional de 8 KiB para áudio.
   Durante essa rajada, novos quadros de vídeo só entram quando cabem no
   orçamento normal. Esses valores não garantem entrega imediata do áudio,
-  que compartilha o transporte, nem um prazo total de reprodução. Em um enlace
-  lento, o prazo de remontagem pode vencer durante a rajada. Se o vídeo parar
-  de ser exibido, o espectador volta à rota direta.
-- Após um IDR acima do teto, a aresta pede outro IDR sem enviar fragmentos
-  daquele quadro. Se três IDRs excederem o teto sem um envio bem-sucedido entre eles,
-  o apresentador restaura RTP somente para o espectador afetado e reanexa seus
+  que compartilha o transporte, nem um prazo total de reprodução.
+- Um IDR acima do limite não envia nenhum fragmento naquela aresta. O
+  apresentador restaura RTP somente para o espectador afetado e reanexa seus
   filhos à árvore. Relatórios dos retransmissores são aceitos apenas para
   arestas ativas cujo pai é o remetente, na sessão atual; arestas antigas de
   uma troca de pai são ignoradas. O espectador permanece no RTP até a próxima
@@ -103,26 +71,15 @@ Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
 - Pacotes Opus usam uma sequência separada, com 20 ms de áudio por pacote.
   O apresentador configura a libopus pela taxa das amostras capturadas e
   reamostra para 48 kHz se a taxa de entrada não for aceita pelo codec.
-  O encoder usa FEC in-band, com alvo de 96 kbps e estimativa de perda de 10%.
+  O encoder usa FEC in-band, com alvo de 96 kbps e estimativa de perda de 5%.
   O espectador espera até o prazo de reprodução dentro da margem de A/V existente.
   Se o pacote seguinte já estiver disponível, o decoder tenta recuperar o anterior
   com FEC. Quando a redundância falta, o Opus usa PLC para preencher a lacuna.
   A recuperação é limitada a 60 ms consecutivos para que uma interrupção longa
   continue visível para o mecanismo de retorno ao RTP.
 - Falta de vídeo por 10 s, áudio indisponível na inicialização ou erro no decoder
-  restaura RTP para aquele espectador. Após o início da reprodução pelo ALM com
-  GStreamer, três segundos sem exibir vídeo disparam a recuperação. A abertura
-  da sessão direta e a chegada do primeiro quadro ainda dependem da rede.
-  Após um fallback na mesma sessão da Live, o cliente aplica espera progressiva
-  (30 s, depois 120 s e, na terceira falha, permanece na rota direta até uma nova
-  sessão da Live ou o espectador sair e reentrar na transmissão) para evitar
-  alternâncias repetidas de rota e piscadas de tela preta. Trinta segundos de
-  reprodução estável zeram o contador de recuo.
-- Quando a live tem áudio ALM, três segundos sem agendar áudio após o início da
-  reprodução disparam a volta para a rota direta na próxima verificação, que
-  roda a cada dois segundos. Blocos silenciosos agendados contam como áudio ativo.
-- Se a cópia dos quadros H.264 para o ALM falhar, a prévia continua recebendo os
-  quadros originais e o apresentador volta à entrega direta.
+  restaura RTP para aquele espectador.
+  A renovação da intenção de assistir permite uma nova tentativa posterior.
 - O vídeo RTP duplicado e o áudio original da Live só são substituídos após a
   confirmação de reprodução ALM. A voz auxiliar permanece independente.
   Clientes sem WebCodecs/captura de canvas usam RTP.
@@ -194,10 +151,10 @@ descendentes. Um retransmissor com mini display pode receber todas as camadas
 para atender um filho em tela cheia, decodificando localmente apenas a base.
 Contadores por representação distinguem descarte intencional de camadas de perda
 real de quadros. A alternância solicita IDR e mantém um único encoder de vídeo.
-Na captura Chromium, mudanças efetivas de bitrate reconfiguram o encoder e
-solicitam IDR. Repetir o mesmo bitrate preserva pedidos de recuperação pendentes.
-Com GStreamer, a configuração da captura define o bitrate do pipeline. Trocar
-a captura ou mudar suas dimensões/FPS cria uma nova sessão.
+Mudanças efetivas de bitrate reconfiguram o encoder existente e solicitam IDR.
+Repetir o mesmo bitrate não reconfigura nem cria um pedido novo, preservando
+pedidos de recuperação já pendentes. Trocar a captura ou mudar suas dimensões/FPS
+cria uma nova sessão, mesmo se o bitrate continuar igual.
 
 O relatório diagnóstico inclui `liveDistribution`, com topologia, codec, estado
 das arestas, vazão entregue, RTT, SVC, sincronização e filas. Estatísticas RTP existentes não medem o vídeo dos

@@ -136,13 +136,12 @@ describe('Screen Share Optimization Mode (Qualidade vs Fluidez)', () => {
       useMediaStore.setState({ screenShareOptimizationMode: 'quality' })
       await MediaManager.getInstance().startScreenShare({ resolution: '1080p', fps: 60, optimizationMode: 'quality' })
 
-      // 60fps is motion: quality mode must not trade framerate for resolution (#345/#347).
       expect(replaceSpy).toHaveBeenCalledWith(
         fakeTrack,
         true,
         15_000_000,
         60,
-        'maintain-framerate'
+        'maintain-resolution'
       )
       expect(fakeTrack.contentHint).toBe('motion')
     } finally {

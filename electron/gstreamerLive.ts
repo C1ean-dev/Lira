@@ -48,9 +48,7 @@ export function buildGStreamerPipeline(source: Source | 'test', quality: Quality
   const bitrate = height === 480 ? 2500 : height === 720 ? (fps === 60 ? 5000 : 3500) : (fps === 60 ? 8000 : 5000)
   return [
     '-q', ...capture,
-    // AMD AMF's low-latency usage ignores gop-size (infinite GOP), starving ALM recovery.
-    // Webcam usage with b-frames=0 keeps zero-reorder latency while honoring periodic IDRs.
-    '!', 'amfh264enc', 'usage=webcam', 'b-frames=0', 'rate-control=cbr', 'cabac=false', 'aud=false', `bitrate=${bitrate}`, `gop-size=${fps}`,
+    '!', 'amfh264enc', 'usage=low-latency', 'rate-control=cbr', 'cabac=false', `bitrate=${bitrate}`, `gop-size=${fps}`,
     '!', 'h264parse', 'config-interval=-1',
     '!', 'video/x-h264,profile=(string){constrained-baseline,baseline},stream-format=avc,alignment=au',
     '!', 'webrtcsink', 'video-caps=video/x-h264', 'congestion-control=disabled', 'do-retransmission=true',
@@ -154,8 +152,7 @@ type ProducerSocket = {
   on(event: 'close' | 'error', handler: () => void): void
 }
 const nodeRequire = createRequire(import.meta.url)
-// 1 local preview + 1 dedicated ALM encoded tap + up to 32 remote direct viewers.
-const IPC_SESSION_LIMIT = 34
+const IPC_SESSION_LIMIT = 33
 
 /** The only local socket accepts the native producer. Viewers use authenticated Lira room signalling. */
 export function launchGStreamer(

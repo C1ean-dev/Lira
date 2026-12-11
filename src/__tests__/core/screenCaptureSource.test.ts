@@ -16,19 +16,13 @@ function visit(node: ts.Node) {
 visit(source)
 const javascript = ts.transpileModule(`const handler = ${handlerSource}; handler`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
 
-async function select(
-  sources: Array<{ id: string; name: string }>,
-  wantedId: string | null,
-  userGesture = true,
-  authorizedRecoverySource: { sourceId: string; expiresAt: number } | null = null,
-) {
+async function select(sources: Array<{ id: string; name: string }>, wantedId: string | null, userGesture = true) {
   const appDocumentUrl = 'file:///Lira/dist/index.html'
   const frame = { url: appDocumentUrl }
   const handler = vm.runInNewContext(javascript, {
     appDocumentUrl, isAppDocument, mainWindow: { webContents: { mainFrame: frame } },
     pendingScreenCapture: { sourceId: wantedId, withAudio: false },
     lastSelectedSourceId: null, lastSelectedSourceName: null, lastSelectedSourceTime: Date.now(),
-    authorizedRecoverySource,
     desktopCapturer: { getSources: vi.fn(async () => sources) },
     console: { info: vi.fn(), warn: vi.fn() },
   })
@@ -55,12 +49,5 @@ describe('Electron desktop capture source selection', () => {
   it('does not start capture without an explicit selection or user gesture', async () => {
     expect((await select([desktop], null)).video).toBeUndefined()
     expect((await select([desktop], desktop.id, false)).video).toBeUndefined()
-  })
-  it('allows background recovery without a user gesture only for the exact unexpired authorized source', async () => {
-    const valid = { sourceId: selected.id, expiresAt: Date.now() + 10_000 }
-    expect((await select([desktop, selected], selected.id, false, valid)).video.id).toBe(selected.id)
-    expect((await select([desktop, selected], desktop.id, false, valid)).video).toBeUndefined()
-    const expired = { sourceId: selected.id, expiresAt: Date.now() - 1 }
-    expect((await select([desktop, selected], selected.id, false, expired)).video).toBeUndefined()
   })
 })

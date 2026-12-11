@@ -85,22 +85,6 @@ describe('core screen capture lifetime', () => {
     })
   })
 
-  it('prefers getDisplayMedia over legacy desktop getUserMedia during background Chromium recovery', async () => {
-    const api = {
-      setScreenSource: vi.fn(async () => true), startGStreamerCapture: vi.fn(), stopGStreamerCapture: vi.fn(async () => {}),
-      sendGStreamerSignal: vi.fn(), onGStreamerSignal: vi.fn(() => vi.fn()),
-    }
-    vi.stubGlobal('window', { electronAPI: api })
-    const wgcStream = new Stream([new Track('video', 'wgc-bg-recovery')])
-    const getUserMedia = vi.fn()
-    capture.mockResolvedValue(wgcStream)
-    vi.stubGlobal('navigator', { userActivation: { isActive: false }, mediaDevices: { getDisplayMedia: capture, getUserMedia } })
-
-    expect(await manager.startScreenShare({ sourceId: 'window:123:0', fps: 60, resolution: '1080p', optimizationMode: 'quality' }, true)).toBe(wgcStream)
-    expect(capture).toHaveBeenCalledOnce()
-    expect(getUserMedia).not.toHaveBeenCalled()
-  })
-
   it('falls back to desktop getUserMedia when Electron getDisplayMedia fails with NotReadableError', async () => {
     const api = {
       setScreenSource: vi.fn(async () => true),

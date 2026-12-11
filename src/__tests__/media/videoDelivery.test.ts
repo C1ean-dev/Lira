@@ -676,7 +676,7 @@ describe('Video Delivery & Screen Share Guarantee Tests', () => {
 
       expect(order).toEqual(['prime', 'capture', 'swap'])
       expect(primeSpy).toHaveBeenCalledWith(15_000_000, 60)
-      expect(replaceSpy).toHaveBeenCalledWith(screenVideoTrack, true, 15_000_000, 60, 'maintain-framerate')
+      expect(replaceSpy).toHaveBeenCalledWith(screenVideoTrack, true, 15_000_000, 60, 'maintain-resolution')
       MediaManager.getInstance().stopScreenShare()
     })
 
