@@ -184,6 +184,26 @@ describe('ALM live send queue', () => {
     expect(transient[transient.length - 1]).toBe(60)
   })
 
+  it('scales keyframe headroom with delivered throughput so a slow edge does not queue over a second of video', () => {
+    const queue = new AlmSendQueue(vi.fn()), output = channel()
+    output.send.mockImplementation(packet => { output.bufferedAmount += packet.byteLength })
+    // Establish a ~140 KB keyframe, then report ~1.7 Mbps delivery.
+    expect(queue.send(video(0, true), packets(140_000), output, 8_000_000)).toBe('sent')
+    output.bufferedAmount = 140_000
+    // Probing P frames still fit (no IDR-only collapse)...
+    expect(queue.send(video(), packets(16_000), output, 1_700_000)).toBe('sent')
+    // ...but the budget no longer admits the old fixed 128 KiB headroom,
+    // which was >1 s of queued video ahead of the audio on this edge.
+    output.bufferedAmount = 140_000 + 64 * 1024
+    expect(queue.send(video(), packets(16_000), output, 1_700_000)).toBe('blocked')
+    // On a fast edge the full headroom is preserved.
+    const fast = new AlmSendQueue(vi.fn()), fastOut = channel()
+    fastOut.send.mockImplementation(packet => { fastOut.bufferedAmount += packet.byteLength })
+    expect(fast.send(video(0, true), packets(140_000), fastOut, 8_000_000)).toBe('sent')
+    fastOut.bufferedAmount = 140_000 + 64 * 1024
+    expect(fast.send(video(), packets(16_000), fastOut, 8_000_000)).toBe('sent')
+  })
+
   it('requests recovery if packetization rejects a video frame instead of sending its dependents', () => {
     const requestKey = vi.fn(), queue = new AlmSendQueue(requestKey), output = channel()
     expect(queue.send(video(), [], output, 8_000_000)).toBe('blocked')

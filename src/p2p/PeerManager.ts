@@ -4570,7 +4570,7 @@ export class PeerManager {
         (track as any).__screenShareLiveAudio === true && track.readyState === 'live')
       const native = this.nativeCapture
       void this.alm.start(native
-        ? { kind: 'gstreamer', track: newTrack, audio, encoded: native.encodedVideo }
+        ? { kind: 'gstreamer', track: newTrack, audio, encoded: native.encodedVideo, hardware: isHardwareAccelerationEnabled() }
         : { kind: 'chromium', track: newTrack, audio, bitrate: maxBitrate, fps: maxFramerate, hardware: isHardwareAccelerationEnabled() })
     } else this.alm.stopSource()
   }
