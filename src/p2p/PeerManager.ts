@@ -4575,8 +4575,10 @@ export class PeerManager {
     } else this.alm.stopSource()
   }
 
-  public updateScreenShareOptimizationMode(mode: 'quality' | 'smoothness') {
-    const degradation: VideoDegradation = mode === 'quality' ? 'maintain-resolution' : 'maintain-framerate'
+  public updateScreenShareOptimizationMode(mode: 'quality' | 'smoothness', fps?: number) {
+    // 60fps is motion: never trade framerate for resolution (#345/#347).
+    const degradation: VideoDegradation =
+      fps === 60 || mode === 'smoothness' ? 'maintain-framerate' : 'maintain-resolution'
     MediaCallHandler.updateScreenDegradationPreference(this.mediaCalls, degradation)
   }
 
