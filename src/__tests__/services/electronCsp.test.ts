@@ -103,6 +103,10 @@ describe('Electron Content Security Policy (issue #290)', () => {
         'https://*.huggingface.co',
         'https://*.hf.co',
         'https://openrouter.ai',
+        'https://api.openai.com',
+        'https://generativelanguage.googleapis.com',
+        'https://api.anthropic.com',
+        'https://api.groq.com',
         'https://digi-api.com',
       ]),
     )

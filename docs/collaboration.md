@@ -25,13 +25,16 @@ falas, excluir uma reunião ou exportar o resumo e a transcrição em Markdown.
 Se o armazenamento estiver cheio, o painel avisa para exportar antes de fechar.
 Iniciar outra transcrição cria uma nova reunião.
 
-Depois de finalizar a transcrição, informe uma chave OpenRouter e clique em
-**Gerar resumo com IA**. A chave permanece em memória. Somente essa ação envia o texto
-transcrito à OpenRouter e ao provedor do modelo `openrouter/free`; o áudio não
-é enviado. Reuniões longas são resumidas por partes e depois consolidadas em
-resumo, decisões, tarefas com responsáveis/prazos e pendências. Falhas da IA
-preservam as falas para uma nova tentativa. A disponibilidade e os limites do
-modelo dependem do provedor e da chave.
+Depois de finalizar a transcrição, escolha o provedor de IA (OpenRouter, Google
+Gemini, OpenAI, Anthropic, Groq, Ollama local ou qualquer endpoint personalizado
+compatível com OpenAI, Gemini ou Anthropic), ajuste o modelo se desejar, informe
+a chave de API (opcional para endpoints locais) e clique em **Gerar resumo com IA**.
+A chave permanece apenas em memória; apenas o provedor, o modelo e a URL (sem
+segredos) são lembrados neste dispositivo. Somente essa ação envia o texto
+transcrito ao provedor configurado; o áudio não é enviado. Reuniões longas são
+resumidas por partes e depois consolidadas em resumo, decisões, tarefas com
+responsáveis/prazos e pendências. Falhas da IA preservam as falas para uma nova
+tentativa. A disponibilidade e os limites do modelo dependem do provedor e da chave.
 
 ## Quadro branco colaborativo
 
