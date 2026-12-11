@@ -1,5 +1,5 @@
 import { acceptsGStreamerVideo, normalizeGStreamerOffer, type GStreamerSignal } from './gstreamerProtocol'
-import { GStreamerEncodedVideo } from './gstreamerEncodedVideo'
+import { GStreamerEncodedVideo, type GStreamerEncodedCapture, type GStreamerEncodedFrame } from './gstreamerEncodedVideo'
 
 const WAIT_FOR_FRAMES_MS = 8_000
 const POLL_MS = 500
@@ -7,7 +7,7 @@ const MAX_ICE = 100
 
 export class GStreamerReceiver {
   private readonly peer: RTCPeerConnection
-  private readonly timer: ReturnType<typeof setInterval>
+  private readonly timer?: ReturnType<typeof setInterval>
   private readonly remoteIce: RTCIceCandidateInit[] = []
   private readonly localIce: RTCIceCandidateInit[] = []
   private queue = Promise.resolve()
@@ -26,6 +26,7 @@ export class GStreamerReceiver {
     private readonly onVideo: (stream: MediaStream) => void,
     private readonly onFailure: () => void,
     onVideoReceiver?: (receiver: RTCRtpReceiver) => void,
+    options?: { monitorDecode?: boolean },
   ) {
     const peer = this.peer = new RTCPeerConnection(rtc)
     peer.onicecandidate = ({ candidate }) => {
@@ -42,7 +43,9 @@ export class GStreamerReceiver {
     peer.onconnectionstatechange = () => {
       if (peer.connectionState === 'failed') this.fail()
     }
-    this.timer = setInterval(() => { void this.checkVideo() }, POLL_MS)
+    if (options?.monitorDecode !== false) {
+      this.timer = setInterval(() => { void this.checkVideo() }, POLL_MS)
+    }
   }
 
   getStats(): Promise<RTCStatsReport> { return this.peer.getStats() }
@@ -125,10 +128,105 @@ export class GStreamerReceiver {
   }
 }
 
+/** Dedicated loopback WebRTC tap for ALM so RTCRtpScriptTransform never stalls the presenter's preview decoder. */
+class GStreamerEncodedTap implements GStreamerEncodedCapture {
+  private receiver?: GStreamerReceiver
+  private tap?: GStreamerEncodedVideo
+  private tapUnsubscribe?: () => void
+  private activeSession?: string
+  private failed?: (error: unknown) => void
+  private pendingKey = false
+  private closed = false
+
+  constructor(private readonly send: (signal: GStreamerSignal) => Promise<boolean>) {}
+
+  handles(session: string): boolean { return !this.closed && this.activeSession === session }
+
+  receive(signal: GStreamerSignal): void {
+    if (this.handles(signal.session)) this.receiver?.receive(signal)
+  }
+
+  subscribe(listener: (frame: GStreamerEncodedFrame) => void, failed: (error: unknown) => void): () => void {
+    if (this.closed || this.activeSession || !GStreamerEncodedVideo.isSupported()) {
+      throw new Error('Encoded GStreamer preview unavailable')
+    }
+    const session = crypto.randomUUID()
+    this.activeSession = session
+    this.failed = failed
+    this.pendingKey = false
+    const onError = (error: unknown) => {
+      if (this.activeSession !== session) return
+      const notify = this.failed
+      this.teardown(true)
+      notify?.(error)
+    }
+    const sendSignal = (signal: GStreamerSignal) => {
+      void this.send(signal).then(ok => {
+        if (!ok) onError(new Error('Encoded GStreamer tap signaling unavailable'))
+      })
+    }
+    this.receiver = new GStreamerReceiver(
+      session,
+      { iceServers: [] },
+      sendSignal,
+      () => {},
+      () => onError(new Error('Encoded GStreamer tap disconnected')),
+      rtpReceiver => {
+        if (this.activeSession !== session) return
+        const tap = new GStreamerEncodedVideo(rtpReceiver)
+        this.tap = tap
+        if (!tap.available) {
+          onError(new Error('Encoded GStreamer preview unavailable'))
+          return
+        }
+        try {
+          this.tapUnsubscribe = tap.subscribe(listener, onError)
+          if (this.pendingKey) {
+            this.pendingKey = false
+            tap.requestKey()
+          }
+        } catch (error) {
+          onError(error)
+        }
+      },
+      { monitorDecode: false },
+    )
+    sendSignal({ kind: 'watch', session })
+    return () => {
+      if (this.activeSession === session) this.teardown(true)
+    }
+  }
+
+  requestKey(): void {
+    if (this.tap) this.tap.requestKey()
+    else if (this.activeSession) this.pendingKey = true
+  }
+
+  close(): void {
+    if (this.closed) return
+    this.closed = true
+    this.teardown(false)
+  }
+
+  private teardown(notifyProducer: boolean): void {
+    const session = this.activeSession
+    this.activeSession = undefined
+    this.failed = undefined
+    this.pendingKey = false
+    this.tapUnsubscribe?.()
+    this.tapUnsubscribe = undefined
+    this.tap?.close()
+    this.tap = undefined
+    this.receiver?.close()
+    this.receiver = undefined
+    if (notifyProducer && session) void this.send({ kind: 'end', session })
+  }
+}
+
 export class NativeGStreamerCapture {
   private readonly id = crypto.randomUUID()
   private preview?: GStreamerReceiver
-  private encoded?: GStreamerEncodedVideo
+  private encodedTap?: GStreamerEncodedTap
   private unsubscribe: () => void
   private closed = false
   private resolve?: (stream: MediaStream | null) => void
@@ -143,6 +241,7 @@ export class NativeGStreamerCapture {
       if (id !== this.id || this.closed) return
       if (!signal) this.fail()
       else if (signal.session === this.preview?.session) this.preview.receive(signal)
+      else if (this.encodedTap?.handles(signal.session)) this.encodedTap.receive(signal)
       else this.route?.(signal)
     })
   }
@@ -153,10 +252,15 @@ export class NativeGStreamerCapture {
       const session = crypto.randomUUID()
       return await new Promise<MediaStream | null>(resolve => {
         this.resolve = resolve
+        // Keep the presenter's local preview free of RTCRtpScriptTransform so Chromium's
+        // H.264 decoder never stalls. ALM opens its own dedicated loopback tap session.
         this.preview = new GStreamerReceiver(session, { iceServers: [] }, this.send, stream => {
           this.resolve = undefined
+          if (!this.closed && GStreamerEncodedVideo.isSupported()) {
+            this.encodedTap = new GStreamerEncodedTap(sig => this.signal(sig))
+          }
           resolve(stream)
-        }, this.fail, receiver => { this.encoded = new GStreamerEncodedVideo(receiver) })
+        }, this.fail)
         this.send({ kind: 'watch', session })
       })
     } catch {
@@ -170,7 +274,7 @@ export class NativeGStreamerCapture {
   }
 
   get available(): boolean { return !this.closed }
-  get encodedVideo() { return this.encoded?.available ? this.encoded : undefined }
+  get encodedVideo(): GStreamerEncodedCapture | undefined { return !this.closed ? this.encodedTap : undefined }
 
   signal(signal: GStreamerSignal): Promise<boolean> {
     return this.closed ? Promise.resolve(false) : this.api.sendGStreamerSignal(this.id, signal).catch(() => false)
@@ -181,7 +285,8 @@ export class NativeGStreamerCapture {
     this.closed = true
     this.unsubscribe()
     this.preview?.close()
-    this.encoded?.close()
+    this.encodedTap?.close()
+    this.encodedTap = undefined
     this.resolve?.(null)
     this.resolve = undefined
     void this.api.stopGStreamerCapture(this.id).catch(() => {})

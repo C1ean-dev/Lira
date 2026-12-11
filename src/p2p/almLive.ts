@@ -798,6 +798,15 @@ export class AlmLive {
   }
 
   private forwardSourceFrame(session: Session, frame: AlmFrame): void {
+    const me = this.deps.id()
+    let hasOpenOutgoing = false
+    for (const link of session.links.values()) {
+      if (link.edge.parent === me && link.channel?.readyState === 'open') {
+        hasOpenOutgoing = true
+        break
+      }
+    }
+    if (!hasOpenOutgoing) return
     const liveKey = session.liveKey
     if (!liveKey) {
       this.forward(session, frame)

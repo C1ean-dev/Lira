@@ -35,11 +35,13 @@ describe('GStreamer live', () => {
   it('preserves the tested hardware capture and sends WebRTC to a private signaller', () => {
     const args = buildGStreamerPipeline({ windowHandle: '84049' }, { width: 1920, height: 1080, fps: 60 }, 'ws://127.0.0.1:61001/native', 'test-token')
     expect(args).toEqual(expect.arrayContaining([
-      'capture-api=wgc', 'window-handle=84049', 'amfh264enc', 'bitrate=8000', 'gop-size=60',
+      'capture-api=wgc', 'window-handle=84049', 'amfh264enc', 'usage=webcam', 'b-frames=0', 'aud=false',
+      'bitrate=8000', 'gop-size=60',
       'video/x-raw(memory:D3D11Memory),format=NV12,width=1920,height=1080,framerate=60/1',
       'webrtcsink', 'run-web-server=false', 'run-signalling-server=false',
       'signaller::uri=ws://127.0.0.1:61001/native', 'signaller::headers=headers,lira-token=(string)test-token',
     ]))
+    expect(args).not.toContain('usage=low-latency')
   })
 
   it('accepts only bounded session-scoped offers, answers, ICE and lifecycle signals', () => {

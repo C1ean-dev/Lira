@@ -14,12 +14,19 @@ export interface GStreamerEncodedCapture {
   requestKey(): void
 }
 
-/** Tap the existing local WebRTC preview before decoding. Remote receivers never install this tap. */
+/** Tap a dedicated local WebRTC receiver before decoding. Preview and remote viewers never install this tap. */
 export class GStreamerEncodedVideo implements GStreamerEncodedCapture {
   private worker?: Worker
   private listener?: (frame: GStreamerEncodedFrame) => void
   private failed?: (error: unknown) => void
   private tapFailed = false
+
+  static isSupported(): boolean {
+    const ScriptTransform = (globalThis as typeof globalThis & {
+      RTCRtpScriptTransform?: new (worker: Worker) => unknown
+    }).RTCRtpScriptTransform
+    return !!ScriptTransform && typeof Worker === 'function'
+  }
 
   constructor(private receiver: RTCRtpReceiver) {
     const ScriptTransform = (globalThis as typeof globalThis & {

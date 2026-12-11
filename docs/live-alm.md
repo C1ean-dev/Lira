@@ -2,7 +2,8 @@
 
 O apresentador coordena uma árvore ALM independente por Live, com até três filhos
 por participante. A captura Chromium usa WebCodecs para codificar o vídeo da árvore.
-Com GStreamer, o ALM reaproveita o H.264 da prévia WebRTC local, antes da decodificação.
+Com GStreamer, o ALM reaproveita o H.264 já codificado por uma sessão WebRTC
+loopback dedicada, mantendo a prévia local livre de `RTCRtpScriptTransform`.
 Cada retransmissor
 valida os blocos, encaminha os mesmos bytes comprimidos aos filhos e decodifica
 somente para reprodução local. O canvas de reprodução gera uma trilha bruta;
