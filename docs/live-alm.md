@@ -2,7 +2,8 @@
 
 O apresentador coordena uma árvore ALM independente por Live, com até três filhos
 por participante. A captura Chromium usa WebCodecs para codificar o vídeo da árvore.
-Com GStreamer, o ALM reaproveita o H.264 da prévia WebRTC local, antes da decodificação.
+Com GStreamer, o ALM reaproveita o H.264 já codificado por uma sessão WebRTC
+loopback dedicada, mantendo a prévia local livre de `RTCRtpScriptTransform`.
 Cada retransmissor
 valida os blocos, encaminha os mesmos bytes comprimidos aos filhos e decodifica
 somente para reprodução local. O canvas de reprodução gera uma trilha bruta;
@@ -53,6 +54,30 @@ Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
   da capacidade da rede. Uma amostra recente de vazão zero usa o piso de 32 KiB.
   O limite é de admissão na fila do DataChannel, não uma garantia de latência
   total; os pisos e os quadros de recuperação também podem exceder 200 ms.
+  A vazão entregue mede o tráfego que a própria fila admitiu, então o piso do
+  orçamento nunca fica abaixo do último IDR enviado mais 128 KiB de margem:
+  sem isso, um bloqueio derrubava a amostra para "só IDRs", o orçamento
+  encolhia para 32 KiB e todo quadro P atrás de cada IDR de recuperação
+  bloqueava para sempre — a live colapsava para 1 FPS mesmo após a rede se
+  recuperar (#345/#347). Com o piso, os quadros atrás do IDR sondam o enlace
+  e a vazão entregue volta a refletir a capacidade real. Os contadores da
+  fila (`blocked`, `waitingKey`, `budgetBytes`, `keyframeBytes`) vão no
+  `describe()` de cada aresta para identificar uma aresta faminta nos logs.
+- A fonte nativa GStreamer é CBR (8 Mbps em 1080p60) e não muda de bitrate
+  em runtime. Se as arestas entregam muito menos que isso com quadros
+  bloqueados por três amostras consecutivas (~6 s), a sessão ALM reinicia
+  sobre o encoder Chromium adaptativo no bitrate que o enlace demonstrou
+  carregar, em vez de congelar uma vez por GOP (teste de campo v1.1.299:
+  26,9 FPS / 1,66 Mbps com travamentos de vídeo e áudio). No modo adaptativo
+  o bitrate recua quando há bloqueio e sonda para cima devagar quando a
+  entrega acompanha, sem passar do teto original; um teto aprendido do
+  último bitrate saudável evita a espiral de sondagem. A margem de sondagem
+  da fila escala com a vazão entregue (200 ms, entre 16 KiB e 128 KiB) para
+  não enfileirar mais de um segundo de vídeo num enlace lento.
+- O áudio da Live usa um DataChannel próprio (`lira-alm-audio-v1`, também
+  não ordenado e sem retransmissão) para os pacotes Opus não esperarem atrás
+  de uma rajada de vídeo na fila SCTP. Pares antigos fecham o canal
+  desconhecido e o áudio volta ao canal principal automaticamente.
 - Camadas temporais adicionais usam metade do orçamento de vídeo, preservando
   espaço para a base. Um descarte suprime aquela camada e suas dependentes
   até enviar um IDR completo com sucesso, sem bloquear áudio ou outros filhos.
@@ -88,7 +113,11 @@ Clientes sem suporte ao áudio sincronizado mantêm áudio e vídeo no RTP.
   restaura RTP para aquele espectador. Após o início da reprodução pelo ALM com
   GStreamer, três segundos sem exibir vídeo disparam a recuperação. A abertura
   da sessão direta e a chegada do primeiro quadro ainda dependem da rede.
-  A renovação da intenção de assistir permite uma nova tentativa posterior.
+  Após um fallback na mesma sessão da Live, o cliente aplica espera progressiva
+  (30 s, depois 120 s e, na terceira falha, permanece na rota direta até uma nova
+  sessão da Live ou o espectador sair e reentrar na transmissão) para evitar
+  alternâncias repetidas de rota e piscadas de tela preta. Trinta segundos de
+  reprodução estável zeram o contador de recuo.
 - Quando a live tem áudio ALM, três segundos sem agendar áudio após o início da
   reprodução disparam a volta para a rota direta na próxima verificação, que
   roda a cada dois segundos. Blocos silenciosos agendados contam como áudio ativo.

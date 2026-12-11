@@ -37,6 +37,8 @@ export class MediaManager {
   private screenShareSelection?: number
   private rawUserStream: MediaStream | null = null
   private rawScreenStream: MediaStream | null = null
+  private screenSendTrack: MediaStreamTrack | null = null
+  private screenSendClone: MediaStreamTrack | null = null
   private nativeScreenCapture?: NativeGStreamerCapture
   private pendingNativeCapture?: NativeGStreamerCapture
   private screenAudioContext: AudioContext | null = null
@@ -859,6 +861,56 @@ export class MediaManager {
     }
   }
 
+  /**
+   * A 60fps live is motion content: under encoder pressure Chromium must drop
+   * resolution, never framerate. 'maintain-resolution' at 1080p60 is what
+   * collapsed the live to 2-5fps (#345/#347) and also disabled
+   * adaptScreenToEncoder, which only acts under 'maintain-framerate'.
+   * Quality mode keeps 'maintain-resolution' at 30fps (detail content).
+   */
+  private static screenDegradation(
+    optimizationMode: 'quality' | 'smoothness',
+    fps: number
+  ): 'maintain-framerate' | 'maintain-resolution' {
+    return fps === 60 || optimizationMode === 'smoothness' ? 'maintain-framerate' : 'maintain-resolution'
+  }
+
+  /** Bitrate ceiling of the native GStreamer source (electron/gstreamerLive.ts). */
+  private static nativeSourceBitrate(height: number, fps: number): number {
+    if (height <= 480) return 2_500_000
+    if (height <= 720) return fps === 60 ? 5_000_000 : 3_500_000
+    return fps === 60 ? 8_000_000 : 5_000_000
+  }
+
+  /**
+   * Hand senders a clone of the preview track so encoder adaptation
+   * (scaleResolutionDownBy/degradation/contentHint) never touches the
+   * presenter's own preview decoder. Falls back to the track itself when
+   * clone() is unavailable. Returns a release fn for the previous clone.
+   */
+  private adoptScreenSendTrack(previewTrack: MediaStreamTrack): {
+    sendTrack: MediaStreamTrack
+    releasePrevious: () => void
+  } {
+    let sendTrack = previewTrack
+    try {
+      if (typeof previewTrack.clone === 'function') sendTrack = previewTrack.clone()
+    } catch {}
+    const previousClone = this.screenSendClone
+    this.screenSendTrack = sendTrack
+    this.screenSendClone = sendTrack !== previewTrack ? sendTrack : null
+    return {
+      sendTrack,
+      releasePrevious: () => {
+        // Only clones are ours to stop; a non-clone send track is the preview
+        // track itself and is released with its capture stream.
+        if (previousClone && previousClone !== sendTrack) {
+          try { previousClone.stop() } catch {}
+        }
+      },
+    }
+  }
+
   public static resolveOptimalScreenQuality(
     requestedRes: 'auto' | '480p' | '720p' | '1080p' = 'auto',
     requestedFps: 'auto' | 30 | 60 = 'auto'
@@ -1036,6 +1088,16 @@ export class MediaManager {
           else await electronAPI.setScreenSource(sourceId, includeAudio, captureMethod)
           if (!isCurrent()) return null
         }
+        const desktopUserMediaConstraints = sourceId ? {
+          audio: false,
+          video: { mandatory: {
+            chromeMediaSource: 'desktop', chromeMediaSourceId: sourceId,
+            maxWidth: width, maxHeight: height, maxFrameRate: effectiveFps,
+          } } as MediaTrackConstraints,
+        } : null
+        // Always prefer getDisplayMedia first (even on background native recovery) so
+        // Electron uses modern WGC GPU capture instead of legacy GDI chromeMediaSource
+        // getUserMedia, which collapses to 1-5 FPS on hardware-accelerated windows.
         try {
           screenStream = await navigator.mediaDevices.getDisplayMedia(displayMediaOptions)
         } catch (error) {
@@ -1043,19 +1105,13 @@ export class MediaManager {
           if (!isCurrent() || ['NotAllowedError', 'AbortError', 'SecurityError'].includes(name)) throw error
           const canUseDesktopUserMedia =
             isElectronCapture &&
-            Boolean(sourceId) &&
+            Boolean(desktopUserMediaConstraints) &&
             typeof navigator.mediaDevices.getUserMedia === 'function' &&
             ((name === 'InvalidStateError' && (triedNative || useChromium)) || name === 'NotReadableError')
-          if (canUseDesktopUserMedia && sourceId) {
+          if (canUseDesktopUserMedia && desktopUserMediaConstraints) {
             // The GStreamer probe, user gesture expiry, or DXGI display-media failure
             // can still be captured directly via desktop media source constraints.
-            screenStream = await navigator.mediaDevices.getUserMedia({
-              audio: false,
-              video: { mandatory: {
-                chromeMediaSource: 'desktop', chromeMediaSourceId: sourceId,
-                maxWidth: width, maxHeight: height, maxFrameRate: effectiveFps,
-              } } as MediaTrackConstraints,
-            })
+            screenStream = await navigator.mediaDevices.getUserMedia(desktopUserMediaConstraints)
           } else if (displayMediaOptions.audio) {
             screenStream = await navigator.mediaDevices.getDisplayMedia({ ...displayMediaOptions, audio: false })
           } else {
@@ -1180,20 +1236,28 @@ export class MediaManager {
       const screenVideoTrack = screenStream.getVideoTracks()[0]
       if (screenVideoTrack) {
         screenVideoTrack.enabled = true
-        const degradationPref = optimizationMode === 'quality' ? 'maintain-resolution' : 'maintain-framerate'
-        if ('contentHint' in screenVideoTrack) {
-          screenVideoTrack.contentHint = effectiveFps === 60 || optimizationMode === 'smoothness' ? 'motion' : 'detail'
+        const degradationPref = MediaManager.screenDegradation(optimizationMode, effectiveFps)
+        // Re-encoding the decoded native preview above the source bitrate only
+        // burns CPU/GPU: cap direct senders at the GStreamer source rate.
+        const sendBitrate = nativeCapture
+          ? Math.min(targetBitrate, MediaManager.nativeSourceBitrate(height, effectiveFps))
+          : targetBitrate
+        const { sendTrack, releasePrevious } = this.adoptScreenSendTrack(screenVideoTrack)
+        sendTrack.enabled = true
+        if ('contentHint' in sendTrack) {
+          sendTrack.contentHint = degradationPref === 'maintain-framerate' ? 'motion' : 'detail'
         }
 
-        PeerManager.getInstance().replaceVideoTrack(screenVideoTrack, true, targetBitrate, effectiveFps, degradationPref)
-        PeerManager.getInstance().updateScreenShareOptimizationMode(optimizationMode)
+        PeerManager.getInstance().replaceVideoTrack(sendTrack, true, sendBitrate, effectiveFps, degradationPref)
+        releasePrevious()
+        PeerManager.getInstance().updateScreenShareOptimizationMode(optimizationMode, effectiveFps)
         diagLog('screenshare', 'video-track-sent', {
-          bitrate: targetBitrate,
+          bitrate: sendBitrate,
           optimizationMode,
           degradationPreference: degradationPref,
           track: summarizeStream({
             getAudioTracks: () => [],
-            getVideoTracks: () => [screenVideoTrack],
+            getVideoTracks: () => [sendTrack],
           } as unknown as MediaStream),
         })
         try {
@@ -1511,6 +1575,11 @@ export class MediaManager {
     if (storeScreen) streamsToClean.push(storeScreen)
     if (this.rawScreenStream && this.rawScreenStream !== storeScreen) streamsToClean.push(this.rawScreenStream)
     this.rawScreenStream = null
+    if (this.screenSendClone) {
+      try { this.screenSendClone.stop() } catch {}
+    }
+    this.screenSendTrack = null
+    this.screenSendClone = null
 
     for (const stream of streamsToClean) {
       try {
@@ -1669,12 +1738,15 @@ export class MediaManager {
 
           const optimizationMode =
             config.optimizationMode ?? useMediaStore.getState().screenShareOptimizationMode ?? 'quality'
-          const degradationPref = optimizationMode === 'quality' ? 'maintain-resolution' : 'maintain-framerate'
-          if ('contentHint' in newVideoTrack) {
-            newVideoTrack.contentHint = effectiveFps === 60 || optimizationMode === 'smoothness' ? 'motion' : 'detail'
+          const degradationPref = MediaManager.screenDegradation(optimizationMode, effectiveFps)
+          const { sendTrack, releasePrevious } = this.adoptScreenSendTrack(newVideoTrack)
+          sendTrack.enabled = true
+          if ('contentHint' in sendTrack) {
+            sendTrack.contentHint = degradationPref === 'maintain-framerate' ? 'motion' : 'detail'
           }
 
-          PeerManager.getInstance().replaceVideoTrack(newVideoTrack, true, targetBitrate, effectiveFps, degradationPref)
+          PeerManager.getInstance().replaceVideoTrack(sendTrack, true, targetBitrate, effectiveFps, degradationPref)
+          releasePrevious()
 
           newVideoTrack.onended = () => {
             if (this.rawScreenStream !== newStream) return
@@ -1714,12 +1786,16 @@ export class MediaManager {
       return
     }
     const localScreenStream = useMediaStore.getState().localScreenStream
-    const track = localScreenStream?.getVideoTracks()[0]
-    const currentFps = useMediaStore.getState().screenShareFps
+    const track = this.screenSendTrack ?? localScreenStream?.getVideoTracks()[0]
+    const configuredFps = useMediaStore.getState().screenShareFps
+    const currentFps = typeof configuredFps === 'number'
+      ? configuredFps
+      : track?.getSettings?.().frameRate
     if (track && 'contentHint' in track) {
       track.contentHint = currentFps === 60 || mode === 'smoothness' ? 'motion' : 'detail'
     }
-    PeerManager.getInstance().updateScreenShareOptimizationMode(mode)
+    if (typeof currentFps === 'number') PeerManager.getInstance().updateScreenShareOptimizationMode(mode, currentFps)
+    else PeerManager.getInstance().updateScreenShareOptimizationMode(mode)
     diagLog('screenshare', 'optimization-mode-updated', { mode })
   }
 
@@ -1751,8 +1827,9 @@ export class MediaManager {
     const currentScreenStream = useMediaStore.getState().localScreenStream
     const videoTrack = currentScreenStream?.getVideoTracks()[0]
     if (videoTrack && videoTrack.readyState === 'live') {
-      if ('contentHint' in videoTrack) {
-        videoTrack.contentHint = effectiveFps === 60 || optimizationMode === 'smoothness' ? 'motion' : 'detail'
+      const sendTrack = this.screenSendTrack ?? videoTrack
+      if ('contentHint' in sendTrack) {
+        sendTrack.contentHint = effectiveFps === 60 || optimizationMode === 'smoothness' ? 'motion' : 'detail'
       }
       if (typeof videoTrack.applyConstraints === 'function') {
         try {
@@ -1768,6 +1845,7 @@ export class MediaManager {
     }
 
     PeerManager.getInstance().updateScreenShareBitrate(targetBitrate)
+    PeerManager.getInstance().updateScreenShareOptimizationMode(optimizationMode, effectiveFps)
     diagLog('screenshare', 'quality-updated', { res, fps, effectiveResolution, effectiveFps, targetBitrate })
   }
 

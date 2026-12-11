@@ -22,6 +22,16 @@ function keyCodec(bytes: Uint8Array): string | undefined {
   return pps && idr ? codec : undefined
 }
 
+/** Returns true when an Annex B access unit carries at least one VCL video slice (NAL types 1..5). */
+function hasVclSlice(bytes: Uint8Array): boolean {
+  for (let i = 2; i + 1 < bytes.length; i++) {
+    if (bytes[i] !== 1 || bytes[i - 1] !== 0 || bytes[i - 2] !== 0) continue
+    const type = bytes[i + 1] & 31
+    if (type >= 1 && type <= 5) return true
+  }
+  return false
+}
+
 export const isAlmH264Codec = (codec: unknown): codec is string =>
   typeof codec === 'string' && /^avc1\.(?:42|4d|64)[0-9a-f]{4}$/i.test(codec)
 
@@ -78,7 +88,7 @@ export class AlmNativeVideoSource {
         this.ready?.(this.config)
         this.ready = undefined
       }
-    } else if (this.waitingForKey) return
+    } else if (this.waitingForKey || !hasVclSlice(data)) return
 
     // RTP video timestamps count at 90 kHz and wrap at 32 bits.
     if (this.lastRtp !== undefined) {

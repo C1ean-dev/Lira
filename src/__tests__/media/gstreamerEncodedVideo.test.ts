@@ -67,3 +67,32 @@ it('disables ALM while keeping the preview transform until capture closes', () =
   expect(receiver.transform).toBe(null)
   expect(worker.terminate).toHaveBeenCalledOnce()
 })
+
+it('copies encoded frame bytes before enqueuing the frame back into the WebRTC pipeline', async () => {
+  let transform!: (event: unknown) => void
+  const order: string[] = []
+  const scope = {
+    onmessage: null as ((event: { data: GStreamerEncodedVideoCommand }) => void) | null,
+    addEventListener: (_type: string, listener: typeof transform) => { transform = listener },
+    postMessage: vi.fn((message: GStreamerEncodedVideoMessage) => {
+      if ('data' in message) order.push('postMessage')
+    }),
+  }
+  vi.stubGlobal('self', scope)
+  await import('../../media/gstreamerEncodedVideo.worker')
+  scope.onmessage!({ data: 'start' })
+  const frame = {
+    data: new Uint8Array([1, 2, 3, 4]).buffer,
+    type: 'key',
+    getMetadata: () => ({ rtpTimestamp: 42 }),
+  }
+  await new Promise<void>((resolve, reject) => {
+    transform({
+      transformer: {
+        readable: new ReadableStream({ start(controller) { controller.enqueue(frame); controller.close() } }),
+        writable: new WritableStream({ write() { order.push('writable') }, close: resolve, abort: reject }),
+      },
+    })
+  })
+  expect(order).toEqual(['postMessage', 'writable'])
+})
