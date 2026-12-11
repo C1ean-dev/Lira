@@ -60,4 +60,19 @@ describe('native H.264 ALM source', () => {
     expect(live.output).toHaveBeenCalledOnce()
     live.source.close()
   })
+
+  it('ignores non-VCL SPS/PPS delta packets so a following IDR with the same RTP timestamp is not dropped', async () => {
+    const { source, output, push } = setup()
+    const ready = source.start(track)
+    push({ data: annexBKey(), key: true, rtpTimestamp: 1000 })
+    await ready
+    push({ data: delta, key: false, rtpTimestamp: 2500 })
+    // GStreamer/rtph264pay can emit standalone SPS+PPS marked as delta with the same RTP timestamp as the IDR.
+    const spsPpsOnly = new Uint8Array([0, 0, 0, 1, 0x67, 0x42, 0xc0, 31, 0x80, 0, 0, 1, 0x68, 0x11]).buffer
+    push({ data: spsPpsOnly, key: false, rtpTimestamp: 4000 })
+    push({ data: annexBKey(), key: true, rtpTimestamp: 4000 })
+    expect(output).toHaveBeenCalledTimes(3)
+    expect(output.mock.calls[2][0]).toMatchObject({ sequence: 2, key: true })
+    source.close()
+  })
 })
