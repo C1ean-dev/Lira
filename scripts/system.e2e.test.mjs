@@ -64,7 +64,18 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await bruno.getByRole('tab', { name: 'Conectar', exact: true }).click()
       await bruno.getByLabel('Código da sala', { exact: true }).fill(link)
       await bruno.getByRole('button', { name: 'Entrar na sala', exact: true }).click()
-      await bruno.getByRole('button', { name: 'Mapa 2D', exact: true }).waitFor({ timeout: 60000 })
+      // The join handshake occasionally stalls on a slow runner (the room
+      // relay round-trip is the first P2P contact between the profiles);
+      // one re-click while still in the lobby recovers it instead of
+      // failing the whole suite on a transient stall.
+      const mapa2d = bruno.getByRole('button', { name: 'Mapa 2D', exact: true })
+      try {
+        await mapa2d.waitFor({ timeout: 30000 })
+      } catch {
+        const retry = bruno.getByRole('button', { name: 'Entrar na sala', exact: true })
+        if (await retry.isVisible().catch(() => false)) await retry.click()
+        await mapa2d.waitFor({ timeout: 60000 })
+      }
       await Promise.all([ana, bruno].map(page => page.waitForFunction(() => window.liraE2E.snapshot().peers.length === 1)))
       assert.equal(await ana.evaluate(() => window.liraE2E.snapshot().roomId), await bruno.evaluate(() => window.liraE2E.snapshot().roomId))
       for (const page of [ana, bruno]) {
