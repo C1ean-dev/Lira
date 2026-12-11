@@ -79,14 +79,25 @@ test('um usuário usa o DigiBot completo e o editor de espaço', {
   }
   // Comando pelo campo do DigiBot; espera o log crescer e conter a resposta.
   async function command(text, expected) {
-    const before = (await chatLog.innerText()).length
+    const beforeText = await chatLog.innerText()
+    const before = beforeText.length
+    // Conta ocorrências: a resposta precisa ser nova, não um texto igual que
+    // já estava no log de um passo anterior (o eco do comando já faz o log
+    // crescer sozinho).
+    const beforeCount = (beforeText.match(new RegExp(expected.source, 'gi')) || []).length
     const input = dialog.getByLabel('Comando do DigiBot', { exact: true })
     await input.fill(text)
     await input.press('Enter')
-    await ana.waitForFunction(({ length, pattern }) => {
-      const log = document.querySelector('[role="dialog"] [role="log"]')
-      return log && log.innerText.length > length && new RegExp(pattern, 'i').test(log.innerText)
-    }, { length: before, pattern: expected.source }, { timeout: 30000 })
+    try {
+      await ana.waitForFunction(({ length, pattern, count }) => {
+        const log = document.querySelector('[role="dialog"] [role="log"]')
+        return log && log.innerText.length > length
+          && (log.innerText.match(new RegExp(pattern, 'gi')) || []).length > count
+      }, { length: before, pattern: expected.source, count: beforeCount }, { timeout: 30000 })
+    } catch (error) {
+      const tail = (await chatLog.innerText().catch(() => '')).slice(-600)
+      throw new Error(`comando ${text} sem resposta esperada (${expected}): ${error.message}\n--- fim do log ---\n${tail}`)
+    }
   }
   async function openDigibot() {
     await clickName(ana, 'Meus Digimons')
@@ -345,9 +356,13 @@ test('um usuário usa o DigiBot completo e o editor de espaço', {
       await command('/hint', /Anomalia|Digivice|progresso/)
       await command('/preview gabumon', /Prévia do Parceiro — Gabumon/)
       await command('/digidex', /Página 1\//)
-      await command('/train atk', /não possui cargas de treino/)
+      // /train e /anomaly dependem do estado deixado pelos passos anteriores
+      // (batalha pode subir de nível e dar +1 carga; estresse/trava mudam a
+      // resposta; spawn manual tem cooldown de 8s) — todas são respostas
+      // legítimas do comando, não ausência de resposta.
+      await command('/train atk', /não possui cargas de treino|treinou|teto de treinamento|Estresse máximo|interações com ele ficam travadas/)
       await command('/event', /Micro-Evento|Aguarde|cooldown/i)
-      await command('/anomaly', /Anomalia Digital detectada|Anomalia Digital ativa/)
+      await command('/anomaly', /Anomalia Digital detectada|Anomalia Digital ativa|Aguarde \d+s antes de detectar outra Anomalia/)
     })
 
     await step('DigiBot: fechar e reabrir mantém parceiro, apelido e saldo', async () => {
