@@ -38,6 +38,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/Dia
 import { ProfileMuralSection } from './ProfileMuralSection'
 import { NameplateArtwork } from './ProfileBar'
 import { InlineEditorKind, ProfileInlineEditorSheet } from './ProfileInlineEditorSheet'
+import { FriendToRemove, RemoveFriendConfirmModal } from '../RemoveFriendConfirmModal'
 
 interface Props {
   onOpenAvatarCustomizer?: () => void
@@ -71,7 +72,6 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
   const friendProfiles = useGameStore((s) => s.friendProfiles)
   const setLocalPlayer = useGameStore((s) => s.setLocalPlayer)
   const setLocalStatus = useGameStore((s) => s.setLocalStatus)
-  const removeFriend = useGameStore((s) => s.removeFriend)
   const roomId = useGameStore((s) => s.roomId)
   const roomName = useGameStore((s) => s.roomName)
   const mapZones = useMapStore((s) => s.mapData.zones)
@@ -83,6 +83,7 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
   const [activeTab, setActiveTab] = useState<'mural' | 'activity'>('mural')
   const [editingBioInline, setEditingBioInline] = useState(false)
   const [inlineBioDraft, setInlineBioDraft] = useState('')
+  const [friendToRemove, setFriendToRemove] = useState<FriendToRemove | null>(null)
   const rightScrollRef = useRef<HTMLDivElement | null>(null)
 
   const isLocal = useMemo(() => {
@@ -247,6 +248,7 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
       : STATUS_META[effectiveStatus as PresenceStatus] || STATUS_META.available
 
   return (
+    <>
     <Dialog open onOpenChange={(next) => { if (!next) closeProfile() }}>
       <DialogContent
         hideCloseButton
@@ -518,7 +520,7 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
                     type="button"
                     onClick={() => {
                       if (friendKey) {
-                        removeFriend(friendKey)
+                        setFriendToRemove({ key: friendKey, name: effectiveName })
                       } else if (!isFriendPending) {
                         sendFriendRequest({
                           id: effectiveUserId,
@@ -892,5 +894,7 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
         )}
       </DialogContent>
     </Dialog>
+    <RemoveFriendConfirmModal friendToRemove={friendToRemove} onClose={() => setFriendToRemove(null)} />
+    </>
   )
 }

@@ -441,15 +441,20 @@ test('um usuário usa o DigiBot completo e o editor de espaço', {
       await ana.keyboard.press('Control+y')
       await ana.waitForFunction(() => document.querySelector('button[aria-label="Refazer"]')?.disabled
         && !document.querySelector('button[aria-label="Desfazer"]')?.disabled)
-      // Apagar pelo menu do móvel: sem confirmação (C4 — TODO decisão do
-      // Clean); assertamos que some direto e o histórico registra.
+      // Apagar pelo menu do móvel pede confirmação (C4): cancelar mantém
+      // o móvel selecionado; confirmar apaga e o histórico registra.
       if (!await ana.getByRole('button', { name: 'Apagar', exact: true }).isVisible().catch(() => false)) {
         await ana.mouse.click(placedAt.x, placedAt.y)
       }
       await ana.getByRole('button', { name: 'Apagar', exact: true }).click()
+      await ana.getByText(/Apagar ".*" do mapa\?/).waitFor()
+      await clickName(ana, 'Cancelar')
+      await ana.getByText(/Apagar ".*" do mapa\?/).waitFor({ state: 'hidden' })
+      await ana.getByRole('button', { name: /^(Mover|Arraste no mapa)$/ }).waitFor()
+      await ana.getByRole('button', { name: 'Apagar', exact: true }).click()
+      await ana.getByText(/Apagar ".*" do mapa\?/).waitFor()
+      await clickName(ana, 'Apagar móvel')
       await ana.getByRole('button', { name: /^(Mover|Arraste no mapa)$/ }).waitFor({ state: 'hidden' })
-      assert.equal(await ana.getByRole('button', { name: 'Limpar Tudo', exact: true }).count(), 0,
-        'apagar móvel não pediu confirmação')
       await ana.keyboard.press('Control+z')
       await ana.waitForFunction(() => !document.querySelector('button[aria-label="Refazer"]')?.disabled)
     })
@@ -491,12 +496,19 @@ test('um usuário usa o DigiBot completo e o editor de espaço', {
       await ana.waitForFunction(() => window.liraE2E.snapshot().zones
         .some(zone => zone.name === 'Zona Telas E2E'), null, { timeout: 30000 })
       await ana.getByText('Zona Telas E2E', { exact: true }).first().waitFor()
-      // Excluir zona não pede confirmação (C4 — TODO decisão do Clean).
+      // Excluir zona pede confirmação (C4): cancelar mantém a zona;
+      // confirmar exclui.
       await ana.getByTitle('Excluir Zona', { exact: true }).first().click()
+      await ana.getByText('Excluir a zona "Zona Telas E2E"?', { exact: true }).waitFor()
+      await clickName(ana, 'Cancelar')
+      await ana.getByText('Excluir a zona "Zona Telas E2E"?', { exact: true }).waitFor({ state: 'hidden' })
+      assert.ok((await snapshot()).zones.some(zone => zone.name === 'Zona Telas E2E'),
+        'cancelar a confirmação mantém a zona')
+      await ana.getByTitle('Excluir Zona', { exact: true }).first().click()
+      await ana.getByText('Excluir a zona "Zona Telas E2E"?', { exact: true }).waitFor()
+      await clickName(ana, 'Excluir zona')
       await ana.waitForFunction(() => !window.liraE2E.snapshot().zones
         .some(zone => zone.name === 'Zona Telas E2E'), null, { timeout: 30000 })
-      assert.equal(await ana.getByRole('button', { name: 'Limpar Tudo', exact: true }).count(), 0,
-        'excluir zona não pediu confirmação')
       assert.ok(!(await snapshot()).zones.some(zone => zone.name === 'Zona Telas E2E'))
     })
 
@@ -530,6 +542,22 @@ test('um usuário usa o DigiBot completo e o editor de espaço', {
       await ana.getByText('Editor de Casa', { exact: true }).waitFor({ timeout: 30000 })
       await ana.getByRole('button', { name: /Voltar ao Mapa/ }).first().click()
       await ana.getByText('Editor de Espaço', { exact: true }).waitFor({ timeout: 30000 })
+      // Remover casa posicionada pede confirmação (C4): cancelar mantém a
+      // contagem; confirmar remove a casa colocada neste passo.
+      await editorTab('Casas').click()
+      await ana.getByTitle('Remover esta casa do mapa', { exact: true }).last().click()
+      await ana.getByText(/Remover a casa ".*" do mapa\?/).waitFor()
+      await clickName(ana, 'Cancelar')
+      await ana.getByText(/Remover a casa ".*" do mapa\?/).waitFor({ state: 'hidden' })
+      assert.equal(await housesCount(), before + 1,
+        'cancelar a confirmação mantém a casa no mapa')
+      await ana.getByTitle('Remover esta casa do mapa', { exact: true }).last().click()
+      await ana.getByText(/Remover a casa ".*" do mapa\?/).waitFor()
+      await clickName(ana, 'Remover casa')
+      await ana.waitForFunction(expected => {
+        const match = document.body.textContent.match(/Casas no Mapa \((\d+)\)/)
+        return match && Number(match[1]) === expected
+      }, before, { timeout: 30000 })
     })
 
     await step('editor: Limpar Espaço pede confirmação e cancelar mantém o mapa', async () => {

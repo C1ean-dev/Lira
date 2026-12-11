@@ -21,6 +21,7 @@ import { useGameStore } from '../store/useGameStore'
 import { PeerManager } from '../p2p/PeerManager'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/Dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/Tabs'
+import { canManageZoneSettings } from '../utils/roomPermissions'
 
 interface Props {
   zone: PrivateZone
@@ -32,7 +33,7 @@ interface Props {
 export const RoomSettingsModal: React.FC<Props> = ({ zone, isOpen, onClose, initialTab }) => {
   const { localPlayer, remotePlayers, connectionHostId, roomId, isHost } = useGameStore()
   const { updateZone, activeHouseId } = useMapStore()
-  const canSave = !(roomId || connectionHostId) || isHost
+  const canSave = canManageZoneSettings({ roomId, connectionHostId, isHost })
 
   const [activeTab, setActiveTab] = useState<'general' | 'permissions'>(initialTab || 'general')
 

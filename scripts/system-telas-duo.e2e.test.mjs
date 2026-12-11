@@ -1,6 +1,6 @@
 // Suíte E2E de telas com DOIS usuários (Ana host + Bruno convidado).
 // Cobertura: mapa/atalhos, editor+zona, chat extra, amizade (C3), moderação
-// (cargos, permissão, expulsar-cancelar, escudo C8, transferir host R2),
+// (cargos, permissão, expulsar-cancelar, escudo C8 só-host, transferir host R2),
 // knock (C2), voz por atalho, live + regressão C1 (M no fullscreen),
 // segurança E2EE, animações, DJ (só tela de login) e sair/reentrar.
 // Seletores reaproveitados da exploração manual (block2/block3/block6) e do
@@ -250,12 +250,17 @@ test('dois usuários percorrem knock, moderação, amigos, mapa, atalhos, live e
       }
     })
 
-    await step('C3: remover amigo remove sem confirmação (comportamento atual)', async () => {
-      // C3/TODO Clean: hoje "Remover dos amigos" remove na hora, sem diálogo
-      // de confirmação; quando corrigir, confirmar no diálogo aqui e só
-      // então assertar o estado final abaixo.
+    await step('C3: remover amigo pede confirmação; cancelar mantém e confirmar remove', async () => {
       await clickName(ana, 'Participantes Online')
       await ana.getByTitle('Remover dos amigos', { exact: true }).first().click()
+      await ana.getByText(/Remover Bruno E2E dos amigos\?/).waitFor()
+      await clickName(ana, 'Cancelar')
+      await ana.getByText(/Remover Bruno E2E dos amigos\?/).waitFor({ state: 'hidden' })
+      assert.match(await ana.locator('body').innerText(), /Amigos \(1\)/,
+        'cancelar a confirmação mantém a amizade')
+      await ana.getByTitle('Remover dos amigos', { exact: true }).first().click()
+      await ana.getByText(/Remover Bruno E2E dos amigos\?/).waitFor()
+      await clickName(ana, 'Sim, Remover')
       await ana.waitForFunction(() => !/Amigos \(1\)/.test(document.body.innerText))
       // Bruno também precisa processar a remoção antes do re-add.
       await bruno.waitForFunction(() => !/Amigos \(1\)/.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {})
@@ -318,12 +323,17 @@ test('dois usuários percorrem knock, moderação, amigos, mapa, atalhos, live e
       await waitPeers(bruno, 1)
     })
 
-    await step('C8: escudo de permissões da zona também aparece para o convidado', async () => {
-      // C8/TODO Clean: o escudo "Gerenciar Usuários com Permissão de Entrada"
-      // aparece para qualquer participante (salvar é só do host). Assert do
-      // estado atual; quando corrigir, Bruno NÃO deve ver o escudo aqui.
-      await bruno.getByTitle('Gerenciar Usuários com Permissão de Entrada', { exact: true })
-        .first().waitFor({ timeout: 30000 })
+    await step('C8: escudo de permissões da zona só aparece para o host', async () => {
+      // Bruno (convidado) está na zona e a barra dele renderizou, mas o
+      // escudo não existe para quem não pode salvar permissões.
+      await bruno.getByTitle('Configurações de Áudio e Voz', { exact: true }).first()
+        .waitFor({ timeout: 30000 })
+      assert.equal(
+        await bruno.getByTitle('Gerenciar Usuários com Permissão de Entrada', { exact: true }).count(),
+        0, 'convidado não vê o escudo de permissões')
+      assert.ok(
+        await ana.getByTitle('Gerenciar Usuários com Permissão de Entrada', { exact: true }).count() >= 1,
+        'host continua vendo o escudo de permissões')
     })
 
     // R2 investigado no código: "Tornar Host" fica desabilitado enquanto
@@ -554,11 +564,18 @@ test('dois usuários percorrem knock, moderação, amigos, mapa, atalhos, live e
         .some(video => video.width > 0 && video.frames > 5), null, { timeout: 60000 })
     })
 
-    await step('C4: Ana encerra a transmissão sem confirmação e Bruno vê o fim', async () => {
-      // C4/TODO Clean: "Encerrar transmissão" encerra na hora, sem diálogo;
-      // quando corrigir, confirmar aqui antes do assert de sharing=false.
+    await step('C4: encerrar transmissão pede confirmação; cancelar mantém e confirmar encerra', async () => {
       await call(ana).getByTitle('Opções da Transmissão (Ao Vivo)', { exact: true }).click()
       await ana.getByRole('button', { name: 'Encerrar transmissão', exact: true }).click()
+      await ana.getByText('Encerrar a transmissão?', { exact: true }).waitFor()
+      await clickName(ana, 'Cancelar')
+      await ana.getByText('Encerrar a transmissão?', { exact: true }).waitFor({ state: 'hidden' })
+      assert.equal((await snap(ana)).media.sharing, true,
+        'cancelar a confirmação mantém a transmissão')
+      await call(ana).getByTitle('Opções da Transmissão (Ao Vivo)', { exact: true }).click()
+      await ana.getByRole('button', { name: 'Encerrar transmissão', exact: true }).click()
+      await ana.getByText('Encerrar a transmissão?', { exact: true }).waitFor()
+      await clickName(ana, 'Encerrar agora')
       await waitSnap(ana, () => window.liraE2E.snapshot().media.sharing === false)
       await waitSnap(bruno, () => window.liraE2E.snapshot().peers[0]?.isScreenSharing === false)
     })

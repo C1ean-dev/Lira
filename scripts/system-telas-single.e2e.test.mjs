@@ -221,7 +221,15 @@ test('um usuário navega pelas telas do lobby, perfil, avatar e configurações'
       await search.fill('Minecraft')
       await ana.getByTitle(/Minecraft —/).first().click()
       await bodyHas(/1\s*\/\s*16/)
-      await ana.getByLabel('Remover Minecraft', { exact: true }).click()
+      // C4: "Limpar" do mural pede confirmação; cancelar mantém o jogo.
+      await ana.getByRole('button', { name: 'Limpar', exact: true }).click()
+      await ana.getByText('Limpar o mural de jogos?', { exact: true }).waitFor()
+      await clickName(ana, 'Cancelar')
+      await ana.getByText('Limpar o mural de jogos?', { exact: true }).waitFor({ state: 'hidden' })
+      await bodyHas(/1\s*\/\s*16/)
+      await ana.getByRole('button', { name: 'Limpar', exact: true }).click()
+      await ana.getByText('Limpar o mural de jogos?', { exact: true }).waitFor()
+      await clickName(ana, 'Limpar mural')
       await bodyHas(/0\s*\/\s*16/)
       await search.fill('')
       await closeProfile()
@@ -267,13 +275,21 @@ test('um usuário navega pelas telas do lobby, perfil, avatar e configurações'
       // Estado inicial pode vir com medalha equipada: zera antes de medir.
       if (await ana.getByRole('button', { name: 'Limpar todas', exact: true }).count()) {
         await clickName(ana, 'Limpar todas')
+        await ana.getByText('Limpar todas as medalhas?', { exact: true }).waitFor()
+        await clickName(ana, 'Limpar medalhas')
       }
       await bodyHas(/Equipadas:\s*0\/8/)
       await ana.getByRole('button', { name: /Pioneiro Lira/ }).click()
       await bodyHas(/Equipadas:\s*1\/8/)
-      // C4 (comportamento atual): "Limpar todas" limpa sem pedir
-      // confirmação — um clique só e as medalhas somem.
+      // C4: "Limpar todas" pede confirmação; cancelar mantém a medalha.
       await clickName(ana, 'Limpar todas')
+      await ana.getByText('Limpar todas as medalhas?', { exact: true }).waitFor()
+      await clickName(ana, 'Cancelar')
+      await ana.getByText('Limpar todas as medalhas?', { exact: true }).waitFor({ state: 'hidden' })
+      await bodyHas(/Equipadas:\s*1\/8/)
+      await clickName(ana, 'Limpar todas')
+      await ana.getByText('Limpar todas as medalhas?', { exact: true }).waitFor()
+      await clickName(ana, 'Limpar medalhas')
       await bodyHas(/Equipadas:\s*0\/8/)
       await clickName(ana, 'Concluir')
       await ana.getByText('Medalhas do Perfil', { exact: true }).waitFor({ state: 'hidden' })
@@ -424,14 +440,14 @@ test('um usuário navega pelas telas do lobby, perfil, avatar e configurações'
       await toggleSwitchRestore('Efeitos Sonoros')
     })
 
-    await step('configurações anti-eco e DSP: motores RNNoise Rust e C clicáveis e switches ida e volta', async () => {
+    await step('configurações anti-eco e DSP: RNNoise C e switches ida e volta', async () => {
       await ensureConfigOpen('Anti-Eco & DSP')
       // "Analisar Microfone" (5 s de calibração) fica fora de propósito:
-      // é lento e sensível ao mic sintético; motores e switches cobrem a aba.
-      await ana.getByRole('button', { name: /RNNoise Rust/ }).first().click()
-      await ana.getByRole('button', { name: /RNNoise C/ }).first().click()
-      // Restaura o motor padrão (Rust) para não vazar estado p/ outras suítes.
-      await ana.getByRole('button', { name: /RNNoise Rust/ }).first().click()
+      // é lento e sensível ao mic sintético; o motor e os switches cobrem a aba.
+      // A main removeu o motor RNNoise Rust: só o RNNoise C existe.
+      await ana.getByText('Supressão de ruído (RNNoise C)', { exact: true }).waitFor()
+      assert.equal(await ana.getByRole('button', { name: /RNNoise Rust/ }).count(), 0,
+        'motor RNNoise Rust não existe mais na aba')
       await toggleSwitchRestore('Supressor de Ruído DSP')
       await toggleSwitchRestore('Cancelamento de Eco Acústico (AEC)')
       await toggleSwitchRestore('Controle Automático de Ganho (AGC)')
