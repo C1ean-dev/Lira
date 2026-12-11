@@ -1,9 +1,25 @@
 import { acceptsGStreamerVideo, normalizeGStreamerOffer, type GStreamerSignal } from './gstreamerProtocol'
 import { GStreamerEncodedVideo, type GStreamerEncodedCapture, type GStreamerEncodedFrame } from './gstreamerEncodedVideo'
+import { diagLog } from '../utils/diagnosticLogger'
 
 const WAIT_FOR_FRAMES_MS = 8_000
 const POLL_MS = 500
 const MAX_ICE = 100
+
+export interface GStreamerStallInfo {
+  delivered: boolean
+  framesDecoded: number
+  framesReceived: number
+  packetsReceived: number
+  stalledMs: number
+}
+
+export interface GStreamerReceiverOptions {
+  monitorDecode?: boolean
+  /** After initial delivery, keep local presenter preview alive while encoded frames keep arriving. */
+  allowReceivedAfterDelivery?: boolean
+  onStall?: (info: GStreamerStallInfo) => void
+}
 
 export class GStreamerReceiver {
   private readonly peer: RTCPeerConnection
@@ -18,7 +34,11 @@ export class GStreamerReceiver {
   private stream?: MediaStream
   private delivered = false
   private frames = 0
+  private received = 0
+  private packets = 0
   private lastFrameAt = Date.now()
+  private readonly allowReceivedAfterDelivery: boolean
+  private readonly onStall?: (info: GStreamerStallInfo) => void
 
   constructor(
     readonly session: string, rtc: RTCConfiguration,
@@ -26,8 +46,10 @@ export class GStreamerReceiver {
     private readonly onVideo: (stream: MediaStream) => void,
     private readonly onFailure: () => void,
     onVideoReceiver?: (receiver: RTCRtpReceiver) => void,
-    options?: { monitorDecode?: boolean },
+    options?: GStreamerReceiverOptions,
   ) {
+    this.allowReceivedAfterDelivery = options?.allowReceivedAfterDelivery === true
+    this.onStall = options?.onStall
     const peer = this.peer = new RTCPeerConnection(rtc)
     peer.onicecandidate = ({ candidate }) => {
       if (!candidate?.candidate || candidate.sdpMLineIndex === null || this.closed) return
@@ -109,14 +131,23 @@ export class GStreamerReceiver {
         const stats = await this.getStats()
         if (this.closed) return
         let decoded = 0
+        let received = 0
+        let packets = 0
         stats.forEach(row => {
-          if (row.type === 'inbound-rtp' && (row.kind ?? row.mediaType) === 'video') decoded += row.framesDecoded ?? 0
+          if (row.type === 'inbound-rtp' && (row.kind ?? row.mediaType) === 'video') {
+            decoded += row.framesDecoded ?? 0
+            received += row.framesReceived ?? 0
+            packets += row.packetsReceived ?? 0
+          }
         })
-        const advanced = decoded > 0 && decoded !== this.frames
+        const decodedAdvanced = decoded > 0 && decoded !== this.frames
+        const receivedAdvanced = received > 0 && received !== this.received
         this.frames = decoded
-        if (advanced) {
+        this.received = received
+        this.packets = packets
+        if (decodedAdvanced || (this.delivered && this.allowReceivedAfterDelivery && receivedAdvanced)) {
           this.lastFrameAt = Date.now()
-          if (!this.delivered) {
+          if (!this.delivered && decodedAdvanced) {
             this.delivered = true
             this.onVideo(this.stream)
           }
@@ -124,7 +155,17 @@ export class GStreamerReceiver {
       } catch { /* The deadline also applies when statistics become unavailable. */ }
       finally { this.polling = false }
     }
-    if (Date.now() - this.lastFrameAt >= WAIT_FOR_FRAMES_MS) this.fail()
+    const stalledMs = Date.now() - this.lastFrameAt
+    if (stalledMs >= WAIT_FOR_FRAMES_MS) {
+      this.onStall?.({
+        delivered: this.delivered,
+        framesDecoded: this.frames,
+        framesReceived: this.received,
+        packetsReceived: this.packets,
+        stalledMs,
+      })
+      this.fail()
+    }
   }
 }
 
@@ -260,7 +301,10 @@ export class NativeGStreamerCapture {
             this.encodedTap = new GStreamerEncodedTap(sig => this.signal(sig))
           }
           resolve(stream)
-        }, this.fail)
+        }, this.fail, undefined, {
+          allowReceivedAfterDelivery: true,
+          onStall: info => diagLog('screenshare', 'gstreamer-preview-stalled', { sourceId: capture.sourceId, ...info }),
+        })
         this.send({ kind: 'watch', session })
       })
     } catch {
