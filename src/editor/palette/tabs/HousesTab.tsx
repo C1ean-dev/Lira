@@ -66,6 +66,7 @@ export const HousesTab: React.FC<Props> = ({
   const [configuringHouseId, setConfiguringHouseId] = useState<string | null>(null)
   const [showActiveConfig, setShowActiveConfig] = useState(false)
   const [assetToDelete, setAssetToDelete] = useState<{ id: string; name: string } | null>(null)
+  const [houseToDelete, setHouseToDelete] = useState<{ id: string; name: string; isHere: boolean } | null>(null)
 
   const makeOwnerConfig = (houseId: string) =>
     buildHouseOwnerControlProps({
@@ -434,9 +435,7 @@ export const HousesTab: React.FC<Props> = ({
                         disabled={!canEdit}
                         onClick={() => {
                           if (!canEdit) return
-                          if (isHere) exitHouse({ skipTransition: true })
-                          removeFurnitureById(furn.id, null)
-                          broadcastRootMapSync()
+                          setHouseToDelete({ id: furn.id, name: houseName, isHere })
                         }}
                         className="p-1.5 rounded-[6px] bg-lira-error/15 hover:bg-lira-error text-lira-error hover:text-lira-ground border border-lira-error/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                         title={
@@ -492,6 +491,24 @@ export const HousesTab: React.FC<Props> = ({
           setAssetToDelete(null)
         }}
         onCancel={() => setAssetToDelete(null)}
+      />
+      <ConfirmModal
+        isOpen={Boolean(houseToDelete)}
+        title={`Remover a casa "${houseToDelete?.name || ''}" do mapa?`}
+        message="A casa posicionada, o interior e a zona vinculada somem do mapa para todos. Dá para desfazer com Ctrl+Z no editor."
+        confirmText="Remover casa"
+        cancelText="Cancelar"
+        variant="danger"
+        icon="alert"
+        onConfirm={() => {
+          if (houseToDelete) {
+            if (houseToDelete.isHere) exitHouse({ skipTransition: true })
+            removeFurnitureById(houseToDelete.id, null)
+            broadcastRootMapSync()
+          }
+          setHouseToDelete(null)
+        }}
+        onCancel={() => setHouseToDelete(null)}
       />
     </div>
   )

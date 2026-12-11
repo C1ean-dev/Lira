@@ -10,8 +10,10 @@ vi.mock('react', async importOriginal => {
   const actual = await importOriginal<typeof import('react')>()
   const useState = (initial: any) => {
     const slot = controls.index++
+    // Slots = ordem dos useState em OnlineUsersMenuInner: 2 selectedUserMenuId,
+    // 6 transferTargetId, 7 transferError (5 é friendToRemove, do C3).
     const value = slot === 2 ? Object.keys(useGameStore.getState().remotePlayers)[0]
-      : slot === 5 ? controls.pending : slot === 6 ? controls.failure : typeof initial === 'function' ? initial() : initial
+      : slot === 6 ? controls.pending : slot === 7 ? controls.failure : typeof initial === 'function' ? initial() : initial
     return [value, vi.fn()]
   }
   return { ...actual, useState, default: { ...actual.default, useState } }

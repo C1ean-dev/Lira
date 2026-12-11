@@ -68,6 +68,7 @@ import { MediaManager } from '../media/MediaManager'
 import { ChatContextMenu } from './chat/ChatContextMenu'
 import { RoomInviteCard } from './chat/RoomInviteCard'
 import { ConfirmModal } from './ConfirmModal'
+import { FriendToRemove, RemoveFriendConfirmModal } from './RemoveFriendConfirmModal'
 import { getPlayerUserId, findFriendKey, isSameParticipant } from '../utils/userId'
 import { getChatUserFriendState } from '../utils/chatUserActions'
 import { buildChatPeople, findActiveChatPerson, openChatPerson, ChatPerson } from '../utils/chatPeople'
@@ -247,7 +248,6 @@ const ChatDrawerInner: React.FC = () => {
   const friendProfiles = useGameStore((s) => s.friendProfiles)
   const roomId = useGameStore((s) => s.roomId)
   const canManageChannels = useGameStore(canManageRoom)
-  const removeFriend = useGameStore((s) => s.removeFriend)
   const isGridCallOpen = useMediaStore((s) => s.isGridCallOpen)
   const securityPeers = useSecurityStore((s) => s.peers)
   const openSecurityInspection = useSecurityStore((s) => s.openInspection)
@@ -280,6 +280,7 @@ const ChatDrawerInner: React.FC = () => {
   const [channelEditing, setChannelEditing] = useState<ChannelEditing>(null)
   const [channelError, setChannelError] = useState<string | null>(null)
   const [channelToDelete, setChannelToDelete] = useState<Channel | null>(null)
+  const [friendToRemove, setFriendToRemove] = useState<FriendToRemove | null>(null)
   const [roomToJoin, setRoomToJoin] = useState<{ code: string; name?: string; friendId?: string } | null>(null)
 
   const [channelsWidth, setChannelsWidth] = useState<number>(() => {
@@ -498,7 +499,7 @@ const ChatDrawerInner: React.FC = () => {
         }
         break
       case 'remove-friend':
-        if (person.friendKey) removeFriend(person.friendKey)
+        if (person.friendKey) setFriendToRemove({ key: person.friendKey, name: person.name })
         break
       case 'close-conversation':
         if (person.channelId) closeDirectMessage(person.channelId)
@@ -1667,7 +1668,7 @@ const ChatDrawerInner: React.FC = () => {
               }
             }}
             onAddFriend={() => sendFriendRequest(target)}
-            onRemoveFriend={() => friendKey && useGameStore.getState().removeFriend(friendKey)}
+            onRemoveFriend={() => friendKey && setFriendToRemove({ key: friendKey, name: target.name })}
             onCopySelection={
               userMenu.selectedText
                 ? () => {
@@ -1759,6 +1760,8 @@ const ChatDrawerInner: React.FC = () => {
         }}
         onCancel={() => setRoomToJoin(null)}
       />
+
+      <RemoveFriendConfirmModal friendToRemove={friendToRemove} onClose={() => setFriendToRemove(null)} />
     </div>
   )
 }

@@ -46,7 +46,7 @@ Object.assign(window, { liraE2E: {
   snapshot() {
     const game = useGameStore.getState(), media = useMediaStore.getState()
     return {
-      roomId: game.roomId, connected: game.isConnected,
+      roomId: game.roomId, connected: game.isConnected, isHost: game.isHost, isOwner: game.isOwner,
       received, messages: useChatStore.getState().messages,
       connections: [...PeerManager.getInstance().connections].map(([id, connection]) => ({ id, open: connection.open, state: connection.dataChannel?.readyState, buffer: connection.dataChannel?.bufferedAmount, queued: connection.bufferSize })),
       local: game.localPlayer, peers: Object.values(game.remotePlayers),

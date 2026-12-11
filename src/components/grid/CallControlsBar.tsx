@@ -32,6 +32,8 @@ import { NoiseSuppressionNotice } from '../common/NoiseSuppressionNotice'
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/Popover'
 import { findOwnedHouse } from '../../engine/houseOwnership'
 import { enterHouse } from '../../services/houseNavigation'
+import { canManageZoneSettings } from '../../utils/roomPermissions'
+import { ConfirmModal } from '../ConfirmModal'
 
 interface Props {
   onToggleScreenShare: () => void
@@ -72,6 +74,10 @@ export const CallControlsBar: React.FC<Props> = ({
   }
 
   const localPlayer = useGameStore((s) => s.localPlayer)
+  const roomId = useGameStore((s) => s.roomId)
+  const connectionHostId = useGameStore((s) => s.connectionHostId)
+  const isHost = useGameStore((s) => s.isHost)
+  const canManageZone = canManageZoneSettings({ roomId, connectionHostId, isHost })
   const mapData = useMapStore((s) => s.mapData)
   const zones = mapData.zones
   const currentZone = zones?.find((z) => z.id === localPlayer.currentZoneId)
@@ -86,6 +92,7 @@ export const CallControlsBar: React.FC<Props> = ({
   const [isRoomSettingsOpen, setIsRoomSettingsOpen] = React.useState(false)
   const [isActiveStreamMenuOpen, setIsActiveStreamMenuOpen] = React.useState(false)
   const [isNoiseMenuOpen, setIsNoiseMenuOpen] = React.useState(false)
+  const [confirmEndStream, setConfirmEndStream] = React.useState(false)
 
   return (
     <>
@@ -99,7 +106,7 @@ export const CallControlsBar: React.FC<Props> = ({
             <SlidersHorizontal className="w-4 h-4" />
           </button>
 
-          {localPlayer.currentZoneId && (
+          {localPlayer.currentZoneId && canManageZone && (
             <button
               onClick={() => setIsRoomSettingsOpen(true)}
               className="p-2 rounded-[8px] bg-lira-surface border border-lira-rule text-lira-muted hover:text-lira-ink hover:border-lira-accent transition-colors"
@@ -356,7 +363,7 @@ export const CallControlsBar: React.FC<Props> = ({
                 type="button"
                 onClick={() => {
                   setIsActiveStreamMenuOpen(false)
-                  MediaManager.getInstance().stopScreenShare()
+                  setConfirmEndStream(true)
                 }}
                 className="w-full flex items-center gap-2 px-2 py-1.5 rounded-[8px] text-xs font-medium text-lira-error hover:bg-lira-error/15 transition-colors text-left"
               >
@@ -407,7 +414,7 @@ export const CallControlsBar: React.FC<Props> = ({
       </div>
     </div>
 
-    {currentZone && isRoomSettingsOpen && (
+    {currentZone && isRoomSettingsOpen && canManageZone && (
       <RoomSettingsModal
         zone={currentZone}
         isOpen={isRoomSettingsOpen}
@@ -415,6 +422,21 @@ export const CallControlsBar: React.FC<Props> = ({
         initialTab="permissions"
       />
     )}
+
+    <ConfirmModal
+      isOpen={confirmEndStream && isScreenSharing}
+      title="Encerrar a transmissão?"
+      message="A transmissão ao vivo termina para todos os espectadores. Para voltar, será preciso compartilhar a tela de novo."
+      confirmText="Encerrar agora"
+      cancelText="Cancelar"
+      variant="danger"
+      icon="alert"
+      onCancel={() => setConfirmEndStream(false)}
+      onConfirm={() => {
+        setConfirmEndStream(false)
+        MediaManager.getInstance().stopScreenShare()
+      }}
+    />
   </>
 )
 }

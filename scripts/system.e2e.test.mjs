@@ -3,6 +3,12 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { localSystem } from './e2e/local-system.mjs'
+// Cobertura de telas com dois usuários (knock, moderação, mapa, atalhos,
+// live): o job de CI "two users" executa este arquivo diretamente, então a
+// suíte irmã é registrada por import p/ rodar no CI sem alterar o workflow.
+// Não liste system-telas-duo.e2e.test.mjs junto deste arquivo no mesmo
+// comando, ou ela roda duas vezes.
+import './system-telas-duo.e2e.test.mjs'
 
 test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
   skip: process.env.LIRA_RUN_SYSTEM_E2E !== '1', timeout: 600000,
@@ -277,6 +283,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await bruno.waitForFunction(async () => (await window.liraE2E.audio()).some(row => row.source === 'voice' && row.rms > .005))
       await call(ana).getByTitle('Opções da Transmissão (Ao Vivo)', { exact: true }).click()
       await ana.getByRole('button', { name: 'Encerrar transmissão', exact: true }).click()
+      await ana.getByRole('button', { name: 'Encerrar agora', exact: true }).click()
       await bruno.waitForFunction(() => !window.liraE2E.snapshot().peers[0].isScreenSharing)
       await bruno.waitForFunction(() => window.liraE2E.playback().some(video => video.width > 0 && video.height !== 360 && video.frames > 5))
     })
@@ -293,6 +300,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
           row.frameWidth === 640 && row.framesDecoded > 5), replaced, { timeout: 60000 })
         await call(ana).getByTitle('Opções da Transmissão (Ao Vivo)', { exact: true }).click()
         await ana.getByRole('button', { name: 'Encerrar transmissão', exact: true }).click()
+        await ana.getByRole('button', { name: 'Encerrar agora', exact: true }).click()
         await bruno.waitForFunction(() => !window.liraE2E.snapshot().peers[0].isScreenSharing)
       } finally {
         await bruno.evaluate(() => window.liraE2E.useRtpOnly(false))

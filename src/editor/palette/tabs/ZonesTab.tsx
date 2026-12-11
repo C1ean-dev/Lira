@@ -6,6 +6,8 @@ import { useMapStore } from '../../../store/useMapStore'
 import { PeerManager } from '../../../p2p/PeerManager'
 import { RoomSettingsModal } from '../../../components/RoomSettingsModal'
 import { ConfirmModal } from '../../../components/ConfirmModal'
+import { useGameStore } from '../../../store/useGameStore'
+import { canManageZoneSettings } from '../../../utils/roomPermissions'
 
 interface Props {
   activeTool: string
@@ -42,10 +44,15 @@ export const ZonesTab: React.FC<Props> = ({
 }) => {
   const [selectedZoneForConfig, setSelectedZoneForConfig] = useState<PrivateZone | null>(null)
   const [assetToDelete, setAssetToDelete] = useState<{ id: string; name: string } | null>(null)
+  const [zoneToDelete, setZoneToDelete] = useState<{ id: string; name: string } | null>(null)
+  const roomId = useGameStore((s) => s.roomId)
+  const connectionHostId = useGameStore((s) => s.connectionHostId)
+  const isHost = useGameStore((s) => s.isHost)
+  const canManageZone = canManageZoneSettings({ roomId, connectionHostId, isHost })
 
   return (
     <div className="space-y-4">
-      {selectedZoneForConfig && (
+      {selectedZoneForConfig && canManageZone && (
         <RoomSettingsModal
           zone={selectedZoneForConfig}
           isOpen={true}
@@ -281,6 +288,7 @@ export const ZonesTab: React.FC<Props> = ({
                 </div>
 
                 <div className="flex items-center gap-1">
+                  {canManageZone && (
                   <button
                     type="button"
                     onClick={() => setSelectedZoneForConfig(zone)}
@@ -290,10 +298,11 @@ export const ZonesTab: React.FC<Props> = ({
                     <Settings className="w-3.5 h-3.5" />
                     <span>Configurar</span>
                   </button>
+                  )}
 
                   <button
                     type="button"
-                    onClick={() => handleDeleteZone(zone.id)}
+                    onClick={() => setZoneToDelete({ id: zone.id, name: zone.name })}
                     className="p-1.5 rounded-[6px] hover:bg-lira-error/15 text-lira-muted hover:text-lira-error transition-colors"
                     title="Excluir Zona"
                   >
@@ -370,6 +379,20 @@ export const ZonesTab: React.FC<Props> = ({
           }
         }}
         onCancel={() => setAssetToDelete(null)}
+      />
+      <ConfirmModal
+        isOpen={!!zoneToDelete}
+        title={`Excluir a zona "${zoneToDelete?.name}"?`}
+        message="A zona some do mapa para todos neste espaço. Dá para desfazer com Ctrl+Z no editor."
+        confirmText="Excluir zona"
+        cancelText="Cancelar"
+        variant="danger"
+        icon="alert"
+        onConfirm={() => {
+          if (zoneToDelete) handleDeleteZone(zoneToDelete.id)
+          setZoneToDelete(null)
+        }}
+        onCancel={() => setZoneToDelete(null)}
       />
     </div>
   )

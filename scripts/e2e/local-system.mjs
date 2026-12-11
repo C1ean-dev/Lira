@@ -17,11 +17,18 @@ async function freePort() {
   return port
 }
 
+const E2E_SUITES = ['single', 'system', 'telas-single', 'telas-digibot', 'telas-duo']
+
 export function resolveE2eOutput(suite = 'system', envOutput = process.env.LIRA_E2E_OUTPUT) {
-  const safeSuite = suite === 'single' ? 'single' : 'system'
+  const safeSuite = E2E_SUITES.includes(suite) ? suite : 'system'
   const configured = typeof envOutput === 'string' ? envOutput.trim() : ''
   if (configured) return path.resolve(configured, safeSuite)
-  return path.resolve(safeSuite === 'single' ? '.scratch/e2e-single' : '.scratch/e2e-system')
+  // Suítes de telas gravam dentro das pastas que o workflow de CI já sobe
+  // como artefato de diagnóstico (e2e-single / e2e-system); fora delas a
+  // evidência de falha das suítes novas se perdia no runner.
+  if (safeSuite === 'telas-single' || safeSuite === 'telas-digibot') return path.resolve('.scratch/e2e-single', safeSuite)
+  if (safeSuite === 'telas-duo') return path.resolve('.scratch/e2e-system', safeSuite)
+  return path.resolve(`.scratch/e2e-${safeSuite}`)
 }
 
 export async function localSystem({ suite = 'system' } = {}) {

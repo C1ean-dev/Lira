@@ -43,6 +43,8 @@ import { MediaManager } from '../media/MediaManager'
 import { PeerManager } from '../p2p/PeerManager'
 import { ScreenShareModal } from './ScreenShareModal'
 import { RoomSettingsModal } from './RoomSettingsModal'
+import { ConfirmModal } from './ConfirmModal'
+import { canManageZoneSettings } from '../utils/roomPermissions'
 import { attachStreamToVideo } from '../media/attachVideoElement'
 import { ParticipantContextMenu } from './grid/ParticipantContextMenu'
 import { ParticipantData } from './grid/GridParticipantTile'
@@ -705,6 +707,10 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
   const localPlayer = useLocalPlayerDetails()
   const peersInSameZone = useZonePeerDetails()
   const callStates = useGameStore((s) => s.callStates)
+  const roomId = useGameStore((s) => s.roomId)
+  const connectionHostId = useGameStore((s) => s.connectionHostId)
+  const isHost = useGameStore((s) => s.isHost)
+  const canManageZone = canManageZoneSettings({ roomId, connectionHostId, isHost })
   const friendProfiles = useGameStore((s) => s.friendProfiles)
   const mapData = useMapStore((s) => s.mapData)
   const toggleZoneLock = useMapStore((s) => s.toggleZoneLock)
@@ -726,6 +732,7 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
   const [isFloatingPreviewVisible, setIsFloatingPreviewVisible] = useState(true)
   const [selectedLiveId, setSelectedLiveId] = useState<string | null>(null)
   const [isRoomSettingsOpen, setIsRoomSettingsOpen] = useState(false)
+  const [confirmEndStream, setConfirmEndStream] = useState(false)
   const [isCardCollapsed, setIsCardCollapsed] = useState(false)
   const [contextMenuState, setContextMenuState] = useState<{ user: ParticipantData; x: number; y: number } | null>(null)
 
@@ -1333,7 +1340,7 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
                     type="button"
                     onClick={() => {
                       setIsActiveStreamMenuOpen(false)
-                      MediaManager.getInstance().stopScreenShare()
+                      setConfirmEndStream(true)
                     }}
                     className="w-full flex items-center gap-2 px-2 py-1.5 rounded-[8px] text-xs font-medium text-lira-error hover:bg-lira-error/15 transition-colors text-left"
                   >
@@ -1457,7 +1464,7 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
               )}
             </div>
 
-            {currentZone && (
+            {currentZone && canManageZone && (
               <button
                 onClick={() => setIsRoomSettingsOpen(true)}
                 className="p-2 rounded-[8px] text-xs font-medium bg-lira-surface border border-lira-rule text-lira-muted hover:border-lira-accent hover:text-lira-accent transition-colors"
@@ -1496,7 +1503,7 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
         onClose={() => setIsScreenModalOpen(false)}
       />
 
-      {currentZone && isRoomSettingsOpen && (
+      {currentZone && isRoomSettingsOpen && canManageZone && (
         <RoomSettingsModal
           zone={currentZone}
           isOpen={isRoomSettingsOpen}
@@ -1504,6 +1511,21 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
           initialTab="permissions"
         />
       )}
+
+      <ConfirmModal
+        isOpen={confirmEndStream && isScreenSharing}
+        title="Encerrar a transmissão?"
+        message="A transmissão ao vivo termina para todos os espectadores. Para voltar, será preciso compartilhar a tela de novo."
+        confirmText="Encerrar agora"
+        cancelText="Cancelar"
+        variant="danger"
+        icon="alert"
+        onCancel={() => setConfirmEndStream(false)}
+        onConfirm={() => {
+          setConfirmEndStream(false)
+          MediaManager.getInstance().stopScreenShare()
+        }}
+      />
 
       {contextMenuState && (
         <ParticipantContextMenu
