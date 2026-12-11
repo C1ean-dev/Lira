@@ -7,7 +7,7 @@ import { gstreamerSignalSchema } from '../../media/gstreamerProtocol'
 
 const file = ts.createSourceFile('main.ts', readFileSync('electron/main.ts', 'utf8'), ts.ScriptTarget.Latest, true)
 const ipcCode = file.statements.filter(node => {
-  if (ts.isVariableStatement(node)) return node.declarationList.declarations.some(declaration => /^nativeLive[s]?$/.test(declaration.name.getText(file)))
+  if (ts.isVariableStatement(node)) return node.declarationList.declarations.some(declaration => /^(?:nativeLives?|authorizedRecoverySource|RECOVERY_DISPLAY_MEDIA_TTL_MS)$/.test(declaration.name.getText(file)))
   if (ts.isFunctionDeclaration(node)) return ['isNativeLiveOwner', 'stopNativeLive'].includes(node.name?.text ?? '')
   return ts.isExpressionStatement(node) && /^ipcMain\.handle\('gstreamer-/.test(node.getText(file))
 }).map(node => node.getText(file)).join('\n')

@@ -4570,13 +4570,15 @@ export class PeerManager {
         (track as any).__screenShareLiveAudio === true && track.readyState === 'live')
       const native = this.nativeCapture
       void this.alm.start(native
-        ? { kind: 'gstreamer', track: newTrack, audio, encoded: native.encodedVideo }
+        ? { kind: 'gstreamer', track: newTrack, audio, encoded: native.encodedVideo, hardware: isHardwareAccelerationEnabled() }
         : { kind: 'chromium', track: newTrack, audio, bitrate: maxBitrate, fps: maxFramerate, hardware: isHardwareAccelerationEnabled() })
     } else this.alm.stopSource()
   }
 
-  public updateScreenShareOptimizationMode(mode: 'quality' | 'smoothness') {
-    const degradation: VideoDegradation = mode === 'quality' ? 'maintain-resolution' : 'maintain-framerate'
+  public updateScreenShareOptimizationMode(mode: 'quality' | 'smoothness', fps?: number) {
+    // 60fps is motion: never trade framerate for resolution (#345/#347).
+    const degradation: VideoDegradation =
+      fps === 60 || mode === 'smoothness' ? 'maintain-framerate' : 'maintain-resolution'
     MediaCallHandler.updateScreenDegradationPreference(this.mediaCalls, degradation)
   }
 
