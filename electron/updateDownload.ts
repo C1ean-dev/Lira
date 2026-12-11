@@ -130,3 +130,58 @@ export function createUpdateDownloadGate(options?: { defaultMaxPauseMs?: number 
     subscribe,
   }
 }
+
+export interface VerifiedReleaseLike {
+  latestVersion: string
+  downloadUrl: string | null
+}
+
+export function normalizeReleaseVersion(version: unknown): string | null {
+  if (typeof version !== 'string' || !/^v?\d+\.\d+\.\d+$/.test(version)) return null
+  return version.replace(/^v/, '')
+}
+
+/**
+ * Tracks verified Windows releases across sequential update checks so a transient
+ * authentication failure on a newer release or a concurrent apply of an already-ready
+ * release never invalidates a previously verified version until a newer download starts.
+ */
+export function createVerifiedReleaseRegistry<T extends VerifiedReleaseLike>() {
+  let latest: T | null = null
+  const byVersion = new Map<string, T>()
+
+  const matchesLatest = (version: unknown): boolean => {
+    if (!latest) return false
+    if (version === undefined) return true
+    const normalized = normalizeReleaseVersion(version)
+    return normalized !== null && normalized === normalizeReleaseVersion(latest.latestVersion)
+  }
+
+  return {
+    get latest(): T | null {
+      return latest
+    },
+    record(release: T): void {
+      latest = release
+      const normalized = normalizeReleaseVersion(release.latestVersion)
+      if (normalized) byVersion.set(normalized, release)
+    },
+    clear(): void {
+      latest = null
+      byVersion.clear()
+    },
+    matchesLatest,
+    resolve(version?: unknown): T | null {
+      if (matchesLatest(version)) return latest
+      const normalized = normalizeReleaseVersion(version)
+      return normalized ? (byVersion.get(normalized) ?? null) : null
+    },
+    keepOnlyLatest(): void {
+      byVersion.clear()
+      if (latest) {
+        const normalized = normalizeReleaseVersion(latest.latestVersion)
+        if (normalized) byVersion.set(normalized, latest)
+      }
+    },
+  }
+}

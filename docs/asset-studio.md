@@ -33,13 +33,20 @@ com uma camada base por quadro e direção.
 
 O painel apresenta dois controles em pixels: **Tamanho da tela**, que define a
 resolução da camada em edição, e **Tamanho final no mapa**, que define a exibição
-do elemento. Os tamanhos são independentes. Ao ampliar a tela, os pixels existentes
-são mantidos; ao reduzir, as bordas direita e inferior ficam apenas ocultas.
-A imagem completa é preservada em PNG junto da camada, inclusive depois de salvar
-e reabrir o elemento. Ampliar novamente recupera os pixels ocultos; áreas que nunca
-tiveram conteúdo ficam transparentes. Desenhar ou apagar na área visível mantém
-os pixels de fora da tela intactos. O ajuste proporcional ou esticado continua disponível
-para a exibição final. A resolução de desenho fica salva com as camadas.
+da base do elemento. Os tamanhos são independentes e aplicados ao confirmar com
+Enter ou ao sair do campo, evitando redimensionamentos intermediários durante a
+digitação. Ao abrir elementos existentes, o estúdio preserva a resolução natural
+do sprite sem esticar pixels. Para casas com telhado acima da base (*overhang*),
+a área de montagem exibe a altura visual completa proporcionalmente com uma linha
+tracejada indicando onde começa a base de colisão e portas, preservando o raster
+original sem achatamento ao salvar e reabrir. Ao ampliar a tela, os pixels
+existentes são mantidos; ao reduzir, as bordas direita e inferior ficam apenas
+ocultas. A imagem completa é preservada em PNG junto da camada, inclusive depois
+de salvar e reabrir o elemento. Ampliar novamente recupera os pixels ocultos;
+áreas que nunca tiveram conteúdo ficam transparentes. Desenhar ou apagar na área
+visível mantém os pixels de fora da tela intactos. O ajuste proporcional ou
+esticado continua disponível para a exibição final. A resolução de desenho fica
+salva com as camadas.
 
 A conversão para tiles continua interna: um tile corresponde a 32 pixels, sem
 arredondar elementos pequenos para um tile inteiro. A ferramenta **Aparar bordas**

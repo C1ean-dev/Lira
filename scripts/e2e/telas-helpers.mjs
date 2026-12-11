@@ -48,8 +48,8 @@ export async function createSpace(page, name) {
 // falso do harness), como no system.e2e.test.mjs.
 export async function joinByInvite(hostPage, guestPage) {
   await hostPage.getByRole('button', { name: 'Sala e convites', exact: true }).click()
-  await hostPage.getByRole('button', { name: /Copiar link do convite|Link do convite copiado/ }).first().click()
-  await hostPage.getByRole('button', { name: 'Link do convite copiado' }).waitFor()
+  await hostPage.getByRole('button', { name: 'Link de convite completo' }).click()
+  await hostPage.getByRole('button', { name: 'Link de convite completo copiado' }).waitFor()
   const link = await hostPage.evaluate(() => navigator.clipboard.readText())
   await hostPage.keyboard.press('Escape')
   await guestPage.getByRole('tab', { name: 'Conectar', exact: true }).click()

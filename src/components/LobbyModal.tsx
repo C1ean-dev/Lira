@@ -9,7 +9,7 @@ import { useSavedSpacesStore } from '../store/useSavedSpacesStore'
 import { useRoomJoinStore } from '../store/useRoomJoinStore'
 import { PeerManager } from '../p2p/PeerManager'
 import { ALL_INVITE_PREFIX, decodeAllInvite } from '../p2p/directInvite'
-import { normalizeSpaceInvite } from '../utils/spaceInviteLink'
+import { isShortRoomLink, normalizeSpaceInvite, resolveShortRoomLink } from '../utils/spaceInviteLink'
 import { MediaManager } from '../media/MediaManager'
 import { createEmptyWorkspace } from '../editor/templates'
 import { PublicRoomsService } from '../services/publicRoomsService'
@@ -32,6 +32,22 @@ import { CURRENT_APP_VERSION } from '../services/updateService'
 import { isAndroid } from '../utils/platform'
 import { isSameParticipant } from '../utils/userId'
 import { generateRoomCode, isGeneratedRoomCode, sanitizeRoomCode } from '../utils/roomCode'
+
+const HUB_ROOM_WAIT_MS = 12000
+const HUB_ROOM_POLL_MS = 500
+
+/** Opening a short link starts the join before the Hub has loaded, so wait
+ * briefly for the room's signed announcement instead of failing at once. */
+async function waitForSignedHubRoom(code: string): Promise<PublicRoomInfo | undefined> {
+  const hub = PublicRoomsService.getInstance()
+  const deadline = Date.now() + HUB_ROOM_WAIT_MS
+  for (;;) {
+    hub.refresh()
+    const room = hub.getRooms().find(candidate => candidate.code === code && candidate.hostKeyFp)
+    if (room || Date.now() >= deadline) return room
+    await new Promise(resolve => setTimeout(resolve, HUB_ROOM_POLL_MS))
+  }
+}
 
 interface Props {
   onJoined: () => void
@@ -322,11 +338,17 @@ export const LobbyModal: React.FC<Props> = ({
     setError(null)
 
     try {
+      if (isShortRoomLink(code)) code = await resolveShortRoomLink(code)
       code = normalizeSpaceInvite(code)
       const isInvitation = [ALL_INVITE_PREFIX, 'LIRA-LAN:', 'LIRA-DIRECT:'].some(prefix => code.startsWith(prefix))
-      const listedRoom = isInvitation ? undefined : publicRooms.find(room => room.code === sanitizeRoomCode(code) && room.hostKeyFp)
+      let listedRoom = isInvitation ? undefined : publicRooms.find(room => room.code === sanitizeRoomCode(code) && room.hostKeyFp)
       if (friendId && !isInvitation && !listedRoom) {
         code = await FriendsPresenceService.getInstance().requestRoomInvite(friendId, code)
+      } else if (!isInvitation && !listedRoom) {
+        listedRoom = await waitForSignedHubRoom(sanitizeRoomCode(code))
+        if (!listedRoom) {
+          throw new Error('Não encontramos esta sala pública no Hub. Ela pode ter fechado ou ficado privada; peça um novo link ou convite ao anfitrião.')
+        }
       }
       const invite = code.trim().startsWith(ALL_INVITE_PREFIX) ? decodeAllInvite(code) : undefined
       useMediaStore.getState().setMuted(true)

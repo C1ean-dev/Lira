@@ -14,15 +14,32 @@ beforeAll(() => {
   }
 })
 
-const { mockAccountSyncState, mockSyncAccountNow, mockSignInWithPassword } = vi.hoisted(() => ({
+const {
+  mockAccountSyncState,
+  mockSyncAccountNow,
+  mockSignInWithPassword,
+  mockCreateNewDeviceSave,
+  mockSelectExistingDeviceSave,
+  mockRenameActiveDeviceSave,
+  mockDeleteDeviceSave,
+  mockRefreshDeviceSaves,
+} = vi.hoisted(() => ({
   mockAccountSyncState: {
     email: null as string | null,
-    status: 'signed-out' as const,
+    status: 'signed-out' as string,
     lastSync: undefined as number | undefined,
     recoveringPassword: false,
+    activeDeviceSave: null as any,
+    availableDeviceSaves: [] as any[],
+    loadingDeviceSaves: false,
   },
   mockSyncAccountNow: vi.fn(async () => {}),
   mockSignInWithPassword: vi.fn(async () => ({ data: {}, error: null as unknown })),
+  mockCreateNewDeviceSave: vi.fn(async () => {}),
+  mockSelectExistingDeviceSave: vi.fn(async () => {}),
+  mockRenameActiveDeviceSave: vi.fn(async () => {}),
+  mockDeleteDeviceSave: vi.fn(async () => true),
+  mockRefreshDeviceSaves: vi.fn(async () => {}),
 }))
 
 vi.mock('../../services/accountSync', () => ({
@@ -38,6 +55,11 @@ vi.mock('../../services/accountSync', () => ({
     },
   }),
   syncAccountNow: mockSyncAccountNow,
+  createNewDeviceSave: mockCreateNewDeviceSave,
+  selectExistingDeviceSave: mockSelectExistingDeviceSave,
+  renameActiveDeviceSave: mockRenameActiveDeviceSave,
+  deleteDeviceSave: mockDeleteDeviceSave,
+  refreshDeviceSaves: mockRefreshDeviceSaves,
   useAccountSync: () => mockAccountSyncState,
 }))
 
@@ -72,6 +94,18 @@ describe('Settings modal Bots removal & Account sync tab', () => {
 
   beforeEach(() => {
     localStorage.clear()
+    mockAccountSyncState.email = null
+    mockAccountSyncState.status = 'signed-out'
+    mockAccountSyncState.lastSync = undefined
+    mockAccountSyncState.recoveringPassword = false
+    mockAccountSyncState.activeDeviceSave = null
+    mockAccountSyncState.availableDeviceSaves = []
+    mockAccountSyncState.loadingDeviceSaves = false
+    mockCreateNewDeviceSave.mockClear()
+    mockSelectExistingDeviceSave.mockClear()
+    mockRenameActiveDeviceSave.mockClear()
+    mockDeleteDeviceSave.mockClear()
+    mockRefreshDeviceSaves.mockClear()
     useMediaStore.setState({ ...initialMedia, isSettingsModalOpen: false })
     useGameStore.setState({
       ...initialGame,
@@ -168,5 +202,75 @@ describe('Settings modal Bots removal & Account sync tab', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toBe('A sincronização de contas ainda não está configurada no servidor. Tente novamente em breve.')
+  })
+
+  it('prompts the user to create a new device save or continue an existing save on new device sign-in', async () => {
+    const user = userEvent.setup()
+    mockAccountSyncState.email = 'erick@example.com'
+    mockAccountSyncState.status = 'choose-device-save'
+    mockAccountSyncState.availableDeviceSaves = [
+      { id: 'save-pc', name: 'PC de Casa', platform: 'windows', createdAt: 1000, updatedAt: 2000 },
+      { id: 'save-cell', name: 'Celular', platform: 'android', createdAt: 1500, updatedAt: 2500 },
+    ]
+
+    useMediaStore.setState({ isSettingsModalOpen: true })
+    render(<AudioSettingsModal />)
+
+    expect(screen.getByLabelText('Ação pendente na conta')).toBeTruthy()
+    await user.click(screen.getByRole('tab', { name: /Conta/i }))
+
+    expect(screen.getByText('Escolha o save deste dispositivo')).toBeTruthy()
+    expect(screen.getByText('PC de Casa')).toBeTruthy()
+    expect(screen.getByText('Celular')).toBeTruthy()
+
+    const nameInput = screen.getByLabelText('Criar um save novo para este dispositivo') as HTMLInputElement
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Notebook Trabalho')
+    await user.click(screen.getByRole('button', { name: 'Criar novo save' }))
+    expect(mockCreateNewDeviceSave).toHaveBeenCalledWith('Notebook Trabalho')
+
+    const continueButtons = screen.getAllByRole('button', { name: 'Continuar com este save' })
+    await user.click(continueButtons[0])
+    expect(mockSelectExistingDeviceSave).toHaveBeenCalledWith('save-pc', undefined)
+  })
+
+  it('lets signed-in users rename, switch, and delete inactive device saves in AccountSettingsTab', async () => {
+    const user = userEvent.setup()
+    mockAccountSyncState.email = 'erick@example.com'
+    mockAccountSyncState.status = 'synced'
+    mockAccountSyncState.lastSync = 5000
+    mockAccountSyncState.activeDeviceSave = {
+      id: 'save-pc',
+      name: 'PC de Casa',
+      platform: 'windows',
+      createdAt: 1000,
+      updatedAt: 2000,
+    }
+    mockAccountSyncState.availableDeviceSaves = [
+      mockAccountSyncState.activeDeviceSave,
+      { id: 'save-note', name: 'Notebook', platform: 'linux', createdAt: 1500, updatedAt: 3000 },
+    ]
+
+    render(<AccountSettingsTab />)
+
+    expect(screen.getByText('PC de Casa')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Renomear' }))
+    const renameInput = screen.getByLabelText('Novo nome do save do dispositivo')
+    await user.clear(renameInput)
+    await user.type(renameInput, 'PC Principal')
+    await user.click(screen.getByRole('button', { name: 'Confirmar nome' }))
+    expect(mockRenameActiveDeviceSave).toHaveBeenCalledWith('PC Principal')
+
+    await user.click(screen.getByRole('button', { name: /Trocar save/i }))
+    expect(mockRefreshDeviceSaves).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Este dispositivo')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Usar neste dispositivo' }))
+    expect(mockSelectExistingDeviceSave).toHaveBeenCalledWith('save-note', undefined)
+
+    await user.click(screen.getByRole('button', { name: 'Trocar save (2)' }))
+    await user.click(screen.getByRole('button', { name: 'Excluir save Notebook' }))
+    await user.click(screen.getByRole('button', { name: 'Confirmar exclusão' }))
+    expect(mockDeleteDeviceSave).toHaveBeenCalledWith('save-note')
   })
 })
