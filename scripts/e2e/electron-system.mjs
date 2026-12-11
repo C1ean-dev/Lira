@@ -66,7 +66,14 @@ export async function electronSystem({ output, microphone, visible }) {
       args: [application, '--multi', `--instance=${index + 1}`, ...(!visible ? ['--hidden'] : []),
         '--mute-audio', '--autoplay-policy=no-user-gesture-required',
         '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
-        `--use-file-for-fake-audio-capture=${microphone}`, '--disable-background-timer-throttling', '--disable-renderer-backgrounding'], timeout: 30000 })
+        `--use-file-for-fake-audio-capture=${microphone}`, '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+        // Both peers live on this machine and the harness only offers a
+        // loopback TURN relay, so reachable candidates are loopback ones.
+        // Chromium does not gather 127.0.0.1 host candidates without this
+        // switch; the interface candidates it gathers instead depend on
+        // hairpin UDP to the machine's own address, which runners/VMs may
+        // drop, leaving ICE in checking until it fails.
+        '--allow-loopback-in-peer-connection'], timeout: 30000 })
     applications.push(desktop)
     const page = await desktop.firstWindow()
     await desktop.evaluate(({ BrowserWindow }) => {
