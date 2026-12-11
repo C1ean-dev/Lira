@@ -2,9 +2,14 @@
 
 Abra **Configurações → Conta** no Lira. Crie uma conta com e-mail e senha, confirme o código recebido e aguarde o status **Seus dados estão sincronizados**. Em outra instalação, entre com a mesma conta.
 
-A conta guarda o perfil e seu identificador do Lira, os espaços salvos com mapas e códigos de entrada, as amizades, os Digimons (parceiros, Digidex, Bits, inventário e progresso), as notas privadas de perfil e as preferências de tema e visualização. A biblioteca de sprites importados, as configurações de dispositivos, as conversas e as chaves de criptografia ficam no armazenamento local.
+A sincronização funciona em modo híbrido por conta e por dispositivo:
 
-O aplicativo continua funcionando offline. A sincronização retoma quando a conexão volta. Na primeira conexão, os itens que já existem na conta são restaurados e os demais são enviados. Se dois dispositivos editarem o mesmo mapa a partir de uma versão já sincronizada, o Lira guarda uma cópia da edição local e aplica a versão da conta ao espaço original. Perfis, preferências e contatos usam a última sincronização concluída para o item.
+- **Compartilhados em toda a conta**: perfil e identificador do Lira, espaços salvos com mapas e códigos de entrada, amizades, Digimons (parceiros, Digidex, Bits, inventário e progresso) e notas privadas de perfil.
+- **Separados em um save por dispositivo (apenas para aquela conta)**: tema, modo de visualização do mapa, zoom da câmera, configurações gráficas e preferências portáveis de áudio/transmissão (volumes, sensibilidade, modo de supressão, efeitos sonoros e qualidade de live). Os IDs físicos de microfone/câmera/saída de áudio, a biblioteca de sprites importados, as conversas e as chaves de criptografia continuam apenas no armazenamento local.
+
+Ao entrar com a mesma conta em um dispositivo novo (ou após reinstalar), se a conta já tiver saves de dispositivo salvos, o Lira pergunta se você deseja **criar um novo save para este dispositivo** ou **continuar usando um save existente** da conta. Os saves de dispositivo ficam vinculados exclusivamente àquela conta (`owner_id`) e podem ser renomeados, trocados ou excluídos em **Configurações → Conta**.
+
+O aplicativo continua funcionando offline. A sincronização retoma quando a conexão volta. Na primeira conexão de um dispositivo, os itens compartilhados que já existem na conta são restaurados e os demais são enviados. Se dois dispositivos editarem o mesmo mapa a partir de uma versão já sincronizada, o Lira guarda uma cópia da edição local e aplica a versão da conta ao espaço original. Perfis, preferências do save ativo e contatos usam a última sincronização concluída para o item.
 
 Cada perfil local do aplicativo se vincula a uma conta. Sair encerra a sessão de sincronização e mantém os arquivos locais disponíveis.
 
