@@ -4,7 +4,6 @@ import type { GStreamerSignal } from '../media/gstreamerProtocol'
 type Capture = Pick<NativeGStreamerCapture, 'activate' | 'signal'>
 const VIEW_TIMEOUT_MS = 30_000
 const OFFER_TIMEOUT_MS = 8_000
-const FALLBACK_WATCH_RETRY_MS = 1_000
 const MAX_VIEWERS = 32
 
 export interface GStreamerRoomE2EE {
@@ -39,7 +38,6 @@ interface Subscription {
   ice: GStreamerSignal[]
   receiver?: GStreamerReceiver
   track?: MediaStreamTrack
-  fallbackRetry?: ReturnType<typeof setTimeout>
 }
 interface Viewer {
   session: string
@@ -51,8 +49,6 @@ export class GStreamerRoom {
   private capture?: Capture
   private readonly viewers = new Map<string, Viewer>()
   private readonly subscriptions = new Map<string, Subscription>()
-  private readonly almViewers = new Set<string>()
-  private readonly almPresenters = new Set<string>()
 
   constructor(private readonly deps: Dependencies) {}
 
@@ -73,7 +69,6 @@ export class GStreamerRoom {
     const previous = this.capture
     if (capture === previous) return
     this.capture = capture
-    this.almViewers.clear()
     capture?.activate(signal => {
       if (capture !== this.capture) return
       for (const [id, viewer] of this.viewers) {
@@ -91,7 +86,6 @@ export class GStreamerRoom {
 
   watch(id: string, watch: boolean): void {
     if (!watch || !this.deps.watching(id)) { this.endSubscription(id, true); return }
-    if (this.almPresenters.has(id)) return
     if (typeof globalThis.crypto?.randomUUID !== 'function') return
     let subscription = this.subscriptions.get(id)
     if (subscription && !subscription.receiver && Date.now() - subscription.started >= OFFER_TIMEOUT_MS) {
@@ -148,7 +142,6 @@ export class GStreamerRoom {
 
     const capture = this.capture
     const existing = this.viewers.get(id)
-    if (this.almViewers.has(id)) return
     if (!capture || !this.deps.eligible(id)) {
       if (existing) this.endViewer(id, true)
       return
@@ -200,39 +193,13 @@ export class GStreamerRoom {
 
   isSendingVideo(id: string): boolean { return this.viewers.get(id)?.playing === true }
 
-  setAlmViewer(id: string, playing: boolean): void {
-    if (!playing) this.almViewers.delete(id)
-    else if (this.capture) {
-      this.almViewers.add(id)
-      this.endViewer(id, true)
-    }
-  }
-
-  setAlmPlayback(id: string, playing: boolean): void {
-    if (playing) {
-      if (this.almPresenters.has(id)) return
-      this.almPresenters.add(id)
-      this.endSubscription(id, true)
-    } else if (this.almPresenters.delete(id)) {
-      this.watch(id, true)
-      const sub = this.subscriptions.get(id)
-      if (sub) sub.fallbackRetry = setTimeout(() => {
-        // A watch can arrive before the presenter clears the ALM route.
-        if (this.subscriptions.get(id) === sub && !sub.receiver) this.watch(id, true)
-      }, FALLBACK_WATCH_RETRY_MS)
-    }
-  }
-
   peerLeft(id: string): void {
-    this.almViewers.delete(id)
-    this.almPresenters.delete(id)
     this.endViewer(id, true)
     this.endSubscription(id, true)
   }
 
   close(): void {
     this.setCapture()
-    this.almPresenters.clear()
     for (const id of this.subscriptions.keys()) this.endSubscription(id, true)
   }
 
@@ -251,7 +218,6 @@ export class GStreamerRoom {
     const sub = this.subscriptions.get(id)
     if (!sub) return
     this.subscriptions.delete(id)
-    clearTimeout(sub.fallbackRetry)
     sub.receiver?.close()
     if (sub.track) this.deps.stream(id, sub.track, false)
     if (notify) this.deps.send(id, { kind: 'end', session: sub.session })

@@ -4,11 +4,9 @@ import { GStreamerReceiver } from '../../media/gstreamerReceiver'
 const session = 'a87cdfd3-1d62-447c-a155-50348760fe30'
 const offer = 'm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 H264/90000\r\na=fmtp:96 profile-level-id=42042a\r\n'
 
-function setup(answer = offer, options?: import('../../media/gstreamerReceiver').GStreamerReceiverOptions) {
+function setup(answer = offer) {
   vi.useFakeTimers()
   let frames = 0
-  let received = 0
-  let packets = 0
   const peer = {
     remoteDescription: null as RTCSessionDescriptionInit | null,
     localDescription: null as RTCSessionDescriptionInit | null,
@@ -16,9 +14,7 @@ function setup(answer = offer, options?: import('../../media/gstreamerReceiver')
     setLocalDescription: vi.fn(async (description: RTCSessionDescriptionInit) => { peer.localDescription = description }),
     createAnswer: vi.fn(async () => ({ type: 'answer', sdp: answer })),
     addIceCandidate: vi.fn(async () => {}),
-    getStats: vi.fn(async () => new Map([['inbound', {
-      type: 'inbound-rtp', kind: 'video', framesDecoded: frames, framesReceived: received, packetsReceived: packets,
-    }]])),
+    getStats: vi.fn(async () => new Map([['inbound', { type: 'inbound-rtp', kind: 'video', framesDecoded: frames }]])),
     close: vi.fn(), ontrack: null as null | ((event: { track: MediaStreamTrack }) => void),
   }
   vi.stubGlobal('RTCPeerConnection', function () { return peer })
@@ -30,12 +26,8 @@ function setup(answer = offer, options?: import('../../media/gstreamerReceiver')
   const send = vi.fn()
   const ready = vi.fn()
   const failed = vi.fn()
-  const receiver = new GStreamerReceiver(session, {}, send, ready, failed, undefined, options)
-  return {
-    receiver, peer, track, send, ready, failed,
-    decoded: (count: number) => { frames = count },
-    rx: (framesCount: number, packetsCount = framesCount * 2) => { received = framesCount; packets = packetsCount },
-  }
+  const receiver = new GStreamerReceiver(session, {}, send, ready, failed)
+  return { receiver, peer, track, send, ready, failed, decoded: (count: number) => { frames = count } }
 }
 
 afterEach(() => {
@@ -75,37 +67,4 @@ it('fails instead of sending a rejected H.264 answer', async () => {
   expect(send).not.toHaveBeenCalled()
   expect(ready).not.toHaveBeenCalled()
   expect(failed).toHaveBeenCalledOnce()
-})
-
-it('keeps presenter preview alive after delivery while encoded frames keep arriving and reports stall stats when both stop', async () => {
-  const onStall = vi.fn()
-  const { receiver, peer, track, ready, failed, decoded, rx } = setup(offer, {
-    allowReceivedAfterDelivery: true,
-    onStall,
-  })
-  receiver.receive({ kind: 'sdp', session, description: { type: 'offer', sdp: offer } })
-  await vi.advanceTimersByTimeAsync(0)
-  peer.ontrack?.({ track })
-  decoded(10)
-  rx(10, 40)
-  await vi.advanceTimersByTimeAsync(500)
-  expect(ready).toHaveBeenCalledOnce()
-
-  // Simulate hidden/occluded preview: framesDecoded pauses at 10 while GStreamer keeps sending frames.
-  for (let i = 1; i <= 20; i++) {
-    rx(10 + i * 30, 40 + i * 120)
-    await vi.advanceTimersByTimeAsync(500)
-  }
-  expect(failed).not.toHaveBeenCalled()
-  expect(onStall).not.toHaveBeenCalled()
-
-  // Once both framesDecoded and framesReceived stop advancing for 8s, report stall stats and fail.
-  await vi.advanceTimersByTimeAsync(8000)
-  expect(failed).toHaveBeenCalledOnce()
-  expect(onStall).toHaveBeenCalledWith(expect.objectContaining({
-    delivered: true,
-    framesDecoded: 10,
-    framesReceived: 610,
-    packetsReceived: 2440,
-  }))
 })

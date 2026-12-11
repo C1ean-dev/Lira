@@ -28,9 +28,9 @@ test('ALM synchronizes audio/video, filters temporal SVC and sheds one child wit
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/__alm-test`)
     await page.evaluate(async () => {
       const { AlmLive } = await import('/src/p2p/almLive.ts')
-      const { supportsAlmEncoding, supportsAlmPlayback } = await import('/src/media/almVideo.ts')
+      const { supportsAlmVideo } = await import('/src/media/almVideo.ts')
       const { attachRemoteAudio, applyAudioOutput } = await import('/src/media/remoteAudio.ts')
-      if (!supportsAlmEncoding() || !supportsAlmPlayback()) throw new Error('Browser lacks WebCodecs/capture support')
+      if (!supportsAlmVideo()) throw new Error('Browser lacks WebCodecs/capture support')
       const encoder = window.VideoEncoder
       window.encoderCount = 0
       window.VideoEncoder = class extends encoder {
@@ -114,8 +114,7 @@ test('ALM synchronizes audio/video, filters temporal SVC and sheds one child wit
       }, 33)
       window.sourceStream = canvas.captureStream(30)
       window.almTest = { nodes, watching, playing, frames, logs, channelsByNode, outputs, audio, oscillator }
-      await nodes.get('1').start({ kind: 'chromium', track: window.sourceStream.getVideoTracks()[0],
-        bitrate: 700_000, fps: 30, hardware: false, audio: destination.stream.getAudioTracks()[0] })
+      await nodes.get('1').start(window.sourceStream.getVideoTracks()[0], 700_000, 30, false, destination.stream.getAudioTracks()[0])
       for (const [id, node] of nodes) if (id !== '1') node.watch('1', true, ['7', '8', '9'].includes(id) ? 180 : 1080)
     })
     try {

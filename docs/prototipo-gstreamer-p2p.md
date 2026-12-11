@@ -8,21 +8,18 @@ de janela usa Windows Graphics Capture e a captura de um monitor usa DXGI.
 Em 1080p a 60 FPS, o alvo do encoder é 8 Mbps. A resolução e o FPS
 selecionados são aplicados ao iniciar ou reiniciar a captura.
 
-O Lira reaproveita o H.264 da prévia local do GStreamer antes da decodificação
-e distribui os quadros pela [árvore ALM](live-alm.md). Durante a negociação,
-o espectador pode receber vídeo direto por WebRTC. Quando ele confirma a
-reprodução pelo ALM, o apresentador encerra a sessão direta daquele espectador.
-A rota direta continua disponível para clientes incompatíveis e volta a ser
-solicitada em caso de falha na árvore. A sinalização passa pela sala e o acesso
-é limitado aos espectadores da mesma zona. O áudio do aplicativo acompanha
-a live pelo ALM quando disponível e volta ao RTP durante a recuperação.
-O microfone continua na chamada de voz.
+O vídeo vai direto do apresentador ao espectador por WebRTC. Ofertas e
+candidatos passam pela sinalização da sala, com acesso limitado aos
+espectadores da mesma zona. O áudio do aplicativo e o microfone continuam
+nas chamadas de áudio do Lira. Quando o espectador confirma vídeo
+decodificado, o Lira pausa o envio de vídeo pelo caminho anterior para
+aquele espectador. O painel de recepção mostra **Motor de vídeo –
+GStreamer** e mede os quadros, o bitrate e os congelamentos dessa conexão.
 
-**Priorizar fluidez**, GPU ou driver incompatível e falha de captura podem
-levar o apresentador à captura Chromium. Se a sessão direta do GStreamer não
-conectar, o Lira pode usar o RTP da chamada. O caminho AMD usa configuração
-fixa de bitrate e FPS. No espectador, o painel da live mostra as métricas da
-rota em uso.
+**Priorizar fluidez**, GPU ou driver incompatível, falha de captura, cliente
+antigo e conexões que precisam de retransmissão via TURN usam o caminho
+anterior. O caminho AMD usa configuração fixa de bitrate e FPS. Durante a
+recepção por GStreamer, consulte as métricas de vídeo no espectador.
 
 O instalador do Lira inclui o runtime privado Windows x64. O preparo
 seleciona os plugins necessários e suas DLLs a partir da distribuição

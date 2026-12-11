@@ -501,20 +501,15 @@ export class PeerManager {
       return { ...SHARED_RTC_CONFIG, iceServers: [...(SHARED_RTC_CONFIG.iceServers || []), ...relays] }
     },
     stream: (root, stream) => {
-      const media = useMediaStore.getState()
-      const current = media.peerScreenStreams[root]
       if (stream) {
+        const current = useMediaStore.getState().peerScreenStreams[root]
         if (current?.getVideoTracks()[0] !== stream.getVideoTracks()[0])
-          media.setPeerScreenStream(root, stream)
-        this.gstreamer.setAlmPlayback(root, true)
-      } else {
-        if (current && isAlmStream(current)) media.removePeerScreenStream(root)
-        this.nativeLive?.setAlmPlayback(root, false)
+          useMediaStore.getState().setPeerScreenStream(root, stream)
       }
+      else useMediaStore.getState().removePeerScreenStream(root)
     },
     rtp: (viewer, playing) => {
       setAlmViewer(viewer, playing)
-      this.nativeLive?.setAlmViewer(viewer, playing)
       const pc = this.mediaCalls.get(viewer)?.peerConnection
       if (pc) { const sender = findVideoSender(pc); if (sender) syncScreenCaps(sender, viewer) }
       MediaCallHandler.syncViewerAudio(this.mediaCalls, viewer)
@@ -4565,20 +4560,15 @@ export class PeerManager {
       (peerId) => this.retryZoneCall(peerId),
       minBitrate
     )
-    if (isScreenShare && newTrack) {
+    if (isScreenShare && newTrack && !this.nativeCapture) {
       const audio = useMediaStore.getState().localScreenStream?.getAudioTracks().find(track =>
         (track as any).__screenShareLiveAudio === true && track.readyState === 'live')
-      const native = this.nativeCapture
-      void this.alm.start(native
-        ? { kind: 'gstreamer', track: newTrack, audio, encoded: native.encodedVideo, hardware: isHardwareAccelerationEnabled() }
-        : { kind: 'chromium', track: newTrack, audio, bitrate: maxBitrate, fps: maxFramerate, hardware: isHardwareAccelerationEnabled() })
+      void this.alm.start(newTrack, maxBitrate, maxFramerate, isHardwareAccelerationEnabled(), audio)
     } else this.alm.stopSource()
   }
 
-  public updateScreenShareOptimizationMode(mode: 'quality' | 'smoothness', fps?: number) {
-    // 60fps is motion: never trade framerate for resolution (#345/#347).
-    const degradation: VideoDegradation =
-      fps === 60 || mode === 'smoothness' ? 'maintain-framerate' : 'maintain-resolution'
+  public updateScreenShareOptimizationMode(mode: 'quality' | 'smoothness') {
+    const degradation: VideoDegradation = mode === 'quality' ? 'maintain-resolution' : 'maintain-framerate'
     MediaCallHandler.updateScreenDegradationPreference(this.mediaCalls, degradation)
   }
 

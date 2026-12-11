@@ -14,6 +14,8 @@ import { appTrail } from '../../src/utils/breadcrumbs'
 SHARED_RTC_CONFIG.iceServers = []
 useMediaStore.setState({ soundEffectsEnabled: false, soundEffectsVolume: 0 })
 const meters = new WeakMap<MediaStream, AnalyserNode>()
+// ALM playback is gated on VideoDecoder (supportsAlmPlayback), so removing it
+// is what forces the RTP path; MediaStreamTrackProcessor only gates encoding.
 const videoDecoder = Object.getOwnPropertyDescriptor(globalThis, 'VideoDecoder')
 let audioContext: AudioContext | undefined
 const received: unknown[] = [], observed = new WeakSet<object>()
