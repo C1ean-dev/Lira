@@ -298,7 +298,7 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
 
   const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false)
   const isSpacePressedRef = useRef(false)
-  const stageRef = useRef<HTMLDivElement | null>(null)
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
 
   const startPanning = useCallback((clientX: number, clientY: number) => {
     setIsPanning(true)
@@ -669,7 +669,6 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
   }, [stepScaleTransform, nudgeTransform])
 
   useEffect(() => {
-    const stage = stageRef.current
     if (!stage) return
 
     const handleWheel = (e: WheelEvent) => {
@@ -757,7 +756,7 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
     return () => {
       stage.removeEventListener('wheel', handleWheel)
     }
-  }, [captureTransformSource, redrawTransformedImage, commitTransform])
+  }, [stage, captureTransformSource, redrawTransformedImage, commitTransform])
 
   useEffect(() => {
     if (!isPanning) return
@@ -842,7 +841,8 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
   }, [isMovingContent, redrawTransformedImage, commitTransform])
 
   useEffect(() => {
-    if (isResizingRef.current) return
+    // The dialog portal can mount the drawing stage after the editor's first render.
+    if (!stage || isResizingRef.current) return
     const canvas = drawCanvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
@@ -859,7 +859,6 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
 
     if (currentImgUrl) {
       const img = new Image()
-      setRasterImageSource(img, currentImgUrl)
       img.onload = () => {
         if (cancelled) return
         if (img.naturalWidth > 0 && img.naturalHeight > 0) {
@@ -918,6 +917,7 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
         setCanUndo(false)
         setCanRedo(false)
       }
+      setRasterImageSource(img, currentImgUrl)
     } else {
       ctx.clearRect(0, 0, canvasPixelWidth, canvasPixelHeight)
       setPreviewDataUrl('')
@@ -927,7 +927,7 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
       setCanRedo(false)
     }
     return () => { cancelled = true }
-  }, [activeDirection, activeFrameIndex, canvasPixelWidth, canvasPixelHeight, frameEpoch])
+  }, [stage, activeDirection, activeFrameIndex, canvasPixelWidth, canvasPixelHeight, frameEpoch])
 
   const commitCurrentCanvas = () => {
     const canvas = drawCanvasRef.current
@@ -1789,9 +1789,10 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
   }
 
   const handleFinalSave = () => {
-    if (isResizingRef.current) return
+    if (isFrameLoading || isResizingRef.current) return
     const canvas = drawCanvasRef.current
-    const currentData = canvas ? canvas.toDataURL('image/png') : ''
+    if (!canvas) return
+    const currentData = canvas.toDataURL('image/png')
     const currentDirFrames = [...(directionalFrames[activeDirection] || [''])]
     currentDirFrames[activeFrameIndex] = currentData
 
@@ -2125,8 +2126,8 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
             </button>
             <button
               onClick={handleFinalSave}
-              disabled={isTrimming}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-[8px] bg-lira-accent hover:bg-lira-ink text-lira-ground text-xs font-mono font-bold border-2 border-lira-accent hover:border-lira-ink transition-colors cursor-pointer"
+              disabled={isTrimming || isFrameLoading}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-[8px] bg-lira-accent hover:bg-lira-ink text-lira-ground text-xs font-mono font-bold border-2 border-lira-accent hover:border-lira-ink transition-colors cursor-pointer disabled:opacity-50"
             >
               <Check className="w-4 h-4" /> Salvar Preset
             </button>
@@ -2235,7 +2236,7 @@ export const AvatarPixelArtModal: React.FC<Props> = ({
           </div>
 
           <div
-            ref={stageRef}
+            ref={setStage}
             onContextMenu={(e) => e.preventDefault()}
             onMouseDown={(e) => {
               if (e.button === 2 || e.button === 1 || (e.button === 0 && isSpacePressedRef.current)) {

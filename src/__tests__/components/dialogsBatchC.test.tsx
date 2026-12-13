@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 const mocks = vi.hoisted(() => ({
@@ -113,7 +113,7 @@ class MockImage {
 
   set src(value: string) {
     this._src = value
-    if (value && this.onload) {
+    if (value) {
       queueMicrotask(() => {
         this.onload?.(new Event('load'))
       })
@@ -377,6 +377,44 @@ describe('DialogsBatchC — Modais dos estúdios de avatar e assets com Radix Di
 
     await user.keyboard('{Escape}')
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws the saved pet on the canvas and in both previews when opened from the pet gallery', async () => {
+    const frame = 'data:image/png;base64,cGV0'
+    useCustomAssetsStore.setState({ customAssets: [{
+      id: 'avatar_pet_saved',
+      name: 'Pet salvo',
+      type: 'avatar',
+      category: 'Geral',
+      avatarSlot: 'pet',
+      width: 2,
+      height: 2,
+      pixelWidth: 64,
+      pixelHeight: 64,
+      isObstacle: false,
+      frames: [frame],
+      directionalFrames: { down: [frame] },
+      createdAt: 1,
+      creationSource: 'studio',
+    }] })
+
+    render(<AvatarCustomizerModal isOpen={true} onClose={vi.fn()} />)
+    await userEvent.setup().click(screen.getAllByRole('button', { name: 'Pet / Mascote' })[0])
+    fireEvent.click(screen.getByTitle('Pintar / Editar Pixels de Pet salvo no Estúdio Pixel Art'))
+
+    const dialog = screen.getByRole('dialog', { name: /Estúdio Pixel Art/i })
+    const studio = within(dialog)
+    const saveButton = studio.getByRole('button', { name: 'Salvar Preset' }) as HTMLButtonElement
+    const saveWasDisabledWhileLoading = saveButton.disabled
+
+    expect((await studio.findByAltText('1x')).getAttribute('src')).toBe(frame)
+    expect(studio.getByAltText('2x').getAttribute('src')).toBe(frame)
+    const canvas = dialog.querySelector('canvas')
+    const contextMock = vi.mocked(HTMLCanvasElement.prototype.getContext).mock
+    const canvasContext = contextMock.results[contextMock.contexts.indexOf(canvas)]?.value as CanvasRenderingContext2D | undefined
+    expect(canvasContext?.drawImage).toHaveBeenCalledWith(expect.objectContaining({ src: frame }), 0, 0)
+    expect(saveWasDisabledWhileLoading).toBe(true)
+    expect(saveButton.disabled).toBe(false)
   })
 
   it('CustomElementModal preserves the draft on outside click or Escape and closes on Cancel', async () => {
