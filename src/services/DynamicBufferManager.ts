@@ -394,7 +394,7 @@ export class DynamicBufferManager {
         if (routingState.tier === 1) {
           if (manualPref !== 'direct' && history.length === 3) {
             const isSustainedDegradation = history.every(
-              (sample) => sample.lossRate > 0.06 || (sample.lossRate > 0.03 && sample.jitterMs > 80)
+              (sample) => sample.lossRate > 0.10 || (sample.lossRate > 0.03 && sample.jitterMs > 150)
             )
 
             if (isSustainedDegradation && !isRelayRoute) {
