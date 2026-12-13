@@ -412,12 +412,12 @@ describe('chat text selection and partial copy', () => {
     fireEvent.dragOver(root, {
       dataTransfer: { types: ['text/plain'] },
     })
-    expect(screen.queryByText('Solte o arquivo para anexar ao chat')).toBeNull()
+    expect(screen.queryByText('Solte os arquivos para anexar ao chat')).toBeNull()
 
     fireEvent.dragOver(root, {
       dataTransfer: { types: ['Files'] },
     })
-    expect(screen.getByText('Solte o arquivo para anexar ao chat')).toBeTruthy()
+    expect(screen.getByText('Solte os arquivos para anexar ao chat')).toBeTruthy()
   })
 
   it('does not open linkified URLs when a non-empty text selection exists, and opens when selection is collapsed', () => {

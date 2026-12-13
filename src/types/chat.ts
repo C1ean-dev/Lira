@@ -19,11 +19,16 @@ export interface RoomChannel {
   botId?: string
 }
 
-export interface ChatAttachment {
+export const MAX_CHAT_FILE_BYTES = 1024 ** 3
+
+export interface ChatFileOffer {
   id: string
   name: string
   size: number
   type: string
+}
+
+export interface ChatAttachment extends ChatFileOffer {
   dataUrl: string
 }
 
@@ -90,6 +95,7 @@ export interface ChatMessage {
   avatarConfig?: any
   reactions?: Record<string, string[]>
   attachment?: ChatAttachment
+  fileOffer?: ChatFileOffer
   recipientId?: string
   recipientName?: string
   friendRequest?: FriendRequestData

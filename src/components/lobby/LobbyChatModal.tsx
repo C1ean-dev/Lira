@@ -17,6 +17,7 @@ import { getRoomInviteState, readRoomInvite } from '../../utils/roomInvite'
 import { useChatPagination } from '../../hooks/useChatPagination'
 import { renderChatContent } from '../../utils/chatLinks'
 import { PeerSecurityIconButton } from '../security/PeerSecurityIconButton'
+import { ChatFileOfferCard } from '../chat/ChatFileOfferCard'
 
 interface Props {
   friend: FriendProfile
@@ -392,7 +393,8 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom, j
                         {friend.name}
                       </div>
                     )}
-                    <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content)}</div>
+                    {msg.content && <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content)}</div>}
+                    {msg.fileOffer && <ChatFileOfferCard message={msg} offer={msg.fileOffer} />}
                   </div>
 
                   <div className="flex items-center gap-1 text-[10px] font-mono text-lira-muted px-1">
