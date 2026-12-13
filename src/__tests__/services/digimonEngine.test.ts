@@ -1126,7 +1126,7 @@ describe('digimon catalog & DigiBot engine', () => {
       skipDescriptionFetch: true,
     })
     expect(emptyFeed[0].content).toContain('comprar comida elemental')
-    expect(tamer.lastCareAt).toBe(0)
+    expect(tamer.lastFeedOrPetAt).toBe(0)
 
     // Buy food_light (30 Bits) and food_fury (30 Bits)
     await processDigibotMessage({
@@ -1267,6 +1267,7 @@ describe('digimon catalog & DigiBot engine', () => {
     })
     expect(lockedTrain[0].content).toContain('descansando')
 
+    secondPartner.stress = 80
     const lockedBattle = await processDigibotMessage({
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-battle',
@@ -1314,7 +1315,6 @@ describe('digimon catalog & DigiBot engine', () => {
     expect(tamer.selectedDigimonUid).toBe(secondPartner.uid)
 
     // Second partner with stress >= 80 is blocked from starting battle
-    secondPartner.stress = 80
     const highStressBattle = await processDigibotMessage({
       channelId: DIGIBOT_CHANNEL_ID,
       messageId: 'lock-highstress-battle',

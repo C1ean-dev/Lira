@@ -108,16 +108,18 @@ describe('personal DigiBot progress', () => {
       setItem: (key: string, value: string) => disk.set(key, value),
     })
 
+    const { lastCareAt, ...latestProgress } = latestTamer
+    const expectedProgress = { ...latestProgress, lastFeedOrPetAt: lastCareAt }
     const { tamers } = getDigibotProfileState(userId)
     expect(Object.keys(tamers)).toEqual([userId])
-    expect(tamers[userId]).toMatchObject(latestTamer)
+    expect(tamers[userId]).toMatchObject(expectedProgress)
     expect(disk.get(legacyKey)).toBe(original)
     expect(disk.has(profileKey)).toBe(true)
 
     disk.delete(legacyKey)
     vi.resetModules()
     const { getDigibotProfileState: loadProfile } = await import('../../services/bots/digimonStore')
-    expect(loadProfile(userId).tamers[userId]).toMatchObject(latestTamer)
+    expect(loadProfile(userId).tamers[userId]).toMatchObject(expectedProgress)
   })
 
   it('uses a newer saved tick from another window before awarding more voice XP', async () => {

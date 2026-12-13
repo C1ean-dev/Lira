@@ -120,26 +120,26 @@ export const BotEmbedCard: React.FC<Props> = ({ embed, onAction, onImageClick, g
         <div className="flex flex-wrap gap-1.5 pt-0.5 select-none">
           {embed.actions.map((action) => {
             const cd = getActionCooldown?.(action.command) ?? null
-            const onCooldown = Boolean(cd && !cd.ready)
-            const cdLabel = onCooldown && cd ? formatCooldownLabel(cd.remainingMs) : ''
+            const isBlocked = Boolean(cd && !cd.ready)
+            const cdLabel = isBlocked && cd ? cd.statusLabel ?? formatCooldownLabel(cd.remainingMs) : ''
             return (
               <button
                 key={action.id}
                 type="button"
-                disabled={onCooldown}
+                disabled={isBlocked}
                 onClick={() => {
-                  if (onCooldown) return
+                  if (isBlocked) return
                   onAction(action)
                 }}
                 className={`relative overflow-hidden px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors border ${
-                  onCooldown
+                  isBlocked
                     ? 'bg-lira-ground text-lira-muted border-lira-quiet cursor-not-allowed opacity-70'
                     : action.variant === 'primary'
                     ? 'bg-lira-accent text-lira-ground border-lira-accent hover:bg-lira-ink hover:border-lira-ink'
                     : 'bg-lira-surface text-lira-ink border-lira-rule hover:border-lira-accent hover:text-lira-accent'
                 }`}
               >
-                {onCooldown && cd && (
+                {isBlocked && cd && !cd.statusLabel && (
                   <span
                     aria-hidden="true"
                     className="absolute inset-y-0 left-0 bg-lira-amber/20 pointer-events-none transition-[width] duration-200"

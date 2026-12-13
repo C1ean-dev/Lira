@@ -8,7 +8,7 @@ import { PersonalDigibotModal } from '../../components/chat/digibot/PersonalDigi
 import { useDigibotActivity } from '../../services/bots/digimonRuntime'
 import { BotEmbedCard } from '../../components/chat/BotEmbedCard'
 import { DigibotRpgScreen } from '../../components/chat/digibot/DigibotRpgScreen'
-import { getDigibotCooldowns } from '../../services/bots/digimonCooldowns'
+import { getCommandCooldown, getDigibotCooldowns } from '../../services/bots/digimonCooldowns'
 import { clearProcessedDigibotMessages, processDigibotCallTick, processDigibotMessage } from '../../services/bots/digimonEngine'
 import {
   getDigibotProfileState,
@@ -169,7 +169,7 @@ describe('DigibotRpgScreen & personal panel integration', () => {
     expect(tamerAfterTrain.digimons[0].stress).toBe(30)
     expect(tamerAfterTrain.digimons[0].trainingCharges).toBe(0)
 
-    // 3. Care -> /care descansar removes -20 stress and enters 5:00 cooldown + rest lock
+    // 3. Care -> /care descansar removes -20 stress and shows the partner's sleep timer
     const restBtn = screen.getByRole('button', { name: /Descansar/i }) as HTMLButtonElement
     fireEvent.click(restBtn)
     await flushMicrotasks()
@@ -181,13 +181,14 @@ describe('DigibotRpgScreen & personal panel integration', () => {
     expect(restBtn.disabled).toBe(true)
     expect(feedBtn.disabled).toBe(true)
     expect(petBtn.disabled).toBe(true)
-    expect(screen.getAllByText('5:00').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('Dormindo • 5:00')).toBeTruthy()
+    expect(petBtn.textContent).not.toContain('5:00')
 
     // Advance 10s -> 4:50 remaining
     act(() => {
       vi.advanceTimersByTime(10_000)
     })
-    expect(screen.getAllByText('4:50').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('Dormindo • 4:50')).toBeTruthy()
 
     // Advance remaining 291s -> Descansar and Carinho re-enable (Alimentar stays disabled until buying food)
     act(() => {
@@ -309,6 +310,86 @@ describe('DigibotRpgScreen & personal panel integration', () => {
     expect(useChatStore.getState().channels.some(channel => channel.id === DIGIBOT_CHANNEL_ID)).toBe(false)
   })
 
+  it('keeps an awake partner available for care, training and battle while the selected partner sleeps', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-01T20:00:00Z'))
+    const run = (content: string) => processDigibotMessage({
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: `rest-team-${content}`,
+      senderId: 'u-host-rpg',
+      senderName: 'Tai',
+      content,
+      skipDescriptionFetch: true,
+      rng: () => 0.4,
+    })
+    await run('/pick agumon')
+    const tamer = getDigibotProfileState('u-host-rpg').tamers['u-host-rpg']
+    tamer.inventory.digitama_rookie = 1
+    await run('/hatch digitama_rookie')
+    const [sleeper, awake] = tamer.digimons
+    awake.trainingCharges = 1
+    awake.ivs.atk = 10
+    await run('/anomaly')
+
+    render(<PersonalDigibotModal onClose={() => {}} />)
+    const click = async (button: HTMLElement) => {
+      fireEvent.click(button)
+      await flushMicrotasks()
+    }
+    const rpg = within(screen.getByTestId('digibot-rpg-screen'))
+    await click(rpg.getByRole('button', { name: /^Descansar/ }))
+
+    await click(rpg.getByTitle(/Selecionar #2/))
+    expect(rpg.queryByText('Dormindo • 5:00')).toBeNull()
+    await click(rpg.getByRole('button', { name: /^Carinho/ }))
+    expect(awake.bond).toBe(20)
+    await click(rpg.getByRole('button', { name: /^ATK/ }))
+    expect(awake.trainedStats.atk).toBe(3)
+
+    await click(rpg.getByTitle(/Selecionar #1/))
+    expect(tamer.selectedDigimonUid).toBe(sleeper.uid)
+    const cooldowns = getDigibotCooldowns(getDigibotProfileState('u-host-rpg'), tamer, Date.now())
+    expect(getCommandCooldown('/battle', cooldowns)).toBeNull()
+    expect(getCommandCooldown('/train atk', cooldowns)?.statusLabel).toBe('Dormindo')
+    await click(rpg.getByRole('button', { name: 'Batalhar com meu time' }))
+    expect(tamer.activeBattle?.party.map((member) => member.uid)).toEqual([awake.uid])
+    expect(sleeper.restingUntil).toBe(Date.now() + 300_000)
+
+    const arena = rpg.getByTestId('digibot-battle-arena')
+    await click(within(arena).getByRole('button', { name: /^Defender$/ }))
+    const sleeperStage = rpg.getAllByTestId('digimon-voxel-stage').find((stage) => !arena.contains(stage))
+    expect(sleeperStage?.getAttribute('data-voxel-action')).toBe('rest')
+
+    const battle = tamer.activeBattle!
+    battle.enemy.hp = 1
+    battle.party[0].spe = 999
+    await click(within(arena).getByRole('button', { name: /^Atacar$/ }))
+    expect(tamer.activeBattle).toBeUndefined()
+    expect(sleeper.xp).toBe(0)
+    expect(awake.xp).toBeGreaterThan(0)
+  })
+
+  it('loads an existing sleep timer without carrying over the shared care cooldown', () => {
+    const userId = 'u-legacy-rest'
+    const now = 1_000_000
+    localStorage.setItem(`lira_digibot_profile_v1:${userId}`, JSON.stringify({
+      tamers: {
+        [userId]: {
+          lastCareAt: now,
+          digimons: [
+            { uid: 'sleeping', restingUntil: now + 300_000, recoveryReason: 'rest' },
+            { uid: 'awake' },
+          ],
+          selectedDigimonUid: 'awake',
+        },
+      },
+    }))
+    const state = getDigibotProfileState(userId)
+    const tamer = state.tamers[userId]
+    expect(getDigibotCooldowns(state, tamer, now).care.ready).toBe(true)
+    expect(getDigibotCooldowns(state, tamer, now, tamer.digimons[0]).recovery.remainingMs).toBe(300_000)
+  })
+
   it('shows overload warning when stress >= 70 and lets BotEmbedCard disable actions on cooldown', async () => {
     await processDigibotMessage({
       channelId: DIGIBOT_CHANNEL_ID,
@@ -323,7 +404,7 @@ describe('DigibotRpgScreen & personal panel integration', () => {
     const state = getDigibotProfileState('u-host-rpg')
     const tamer = getOrCreateTamer(state, 'u-host-rpg', 'Tai')
     tamer.digimons[0].stress = 75
-    tamer.lastCareAt = 50_000
+    tamer.lastFeedOrPetAt = 50_000
     saveDigibotProfileState('u-host-rpg', state)
 
     render(<PersonalDigibotModal onClose={() => {}} />)
@@ -337,18 +418,18 @@ describe('DigibotRpgScreen & personal panel integration', () => {
         embed={{
           title: 'Cuidado',
           actions: [
-            { id: 'rest', label: 'Descansar', command: '/care descansar', autoSubmit: true },
+            { id: 'pet', label: 'Carinho', command: '/care carinho', autoSubmit: true },
             { id: 'info', label: 'Info', command: '/info', autoSubmit: true },
           ],
         }}
         onAction={onAction}
-        getActionCooldown={(cmd) => (cmd.includes('descansar') ? cdSnapshot.care : null)}
+        getActionCooldown={(cmd) => getCommandCooldown(cmd, cdSnapshot)}
       />
     )
 
-    const embedRestBtn = screen.getByRole('button', { name: /Descansar.*4:50/i }) as HTMLButtonElement
-    expect(embedRestBtn.disabled).toBe(true)
-    fireEvent.click(embedRestBtn)
+    const embedCareBtn = screen.getByRole('button', { name: /Carinho.*4:50/i }) as HTMLButtonElement
+    expect(embedCareBtn.disabled).toBe(true)
+    fireEvent.click(embedCareBtn)
     expect(onAction).not.toHaveBeenCalled()
 
     const embedInfoBtn = screen.getByRole('button', { name: 'Info' }) as HTMLButtonElement

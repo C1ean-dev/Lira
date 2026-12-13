@@ -88,7 +88,7 @@ export interface TamerProfile {
   callMinutesTotal: number
   lastCallTickAt: number
   lastEventAt: number
-  lastCareAt: number
+  lastFeedOrPetAt: number
   battleCooldownUntil?: number
   pendingEvent?: PendingMicroEvent
   activeBattle?: ActiveAnomalyBattle
@@ -110,6 +110,7 @@ export interface DigibotProfileState {
 
 const LEGACY_STORAGE_KEY = 'lira_digibot_state_v1'
 const PROFILE_STORAGE_PREFIX = 'lira_digibot_profile_v1:'
+export const DIGIMON_REST_LOCK_MS = 5 * 60_000
 export const MAX_TAMER_DIGIMONS = 5
 /** Espaços extras de parceiro que podem ser comprados (Expansão de Digivice): teto total de 8. */
 export const MAX_EXTRA_PARTNER_SLOTS = 3
@@ -351,7 +352,9 @@ function normalizeActiveBattle(raw: unknown): ActiveAnomalyBattle | undefined {
   }
 }
 
-function normalizeTamerProfile(id: string, raw: Partial<TamerProfile>): TamerProfile {
+type StoredTamerProfile = Partial<TamerProfile> & { lastCareAt?: number }
+
+function normalizeTamerProfile(id: string, raw: StoredTamerProfile): TamerProfile {
   const digimons = Array.isArray(raw.digimons)
     ? raw.digimons.filter(digimon => digimon && typeof digimon === 'object').map(normalizeCaughtDigimon)
     : []
@@ -373,6 +376,10 @@ function normalizeTamerProfile(id: string, raw: Partial<TamerProfile>): TamerPro
         }
       : undefined
   const activeBattle = normalizeActiveBattle(raw.activeBattle)
+  const legacyCareAt = typeof raw.lastCareAt === 'number' && Number.isFinite(raw.lastCareAt) ? raw.lastCareAt : 0
+  const legacyCareWasRest = legacyCareAt > 0 && digimons.some((digimon) =>
+    digimon.recoveryReason === 'rest' && digimon.restingUntil === legacyCareAt + DIGIMON_REST_LOCK_MS
+  )
 
   return {
     id: raw.id || id,
@@ -387,7 +394,9 @@ function normalizeTamerProfile(id: string, raw: Partial<TamerProfile>): TamerPro
     callMinutesTotal: typeof raw.callMinutesTotal === 'number' ? raw.callMinutesTotal : 0,
     lastCallTickAt: typeof raw.lastCallTickAt === 'number' ? raw.lastCallTickAt : 0,
     lastEventAt: typeof raw.lastEventAt === 'number' ? raw.lastEventAt : 0,
-    lastCareAt: typeof raw.lastCareAt === 'number' ? raw.lastCareAt : 0,
+    lastFeedOrPetAt: typeof raw.lastFeedOrPetAt === 'number' && Number.isFinite(raw.lastFeedOrPetAt)
+      ? raw.lastFeedOrPetAt
+      : legacyCareWasRest ? 0 : legacyCareAt,
     ...(typeof raw.battleCooldownUntil === 'number' && raw.battleCooldownUntil > 0
       ? { battleCooldownUntil: raw.battleCooldownUntil }
       : {}),
@@ -442,7 +451,10 @@ function migrateLegacyProfile(userId: string): DigibotProfileState | undefined {
       tamer.bits || Object.keys(tamer.inventory).length || tamer.callMinutesTotal
     if (!hasProgress) continue
 
-    const activity = Math.max(tamer.lastXpAt, tamer.lastCallTickAt, tamer.lastEventAt, tamer.lastCareAt,
+    const storedTamer: StoredTamerProfile | undefined = room.tamers?.[userId]
+    const legacyActivity = storedTamer?.lastCareAt
+    const activity = Math.max(tamer.lastXpAt, tamer.lastCallTickAt, tamer.lastEventAt,
+      tamer.lastFeedOrPetAt, typeof legacyActivity === 'number' && Number.isFinite(legacyActivity) ? legacyActivity : 0,
       ...tamer.digimons.map(digimon => digimon.caughtAt))
     const updatedAt = room.updatedAt || 0
     if (best && (activity < best.activity || (activity === best.activity && updatedAt <= best.updatedAt))) continue
@@ -564,13 +576,13 @@ export function restoreAccountDigimon(value: unknown, userId: string): boolean {
     throw new Error('Dados de Digimon da conta inválidos.')
   }
 
-  let rawTamer: Partial<TamerProfile> | undefined = isPlainRecord(tamer) ? (tamer as Partial<TamerProfile>) : undefined
+  let rawTamer: StoredTamerProfile | undefined = isPlainRecord(tamer) ? tamer as StoredTamerProfile : undefined
   if (!rawTamer && isPlainRecord(tamers)) {
     const keyed = tamers[userId]
-    if (isPlainRecord(keyed)) rawTamer = keyed as Partial<TamerProfile>
+    if (isPlainRecord(keyed)) rawTamer = keyed as StoredTamerProfile
     else {
       const first = Object.values(tamers).find(isPlainRecord)
-      if (first) rawTamer = first as Partial<TamerProfile>
+      if (first) rawTamer = first as StoredTamerProfile
     }
   }
 
@@ -661,7 +673,7 @@ export function getOrCreateTamer(state: DigibotProfileState, tamerId: string, ta
     callMinutesTotal: 0,
     lastCallTickAt: 0,
     lastEventAt: 0,
-    lastCareAt: 0,
+    lastFeedOrPetAt: 0,
   }
   state.tamers[tamerId] = created
   return created

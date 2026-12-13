@@ -236,6 +236,17 @@ function formatAllyDisplayName(member: Pick<BattlePartyMember, 'name' | 'nicknam
   return member.nickname ? `${member.name} "${member.nickname}"` : member.name
 }
 
+function isReadyForBattle(digimon: CaughtDigimon, now: number): boolean {
+  return !isDigimonLocked(digimon, now) && digimon.stress < 80
+}
+
+export function canBattleWhilePartnerSleeps(tamer: TamerProfile, selected: CaughtDigimon, now: number): boolean {
+  return selected.recoveryReason !== 'defeat' &&
+    tamer.digimons.some((digimon) =>
+      digimon.uid !== selected.uid && isReadyForBattle(digimon, now) && getDigimonSpeciesById(digimon.speciesId)
+    )
+}
+
 export function createAnomalyBattle(
   spawn: WildDigimonSpawn,
   enemySpecies: DigimonSpecies,
@@ -246,7 +257,7 @@ export function createAnomalyBattle(
   const partyBaseStatAvgs: number[] = []
 
   for (const digimon of tamer.digimons) {
-    if (isDigimonLocked(digimon, now) || digimon.stress >= 80) continue
+    if (!isReadyForBattle(digimon, now)) continue
     const sp = getDigimonSpeciesById(digimon.speciesId)
     if (!sp) continue
     const stats = computePartnerCombatStats(digimon, sp)
