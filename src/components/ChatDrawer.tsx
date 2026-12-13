@@ -34,9 +34,11 @@ import { useGameStore } from '../store/useGameStore'
 import { useLocalPlayerDetails, useRemotePlayerDetails } from '../hooks/usePlayerDetails'
 import { useMediaStore } from '../store/useMediaStore'
 import { PeerManager } from '../p2p/PeerManager'
+import { chatFileTransfer, createChatFileId } from '../p2p/chatFileTransfer'
 import { FriendsPresenceService } from '../services/friendsPresenceService'
-import { Channel, ChatMessage, ChatAttachment, ChatMention, ChatBotEmbedAction } from '../types/chat'
+import { MAX_CHAT_FILE_BYTES, type Channel, type ChatMessage, type ChatAttachment, type ChatFileOffer, type ChatMention, type ChatBotEmbedAction } from '../types/chat'
 import { FriendRequestCard } from './chat/FriendRequestCard'
+import { ChatFileOfferCard } from './chat/ChatFileOfferCard'
 import { PlayerAvatar } from './common/PlayerAvatar'
 import { buildProfileTargetFromFriend, buildProfileTargetFromPlayer, useProfileModalStore } from '../store/useProfileModalStore'
 import { MessageStatusIcon } from './chat/MessageStatusIcon'
@@ -58,7 +60,7 @@ import {
   type SlashCommandQuery,
 } from '../utils/chatCommands'
 import { linkifyText } from '../utils/chatLinks'
-import { copyChatMessage, copyTextToClipboard, downloadAttachmentFile, getSelectedTextWithin, isImageAttachment } from '../utils/chatClipboard'
+import { copyChatMessage, copyTextToClipboard, downloadAttachmentFile, formatChatFileSize, getSelectedTextWithin, isImageAttachment } from '../utils/chatClipboard'
 import { buildMentionCandidates } from '../utils/mentionCandidates'
 import { ChatChannelList, ChannelEditing } from './chat/ChatChannelList'
 import { SpotifyIcon } from './common/SpotifyIcon'
@@ -88,6 +90,9 @@ import { SecurityBadge } from './security/SecurityBadge'
 import { PeerSecurityIconButton } from './security/PeerSecurityIconButton'
 
 const MENU_ICON = 'w-4 h-4 shrink-0'
+const MAX_INLINE_FILE_BYTES = 15 * 1024 * 1024
+
+type PendingChatAttachment = { file: File; info: ChatFileOffer; dataUrl?: string }
 
 function renderChatContent(content: string, mentions?: ChatMention[]): React.ReactNode {
   if (!content) return null
@@ -136,12 +141,6 @@ const CHANNEL_ACTION_ICONS: Record<ChannelAction, React.ReactNode> = {
   rename: <Pencil className={`${MENU_ICON} text-lira-accent`} />,
   delete: <Trash2 className={`${MENU_ICON} text-lira-error`} />,
   create: <Plus className={`${MENU_ICON} text-lira-online`} />,
-}
-
-function formatFileSize(bytes: number): string {
-  if (!bytes || bytes < 1024) return `${bytes || 0} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 function downloadAttachment(att: ChatAttachment) {
@@ -259,8 +258,14 @@ const ChatDrawerInner: React.FC = () => {
   const [commandQuery, setCommandQuery] = useState<SlashCommandQuery | null>(null)
   const [commandIndex, setCommandIndex] = useState(0)
   const messageInputRef = useRef<HTMLInputElement>(null)
-  const [pendingAttachment, setPendingAttachment] = useState<ChatAttachment | null>(null)
-  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [{ pendingAttachments, uploadErrors }, setAttachmentDraft] = useState<{
+    pendingAttachments: PendingChatAttachment[]
+    uploadErrors: string[]
+  }>({ pendingAttachments: [], uploadErrors: [] })
+  const isReadingAttachments = pendingAttachments.some(({ file, dataUrl }) =>
+    file.size <= MAX_INLINE_FILE_BYTES && dataUrl === undefined
+  )
+  const canSendMessage = !isReadingAttachments && (Boolean(inputMessage.trim()) || pendingAttachments.length > 0)
   const [isDragging, setIsDragging] = useState(false)
   const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null)
   const [userMenu, setUserMenu] = useState<{ x: number; y: number; msg: ChatMessage; selectedText?: string } | null>(null)
@@ -556,34 +561,58 @@ const ChatDrawerInner: React.FC = () => {
   const [, setPresenceTick] = useState(0)
   useEffect(() => FriendsPresenceService.getInstance().subscribe(() => setPresenceTick((t) => t + 1)), [])
 
-  const handleFileSelect = (file: File) => {
-    setUploadError(null)
-    const MAX_BYTES = 15 * 1024 * 1024
-    if (file.size > MAX_BYTES) {
-      setUploadError(`Arquivo excede o limite máximo de 15MB (${(file.size / (1024 * 1024)).toFixed(1)}MB)`)
-      return
-    }
-
-    const reader = new FileReader()
-    reader.onload = () => {
-      const dataUrl = reader.result as string
-      setPendingAttachment({
-        id: 'att-' + Math.random().toString(36).substring(2, 9),
-        name: file.name,
-        size: file.size,
-        type: file.type || 'application/octet-stream',
-        dataUrl,
+  const handleFilesSelect = (files: FileList) => {
+    const selected: PendingChatAttachment[] = []
+    const uploadErrors: string[] = []
+    for (const file of Array.from(files)) {
+      if (file.size > MAX_CHAT_FILE_BYTES) {
+        uploadErrors.push(`${file.name} excede o limite de 1 GB.`)
+        continue
+      }
+      selected.push({
+        file,
+        info: {
+          id: createChatFileId(),
+          name: file.name.slice(0, 255) || 'arquivo',
+          size: file.size,
+          type: file.type.slice(0, 128) || 'application/octet-stream',
+        },
       })
     }
-    reader.onerror = () => {
-      setUploadError('Erro ao carregar o arquivo.')
+    setAttachmentDraft((draft) => ({
+      pendingAttachments: [...draft.pendingAttachments, ...selected],
+      uploadErrors,
+    }))
+
+    for (const { file, info } of selected) {
+      if (file.size > MAX_INLINE_FILE_BYTES) continue
+      const reader = new FileReader()
+      reader.onload = () => {
+        const dataUrl = reader.result as string
+        setAttachmentDraft((draft) => ({
+          ...draft,
+          pendingAttachments: draft.pendingAttachments.map((item) =>
+            item.info.id === info.id ? { ...item, dataUrl } : item
+          ),
+        }))
+      }
+      reader.onerror = () => {
+        setAttachmentDraft((draft) => {
+          const remaining = draft.pendingAttachments.filter((item) => item.info.id !== info.id)
+          if (remaining.length === draft.pendingAttachments.length) return draft
+          return {
+            pendingAttachments: remaining,
+            uploadErrors: [...draft.uploadErrors, `Não foi possível carregar ${info.name}.`],
+          }
+        })
+      }
+      reader.readAsDataURL(file)
     }
-    reader.readAsDataURL(file)
   }
 
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!inputMessage.trim() && !pendingAttachment) return
+    if (!canSendMessage) return
 
     const prepared = prepareMentionMessage(inputMessage, mentionCandidates, selectedMentions)
     const trimmedInput = prepared.text
@@ -768,34 +797,40 @@ const ChatDrawerInner: React.FC = () => {
       return
     }
 
-    const newMsg: ChatMessage = {
-      id: 'msg-' + Math.random().toString(36).substring(2, 9),
-      senderId: isDm ? getPlayerUserId(localPlayer) : localPlayer.id,
-      senderName: localPlayer.name,
-      channelId: activeChannelId,
-      content: trimmedInput,
-      timestamp: Date.now(),
-      avatarConfig: localPlayer.avatar,
-      attachment: pendingAttachment || undefined,
-      recipientId: isDm ? activeChannel.recipientId : undefined,
-      ...(activeChannel?.type === 'zone' && localPlayer.currentZoneId
-        ? { zoneId: localPlayer.currentZoneId }
-        : {}),
-      status: 'sent',
-      mentions: prepared.mentions.length ? prepared.mentions : undefined,
-    }
+    const attachments = pendingAttachments.length > 0 ? pendingAttachments : [undefined]
+    for (const [index, pending] of attachments.entries()) {
+      const attachment = pending?.dataUrl ? { ...pending.info, dataUrl: pending.dataUrl } : undefined
+      const fileOffer = attachment ? undefined : pending?.info
+      const newMsg: ChatMessage = {
+        id: 'msg-' + Math.random().toString(36).substring(2, 9),
+        senderId: isDm ? getPlayerUserId(localPlayer) : localPlayer.id,
+        senderName: localPlayer.name,
+        channelId: activeChannelId,
+        content: index === 0 ? trimmedInput : '',
+        timestamp: Date.now(),
+        avatarConfig: localPlayer.avatar,
+        attachment,
+        ...(fileOffer ? { fileOffer } : {}),
+        recipientId: isDm ? activeChannel.recipientId : undefined,
+        ...(activeChannel?.type === 'zone' && localPlayer.currentZoneId
+          ? { zoneId: localPlayer.currentZoneId }
+          : {}),
+        status: 'sent',
+        mentions: index === 0 && prepared.mentions.length ? prepared.mentions : undefined,
+      }
 
-    addMessage(newMsg)
-    PeerManager.getInstance().sendChatMessage(newMsg)
-    if (isDm) {
-      FriendsPresenceService.getInstance().sendDirectMessage(newMsg)
+      if (fileOffer && pending) chatFileTransfer.register(newMsg, pending.file, roomId)
+      addMessage(newMsg)
+      PeerManager.getInstance().sendChatMessage(newMsg)
+      if (isDm) {
+        FriendsPresenceService.getInstance().sendDirectMessage(newMsg)
+      }
     }
     setInputMessage('')
     setSelectedMentions([])
     setMentionQuery(null)
     setCommandQuery(null)
-    setPendingAttachment(null)
-    setUploadError(null)
+    setAttachmentDraft({ pendingAttachments: [], uploadErrors: [] })
   }
 
   const handleReact = (msgId: string, emoji: string) => {
@@ -823,7 +858,7 @@ const ChatDrawerInner: React.FC = () => {
         }
         e.preventDefault()
         setIsDragging(false)
-        handleFileSelect(e.dataTransfer.files[0])
+        handleFilesSelect(e.dataTransfer.files)
       }}
       className="fixed left-[var(--rail-width)] right-0 top-0 bottom-0 z-[70] bg-lira-panel flex flex-col font-mono"
     >
@@ -834,8 +869,8 @@ const ChatDrawerInner: React.FC = () => {
       {isDragging && (
         <div className="absolute inset-0 z-50 bg-lira-ground/90 border-2 border-dashed border-lira-accent flex flex-col items-center justify-center gap-2 text-lira-ink pointer-events-none font-mono">
           <Paperclip className="w-10 h-10 text-lira-accent animate-bounce" />
-          <span className="font-display font-bold text-base text-lira-accent">Solte o arquivo para anexar ao chat</span>
-          <span className="text-xs text-lira-muted">Imagens, PDFs, documentos até 15MB</span>
+          <span className="font-display font-bold text-base text-lira-accent">Solte os arquivos para anexar ao chat</span>
+          <span className="text-xs text-lira-muted">Até 1 GB por arquivo</span>
         </div>
       )}
 
@@ -1302,6 +1337,7 @@ const ChatDrawerInner: React.FC = () => {
                         />
                       )}
 
+                      {msg.fileOffer && <ChatFileOfferCard message={msg} offer={msg.fileOffer} />}
                       {hasAttachment && msg.attachment && (
                         <div className="select-none cursor-default">
                           {isImage ? (
@@ -1349,7 +1385,7 @@ const ChatDrawerInner: React.FC = () => {
                                 </button>
                               </div>
                               <div className="px-2 py-1 bg-lira-ground text-[10px] text-lira-muted truncate border-t border-lira-quiet">
-                                {msg.attachment.name} • {formatFileSize(msg.attachment.size)}
+                                {msg.attachment.name} • {formatChatFileSize(msg.attachment.size)}
                               </div>
                             </div>
                           ) : (
@@ -1363,7 +1399,7 @@ const ChatDrawerInner: React.FC = () => {
                                     {msg.attachment.name}
                                   </div>
                                   <div className="text-[10px] text-lira-muted">
-                                    {formatFileSize(msg.attachment.size)}
+                                    {formatChatFileSize(msg.attachment.size)}
                                   </div>
                                 </div>
                               </div>
@@ -1413,63 +1449,68 @@ const ChatDrawerInner: React.FC = () => {
             {isDmOpen && dmHistoryNotice && (
               <p role="status" className="px-2 py-1 text-xs text-lira-amber">{dmHistoryNotice}</p>
             )}
-            {uploadError && (
-              <div className="mb-2 px-2.5 py-1.5 bg-lira-error/15 border border-lira-error/40 rounded-lg flex items-center justify-between text-xs text-lira-error">
-                <div className="flex items-center gap-1.5">
+            {uploadErrors.length > 0 && (
+              <div role="alert" className="mb-2 px-2.5 py-1.5 bg-lira-error/15 border border-lira-error/40 rounded-lg flex items-center justify-between gap-2 text-xs text-lira-error">
+                <div className="flex min-w-0 items-start gap-1.5">
                   <AlertCircle className="w-3.5 h-3.5 text-lira-error shrink-0" />
-                  <span>{uploadError}</span>
+                  <ul className="max-h-20 overflow-y-auto break-words">
+                    {uploadErrors.map((error, index) => <li key={index}>{error}</li>)}
+                  </ul>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setUploadError(null)}
+                  onClick={() => setAttachmentDraft((draft) => ({ ...draft, uploadErrors: [] }))}
                   className="text-lira-error hover:text-lira-ink"
+                  aria-label="Fechar avisos de anexos"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
 
-            {pendingAttachment && (
-              <div className="mb-2 p-2 bg-lira-surface border border-dashed border-lira-rule rounded-lg flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 overflow-hidden">
-                  {isImageAttachment(pendingAttachment) ? (
-                    <img
-                      src={pendingAttachment.dataUrl}
-                      alt={pendingAttachment.name}
-                      className="w-9 h-9 object-cover rounded border border-lira-quiet shrink-0"
-                    />
-                  ) : (
-                    <div className="w-9 h-9 bg-lira-ground border border-lira-rule rounded flex items-center justify-center text-lira-accent shrink-0">
-                      <FileText className="w-4 h-4" />
+            {pendingAttachments.length > 0 && (
+              <ul aria-label="Anexos da mensagem" className="mb-2 max-h-40 space-y-1.5 overflow-y-auto">
+                {pendingAttachments.map(({ info, dataUrl }) => (
+                  <li key={info.id} className="p-2 bg-lira-surface border border-dashed border-lira-rule rounded-lg flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 overflow-hidden">
+                      {dataUrl && isImageAttachment(info) ? (
+                        <img src={dataUrl} alt={info.name} className="w-9 h-9 object-cover rounded border border-lira-quiet shrink-0" />
+                      ) : (
+                        <div className="w-9 h-9 bg-lira-ground border border-lira-rule rounded flex items-center justify-center text-lira-accent shrink-0">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                      )}
+                      <div className="overflow-hidden">
+                        <div className="text-xs font-semibold text-lira-ink truncate" title={info.name}>{info.name}</div>
+                        <div className="text-[10px] text-lira-muted">
+                          {dataUrl === undefined && info.size <= MAX_INLINE_FILE_BYTES ? 'Carregando…' : formatChatFileSize(info.size)}
+                        </div>
+                      </div>
                     </div>
-                  )}
-                  <div className="overflow-hidden">
-                    <div className="text-xs font-semibold text-lira-ink truncate max-w-[200px]">
-                      {pendingAttachment.name}
-                    </div>
-                    <div className="text-[10px] text-lira-muted">
-                      {formatFileSize(pendingAttachment.size)}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPendingAttachment(null)}
-                  className="p-1.5 rounded-lg text-lira-muted hover:text-lira-error hover:bg-lira-error/15 transition-colors"
-                  title="Remover anexo"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => setAttachmentDraft((draft) => ({
+                        ...draft,
+                        pendingAttachments: draft.pendingAttachments.filter((item) => item.info.id !== info.id),
+                      }))}
+                      className="p-1.5 rounded-lg text-lira-muted hover:text-lira-error hover:bg-lira-error/15 transition-colors"
+                      title={`Remover ${info.name}`}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
 
             <div className="flex items-center gap-2 bg-lira-ground border border-lira-rule rounded-lg px-2.5 py-1.5 focus-within:border-lira-accent transition-colors">
               <input
                 type="file"
+                multiple
                 ref={fileInputRef}
                 onChange={(e) => {
-                  if (e.target.files && e.target.files[0]) {
-                    handleFileSelect(e.target.files[0])
+                  if (e.target.files?.length) {
+                    handleFilesSelect(e.target.files)
                     e.target.value = ''
                   }
                 }}
@@ -1480,7 +1521,7 @@ const ChatDrawerInner: React.FC = () => {
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className="p-1 rounded text-lira-muted hover:text-lira-accent hover:bg-lira-surface transition-colors"
-                title="Anexar arquivo ou imagem (até 15MB)"
+                title="Anexar arquivos (até 1 GB cada)"
               >
                 <Paperclip className="w-4 h-4" />
               </button>
@@ -1541,11 +1582,11 @@ const ChatDrawerInner: React.FC = () => {
                 onPaste={(e) => {
                   if (e.clipboardData.files && e.clipboardData.files.length > 0) {
                     e.preventDefault()
-                    handleFileSelect(e.clipboardData.files[0])
+                    handleFilesSelect(e.clipboardData.files)
                   }
                 }}
                 placeholder={
-                  pendingAttachment
+                  pendingAttachments.length > 0
                     ? 'Adicione uma legenda (opcional)...'
                     : activeChannel.type === 'dm'
                     ? `Mensagem para @${activeChannel.name}...`
@@ -1556,7 +1597,7 @@ const ChatDrawerInner: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={!inputMessage.trim() && !pendingAttachment}
+                disabled={!canSendMessage}
                 className="p-1.5 rounded text-lira-accent hover:text-lira-ink hover:bg-lira-surface disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
                 title="Enviar"
               >

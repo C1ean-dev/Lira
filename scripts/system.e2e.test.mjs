@@ -102,7 +102,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await ana.getByPlaceholder('Mensagem em #projeto-e2e...').press('Enter')
       await bruno.getByText('Decisão no canal E2E.', { exact: true }).waitFor()
       const chooser = ana.waitForEvent('filechooser')
-      await ana.getByTitle('Anexar arquivo ou imagem (até 15MB)', { exact: true }).click()
+      await ana.getByTitle('Anexar arquivos (até 1 GB cada)', { exact: true }).click()
       await (await chooser).setFiles({ name: 'roteiro-e2e.txt', mimeType: 'text/plain', buffer: Buffer.from('Arquivo recebido pelo segundo usuário.') })
       await ana.getByText('roteiro-e2e.txt', { exact: true }).waitFor()
       await ana.getByTitle('Enviar', { exact: true }).click()

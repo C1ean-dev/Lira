@@ -11,6 +11,7 @@ import {
 } from '../../crypto/attachmentCrypto'
 import { E2EESessionManager } from '../../crypto/sessionManager'
 import { PeerManager } from '../../p2p/PeerManager'
+import { chatFileTransfer, createChatFileId } from '../../p2p/chatFileTransfer'
 import { FriendsPresenceService } from '../../services/friendsPresenceService'
 import { useGameStore } from '../../store/useGameStore'
 import { useChatStore } from '../../store/useChatStore'
@@ -230,6 +231,47 @@ describe('Phase 2: Chat E2EE (Ratchet, Attachments, SenderKeys, PeerManager, Fri
         ],
       } as any)
       useChatStore.setState({ messages: [] })
+    })
+
+    it('serves an attachment through the room ratchet only to the intended DM recipient', async () => {
+      useGameStore.setState({ roomId: 'ROOM1' })
+      const hostId = 'lira-ROOM1-host'
+      const host = new (PeerManager as any)()
+      host.peer = { id: hostId, destroyed: false }
+      host.isHost = true
+      const file = new File(['relatório'], 'relatorio.txt', { type: 'text/plain' })
+      const fileOffer = { id: createChatFileId(), name: file.name, size: file.size, type: file.type }
+      chatFileTransfer.register({
+        id: 'room-file', channelId: 'dm-uid-bob', senderId: hostId, senderName: 'Host',
+        content: '', timestamp: 1, recipientId: 'uid-bob', fileOffer,
+      }, file, 'ROOM1')
+
+      for (const peerId of ['peer-carol', 'peer-bob']) {
+        const send = vi.fn()
+        host.connections.set(peerId, { open: true, peer: peerId, send })
+        const hostSend = randomBytes(32)
+        const guestSend = randomBytes(32)
+        host.pairwiseRatchets.initSession(peerId, hostSend, guestSend)
+        const guest = new PairwiseRatchetManager()
+        guest.initSession(hostId, guestSend, hostSend)
+        const request = { type: 'request', fileId: fileOffer.id, requestId: 'request', offset: 0 }
+        const envelope = await guest.encryptJson(hostId, peerId, hostId, { fileTransfer: request })
+
+        await host.handleIncomingDirectEnvelope(peerId, { ...envelope, kind: 'dm' })
+
+        await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+        const packet = send.mock.calls[0][0]
+        expect(packet.type).toBe('E2EE_DIRECT_ENVELOPE')
+        expect(JSON.stringify(packet)).not.toContain(fileOffer.id)
+        const reply = await guest.decryptJson<{ fileTransfer: { type: string; data?: string } }>(hostId, packet.payload)
+        if (peerId === 'peer-bob') {
+          expect(reply.fileTransfer.type).toBe('chunk')
+          expect(new TextDecoder().decode(base64ToUint8Array(reply.fileTransfer.data!))).toBe('relatório')
+        } else {
+          expect(reply.fileTransfer.type).toBe('missing')
+          expect(reply.fileTransfer.data).toBeUndefined()
+        }
+      }
     })
 
     it('queues a DM until its recipient negotiates E2EE and reports partial group delivery', async () => {
@@ -645,6 +687,23 @@ describe('Phase 2: Chat E2EE (Ratchet, Attachments, SenderKeys, PeerManager, Fri
       await vi.waitFor(() => {
         expect(sentToAlice.some((p) => p.t === 'e2ee' && p.payload.kind === 'receipt')).toBe(true)
       })
+
+      const file = new File(['dados da DM'], 'dados.txt', { type: 'text/plain' })
+      const fileOffer = { id: createChatFileId(), name: file.name, size: file.size, type: file.type }
+      chatFileTransfer.register({
+        id: 'friend-file', senderId: ME, senderName: 'EuLocal', recipientId: FRIEND,
+        channelId: `dm-${[ME, FRIEND].sort().join('-')}`, content: '', timestamp: 1, fileOffer,
+      }, file, null)
+      sentToAlice.length = 0
+      const request = { type: 'request', fileId: fileOffer.id, requestId: 'request', offset: 0 }
+      const getFile = await aliceRatchet.encryptJson(ME, FRIEND, ME, { fileTransfer: request })
+      await service.handleEncryptedLinkPacket(FRIEND, { kind: 'dm', envelope: getFile })
+      await vi.waitFor(() => expect(sentToAlice).toHaveLength(1))
+      const friendFilePacket = sentToAlice[0]
+      expect(friendFilePacket.t).toBe('e2ee')
+      expect(JSON.stringify(friendFilePacket)).not.toContain(fileOffer.id)
+      const friendFile = await aliceRatchet.decryptJson<{ fileTransfer: { data: string } }>(ME, friendFilePacket.payload.envelope)
+      expect(new TextDecoder().decode(base64ToUint8Array(friendFile.fileTransfer.data))).toBe('dados da DM')
 
       // Plaintext downgrade rejected
       const msgCountBefore = useChatStore.getState().messages.length
