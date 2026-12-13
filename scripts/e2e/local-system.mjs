@@ -69,7 +69,9 @@ export async function localSystem({ suite = 'system' } = {}) {
   await new Promise(resolve => relayServer.listen(0, '127.0.0.1', resolve))
   const turnServer = await startTurnServer()
   const vite = await createServer({
-    cacheDir: 'node_modules/.cache/system-e2e-vite',
+    // Per-suite cache: journeys run in parallel lanes under test:all and a
+    // shared dep-optimizer cache would contend between Vite processes.
+    cacheDir: `node_modules/.cache/system-e2e-vite-${E2E_SUITES.includes(suite) ? suite : 'system'}`,
     server: { host: '127.0.0.1', port: await freePort(), strictPort: true, open: false, hmr: false,
       watch: { ignored: ['**/.scratch/**', `${output.split(path.sep).join('/')}/**`] } },
     logLevel: 'error',
@@ -97,7 +99,9 @@ export async function localSystem({ suite = 'system' } = {}) {
       await context.tracing.start({ snapshots: true, sources: true })
       const user = { name, desktop, context, page, native, errors: [], logs: [], network: [] }
       users.push(user)
-      page.setDefaultTimeout(15000)
+      // Journeys may share the machine under test:all's parallel lanes;
+      // startup fills must not fail just because another journey is busy.
+      page.setDefaultTimeout(30000)
       page.on('pageerror', error => user.errors.push(error.stack || error.message))
       page.on('console', message => { user.logs.push(message.text()); if (user.logs.length > 2000) user.logs.shift() })
       await context.route('**/*', route => {

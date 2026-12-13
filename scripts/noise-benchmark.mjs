@@ -43,7 +43,12 @@ let electron
 let server
 try {
   if (existingBundle) await fs.copyFile(path.resolve(existingBundle), path.join(runtime, 'renderer.js'))
+  // libopus-wasm's Emscripten glue dynamically imports node:module/fs/path/url
+  // behind an ENVIRONMENT_IS_NODE guard that never fires in the renderer;
+  // esbuild's browser platform still tries to resolve them, so keep them
+  // external instead of failing the bundle.
   else await build({ entryPoints: ['scripts/noise-benchmark/renderer.ts'], outfile: path.join(runtime, 'renderer.js'), bundle: true, format: 'esm', platform: 'browser', logLevel: 'silent',
+    external: ['node:module', 'node:fs', 'node:path', 'node:url'],
     assetNames: 'assets/[name]-[hash]', publicPath: '/',
     define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{"DEV":false,"PROD":true,"BASE_URL":"/","MODE":"test"}' },
     plugins: [{ name: 'raw-audio-sources', setup(builder) {
