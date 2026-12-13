@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { DefaultReporter } from 'vitest/node'
 import QuietVitestReporter from '../../../scripts/quiet-vitest-reporter.mjs'
 import quietNodeReporter from '../../../scripts/quiet-node-reporter.mjs'
-import { runSuites, testSuites, unitMaxWorkers } from '../../../scripts/test-all.mjs'
+import { runSuites, suiteConcurrency, testSuites, unitMaxWorkers } from '../../../scripts/test-all.mjs'
 
 const temporary: string[] = []
 afterEach(() => { vi.restoreAllMocks(); temporary.splice(0).forEach(dir => rmSync(dir, { recursive: true, force: true })) })
@@ -156,7 +156,7 @@ class Example(unittest.TestCase):
 if __name__ == '__main__':
     unittest.main()
 `)
-    const result = spawnSync('python', [path.resolve('scripts/quiet-unittest.py'), file, '--slow-ms', '0'], { encoding: 'utf8', timeout: 20000 })
+    const result = spawnSync(process.env.LIRA_PYTHON || 'python', [path.resolve('scripts/quiet-unittest.py'), file, '--slow-ms', '0'], { encoding: 'utf8', timeout: 20000 })
     expect(result.status).toBe(1)
     const output = result.stdout + result.stderr
     expect(output).not.toContain('hidden progress')
@@ -167,18 +167,47 @@ if __name__ == '__main__':
     expect(output).toContain('Traceback')
   })
 
-  it('runs suites sequentially and stops on the first nonzero exit code', async () => {
-    const execute = vi.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(7)
+  it('runs every suite without fail-fast and aggregates failures', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const execute = vi.fn(async (suite: { name: string }) => suite.name === 'migration' ? 7 : 0)
     const suites = [{ name: 'unit' }, { name: 'migration' }, { name: 'browser' }]
-    expect(await runSuites(suites, execute)).toBe(7)
-    expect(execute.mock.calls.map(([suite]) => suite.name)).toEqual(['unit', 'migration'])
+    expect(await runSuites(suites, execute, { concurrency: 1, udpAvailable: true })).toBe(7)
+    expect(execute.mock.calls.map(([suite]) => suite.name)).toEqual(['unit', 'migration', 'browser'])
+    expect(log.mock.calls.flat().join(' ')).toContain('migration=falhou(7)')
   })
 
   it('returns success after every suite succeeds', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
     const execute = vi.fn().mockResolvedValue(0)
     const suites = [{ name: 'unit' }, { name: 'migration' }]
-    expect(await runSuites(suites, execute)).toBe(0)
+    expect(await runSuites(suites, execute, { udpAvailable: true })).toBe(0)
     expect(execute).toHaveBeenCalledTimes(2)
+  })
+
+  it('runs independent suites in parallel lanes up to the concurrency cap', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    let active = 0
+    let peak = 0
+    const execute = vi.fn(async () => {
+      active += 1
+      peak = Math.max(peak, active)
+      await new Promise(resolve => setTimeout(resolve, 20))
+      active -= 1
+      return 0
+    })
+    const suites = [{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'd' }]
+    expect(await runSuites(suites, execute, { budget: 2, udpAvailable: true })).toBe(0)
+    expect(execute).toHaveBeenCalledTimes(4)
+    expect(peak).toBe(2)
+  })
+
+  it('skips UDP suites visibly when UDP is unavailable instead of timing out', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const execute = vi.fn().mockResolvedValue(0)
+    const suites = [{ name: 'unit' }, { name: 'core:browser', requiresUdp: true }]
+    expect(await runSuites(suites, execute, { concurrency: 1, udpAvailable: false })).toBe(0)
+    expect(execute.mock.calls.map(([suite]) => suite.name)).toEqual(['unit'])
+    expect(log.mock.calls.flat().join(' ')).toContain('[SKIP] core:browser')
   })
 
   it('keeps all suites, opt-in flags, aliases and the individual verbose commands', () => {
@@ -189,10 +218,15 @@ if __name__ == '__main__':
     const suites = testSuites()
     const expectedSuites = [
       ['unit'],
+      ['e2e:telas-duo', 'LIRA_RUN_SYSTEM_E2E'],
+      ['e2e:system', 'LIRA_RUN_SYSTEM_E2E'],
+      ['types'],
+      ['e2e:telas-single', 'LIRA_RUN_SYSTEM_E2E'],
+      ['e2e:telas-digibot', 'LIRA_RUN_SYSTEM_E2E'],
+      ['e2e:single', 'LIRA_RUN_SYSTEM_E2E'],
       ['migration'],
       ['noise:guards'],
       ['core:browser', 'LIRA_RUN_BROWSER_TESTS'],
-      ['system:e2e', 'LIRA_RUN_SYSTEM_E2E'],
       ['whiteboard:browser', 'LIRA_RUN_WHITEBOARD_TESTS'],
       ['transcription:map', 'LIRA_RUN_SPACE_TRANSCRIPTION_TESTS'],
       ['navigation:browser', 'LIRA_RUN_NAVIGATION_TESTS'],
@@ -217,15 +251,35 @@ if __name__ == '__main__':
     expect(unitMaxWorkers(4)).toBe(2)
     expect(unitMaxWorkers(1)).toBe(1)
 
+    expect(suiteConcurrency(12, {})).toBe(3)
+    expect(suiteConcurrency(8, {})).toBe(2)
+    expect(suiteConcurrency(4, {})).toBe(1)
+    expect(suiteConcurrency(1, {})).toBe(1)
+    expect(suiteConcurrency(4, { LIRA_TEST_ALL_CONCURRENCY: '3' })).toBe(3)
+
     const suites = testSuites()
     const unitSuite = suites.find(suite => suite.name === 'unit')!
+    const typesSuite = suites.find(suite => suite.name === 'types')!
     const coreBrowserSuite = suites.find(suite => suite.name === 'core:browser')!
-    const systemE2eSuite = suites.find(suite => suite.name === 'system:e2e')!
     expect(unitSuite.args).toContain(`--maxWorkers=${unitMaxWorkers()}`)
+    // The type-check runs as its own suite, not inside a Vitest worker.
+    expect(unitSuite.args).toContain('src/__tests__/core/productionTypes.test.ts')
+    expect(typesSuite.args.some(arg => arg.endsWith('scripts/check-production-types.mjs') || arg.endsWith('scripts\\check-production-types.mjs'))).toBe(true)
     expect(coreBrowserSuite.args).toContain('--test-concurrency=1')
-    expect(systemE2eSuite.args).toContain('--test-concurrency=1')
-    expect(systemE2eSuite.args.some(arg => arg.endsWith('scripts/system-single.e2e.test.mjs') || arg.endsWith('scripts\\system-single.e2e.test.mjs'))).toBe(true)
-    expect(systemE2eSuite.args.some(arg => arg.endsWith('scripts/system.e2e.test.mjs') || arg.endsWith('scripts\\system.e2e.test.mjs'))).toBe(true)
+    expect(coreBrowserSuite.requiresUdp).toBe(true)
+    // Each E2E journey is its own suite so lanes can parallelize them, and
+    // test:all covers the telas journeys CI runs.
+    for (const [name, file] of [
+      ['e2e:telas-duo', 'scripts/system-telas-duo.e2e.test.mjs'],
+      ['e2e:single', 'scripts/system-single.e2e.test.mjs'],
+      ['e2e:telas-single', 'scripts/system-telas-single.e2e.test.mjs'],
+      ['e2e:telas-digibot', 'scripts/system-telas-digibot-editor.e2e.test.mjs'],
+      ['e2e:system', 'scripts/system.e2e.test.mjs'],
+    ] as const) {
+      const journey = suites.find(suite => suite.name === name)!
+      expect(journey.args).toContain('--test-concurrency=1')
+      expect(journey.args.some(arg => arg.endsWith(file) || arg.endsWith(file.replaceAll('/', '\\')))).toBe(true)
+    }
 
     const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'))
     expect(scripts.test).not.toContain('--maxWorkers=8')

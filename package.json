@@ -45,6 +45,7 @@
     "test:unit:ci": "node scripts/run-ci-tests.mjs --suite=cross-platform",
     "test:installer:win": "node scripts/run-ci-tests.mjs --suite=windows-installer",
     "test:all": "node scripts/test-all.mjs",
+    "test:types": "node scripts/check-production-types.mjs",
     "teste:all": "npm run test:all",
     "test:migration": "python scripts/test_migrate_individual_library.py",
     "test:core": "vitest run src/__tests__/p2p src/__tests__/media",

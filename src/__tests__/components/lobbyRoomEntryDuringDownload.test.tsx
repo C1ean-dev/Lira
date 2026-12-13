@@ -37,6 +37,19 @@ vi.mock('../../components/lobby/DirectConnectTab', () => ({
     return null
   },
 }))
+// The join-failure case below goes through waitForSignedHubRoom, which
+// polls the Hub for up to HUB_ROOM_WAIT_MS (12s) before failing. Announce
+// the room immediately so the test exercises the join failure itself, not
+// the production wait (which stays untouched).
+vi.mock('../../services/publicRoomsService', () => ({
+  PublicRoomsService: {
+    getInstance: () => ({
+      refresh: () => {},
+      getRooms: () => [{ code: 'ROOM-ERR', hostKeyFp: 'test-fingerprint' }],
+      subscribe: () => () => {},
+    }),
+  },
+}))
 vi.mock('../../store/useGameStore', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../store/useGameStore')>()
   return {

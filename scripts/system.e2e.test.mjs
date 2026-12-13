@@ -7,8 +7,9 @@ import { localSystem } from './e2e/local-system.mjs'
 // live): o job de CI "two users" executa este arquivo diretamente, então a
 // suíte irmã é registrada por import p/ rodar no CI sem alterar o workflow.
 // Não liste system-telas-duo.e2e.test.mjs junto deste arquivo no mesmo
-// comando, ou ela roda duas vezes.
-import './system-telas-duo.e2e.test.mjs'
+// comando, ou ela roda duas vezes. O test:all roda a duo como suíte própria
+// em pista paralela e define LIRA_E2E_SKIP_TELAS_DUO=1 aqui p/ não duplicar.
+if (process.env.LIRA_E2E_SKIP_TELAS_DUO !== '1') await import('./system-telas-duo.e2e.test.mjs')
 
 test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
   skip: process.env.LIRA_RUN_SYSTEM_E2E !== '1', timeout: 600000,
