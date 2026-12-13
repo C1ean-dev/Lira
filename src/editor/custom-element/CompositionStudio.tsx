@@ -37,6 +37,8 @@ interface Props {
   tileHeight: number
   pixelWidth?: number
   pixelHeight?: number
+  visualHeight?: number
+  overhangPx?: number
   setBoardSizeInTiles: (w: number, h: number) => void
   composeCanvasRef: React.RefObject<HTMLCanvasElement>
   composeTool: 'move' | 'collision' | 'seat' | 'door'
@@ -69,6 +71,8 @@ export const CompositionStudio: React.FC<Props> = ({
   tileHeight,
   pixelWidth = tileWidth * 32,
   pixelHeight = tileHeight * 32,
+  visualHeight = pixelHeight,
+  overhangPx = 0,
   setBoardSizeInTiles,
   composeCanvasRef,
   composeTool,
@@ -213,13 +217,22 @@ export const CompositionStudio: React.FC<Props> = ({
             </button>
             <button
               type="button"
-              onClick={() => setComposeZoom(pixelWidth <= 16 || pixelHeight <= 16 ? 8 : 2)}
+              onClick={() => setComposeZoom(pixelWidth <= 16 || pixelHeight <= 16 ? 8 : (visualHeight > 256 || pixelWidth > 320 ? 1 : 2))}
               className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold text-lira-muted hover:text-lira-ink hover:bg-lira-surface"
               title="Resetar Zoom"
             >
               Reset
             </button>
           </div>
+
+          {overhangPx > 0 && (
+            <span
+              className="px-2 py-1 rounded-[8px] bg-lira-amber/10 border border-lira-amber/40 text-[10px] font-mono text-lira-amber"
+              title="A linha tracejada separa o telhado acima da base de colisão e portas"
+            >
+              Base {Math.round(pixelWidth)}×{Math.round(pixelHeight)} · Telhado +{Math.round(overhangPx)}px
+            </span>
+          )}
 
           <button
             type="button"

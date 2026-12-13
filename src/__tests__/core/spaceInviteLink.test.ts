@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { decodeAllInvite, encodeAllInvite, encodeDirectInvite, encodeLanInvite } from '../../p2p/directInvite'
-import { createNativeSpaceInviteLink, createSpaceInviteLink, MAX_SPACE_INVITE_LINK_LENGTH, normalizeSpaceInvite, readSpaceInviteLink, readSpaceInviteWebLink, spaceInviteRoom } from '../../utils/spaceInviteLink'
+import { createNativeSpaceInviteLink, createShortRoomLink, createSpaceInviteLink, isShortRoomLink, MAX_SPACE_INVITE_LINK_LENGTH, normalizeSpaceInvite, readSpaceInviteLink, readSpaceInviteWebLink, resolveShortRoomLink, shortRoomCode, spaceInviteRoom } from '../../utils/spaceInviteLink'
 import { createSpaceInviteInbox } from '../../../electron/spaceInviteInbox'
 import { useRoomJoinStore } from '../../store/useRoomJoinStore'
 import { lanProof } from '../p2p/lanFixture'
@@ -31,22 +31,26 @@ describe('space invitation links', () => {
     expect(() => readSpaceInviteWebLink(link)).toThrow(/inválido/)
   })
   it('round trips complete invites with all routes without changing their case', () => {
-    const ownerKeyFp = 'a'.repeat(64)
     const hostKeyFp = 'b'.repeat(64)
     const invite = encodeAllInvite({ version: 1, room: 'ROOM', signaling: 'render',
-      ipv6: { ...lanProof, addresses: ['[2001:db8::20]'] }, direct: { ...offer(), ownerKeyFp, hostKeyFp }, ownerKeyFp, hostKeyFp })
+      ipv6: { ...lanProof, addresses: ['[2001:db8::20]'] }, direct: { ...offer(), hostKeyFp }, hostKeyFp })
     expect(readSpaceInviteWebLink(createSpaceInviteLink(invite))).toBe(invite)
     expect(readSpaceInviteLink(createNativeSpaceInviteLink(invite))).toBe(invite)
     expect(normalizeSpaceInvite(`  ${createSpaceInviteLink(invite)}  `)).toBe(invite)
     expect(spaceInviteRoom(invite)).toBe('ROOM')
     expect(spaceInviteRoom(createSpaceInviteLink(invite))).toBe('ROOM')
-    expect(decodeAllInvite(invite)).toMatchObject({ ownerKeyFp, hostKeyFp, direct: { ownerKeyFp, hostKeyFp } })
+    expect(decodeAllInvite(invite)).toMatchObject({ hostKeyFp, direct: { hostKeyFp } })
   })
 
-  it('rejects a complete invite with inconsistent creator fingerprints', () => {
-    const invite = encodeAllInvite({ version: 1, room: 'ROOM', signaling: 'render',
-      ownerKeyFp: 'a'.repeat(64), direct: { ...offer(), ownerKeyFp: 'b'.repeat(64) } })
-    expect(() => decodeAllInvite(invite)).toThrow(/inválido/)
+  it('reads older invitations and keeps only the host identity', () => {
+    const hostKeyFp = 'b'.repeat(64)
+    const legacyDirect = { ...offer(), hostKeyFp, ownerKeyFp: 'a'.repeat(64) }
+    const legacyComplete = { version: 1 as const, room: 'ROOM', signaling: 'render' as const, hostKeyFp,
+      direct: legacyDirect, ownerKeyFp: legacyDirect.ownerKeyFp }
+    const invite = decodeAllInvite(encodeAllInvite(legacyComplete))
+    expect(invite).toMatchObject({ hostKeyFp, direct: { hostKeyFp } })
+    expect(invite).not.toHaveProperty('ownerKeyFp')
+    expect(invite.direct).not.toHaveProperty('ownerKeyFp')
   })
 
   it.each([() => 'room-42', () => encodeLanInvite({ ...lanProof, room: 'ROOM', host: '192.168.1.20' }),
@@ -114,5 +118,56 @@ describe('OS invitation delivery', () => {
     expect(useRoomJoinStore.getState().pendingRoomCode).toBe(invite)
     useRoomJoinStore.getState().requestJoin('lira://invalid')
     expect(useRoomJoinStore.getState().pendingRoomCode).toBe(invite)
+  })
+})
+
+describe('short public-room links', () => {
+  it('derives the short code from the shared formula', async () => {
+    // base64url(SHA-256('lira:room-short-link:v1:ROOM-42'))[:10]
+    await expect(shortRoomCode('ROOM-42')).resolves.toBe('yq7rsknPxO')
+    await expect(shortRoomCode('room-42')).resolves.toBe('yq7rsknPxO')
+    await expect(createShortRoomLink('ROOM-42')).resolves.toBe(
+      'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO')
+  })
+
+  it.each([
+    'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO',
+    'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO/',
+  ])('recognizes short links: %s', link => {
+    expect(isShortRoomLink(link)).toBe(true)
+  })
+
+  it.each([
+    'https://example.com/r/yq7rsknPxO',
+    'https://p01--lira--tj9yvq5j5cgs.code.run/r/curto',
+    'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO/extra',
+    'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO?format=json',
+    'https://p01--lira--tj9yvq5j5cgs.code.run/join#invite=ROOM-42',
+    'ROOM-42',
+  ])('rejects non-short links: %s', link => {
+    expect(isShortRoomLink(link)).toBe(false)
+  })
+
+  it('resolves a short link to the room code', async () => {
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ code: 'ROOM-42' }), { status: 200 }))
+    await expect(resolveShortRoomLink(
+      'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO', fetchFn as typeof fetch)).resolves.toBe('ROOM-42')
+    expect(fetchFn).toHaveBeenCalledWith(
+      'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO?format=json',
+      { headers: { accept: 'application/json' } })
+  })
+
+  it('explains when the public room behind a short link is gone', async () => {
+    const fetchFn = vi.fn(async () => new Response('{}', { status: 404 }))
+    await expect(resolveShortRoomLink(
+      'https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO', fetchFn as typeof fetch))
+      .rejects.toThrow('Esta sala pública não está mais ativa. Peça um novo link ao anfitrião.')
+  })
+
+  it('rejects malformed short links without fetching', async () => {
+    const fetchFn = vi.fn()
+    await expect(resolveShortRoomLink('https://example.com/r/yq7rsknPxO', fetchFn as typeof fetch))
+      .rejects.toThrow(/Link curto inválido/)
+    expect(fetchFn).not.toHaveBeenCalled()
   })
 })

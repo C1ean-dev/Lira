@@ -12,10 +12,9 @@ export interface DirectInvite {
   expiresAt: number
   description: RTCSessionDescriptionInit
   hostKeyFp?: string
-  ownerKeyFp?: string
 }
 type LanProof = Omit<LanTransport, 'host'> & { identityKey: string; signature: string }
-export interface LanInvite extends LanProof { room: string; host: string; ownerKeyFp?: string }
+export interface LanInvite extends LanProof { room: string; host: string }
 export interface AllInvite {
   version: 1
   room: string
@@ -24,7 +23,6 @@ export interface AllInvite {
   ipv6?: LanProof & { addresses: string[] }
   direct?: DirectInvite
   hostKeyFp?: string
-  ownerKeyFp?: string
 }
 export const ALL_INVITE_PREFIX = 'LIRA-ALL:'
 const MAX_LENGTH = 160000
@@ -58,8 +56,10 @@ function validateDirectInvite(value: any): DirectInvite {
     || !Number.isFinite(value.expiresAt) || value.expiresAt <= Date.now() || value.expiresAt > Date.now() + 15 * 60000
     || value.description?.type !== value.kind || typeof value.description.sdp !== 'string'
     || !value.description.sdp.startsWith('v=0') || value.description.sdp.length > 100000
-    || !validKeyFingerprint(value.hostKeyFp) || !validKeyFingerprint(value.ownerKeyFp)) throw error()
-  return value
+    || !validKeyFingerprint(value.hostKeyFp)) throw error()
+  const { version, kind, session, room, host, guest, expiresAt, description, hostKeyFp } = value
+  return { version, kind, session, room, host, guest, expiresAt,
+    description: { type: description.type, sdp: description.sdp }, ...(hostKeyFp ? { hostKeyFp } : {}) }
 }
 export const decodeDirectInvite = (text: string) => validateDirectInvite(decode('LIRA-DIRECT:', text))
 export const encodeLanInvite = (invite: LanInvite) => encode('LIRA-LAN:', invite)
@@ -115,13 +115,11 @@ export async function verifyLanInvitation(invite: LanInvite): Promise<string> {
 }
 export function decodeLanInvite(text: string): LanInvite {
   const value = decode('LIRA-LAN:', text)
-  if (typeof value?.room !== 'string' || !ROOM.test(value.room) || !isLiraLanAddress(value.host)
-    || !validKeyFingerprint(value.ownerKeyFp)) throw error()
+  if (typeof value?.room !== 'string' || !ROOM.test(value.room) || !isLiraLanAddress(value.host)) throw error()
   return {
     room: value.room,
     host: value.host,
     ...readLanProof(value, value.room),
-    ...(value.ownerKeyFp ? { ownerKeyFp: value.ownerKeyFp } : {}),
   }
 }
 
@@ -138,8 +136,8 @@ export function encodeAllInvite(invite: AllInvite): string {
 export function decodeAllInvite(text: string): AllInvite {
   const value = decode(ALL_INVITE_PREFIX, text)
   if (value?.version !== 1 || typeof value.room !== 'string' || !ROOM.test(value.room)) throw error()
-  const { room, signaling, hostPeerId, ipv6, direct, hostKeyFp, ownerKeyFp } = value
-  if (!validKeyFingerprint(hostKeyFp) || !validKeyFingerprint(ownerKeyFp)) throw error()
+  const { room, signaling, hostPeerId, ipv6, direct, hostKeyFp } = value
+  if (!validKeyFingerprint(hostKeyFp)) throw error()
   if (signaling !== undefined && signaling !== 'render' && signaling !== 'public') throw error()
   if (hostPeerId !== undefined && (!signaling || !hostKeyFp || typeof hostPeerId !== 'string' || RANDOM_HOST_PEER_ID.exec(hostPeerId)?.[1] !== room)) throw error()
   if (ipv6 !== undefined && (!Array.isArray(ipv6?.addresses) || ipv6.addresses.length < 1 || ipv6.addresses.length > 4
@@ -154,7 +152,6 @@ export function decodeAllInvite(text: string): AllInvite {
     if (direct?.kind !== 'offer' || direct.room !== room || !Number.isFinite(direct.expiresAt)) throw error()
     if (direct.expiresAt > Date.now()) offer = validateDirectInvite(direct)
   }
-  if (ownerKeyFp && offer?.ownerKeyFp && ownerKeyFp !== offer.ownerKeyFp) throw error()
   if (!signaling && !secureIpv6 && !offer) throw error()
   return {
     version: 1,
@@ -164,6 +161,5 @@ export function decodeAllInvite(text: string): AllInvite {
     direct: offer,
     ...(hostPeerId ? { hostPeerId } : {}),
     ...(hostKeyFp ? { hostKeyFp } : {}),
-    ...(ownerKeyFp ? { ownerKeyFp } : {}),
   }
 }

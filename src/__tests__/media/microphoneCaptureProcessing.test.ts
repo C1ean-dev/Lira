@@ -34,13 +34,12 @@ describe('microphone capture processing during a call', () => {
     expect(getUserMedia).not.toHaveBeenCalled()
   })
 
-  it('applies microphone volume only to the internal audio engines', () => {
-    const gains = ['rnnoiseEngine', 'rnnoiseRustEngine'].map(engine =>
-      vi.spyOn((manager as any)[engine], 'setInputVolume'))
+  it('applies microphone volume only to the RNNoise audio graph', () => {
+    const gain = vi.spyOn((manager as any).rnnoiseEngine, 'setInputVolume')
 
     manager.updateInputVolume(175)
 
-    for (const gain of gains) expect(gain).toHaveBeenCalledExactlyOnceWith(175)
+    expect(gain).toHaveBeenCalledExactlyOnceWith(175)
     expect(microphone.applyConstraints).not.toHaveBeenCalled()
     expect(getUserMedia).not.toHaveBeenCalled()
   })

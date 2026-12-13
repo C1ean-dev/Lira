@@ -7,10 +7,13 @@ export interface AlmVideoConfig extends VideoDecoderConfig { temporalLayers?: nu
 type Processor = { readable: ReadableStream<VideoFrame> }
 type CodecScope = typeof globalThis & { MediaStreamTrackProcessor?: new (options: { track: MediaStreamTrack }) => Processor }
 
-export function supportsAlmVideo(): boolean {
-  return typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined' &&
-    !!(globalThis as CodecScope).MediaStreamTrackProcessor && typeof document !== 'undefined' &&
+export function supportsAlmPlayback(): boolean {
+  return typeof VideoDecoder !== 'undefined' && typeof document !== 'undefined' &&
     typeof HTMLCanvasElement !== 'undefined' && typeof HTMLCanvasElement.prototype.captureStream === 'function'
+}
+
+export function supportsAlmEncoding(): boolean {
+  return typeof VideoEncoder !== 'undefined' && !!(globalThis as CodecScope).MediaStreamTrackProcessor
 }
 
 /** Only the presenter constructs an encoder. Relays never pass frames to it. */

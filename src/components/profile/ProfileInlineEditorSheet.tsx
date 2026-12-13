@@ -30,6 +30,7 @@ import { ImageCropModal } from '../common/ImageCropModal'
 import { MoonPhaseIcon } from '../common/MoonPhaseIcon'
 import { ProfileBar } from './ProfileBar'
 import { MedalIcon } from './MedalBadgeList'
+import { ConfirmModal } from '../ConfirmModal'
 
 export type InlineEditorKind =
   | 'avatar'
@@ -102,6 +103,7 @@ export const ProfileInlineEditorSheet: React.FC<Props> = ({
   const [cropOpen, setCropOpen] = useState(false)
   const [rawCropSrc, setRawCropSrc] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [confirmClearMedals, setConfirmClearMedals] = useState(false)
 
   const [draftName, setDraftName] = useState(name)
   const [draftHandle, setDraftHandle] = useState(resolved.handle || '')
@@ -166,6 +168,7 @@ export const ProfileInlineEditorSheet: React.FC<Props> = ({
   }
 
   return (
+    <>
     <div
       onClick={handleDone}
       className="absolute inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-5 animate-in fade-in duration-150"
@@ -525,7 +528,7 @@ export const ProfileInlineEditorSheet: React.FC<Props> = ({
                 {(resolved.medals || []).length > 0 && (
                   <button
                     type="button"
-                    onClick={() => onCommit({ profile: { medals: [] } })}
+                    onClick={() => setConfirmClearMedals(true)}
                     className="text-rose-300 hover:underline font-semibold"
                   >
                     Limpar todas
@@ -601,5 +604,20 @@ export const ProfileInlineEditorSheet: React.FC<Props> = ({
         }}
       />
     </div>
+    <ConfirmModal
+      isOpen={confirmClearMedals}
+      title="Limpar todas as medalhas?"
+      message="Todas as medalhas equipadas saem do seu perfil. Dá para equipar de novo depois, uma a uma."
+      confirmText="Limpar medalhas"
+      cancelText="Cancelar"
+      variant="danger"
+      icon="alert"
+      onCancel={() => setConfirmClearMedals(false)}
+      onConfirm={() => {
+        setConfirmClearMedals(false)
+        onCommit({ profile: { medals: [] } })
+      }}
+    />
+    </>
   )
 }

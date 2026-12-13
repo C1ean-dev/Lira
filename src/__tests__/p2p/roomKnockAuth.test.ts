@@ -77,7 +77,6 @@ describe('ROOM_KNOCK_REQUEST / ROOM_KNOCK_RESPONSE authentication & abuse loggin
     useMapStore.setState({ mapData: makeMap(makeZone()), activeHouseId: null })
     useGameStore.setState({
       isHost: false,
-      isOwner: false,
       connectionHostId: HOST,
       localPlayer: {
         ...originalGame.localPlayer,

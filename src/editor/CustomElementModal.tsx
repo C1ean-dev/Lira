@@ -1,6 +1,18 @@
 import { resizeDrawingLayer } from './custom-element/resizeDrawingLayer'
 import { AssetDrawingStudio } from './custom-element/AssetDrawingStudio'
-import { applyPixelLayer, cloneCompositeLayers, frameLayersWithActiveEdits, hydrateStudioFrames, type PixelLayerEdit } from './custom-element/assetStudioDraft'
+import {
+  applyPixelLayer,
+  cloneCompositeLayers,
+  fitLayerForStudioBoard,
+  fitResizedDrawingLayer,
+  frameLayersWithActiveEdits,
+  hydrateStudioFrames,
+  rescaleLayersForStudioBoard,
+  resolveCompositionStage,
+  resolveHydratedLayerLayout,
+  shouldPreserveSingleLayerRaster,
+  type PixelLayerEdit,
+} from './custom-element/assetStudioDraft'
 import { generateUUID } from '../utils/uuid'
 import { setRasterImageSource } from '../utils/rasterImageSource'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/Dialog'
@@ -31,9 +43,6 @@ import {
 } from '../utils/imageTransparency'
 import {
   resizeImageToTarget,
-  calculateFitDimensions,
-  fitLayerToBounds,
-  rescaleLayersForNewBoard,
   calculateHighFidelityBakeScale,
   bakeLayersToDataUrl,
   bakeLayersToDataUrlSync,
@@ -71,6 +80,7 @@ export const CustomElementModal: React.FC = () => {
   const newLayerId = useRef(generateUUID())
   const drawRevision = useRef(0)
   const resizeRevision = useRef(0)
+  const autoHydratedLayerIdsRef = useRef<Set<string>>(new Set())
   const [isResizingCanvas, setIsResizingCanvas] = useState(false)
   const [pendingCanvasSize, setPendingCanvasSize] = useState<{ width: number; height: number } | null>(null)
   const [blankCanvasSize, setBlankCanvasSize] = useState({ width: 64, height: 64 })
@@ -185,7 +195,7 @@ export const CustomElementModal: React.FC = () => {
     const currentFrameLayers = frameLayersWithActiveEdits(frameLayerStates, selectedFrameIdx, compositeLayers)
 
     if (currentFrameList.length === 0 && currentBoardLayers.length > 0) {
-      const syncBaked = bakeLayersToDataUrlSync(
+      const syncBaked = bakeStudioFrameSync(
         compositeBoardWidth,
         compositeBoardHeight,
         currentBoardLayers,
@@ -367,15 +377,17 @@ export const CustomElementModal: React.FC = () => {
     const h = targetH / 32
     const prevW = compositeBoardWidth
     const prevH = compositeBoardHeight
+    const forHouse = elementType === 'furniture' && isHouse
+    autoHydratedLayerIdsRef.current.clear()
     setTileWidth(w)
     setTileHeight(h)
     setPixelWidth(targetW)
     setPixelHeight(targetH)
     setCompositeBoardWidth(targetW)
     setCompositeBoardHeight(targetH)
-    setCompositeLayers((prev) => rescaleLayersForNewBoard(prev, targetW, targetH, prevW, prevH))
+    setCompositeLayers((prev) => rescaleLayersForStudioBoard(prev, targetW, targetH, prevW, prevH, forHouse))
     setFrameLayerStates((prev) =>
-      prev.map((layers) => rescaleLayersForNewBoard(layers, targetW, targetH, prevW, prevH))
+      prev.map((layers) => rescaleLayersForStudioBoard(layers, targetW, targetH, prevW, prevH, forHouse))
     )
     if (elementType === 'furniture') {
       setDirectionalDimensions((prev) => ({
@@ -397,15 +409,17 @@ export const CustomElementModal: React.FC = () => {
     const prevH = compositeBoardHeight
     const tW = w / 32
     const tH = h / 32
+    const forHouse = elementType === 'furniture' && isHouse
+    autoHydratedLayerIdsRef.current.clear()
     setPixelWidth(w)
     setPixelHeight(h)
     setTileWidth(tW)
     setTileHeight(tH)
     setCompositeBoardWidth(w)
     setCompositeBoardHeight(h)
-    setCompositeLayers((prev) => rescaleLayersForNewBoard(prev, w, h, prevW, prevH))
+    setCompositeLayers((prev) => rescaleLayersForStudioBoard(prev, w, h, prevW, prevH, forHouse))
     setFrameLayerStates((prev) =>
-      prev.map((layers) => rescaleLayersForNewBoard(layers, w, h, prevW, prevH))
+      prev.map((layers) => rescaleLayersForStudioBoard(layers, w, h, prevW, prevH, forHouse))
     )
     if (w <= 16 || h <= 16) {
       setComposeZoom((z) => Math.max(z, 8))
@@ -424,14 +438,18 @@ export const CustomElementModal: React.FC = () => {
   }
 
   const handleFitLayersToBoard = () => {
+    const forHouse = elementType === 'furniture' && isHouse
     setCompositeLayers((prev) => {
       if (prev.length === 0) return prev
-      return prev.map((layer) => {
+      const next = prev.map((layer) => {
         if (!selectedLayerId || layer.id === selectedLayerId) {
-          return fitLayerToBounds(layer, compositeBoardWidth, compositeBoardHeight, scaleFitMode)
+          autoHydratedLayerIdsRef.current.delete(layer.id)
+          return fitLayerForStudioBoard(layer, compositeBoardWidth, compositeBoardHeight, scaleFitMode, forHouse)
         }
         return layer
       })
+      setFrameLayerStates((framesPrev) => frameLayersWithActiveEdits(framesPrev, selectedFrameIdx, next))
+      return next
     })
   }
 
@@ -536,10 +554,14 @@ export const CustomElementModal: React.FC = () => {
           Array.from({ length: Math.ceil(asset.height) }, () => Array(Math.ceil(asset.width)).fill(asset.isObstacle)))
 
         const draft = hydrateStudioFrames(asset)
+        autoHydratedLayerIdsRef.current = new Set(draft.autoHydratedLayerIds)
         setFrames(draft.frames)
         setFrameLayerStates(draft.frameLayers)
-        setCompositeLayers(draft.frameLayers[0] || [])
-        setSelectedLayerId(draft.frameLayers[0]?.[0]?.id || null)
+        const initialLayers = draft.frameLayers[0] || []
+        setCompositeLayers(initialLayers)
+        setSelectedLayerId(initialLayers[0]?.id || null)
+        const initialStage = resolveCompositionStage(initPxW, initPxH, Boolean(asset.houseShell), initialLayers, asset.houseShell)
+        setComposeZoom(initPxW <= 16 || initPxH <= 16 ? 8 : (initialStage.height > 256 || initialStage.width > 320 ? 1 : 2))
         setActiveDirection('down')
         setDirectionalFrames(draft.directionalFrames)
         setDirectionalFrameLayers(draft.directionalFrameLayers)
@@ -576,6 +598,7 @@ export const CustomElementModal: React.FC = () => {
           : 'Nova Mobília'
       )
       setElementType(initialAssetType || 'furniture')
+      autoHydratedLayerIdsRef.current.clear()
       setBlankCanvasSize({ width: initPxW, height: initPxH })
       setCollisionFromSprite(false)
       setFurnitureLight({ ...DEFAULT_FURNITURE_LIGHT })
@@ -753,7 +776,46 @@ export const CustomElementModal: React.FC = () => {
 
   const [cachedLayerImages, setCachedLayerImages] = useState<{ [id: string]: HTMLImageElement }>({})
 
+  const compositionStage = resolveCompositionStage(
+    compositeBoardWidth,
+    compositeBoardHeight,
+    elementType === 'furniture' && isHouse,
+    compositeLayers,
+    houseShellConfig
+  )
+
+  const bakeStudioFrameSync = (
+    boardW: number,
+    boardH: number,
+    layers: CompositeLayer[],
+    imageCache?: Record<string, HTMLImageElement>,
+    forHouse = elementType === 'furniture' && isHouse
+  ): string | null => {
+    if (layers.length === 0) return null
+    const stage = resolveCompositionStage(boardW, boardH, forHouse, layers, houseShellConfig)
+    if (shouldPreserveSingleLayerRaster(stage.width, stage.height, forHouse, layers)) {
+      return layers[0].dataUrl
+    }
+    return bakeLayersToDataUrlSync(stage.width, stage.height, layers, imageCache)
+  }
+
+  const bakeStudioFrame = async (
+    boardW: number,
+    boardH: number,
+    layers: CompositeLayer[],
+    imageCache?: Record<string, HTMLImageElement>,
+    forHouse = elementType === 'furniture' && isHouse
+  ): Promise<string> => {
+    if (layers.length === 0) return ''
+    const stage = resolveCompositionStage(boardW, boardH, forHouse, layers, houseShellConfig)
+    if (shouldPreserveSingleLayerRaster(stage.width, stage.height, forHouse, layers)) {
+      return layers[0].dataUrl
+    }
+    return bakeLayersToDataUrl(stage.width, stage.height, layers, imageCache)
+  }
+
   useEffect(() => {
+    let cancelled = false
     const newCache: { [id: string]: HTMLImageElement } = {}
     let loadedCount = 0
     const total = compositeLayers.length
@@ -763,17 +825,59 @@ export const CustomElementModal: React.FC = () => {
       return
     }
 
-    compositeLayers.forEach((layer) => {
-      const img = new Image()
-      setRasterImageSource(img, layer.dataUrl)
-      img.onload = () => {
-        loadedCount++
-        if (loadedCount === total) {
-          setCachedLayerImages(newCache)
+    const finalize = () => {
+      if (cancelled) return
+      loadedCount++
+      if (loadedCount === total) {
+        setCachedLayerImages(newCache)
+        const pendingIds = autoHydratedLayerIdsRef.current
+        if (pendingIds.size > 0) {
+          const forHouse = elementType === 'furniture' && isHouse
+          let repairedAny = false
+          const repaired = compositeLayers.map((layer) => {
+            if (!pendingIds.has(layer.id)) return layer
+            const loaded = newCache[layer.id]
+            pendingIds.delete(layer.id)
+            if (!loaded || !loaded.naturalWidth || !loaded.naturalHeight) return layer
+            if (loaded.naturalWidth === layer.origWidth && loaded.naturalHeight === layer.origHeight) return layer
+            repairedAny = true
+            const layout = resolveHydratedLayerLayout(
+              loaded.naturalWidth,
+              loaded.naturalHeight,
+              compositeBoardWidth,
+              compositeBoardHeight,
+              forHouse,
+              houseShellConfig.overhangPx ?? 0
+            )
+            return {
+              ...layer,
+              x: layout.x,
+              y: layout.y,
+              width: layout.width,
+              height: layout.height,
+              origWidth: loaded.naturalWidth,
+              origHeight: loaded.naturalHeight,
+            }
+          })
+          if (repairedAny) {
+            setCompositeLayers(repaired)
+            setFrameLayerStates((prev) => frameLayersWithActiveEdits(prev, selectedFrameIdx, repaired))
+          }
         }
       }
+    }
+
+    compositeLayers.forEach((layer) => {
+      const img = new Image()
+      img.onload = finalize
+      img.onerror = finalize
+      setRasterImageSource(img, layer.dataUrl)
       newCache[layer.id] = img
     })
+
+    return () => {
+      cancelled = true
+    }
   }, [compositeLayers])
 
   useEffect(() => {
@@ -783,8 +887,11 @@ export const CustomElementModal: React.FC = () => {
     if (!ctx) return
 
     const renderZoom = composeZoom
-    canvas.width = compositeBoardWidth * renderZoom
-    canvas.height = compositeBoardHeight * renderZoom
+    const stageW = compositionStage.width
+    const stageH = compositionStage.height
+    const footprintOffsetY = compositionStage.footprintOffsetY
+    canvas.width = stageW * renderZoom
+    canvas.height = stageH * renderZoom
 
     ctx.imageSmoothingEnabled = false
     ctx.clearRect(0, 0, canvas.width, canvas.height)
@@ -807,7 +914,8 @@ export const CustomElementModal: React.FC = () => {
         ctx.lineTo(x + 0.5, canvas.height)
         ctx.stroke()
       }
-      for (let y = 0; y <= canvas.height; y += gridPx) {
+      const gridOriginY = (footprintOffsetY * renderZoom) % gridPx
+      for (let y = gridOriginY; y <= canvas.height; y += gridPx) {
         ctx.beginPath()
         ctx.moveTo(0, y + 0.5)
         ctx.lineTo(canvas.width, y + 0.5)
@@ -846,6 +954,20 @@ export const CustomElementModal: React.FC = () => {
       ctx.restore()
     })
 
+    if (footprintOffsetY > 0) {
+      const lineY = footprintOffsetY * renderZoom + 0.5
+      ctx.save()
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.7)'
+      ctx.lineWidth = 1.5
+      ctx.setLineDash([6, 4])
+      ctx.beginPath()
+      ctx.moveTo(0, lineY)
+      ctx.lineTo(canvas.width, lineY)
+      ctx.stroke()
+      ctx.setLineDash([])
+      ctx.restore()
+    }
+
     if (showCollisionOverlay && collisionGrid && collisionGrid.length > 0) {
       const targetW = pixelWidth || tileWidth * 32
       const targetH = pixelHeight || tileHeight * 32
@@ -855,9 +977,9 @@ export const CustomElementModal: React.FC = () => {
           const isDoor = elementType === 'furniture' && isHouse && doorGrid[r]?.[c]
           if (collisionGrid[r]?.[c] || isSeat || isDoor) {
             const cellLeft = c * 32
-            const cellTop = r * 32
+            const cellTop = footprintOffsetY + r * 32
             const cellRight = Math.min((c + 1) * 32, targetW)
-            const cellBottom = Math.min((r + 1) * 32, targetH)
+            const cellBottom = footprintOffsetY + Math.min((r + 1) * 32, targetH)
             const cellW = (cellRight - cellLeft) * renderZoom
             const cellH = (cellBottom - cellTop) * renderZoom
 
@@ -883,6 +1005,9 @@ export const CustomElementModal: React.FC = () => {
     selectedLayerId,
     compositeBoardWidth,
     compositeBoardHeight,
+    compositionStage.width,
+    compositionStage.height,
+    compositionStage.footprintOffsetY,
     snapToGrid,
     cachedLayerImages,
     studioMode,
@@ -1342,12 +1467,13 @@ export const CustomElementModal: React.FC = () => {
     if (composeTool === 'collision' || composeTool === 'seat' || composeTool === 'door') {
       const targetW = pixelWidth || tileWidth * 32
       const targetH = pixelHeight || tileHeight * 32
-      if (clickX < 0 || clickX >= targetW || clickY < 0 || clickY >= targetH) {
+      const footprintY = clickY - compositionStage.footprintOffsetY
+      if (clickX < 0 || clickX >= targetW || footprintY < 0 || footprintY >= targetH) {
         return
       }
 
       const tileCol = Math.floor(clickX / 32)
-      const tileRow = Math.floor(clickY / 32)
+      const tileRow = Math.floor(footprintY / 32)
 
       if (tileRow >= 0 && tileRow < tileHeight && tileCol >= 0 && tileCol < tileWidth) {
         if (composeTool === 'collision') setCollisionFromSprite(false)
@@ -1404,12 +1530,13 @@ export const CustomElementModal: React.FC = () => {
       if (!isPaintingCollision) return
       const targetW = pixelWidth || tileWidth * 32
       const targetH = pixelHeight || tileHeight * 32
-      if (currentX < 0 || currentX >= targetW || currentY < 0 || currentY >= targetH) {
+      const footprintY = currentY - compositionStage.footprintOffsetY
+      if (currentX < 0 || currentX >= targetW || footprintY < 0 || footprintY >= targetH) {
         return
       }
 
       const tileCol = Math.floor(currentX / 32)
-      const tileRow = Math.floor(currentY / 32)
+      const tileRow = Math.floor(footprintY / 32)
 
       if (tileRow >= 0 && tileRow < tileHeight && tileCol >= 0 && tileCol < tileWidth) {
         const setGrid = composeTool === 'seat' ? setSeatGrid : composeTool === 'door' ? setDoorGrid : setCollisionGrid
@@ -1441,6 +1568,7 @@ export const CustomElementModal: React.FC = () => {
       newY = Math.round(newY / step) * step
     }
 
+    autoHydratedLayerIdsRef.current.delete(selectedLayerId)
     setCompositeLayers((prev) =>
       prev.map((l) => (l.id === selectedLayerId ? { ...l, x: newX, y: newY } : l))
     )
@@ -1481,14 +1609,14 @@ export const CustomElementModal: React.FC = () => {
 
     const origW = clip.origWidth || clip.width
     const origH = clip.origHeight || clip.height
+    const forHouse = elementType === 'furniture' && isHouse
 
-    const { drawW, drawH, offX, offY } = calculateFitDimensions(
-      origW,
-      origH,
+    const fitted = fitLayerForStudioBoard(
+      { x: 0, y: 0, width: origW, height: origH, origWidth: origW, origHeight: origH },
       compositeBoardWidth,
       compositeBoardHeight,
       scaleFitMode,
-      'bottom'
+      forHouse
     )
 
     const newLayer: CompositeLayer = {
@@ -1496,10 +1624,10 @@ export const CustomElementModal: React.FC = () => {
       clipId: clip.id,
       name: clip.name,
       dataUrl: clip.dataUrl,
-      x: offX,
-      y: offY,
-      width: drawW,
-      height: drawH,
+      x: fitted.x,
+      y: fitted.y,
+      width: fitted.width,
+      height: fitted.height,
       origWidth: origW,
       origHeight: origH,
       flipH: false,
@@ -1516,48 +1644,63 @@ export const CustomElementModal: React.FC = () => {
       return
     }
 
-    const { scale, bakeWidth, bakeHeight, useSmoothing } = calculateHighFidelityBakeScale(
+    const forHouse = elementType === 'furniture' && isHouse
+    const stage = resolveCompositionStage(
       compositeBoardWidth,
       compositeBoardHeight,
-      compositeLayers
+      forHouse,
+      compositeLayers,
+      houseShellConfig
     )
 
-    const offscreen = document.createElement('canvas')
-    offscreen.width = bakeWidth
-    offscreen.height = bakeHeight
-    const ctx = offscreen.getContext('2d')
-    if (!ctx) return
+    let dataUrl = ''
+    if (shouldPreserveSingleLayerRaster(stage.width, stage.height, forHouse, compositeLayers)) {
+      dataUrl = compositeLayers[0].dataUrl
+    } else {
+      const { scale, bakeWidth, bakeHeight, useSmoothing } = calculateHighFidelityBakeScale(
+        stage.width,
+        stage.height,
+        compositeLayers
+      )
 
-    ctx.imageSmoothingEnabled = useSmoothing
-    if (useSmoothing) {
-      ctx.imageSmoothingQuality = 'high'
-    }
-    ctx.clearRect(0, 0, offscreen.width, offscreen.height)
+      const offscreen = document.createElement('canvas')
+      offscreen.width = bakeWidth
+      offscreen.height = bakeHeight
+      const ctx = offscreen.getContext('2d')
+      if (!ctx) return
 
-    compositeLayers.forEach((layer) => {
-      const img = cachedLayerImages[layer.id]
-      if (!img) return
-
-      ctx.save()
-      ctx.globalAlpha = layer.opacity ?? 1
-
-      const drawX = layer.x * scale
-      const drawY = layer.y * scale
-      const drawW = layer.width * scale
-      const drawH = layer.height * scale
-
-      if (layer.flipH) {
-        ctx.translate(drawX + drawW, drawY)
-        ctx.scale(-1, 1)
-        ctx.drawImage(img, 0, 0, drawW, drawH)
-      } else {
-        ctx.drawImage(img, drawX, drawY, drawW, drawH)
+      ctx.imageSmoothingEnabled = useSmoothing
+      if (useSmoothing) {
+        ctx.imageSmoothingQuality = 'high'
       }
+      ctx.clearRect(0, 0, offscreen.width, offscreen.height)
 
-      ctx.restore()
-    })
+      compositeLayers.forEach((layer) => {
+        const img = cachedLayerImages[layer.id]
+        if (!img) return
 
-    const dataUrl = offscreen.toDataURL('image/png')
+        ctx.save()
+        ctx.globalAlpha = layer.opacity ?? 1
+
+        const drawX = layer.x * scale
+        const drawY = layer.y * scale
+        const drawW = layer.width * scale
+        const drawH = layer.height * scale
+
+        if (layer.flipH) {
+          ctx.translate(drawX + drawW, drawY)
+          ctx.scale(-1, 1)
+          ctx.drawImage(img, 0, 0, drawW, drawH)
+        } else {
+          ctx.drawImage(img, drawX, drawY, drawW, drawH)
+        }
+
+        ctx.restore()
+      })
+
+      dataUrl = offscreen.toDataURL('image/png')
+    }
+
     const layersClone = cloneCompositeLayers(compositeLayers)
 
     setFrames((prev) => [...prev, dataUrl])
@@ -1694,22 +1837,27 @@ export const CustomElementModal: React.FC = () => {
 
   const drawingLayer = compositeLayers.find(layer => layer.id === selectedLayerId) || compositeLayers[0]
   const handlePixelChange = (edit: PixelLayerEdit, fitCanvas = false) => {
-    let next = applyPixelLayer(compositeLayers, drawingLayer?.id || newLayerId.current, edit, compositeBoardWidth, compositeBoardHeight)
+    const forHouse = elementType === 'furniture' && isHouse
+    const targetLayerId = drawingLayer?.id || newLayerId.current
+    autoHydratedLayerIdsRef.current.delete(targetLayerId)
+    let next = applyPixelLayer(compositeLayers, targetLayerId, edit, compositeBoardWidth, compositeBoardHeight, forHouse)
     if (fitCanvas) {
-      const layerId = drawingLayer?.id || newLayerId.current
-      const bounds = drawingLayer || { x: 0, y: 0, width: compositeBoardWidth, height: compositeBoardHeight }
-      next = next.map(layer => {
-        if (layer.id !== layerId) return layer
-        const fitted = fitLayerToBounds(layer, bounds.width, bounds.height, scaleFitMode)
-        return { ...fitted, x: bounds.x + fitted.x, y: bounds.y + fitted.y }
-      })
+      next = fitResizedDrawingLayer(
+        next,
+        targetLayerId,
+        drawingLayer,
+        compositeBoardWidth,
+        compositeBoardHeight,
+        scaleFitMode,
+        forHouse
+      )
     }
     setCompositeLayers(next)
     setSelectedLayerId(drawingLayer?.id || next[next.length - 1].id)
     setFrameLayerStates(previous => frameLayersWithActiveEdits(previous, selectedFrameIdx, next))
     const revision = ++drawRevision.current
     const index = Math.max(0, selectedFrameIdx ?? 0)
-    void bakeLayersToDataUrl(compositeBoardWidth, compositeBoardHeight, next).then(dataUrl => {
+    void bakeStudioFrame(compositeBoardWidth, compositeBoardHeight, next, undefined, forHouse).then(dataUrl => {
       if (revision !== drawRevision.current || !dataUrl) return
       setFrames(previous => { const updated = [...previous]; updated[index] = dataUrl; return updated })
     }).catch(() => setSaveError('A prévia não pôde ser atualizada. O desenho foi preservado; tente salvar novamente.'))
@@ -1821,10 +1969,12 @@ export const CustomElementModal: React.FC = () => {
           const bakedForD: string[] = []
           for (const frameLayer of layersList) {
             if (frameLayer.length > 0) {
-              const bUrl = await bakeLayersToDataUrl(
+              const bUrl = await bakeStudioFrame(
                 dim.pixelWidth,
                 dim.pixelHeight,
-                frameLayer
+                frameLayer,
+                undefined,
+                isHouse
               )
               if (bUrl) bakedForD.push(bUrl)
             }
@@ -1949,8 +2099,17 @@ export const CustomElementModal: React.FC = () => {
           ? paintedDoorCells
           : resolveHouseDoorCells(ceilW, ceilH, houseShellConfig)
       const bottomRowDoors = resolvedDoors.filter((d) => d.row === ceilH - 1).map((d) => d.col)
+      const primaryLayers = finalFrameLayers[0] || compositeLayers
+      const primaryStage = resolveCompositionStage(
+        basePixelWidth,
+        basePixelHeight,
+        true,
+        primaryLayers,
+        houseShellConfig
+      )
       savedHouseShell = {
         ...houseShellConfig,
+        overhangPx: primaryStage.overhangPx,
         doorCells: resolvedDoors,
         doorCols: bottomRowDoors.length > 0 ? bottomRowDoors : [resolvedDoors[0].col],
       }
@@ -2216,6 +2375,8 @@ export const CustomElementModal: React.FC = () => {
                   tileHeight={tileHeight}
                   pixelWidth={pixelWidth}
                   pixelHeight={pixelHeight}
+                  visualHeight={compositionStage.height}
+                  overhangPx={compositionStage.overhangPx}
                   setBoardSizeInTiles={setBoardSizeInTiles}
                   composeCanvasRef={composeCanvasRef}
                   composeTool={composeTool}
@@ -2290,6 +2451,10 @@ export const CustomElementModal: React.FC = () => {
               scaleFitMode={scaleFitMode}
               setScaleFitMode={setScaleFitMode}
               selection={selection}
+              studioMode={studioMode}
+              hasSourceImage={Boolean(sourceImage)}
+              visualHeight={compositionStage.height}
+              overhangPx={compositionStage.overhangPx}
             />
 
             <label className="flex items-center gap-2 rounded-[8px] border border-lira-quiet bg-lira-ground p-3 text-xs font-mono text-lira-ink">
@@ -2320,8 +2485,25 @@ export const CustomElementModal: React.FC = () => {
                     if (!collisionGrid.some((row) => row.some(Boolean))) {
                       setCollisionGrid(buildHouseCollisionGrid(ceilW, ceilH, houseShellConfig))
                     }
-                  } else if (composeTool === 'door') {
-                    setComposeTool('move')
+                    if (compositeLayers.length === 1) {
+                      const l = compositeLayers[0]
+                      const origW = l.origWidth || l.width
+                      const origH = l.origHeight || l.height
+                      if (origW > 0 && origH > 0 && compositeBoardWidth * (origH / origW) > compositeBoardHeight + 1) {
+                        const fitted = [fitLayerForStudioBoard(l, compositeBoardWidth, compositeBoardHeight, 'fit', true)]
+                        setCompositeLayers(fitted)
+                        setFrameLayerStates((prev) => frameLayersWithActiveEdits(prev, selectedFrameIdx, fitted))
+                      }
+                    }
+                  } else {
+                    if (composeTool === 'door') setComposeTool('move')
+                    if (compositeLayers.some((l) => l.y + l.height > compositeBoardHeight + 1)) {
+                      const fitted = compositeLayers.map((l) =>
+                        fitLayerForStudioBoard(l, compositeBoardWidth, compositeBoardHeight, scaleFitMode, false)
+                      )
+                      setCompositeLayers(fitted)
+                      setFrameLayerStates((prev) => frameLayersWithActiveEdits(prev, selectedFrameIdx, fitted))
+                    }
                   }
                 }}
                 houseShell={houseShellConfig}

@@ -6,14 +6,7 @@ export interface AudioDeviceInfo {
 
 export type SensitivityMode = 'auto' | 'manual'
 
-export type AudioProcessorMode = 'rnnoise' | 'rnnoise-rust'
-export const DEFAULT_AUDIO_PROCESSOR_MODE: AudioProcessorMode = 'rnnoise-rust'
-
-export type NoiseEngineStatus = 'idle' | 'loading' | 'ready' | 'fallback' | 'error'
-
-export function normalizeAudioProcessorMode(mode: unknown): AudioProcessorMode {
-  return mode === 'rnnoise' || mode === 'rnnoise-rust' ? mode : DEFAULT_AUDIO_PROCESSOR_MODE
-}
+export type NoiseEngineStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 export type SoundTheme = 'auto' | 'default' | 'halloween' | 'christmas'
 
@@ -27,7 +20,6 @@ export interface AudioSettings {
   manualSensitivityThreshold: number
   echoCancellation: boolean
   autoGainControl: boolean
-  audioProcessorMode: AudioProcessorMode
   screenShareAudioVolume: number
   duckingEnabled: boolean
   soundEffectsEnabled?: boolean

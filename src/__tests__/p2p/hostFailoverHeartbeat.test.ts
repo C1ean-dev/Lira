@@ -542,12 +542,17 @@ describe('host recovery in a room whose clients only have a data connection to t
 
 describe('manual connection host transfer', () => {
   const identities = new Map<string, LocalIdentity>()
-  let sessions: Map<string, { remoteIdentityPub: string; remoteFingerprint: string }>
+  let sessions: Map<string, { remoteIdentityPub: string; remoteFingerprint: string; dtlsBound: boolean }>
   const setSession = (id: string, identity: LocalIdentity) => {
-    const session = { remoteIdentityPub: identity.publicKeyB64, remoteFingerprint: identity.fingerprint }
+    const session = { remoteIdentityPub: identity.publicKeyB64, remoteFingerprint: identity.fingerprint, dtlsBound: true }
     sessions.set(id, session)
     const connection = manager.connections.get(id)
-    if (connection) manager.roomControlChannels.set(connection, { session, verify: async () => true })
+    if (!connection) return
+    manager.roomControlChannels.set(connection, { session, verify: async () => true })
+    if (manager.isAuthenticatedRoomHost(id)) {
+      manager.afterHostVerification.get(connection)?.()
+      manager.afterHostVerification.delete(connection)
+    }
   }
 
   beforeAll(async () => {
@@ -594,7 +599,7 @@ describe('manual connection host transfer', () => {
     const peer = client(HOST, [A, B, C])
     manager.isHost = true
     manager.localIdentity = identities.get(HOST)
-    useGameStore.setState(state => ({ isHost: true, isOwner: true, localPlayer: { ...state.localPlayer, isHost: true, isOwner: true, role: 'owner' } }))
+    useGameStore.setState(state => ({ isHost: true, localPlayer: { ...state.localPlayer, isHost: true, role: 'host' } }))
     return peer
   }
 
@@ -625,8 +630,7 @@ describe('manual connection host transfer', () => {
     newHost.emit('data', { type: 'PLAYER_JOIN', senderId: HOST, timestamp: Date.now(), payload: { player: { ...player(B), id: HOST, isHost: true } } })
     await pending
     expect(completed).toBe(true)
-    expect(useGameStore.getState().isOwner).toBe(false)
-    expect(useGameStore.getState().localPlayer.isOwner).toBe(false)
+    expect(useGameStore.getState()).toMatchObject({ isHost: false, localPlayer: { isHost: false, role: 'member' } })
     expect(useGameStore.getState().remotePlayers[HOST].gameId).toBe(`game-${B}`)
     expect(useMapStore.getState().mapData).toBe(map)
     expect(useChatStore.getState().channels).toBe(channels)
@@ -657,7 +661,7 @@ describe('manual connection host transfer', () => {
     expect(elected.id).toBe(HOST)
     elected.emit('open', HOST)
     expect(manager.isHost).toBe(true)
-    expect(useGameStore.getState()).toMatchObject({ isOwner: true, isRoomPublic: true, roomName: 'Shared room', roomDescription: 'Kept description', maxPlayers: 12, roomColor: '#112233' })
+    expect(useGameStore.getState()).toMatchObject({ isRoomPublic: true, roomName: 'Shared room', roomDescription: 'Kept description', maxPlayers: 12, roomColor: '#112233' })
   })
 
   it('makes earlier candidates wait for the selected successor', async () => {
@@ -772,7 +776,7 @@ describe('manual connection host transfer', () => {
   it('accepts a signed failover-roster from the current host, rejects forged rosters, and enables authenticated failover under requireFreshHostProof', async () => {
     client(A, [B, C])
     manager.localIdentity = identities.get(A)
-    manager.expectedHostKeyFp = identities.get(HOST)!.fingerprint
+    manager.expectedHostFingerprint = identities.get(HOST)!.fingerprint
     manager.requireFreshHostProof = true
     const conn = connection(HOST)
     manager.verifiedHostConnections.add(conn)
@@ -805,14 +809,18 @@ describe('manual connection host transfer', () => {
     expect(elected.id).toBe(HOST)
     elected.emit('open', HOST)
     expect(manager.isHost).toBe(true)
-    expect(useGameStore.getState()).toMatchObject({ isHost: true, isOwner: true })
+    expect(useGameStore.getState().localPlayer.role).toBe('host')
   })
 
-  it('allows a follower in authenticated failover to accept only verified room participants and reject an external impostor', async () => {
+  it.each(['invite', 'code'])('restricts failover to authenticated candidates when joining by %s', async entry => {
     client(B, [A])
     manager.localIdentity = identities.get(B)
-    manager.expectedHostKeyFp = identities.get(HOST)!.fingerprint
-    manager.requireFreshHostProof = true
+    if (entry === 'invite') {
+      manager.expectedHostFingerprint = identities.get(HOST)!.fingerprint
+      manager.requireFreshHostProof = true
+    } else {
+      manager.authenticatedHostFingerprint = identities.get(HOST)!.fingerprint
+    }
     const conn = connection(HOST)
     manager.verifiedHostConnections.add(conn)
     const candidates = [
@@ -852,15 +860,15 @@ describe('manual connection host transfer', () => {
     const receiver = connection(B)
     const source = connection(A)
     source.emit('data', { type: 'PLAYER_JOIN', senderId: A, timestamp: Date.now(), payload: { player: {
-      ...player(A), appVersion: '1.1.259', isOwner: true, role: 'owner', permissions: { canManageRoles: true }, isMutedByAdmin: true,
+      ...player(A), appVersion: '1.1.259', role: 'owner', permissions: { canManageRoles: true }, isMutedByAdmin: true,
     } } })
     const join = receiver.sent.find(message => message.type === 'PLAYER_JOIN')
-    expect(join?.payload.player).toMatchObject({ isOwner: false, role: 'member' })
+    expect(join?.payload.player).toMatchObject({ role: 'member' })
     expect(join.payload.player.permissions?.canManageRoles).not.toBe(true)
     expect(join.payload.player.isMutedByAdmin).not.toBe(true)
-    source.emit('data', { ...join, type: 'PLAYER_UPDATE', payload: { player: { id: A, isOwner: true, role: 'owner' } } })
+    source.emit('data', { ...join, type: 'PLAYER_UPDATE', payload: { player: { id: A, role: 'owner' } } })
     const update = receiver.sent.find(message => message.type === 'PLAYER_UPDATE')
-    expect(update?.payload.player).toMatchObject({ isOwner: false, role: 'member' })
+    expect(update?.payload.player).toMatchObject({ role: 'member' })
   })
 
   it('preserves an administrative mute during participant updates and in the relayed roster', () => {
@@ -877,7 +885,7 @@ describe('manual connection host transfer', () => {
 
   it('rejects transfer requests from a non-host member', async () => {
     client(A, [B])
-    useGameStore.setState({ isHost: false, isOwner: true })
+    useGameStore.setState({ isHost: false })
     connection(HOST)
     await expect(manager.transferConnectionHost(B)).rejects.toThrow(/host/i)
     expect(useGameStore.getState().connectionHostId).toBe(HOST)

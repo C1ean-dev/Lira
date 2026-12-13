@@ -3,10 +3,43 @@ import { create } from 'zustand'
 import { z } from 'zod'
 import { getLocalStorage } from '../../store/persistedState'
 import { DEFAULT_ACCOUNT_SYNC_URL, PROXY_ACCOUNT_KEY, resolveAccountSyncConfig } from './config'
-import { localAccountData, watchAccountData } from './localData'
-import { reconcileAccount, type AccountItem, type AccountRepository } from './reconcile'
+import {
+  LEGACY_DEVICE_SAVE_ID,
+  LEGACY_PREFERENCES_KEY,
+  computeDeviceMetaRevisionsSignature,
+  createDeviceSaveMeta,
+  deleteRemoteDeviceSave,
+  deviceMetaKey,
+  deviceSaveMetaSchema,
+  formatDevicePlatformLabel,
+  getDefaultDeviceSaveName,
+  isDeviceSaveKey,
+  listRemoteDeviceSaves,
+  sanitizeDeviceSaveName,
+  sortDeviceSaves,
+  type DeviceSaveMeta,
+  type DeviceSaveOption,
+  type DeviceSavePlatform,
+} from './deviceSaves'
+import {
+  createLocalAccountData,
+  restoreLocalPreferences,
+  watchAccountData,
+  type DeviceSaveBinding,
+} from './localData'
+import { reconcileAccount, type AccountItem, type AccountRepository, type Checkpoints } from './reconcile'
 
-export { DEFAULT_ACCOUNT_SYNC_URL, PROXY_ACCOUNT_KEY, resolveAccountSyncConfig }
+export {
+  DEFAULT_ACCOUNT_SYNC_URL,
+  LEGACY_DEVICE_SAVE_ID,
+  PROXY_ACCOUNT_KEY,
+  formatDevicePlatformLabel,
+  getDefaultDeviceSaveName,
+  resolveAccountSyncConfig,
+  type DeviceSaveMeta,
+  type DeviceSaveOption,
+  type DeviceSavePlatform,
+}
 
 const metadataKey = 'lira_account_sync_v1'
 const pageSize = 100
@@ -14,6 +47,7 @@ const refreshInterval = 45_000
 
 const accountConfig = resolveAccountSyncConfig(import.meta.env)
 export const accountSyncAvailable = !!accountConfig
+
 type Database = {
   public: {
     Tables: {
@@ -33,6 +67,7 @@ type Database = {
     }
   }
 }
+
 let client: ReturnType<typeof createClient<Database>> | undefined
 
 export function getAccountClient() {
@@ -52,16 +87,54 @@ export function getAccountClient() {
 
 const metadataSchema = z.object({
   owner: z.uuid(),
+  deviceSave: deviceSaveMetaSchema.optional(),
   checkpoints: z.record(z.string(), z.object({ digest: z.string(), revision: z.uuid() })),
   lastSync: z.number().optional(),
 })
 
-function getMetadata(): z.infer<typeof metadataSchema> | null {
+type AccountSyncMetadata = z.infer<typeof metadataSchema>
+
+function getMetadata(): AccountSyncMetadata | null {
   const raw = getLocalStorage()?.getItem(metadataKey)
   return raw ? metadataSchema.parse(JSON.parse(raw)) : null
 }
 
-function accountRepository(owner: string): AccountRepository {
+function writeMetadata(metadata: AccountSyncMetadata): void {
+  const storage = getLocalStorage()
+  if (!storage) throw new Error('Armazenamento local indisponível.')
+  storage.setItem(metadataKey, JSON.stringify(metadata))
+}
+
+function stripDeviceAndLegacyCheckpoints(checkpoints: Checkpoints): Checkpoints {
+  const next: Checkpoints = {}
+  for (const [key, checkpoint] of Object.entries(checkpoints)) {
+    if (key === LEGACY_PREFERENCES_KEY || isDeviceSaveKey(key)) continue
+    next[key] = checkpoint
+  }
+  return next
+}
+
+function upsertDeviceSaveOption(list: DeviceSaveOption[], item: DeviceSaveMeta): DeviceSaveOption[] {
+  const filtered = list.filter(entry => entry.id !== item.id && !entry.isLegacy)
+  return sortDeviceSaves([...filtered, item])
+}
+
+function withCachedList(remote: AccountRepository, initialRevisions: Map<string, string>): AccountRepository {
+  let consumed = false
+  return {
+    async list() {
+      if (!consumed) {
+        consumed = true
+        return new Map(initialRevisions)
+      }
+      return remote.list()
+    },
+    read: (key, revision) => remote.read(key, revision),
+    write: (key, revision, payload) => remote.write(key, revision, payload),
+  }
+}
+
+function createSupabaseRepository(owner: string): AccountRepository {
   const api = getAccountClient()
   return {
     async list() {
@@ -90,15 +163,40 @@ function accountRepository(owner: string): AccountRepository {
   }
 }
 
-interface AccountSyncState {
+export type AccountSyncStatus =
+  | 'starting'
+  | 'signed-out'
+  | 'choose-device-save'
+  | 'pending'
+  | 'syncing'
+  | 'synced'
+  | 'offline'
+  | 'error'
+  | 'other-account'
+
+export interface AccountSyncState {
   email: string | null
-  status: 'starting' | 'signed-out' | 'pending' | 'syncing' | 'synced' | 'offline' | 'error' | 'other-account'
+  status: AccountSyncStatus
   recoveringPassword?: boolean
   lastSync?: number
+  activeDeviceSave: DeviceSaveMeta | null
+  availableDeviceSaves: DeviceSaveOption[]
+  loadingDeviceSaves?: boolean
 }
 
-export const useAccountSync = create<AccountSyncState>(() => ({ email: null, status: 'starting' }))
+export const useAccountSync = create<AccountSyncState>(() => ({
+  email: null,
+  status: 'starting',
+  activeDeviceSave: null,
+  availableDeviceSaves: [],
+  loadingDeviceSaves: false,
+}))
 
+export interface AccountSyncRuntimeOptions {
+  repositoryFactory?: (owner: string) => AccountRepository
+}
+
+let repositoryFactory: (owner: string) => AccountRepository = createSupabaseRepository
 let started = false
 let activeOwner: string | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -106,9 +204,58 @@ let inFlight: Promise<void> | undefined
 let queued = false
 let localChanges = 0
 let sessionGeneration = 0
+let restoringPreferencesDepth = 0
+let lastMetaRevisionsSignature: string | null = null
+
+export function configureAccountSyncForTests(options: AccountSyncRuntimeOptions & {
+  owner?: string
+  email?: string | null
+  reset?: boolean
+}) {
+  if (options.reset) {
+    clearTimeout(timer)
+    timer = undefined
+    inFlight = undefined
+    queued = false
+    localChanges = 0
+    restoringPreferencesDepth = 0
+    lastMetaRevisionsSignature = null
+    activeOwner = undefined
+    sessionGeneration++
+    repositoryFactory = createSupabaseRepository
+    useAccountSync.setState({
+      email: null,
+      status: 'starting',
+      recoveringPassword: false,
+      lastSync: undefined,
+      activeDeviceSave: null,
+      availableDeviceSaves: [],
+      loadingDeviceSaves: false,
+    })
+  }
+  if (options.repositoryFactory) {
+    repositoryFactory = options.repositoryFactory
+  }
+  if ('owner' in options) {
+    activeOwner = options.owner
+    sessionGeneration++
+    lastMetaRevisionsSignature = null
+    useAccountSync.setState({
+      email: options.email ?? (options.owner ? 'test@example.com' : null),
+      status: options.owner ? 'pending' : 'signed-out',
+      lastSync: undefined,
+      activeDeviceSave: null,
+      availableDeviceSaves: [],
+      loadingDeviceSaves: false,
+      ...(options.owner ? {} : { recoveringPassword: false }),
+    })
+  }
+}
 
 function scheduleSync(delay = 1_200) {
   if (!activeOwner) return
+  const status = useAccountSync.getState().status
+  if (status === 'other-account' || status === 'choose-device-save') return
   clearTimeout(timer)
   timer = setTimeout(() => { void syncAccountNow() }, delay)
 }
@@ -118,11 +265,44 @@ function updateSession(session: Session | null) {
   if (owner && owner === activeOwner) return
   activeOwner = owner
   sessionGeneration++
+  lastMetaRevisionsSignature = null
   clearTimeout(timer)
-  useAccountSync.setState({ email: session?.user.email ?? null, status: owner ? 'pending' : 'signed-out', lastSync: undefined,
+  const stored = owner ? (() => {
+    try {
+      const meta = getMetadata()
+      return meta && meta.owner === owner ? meta : null
+    } catch {
+      return null
+    }
+  })() : null
+  useAccountSync.setState({
+    email: session?.user.email ?? null,
+    status: owner ? 'pending' : 'signed-out',
+    lastSync: stored?.lastSync,
+    activeDeviceSave: stored?.deviceSave ?? null,
+    availableDeviceSaves: stored?.deviceSave ? [stored.deviceSave] : [],
+    loadingDeviceSaves: false,
     ...(owner ? {} : { recoveringPassword: false }),
   })
   if (owner) scheduleSync(0)
+}
+
+function bumpActiveDeviceSaveTimestamp(): void {
+  if (!activeOwner || restoringPreferencesDepth > 0) return
+  try {
+    const metadata = getMetadata()
+    if (!metadata || metadata.owner !== activeOwner || !metadata.deviceSave) return
+    const nextUpdatedAt = Math.max(Date.now(), metadata.deviceSave.updatedAt + 1)
+    const nextMeta: DeviceSaveMeta = { ...metadata.deviceSave, updatedAt: nextUpdatedAt }
+    metadata.deviceSave = nextMeta
+    writeMetadata(metadata)
+    useAccountSync.setState(state => ({
+      activeDeviceSave: nextMeta,
+      availableDeviceSaves: upsertDeviceSaveOption(state.availableDeviceSaves, nextMeta),
+    }))
+  } catch {
+    // Ignore storage read/write errors here; sync will surface them if storage is unavailable.
+  }
 }
 
 export function startAccountSync(): void {
@@ -132,50 +312,222 @@ export function startAccountSync(): void {
     if (event === 'PASSWORD_RECOVERY') useAccountSync.setState({ recoveringPassword: true })
     updateSession(session)
   })
-  watchAccountData(() => {
-    if (!activeOwner || useAccountSync.getState().status === 'other-account') return
+  watchAccountData((scope) => {
+    if (!activeOwner || restoringPreferencesDepth > 0) return
+    const status = useAccountSync.getState().status
+    if (status === 'other-account' || status === 'choose-device-save') return
     localChanges++
-    if (useAccountSync.getState().status === 'synced') useAccountSync.setState({ status: 'pending' })
+    if (scope === 'preferences') bumpActiveDeviceSaveTimestamp()
+    if (status === 'synced') useAccountSync.setState({ status: 'pending' })
     scheduleSync()
   })
-  window.addEventListener('online', () => scheduleSync(0))
-  window.addEventListener('focus', () => scheduleSync(0))
-  window.setInterval(() => { void syncAccountNow() }, refreshInterval)
+  window.addEventListener('online', () => {
+    if (useAccountSync.getState().status !== 'choose-device-save') scheduleSync(0)
+  })
+  window.addEventListener('focus', () => {
+    if (useAccountSync.getState().status !== 'choose-device-save') scheduleSync(0)
+  })
+  window.setInterval(() => {
+    if (useAccountSync.getState().status !== 'choose-device-save') void syncAccountNow()
+  }, refreshInterval)
 }
 
-async function sync(owner: string) {
+async function runWithLock<T>(task: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.locks) {
+    return navigator.locks.request(metadataKey, task)
+  }
+  return task()
+}
+
+async function runExclusive<T>(task: () => Promise<T>): Promise<T> {
+  while (inFlight) {
+    try {
+      await inFlight
+    } catch {
+      // Previous operation settled with error; proceed with our operation.
+    }
+  }
+  let result!: T
+  const current = (async () => {
+    result = await runWithLock(task)
+  })()
+  inFlight = current
+  try {
+    await current
+    return result
+  } finally {
+    if (inFlight === current) inFlight = undefined
+    if (queued) {
+      queued = false
+      scheduleSync()
+    }
+  }
+}
+
+async function sync(owner: string, initialRemoteRevisions?: Map<string, string>): Promise<void> {
   const generation = sessionGeneration
   const isCurrent = () => activeOwner === owner && sessionGeneration === generation
   if (!isCurrent()) return
-  if (navigator.onLine === false) {
-    useAccountSync.setState({ status: 'offline' })
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    useAccountSync.setState({ status: 'offline', loadingDeviceSaves: false })
     return
   }
   const storage = getLocalStorage()
   if (!storage) throw new Error('Armazenamento local indisponível.')
+
   const previous = getMetadata()
   if (previous && previous.owner !== owner) {
-    useAccountSync.setState({ status: 'other-account' })
+    useAccountSync.setState({
+      status: 'other-account',
+      activeDeviceSave: null,
+      availableDeviceSaves: [],
+      loadingDeviceSaves: false,
+    })
     return
   }
-  const metadata = previous ?? { owner, checkpoints: {} }
-  const saveMetadata = () => storage.setItem(metadataKey, JSON.stringify(metadata))
-  // Bind the local workspace before exchanging data, even if the first sync fails partway.
-  if (!previous) saveMetadata()
+
+  const remote = repositoryFactory(owner)
+  let metadata = previous
+
+  if (!metadata?.deviceSave) {
+    useAccountSync.setState({ status: 'syncing', loadingDeviceSaves: true, lastSync: metadata?.lastSync })
+    const listed = await listRemoteDeviceSaves(remote, initialRemoteRevisions)
+    if (!isCurrent()) return
+    lastMetaRevisionsSignature = listed.metaRevisionsSignature
+
+    const canAutoMigrateExistingInstall =
+      Boolean(metadata && metadata.owner === owner) && listed.saves.every(save => save.isLegacy)
+
+    if (listed.saves.length > 0 && !canAutoMigrateExistingInstall) {
+      useAccountSync.setState({
+        status: 'choose-device-save',
+        activeDeviceSave: null,
+        availableDeviceSaves: listed.saves,
+        loadingDeviceSaves: false,
+        lastSync: metadata?.lastSync,
+      })
+      return
+    }
+
+    const deviceSave = createDeviceSaveMeta()
+    metadata = {
+      owner,
+      deviceSave,
+      checkpoints: stripDeviceAndLegacyCheckpoints(metadata?.checkpoints ?? {}),
+      lastSync: metadata?.lastSync,
+    }
+    writeMetadata(metadata)
+    initialRemoteRevisions = listed.revisions
+  }
+
+  const boundMetadata: AccountSyncMetadata & { deviceSave: DeviceSaveMeta } = {
+    ...metadata,
+    deviceSave: metadata.deviceSave!,
+  }
+  const saveMetadata = () => writeMetadata(boundMetadata)
+
   const startingChanges = localChanges
-  useAccountSync.setState({ status: 'syncing', lastSync: metadata.lastSync })
-  const complete = await reconcileAccount(localAccountData, accountRepository(owner), metadata.checkpoints, isCurrent, (key, checkpoint) => {
-    metadata.checkpoints[key] = checkpoint
-    saveMetadata()
-  })
+  useAccountSync.setState(state => ({
+    status: 'syncing',
+    lastSync: boundMetadata.lastSync,
+    activeDeviceSave: boundMetadata.deviceSave,
+    availableDeviceSaves: upsertDeviceSaveOption(state.availableDeviceSaves, boundMetadata.deviceSave),
+    loadingDeviceSaves: false,
+  }))
+
+  const revisions = initialRemoteRevisions ?? (await remote.list())
   if (!isCurrent()) return
-  if (!complete || localChanges !== startingChanges) {
-    useAccountSync.setState({ status: 'pending' })
+
+  const remoteMetaSigBefore = computeDeviceMetaRevisionsSignature(revisions)
+  const revisionsAfterSync = new Map(revisions)
+  let activeDeviceSaveDeleted = false
+
+  const binding: DeviceSaveBinding = {
+    readMeta: () => boundMetadata.deviceSave,
+    restoreMeta: (next) => {
+      if (next === null) {
+        activeDeviceSaveDeleted = true
+        return false
+      }
+      boundMetadata.deviceSave = next
+      saveMetadata()
+      return true
+    },
+  }
+
+  const localData = createLocalAccountData(binding, {
+    onBeforeRestorePreferences: () => { restoringPreferencesDepth++ },
+    onAfterRestorePreferences: () => { restoringPreferencesDepth = Math.max(0, restoringPreferencesDepth - 1) },
+  })
+
+  const complete = await reconcileAccount(
+    localData,
+    withCachedList(remote, revisions),
+    boundMetadata.checkpoints,
+    isCurrent,
+    (key, checkpoint) => {
+      boundMetadata.checkpoints[key] = checkpoint
+      revisionsAfterSync.set(key, checkpoint.revision)
+      saveMetadata()
+    },
+  )
+  if (!isCurrent()) return
+
+  if (activeDeviceSaveDeleted) {
+    const resetMetadata: AccountSyncMetadata = {
+      owner,
+      checkpoints: stripDeviceAndLegacyCheckpoints(boundMetadata.checkpoints),
+      lastSync: boundMetadata.lastSync,
+    }
+    writeMetadata(resetMetadata)
+    const listed = await listRemoteDeviceSaves(remote)
+    if (!isCurrent()) return
+    lastMetaRevisionsSignature = listed.metaRevisionsSignature
+    if (listed.saves.length > 0) {
+      useAccountSync.setState({
+        status: 'choose-device-save',
+        activeDeviceSave: null,
+        availableDeviceSaves: listed.saves,
+        loadingDeviceSaves: false,
+      })
+      return
+    }
+    await sync(owner, listed.revisions)
     return
   }
-  metadata.lastSync = Date.now()
+
+  let availableSaves = upsertDeviceSaveOption(
+    useAccountSync.getState().availableDeviceSaves,
+    boundMetadata.deviceSave,
+  )
+  const shouldRefreshDeviceList =
+    lastMetaRevisionsSignature === null || remoteMetaSigBefore !== lastMetaRevisionsSignature
+  if (shouldRefreshDeviceList) {
+    const listed = await listRemoteDeviceSaves(remote, revisionsAfterSync)
+    if (!isCurrent()) return
+    availableSaves = upsertDeviceSaveOption(listed.saves, boundMetadata.deviceSave)
+  }
+  lastMetaRevisionsSignature = computeDeviceMetaRevisionsSignature(revisionsAfterSync)
+
+  if (!complete || localChanges !== startingChanges) {
+    useAccountSync.setState({
+      status: 'pending',
+      activeDeviceSave: boundMetadata.deviceSave,
+      availableDeviceSaves: availableSaves,
+      loadingDeviceSaves: false,
+    })
+    return
+  }
+
+  boundMetadata.lastSync = Date.now()
   saveMetadata()
-  useAccountSync.setState({ status: 'synced', lastSync: metadata.lastSync })
+  useAccountSync.setState({
+    status: 'synced',
+    lastSync: boundMetadata.lastSync,
+    activeDeviceSave: boundMetadata.deviceSave,
+    availableDeviceSaves: availableSaves,
+    loadingDeviceSaves: false,
+  })
 }
 
 export async function syncAccountNow(): Promise<void> {
@@ -185,21 +537,232 @@ export async function syncAccountNow(): Promise<void> {
     queued = true
     return inFlight
   }
-  inFlight = (async () => {
+  const current = (async () => {
     try {
-      if (navigator.locks) await navigator.locks.request(metadataKey, () => sync(owner))
-      else await sync(owner)
+      await runWithLock(() => sync(owner))
     } catch {
-      if (activeOwner === owner) useAccountSync.setState({ status: navigator.onLine === false ? 'offline' : 'error' })
+      if (activeOwner === owner) {
+        useAccountSync.setState({
+          status: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error',
+          loadingDeviceSaves: false,
+        })
+      }
     }
   })()
+  inFlight = current
   try {
-    await inFlight
+    await current
   } finally {
-    inFlight = undefined
+    if (inFlight === current) inFlight = undefined
     if (queued) {
       queued = false
       scheduleSync()
     }
   }
+}
+
+export async function createNewDeviceSave(name?: string): Promise<void> {
+  const owner = activeOwner
+  if (!owner || useAccountSync.getState().recoveringPassword) return
+  const generation = sessionGeneration
+  const isCurrent = () => activeOwner === owner && sessionGeneration === generation
+
+  await runExclusive(async () => {
+    try {
+      if (!isCurrent()) return
+      const previous = getMetadata()
+      if (previous && previous.owner !== owner) {
+        useAccountSync.setState({ status: 'other-account', loadingDeviceSaves: false })
+        return
+      }
+      const deviceSave = createDeviceSaveMeta(sanitizeDeviceSaveName(name ?? ''))
+      const metadata: AccountSyncMetadata = {
+        owner,
+        deviceSave,
+        checkpoints: stripDeviceAndLegacyCheckpoints(previous?.checkpoints ?? {}),
+        lastSync: previous?.lastSync,
+      }
+      writeMetadata(metadata)
+      lastMetaRevisionsSignature = null
+      await sync(owner)
+    } catch {
+      if (isCurrent()) {
+        useAccountSync.setState({
+          status: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error',
+          loadingDeviceSaves: false,
+        })
+      }
+    }
+  })
+}
+
+export async function selectExistingDeviceSave(saveId: string, customNameForLegacy?: string): Promise<void> {
+  const owner = activeOwner
+  if (!owner || useAccountSync.getState().recoveringPassword) return
+  const generation = sessionGeneration
+  const isCurrent = () => activeOwner === owner && sessionGeneration === generation
+
+  await runExclusive(async () => {
+    try {
+      if (!isCurrent()) return
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        useAccountSync.setState({ status: 'offline', loadingDeviceSaves: false })
+        return
+      }
+      const previous = getMetadata()
+      if (previous && previous.owner !== owner) {
+        useAccountSync.setState({ status: 'other-account', loadingDeviceSaves: false })
+        return
+      }
+      useAccountSync.setState({ status: 'syncing', loadingDeviceSaves: true })
+      const remote = repositoryFactory(owner)
+      const revisions = await remote.list()
+      if (!isCurrent()) return
+
+      let deviceSave: DeviceSaveMeta
+      if (saveId === LEGACY_DEVICE_SAVE_ID) {
+        const legacyRev = revisions.get(LEGACY_PREFERENCES_KEY)
+        if (!legacyRev) throw new Error('Save anterior não encontrado na conta.')
+        const legacyEntry = await remote.read(LEGACY_PREFERENCES_KEY, legacyRev)
+        if (!isCurrent()) return
+        if (!legacyEntry || legacyEntry.payload === null) {
+          throw new Error('Save anterior indisponível.')
+        }
+        restoringPreferencesDepth++
+        try {
+          restoreLocalPreferences(legacyEntry.payload)
+        } finally {
+          restoringPreferencesDepth = Math.max(0, restoringPreferencesDepth - 1)
+        }
+        deviceSave = createDeviceSaveMeta(sanitizeDeviceSaveName(customNameForLegacy ?? ''))
+      } else {
+        const metaKey = deviceMetaKey(saveId)
+        const metaRev = revisions.get(metaKey)
+        if (!metaRev) throw new Error('Save do dispositivo não encontrado na conta.')
+        const metaEntry = await remote.read(metaKey, metaRev)
+        if (!isCurrent()) return
+        if (!metaEntry || metaEntry.payload === null) {
+          throw new Error('Save do dispositivo foi removido.')
+        }
+        const parsed = deviceSaveMetaSchema.parse(metaEntry.payload)
+        if (parsed.id !== saveId) throw new Error('Identificador do save inválido.')
+        deviceSave = parsed
+      }
+
+      const metadata: AccountSyncMetadata = {
+        owner,
+        deviceSave,
+        checkpoints: stripDeviceAndLegacyCheckpoints(previous?.checkpoints ?? {}),
+        lastSync: previous?.lastSync,
+      }
+      writeMetadata(metadata)
+      lastMetaRevisionsSignature = null
+      await sync(owner, revisions)
+    } catch {
+      if (isCurrent()) {
+        useAccountSync.setState({
+          status: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error',
+          loadingDeviceSaves: false,
+        })
+      }
+    }
+  })
+}
+
+export async function renameActiveDeviceSave(newName: string): Promise<void> {
+  const owner = activeOwner
+  if (!owner || useAccountSync.getState().recoveringPassword) return
+  const generation = sessionGeneration
+  const isCurrent = () => activeOwner === owner && sessionGeneration === generation
+
+  await runExclusive(async () => {
+    try {
+      if (!isCurrent()) return
+      const metadata = getMetadata()
+      if (!metadata || metadata.owner !== owner || !metadata.deviceSave) return
+      const nextName = sanitizeDeviceSaveName(newName, metadata.deviceSave.name)
+      if (nextName === metadata.deviceSave.name) return
+      const nextMeta: DeviceSaveMeta = {
+        ...metadata.deviceSave,
+        name: nextName,
+        updatedAt: Math.max(Date.now(), metadata.deviceSave.updatedAt + 1),
+      }
+      metadata.deviceSave = nextMeta
+      writeMetadata(metadata)
+      useAccountSync.setState(state => ({
+        activeDeviceSave: nextMeta,
+        availableDeviceSaves: upsertDeviceSaveOption(state.availableDeviceSaves, nextMeta),
+      }))
+      await sync(owner)
+    } catch {
+      if (isCurrent()) {
+        useAccountSync.setState({
+          status: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error',
+          loadingDeviceSaves: false,
+        })
+      }
+    }
+  })
+}
+
+export async function deleteDeviceSave(saveId: string): Promise<boolean> {
+  const owner = activeOwner
+  if (!owner || saveId === LEGACY_DEVICE_SAVE_ID) return false
+  const generation = sessionGeneration
+  const isCurrent = () => activeOwner === owner && sessionGeneration === generation
+
+  return runExclusive(async () => {
+    if (!isCurrent()) return false
+    const metadata = getMetadata()
+    if (metadata?.owner === owner && metadata.deviceSave?.id === saveId) return false
+    useAccountSync.setState({ loadingDeviceSaves: true })
+    try {
+      const remote = repositoryFactory(owner)
+      const deleted = await deleteRemoteDeviceSave(remote, saveId)
+      if (!isCurrent()) return false
+      if (deleted) {
+        const listed = await listRemoteDeviceSaves(remote)
+        if (!isCurrent()) return false
+        lastMetaRevisionsSignature = listed.metaRevisionsSignature
+        useAccountSync.setState(state => ({
+          availableDeviceSaves: state.activeDeviceSave
+            ? upsertDeviceSaveOption(listed.saves, state.activeDeviceSave)
+            : listed.saves,
+          loadingDeviceSaves: false,
+        }))
+      } else {
+        useAccountSync.setState({ loadingDeviceSaves: false })
+      }
+      return deleted
+    } catch {
+      if (isCurrent()) useAccountSync.setState({ loadingDeviceSaves: false })
+      return false
+    }
+  })
+}
+
+export async function refreshDeviceSaves(): Promise<void> {
+  const owner = activeOwner
+  if (!owner) return
+  const generation = sessionGeneration
+  const isCurrent = () => activeOwner === owner && sessionGeneration === generation
+
+  await runExclusive(async () => {
+    if (!isCurrent()) return
+    useAccountSync.setState({ loadingDeviceSaves: true })
+    try {
+      const remote = repositoryFactory(owner)
+      const listed = await listRemoteDeviceSaves(remote)
+      if (!isCurrent()) return
+      lastMetaRevisionsSignature = listed.metaRevisionsSignature
+      useAccountSync.setState(state => ({
+        availableDeviceSaves: state.activeDeviceSave
+          ? upsertDeviceSaveOption(listed.saves, state.activeDeviceSave)
+          : listed.saves,
+        loadingDeviceSaves: false,
+      }))
+    } catch {
+      if (isCurrent()) useAccountSync.setState({ loadingDeviceSaves: false })
+    }
+  })
 }

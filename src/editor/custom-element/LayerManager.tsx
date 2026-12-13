@@ -89,7 +89,10 @@ export const LayerManager: React.FC<Props> = ({
                   <div className="min-w-0">
                     <div className="text-xs font-mono font-semibold text-lira-ink truncate">{layer.name}</div>
                     <div className="text-[10px] text-lira-muted font-mono">
-                      ({layer.x}, {layer.y}) • {layer.width}x{layer.height}px
+                      ({Math.round(layer.x)}, {Math.round(layer.y)}) • {Math.round(layer.width)}×{Math.round(layer.height)}px
+                      {layer.origWidth && layer.origHeight && (Math.round(layer.origWidth) !== Math.round(layer.width) || Math.round(layer.origHeight) !== Math.round(layer.height))
+                        ? ` · arte ${Math.round(layer.origWidth)}×${Math.round(layer.origHeight)}px`
+                        : ''}
                     </div>
                   </div>
                 </div>

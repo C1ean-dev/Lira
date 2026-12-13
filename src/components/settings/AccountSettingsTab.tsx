@@ -1,6 +1,19 @@
 import { useState, type FormEvent } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
-import { accountSyncAvailable, getAccountClient, syncAccountNow, useAccountSync } from '../../services/accountSync'
+import { Check, Eye, EyeOff, Globe, HardDrive, Monitor, Pencil, Plus, RefreshCw, Smartphone, Trash2, X } from 'lucide-react'
+import {
+  accountSyncAvailable,
+  createNewDeviceSave,
+  deleteDeviceSave,
+  getAccountClient,
+  refreshDeviceSaves,
+  renameActiveDeviceSave,
+  selectExistingDeviceSave,
+  syncAccountNow,
+  useAccountSync,
+  type DeviceSaveOption,
+  type DeviceSavePlatform,
+} from '../../services/accountSync'
+import { formatDevicePlatformLabel, getDefaultDeviceSaveName } from '../../services/accountSync/deviceSaves'
 import { useGameStore } from '../../store/useGameStore'
 import { useSavedSpacesStore } from '../../store/useSavedSpacesStore'
 import { useProfileModalStore } from '../../store/useProfileModalStore'
@@ -18,8 +31,29 @@ const labels: Record<Mode, string> = {
 }
 
 const button = 'rounded-md border border-lira-accent px-3 py-2 text-sm text-lira-accent hover:bg-lira-accent/10 disabled:opacity-50'
+const secondaryButton = 'rounded-md border border-lira-rule bg-lira-surface px-2.5 py-1.5 text-xs text-lira-ink hover:border-lira-accent hover:text-lira-accent disabled:opacity-50'
+const dangerButton = 'rounded-md border border-lira-error/50 bg-lira-error/10 px-2.5 py-1.5 text-xs text-lira-error hover:bg-lira-error/20 disabled:opacity-50'
 const field = 'w-full rounded-md border border-lira-rule bg-lira-surface px-3 py-2 text-sm text-lira-ink'
 const link = 'text-sm text-lira-accent underline underline-offset-4'
+
+function PlatformIcon({ platform }: { platform: DeviceSavePlatform }) {
+  if (platform === 'android' || platform === 'ios') {
+    return <Smartphone className="h-4 w-4 shrink-0 text-lira-muted" aria-hidden="true" />
+  }
+  if (platform === 'web') {
+    return <Globe className="h-4 w-4 shrink-0 text-lira-muted" aria-hidden="true" />
+  }
+  if (platform === 'legacy') {
+    return <HardDrive className="h-4 w-4 shrink-0 text-lira-muted" aria-hidden="true" />
+  }
+  return <Monitor className="h-4 w-4 shrink-0 text-lira-muted" aria-hidden="true" />
+}
+
+function formatSaveUpdatedAt(save: DeviceSaveOption): string {
+  if (save.isLegacy) return 'Preferências anteriores salvas nesta conta'
+  if (!save.updatedAt) return formatDevicePlatformLabel(save.platform)
+  return `${formatDevicePlatformLabel(save.platform)} · Atualizado em ${new Date(save.updatedAt).toLocaleString('pt-BR')}`
+}
 
 function authError(error: unknown): string {
   const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined
@@ -41,7 +75,12 @@ function authError(error: unknown): string {
 }
 
 export function AccountSettingsTab() {
-  const { email: account, status, lastSync, recoveringPassword } = useAccountSync()
+  const syncState = useAccountSync()
+  const { email: account, status, lastSync, recoveringPassword } = syncState
+  const activeDeviceSave = syncState.activeDeviceSave ?? null
+  const availableDeviceSaves = syncState.availableDeviceSaves ?? []
+  const loadingDeviceSaves = Boolean(syncState.loadingDeviceSaves)
+
   const [formMode, setMode] = useState<Mode>('sign-in')
   const mode = recoveringPassword ? 'new-password' : formMode
   const [email, setEmail] = useState('')
@@ -50,6 +89,13 @@ export function AccountSettingsTab() {
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  const [newSaveName, setNewSaveName] = useState(() => getDefaultDeviceSaveName())
+  const [renamingSave, setRenamingSave] = useState(false)
+  const [renameDraft, setRenameDraft] = useState('')
+  const [showManageSaves, setShowManageSaves] = useState(false)
+  const [confirmDeleteSaveId, setConfirmDeleteSaveId] = useState<string | null>(null)
+
   const playerName = useGameStore(s => s.localPlayer.name)
   const friendsCount = useGameStore(s => s.friends.length)
   const savedSpacesCount = useSavedSpacesStore(s => s.savedSpaces.length)
@@ -110,6 +156,9 @@ export function AccountSettingsTab() {
     try {
       const { error } = await getAccountClient().auth.signOut({ scope: 'local' })
       if (error) throw error
+      setShowManageSaves(false)
+      setRenamingSave(false)
+      setConfirmDeleteSaveId(null)
       changeMode('sign-in')
     } catch (error) {
       setError(authError(error))
@@ -118,35 +167,409 @@ export function AccountSettingsTab() {
     }
   }
 
-  const statusText = {
+  async function handleCreateNewSave(event?: FormEvent) {
+    event?.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await createNewDeviceSave(newSaveName)
+      setShowManageSaves(false)
+      setConfirmDeleteSaveId(null)
+      setNewSaveName(getDefaultDeviceSaveName())
+    } catch {
+      setError('Não foi possível criar um novo save para este dispositivo.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleSelectExistingSave(save: DeviceSaveOption) {
+    setBusy(true)
+    setError('')
+    try {
+      await selectExistingDeviceSave(save.id, save.isLegacy ? newSaveName : undefined)
+      setShowManageSaves(false)
+      setConfirmDeleteSaveId(null)
+    } catch {
+      setError('Não foi possível carregar este save do dispositivo.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleRenameSave(event: FormEvent) {
+    event.preventDefault()
+    if (!renameDraft.trim()) return
+    setBusy(true)
+    setError('')
+    try {
+      await renameActiveDeviceSave(renameDraft)
+      setRenamingSave(false)
+    } catch {
+      setError('Não foi possível renomear o save deste dispositivo.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleDeleteSave(saveId: string) {
+    setBusy(true)
+    setError('')
+    try {
+      const ok = await deleteDeviceSave(saveId)
+      if (!ok) {
+        setError('Não foi possível excluir este save agora. Tente novamente.')
+      }
+      setConfirmDeleteSaveId(null)
+    } catch {
+      setError('Não foi possível excluir este save agora. Tente novamente.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleToggleManageSaves() {
+    const next = !showManageSaves
+    setShowManageSaves(next)
+    setConfirmDeleteSaveId(null)
+    if (next) {
+      await refreshDeviceSaves()
+    }
+  }
+
+  const statusText: Record<typeof status, string> = {
     starting: 'Verificando sessão…',
     'signed-out': '',
+    'choose-device-save': 'Escolha um save para as preferências deste dispositivo antes de concluir a sincronização.',
     pending: 'Aguardando sincronização. Atualizações em mapas abertos são aplicadas ao sair do espaço.',
     syncing: 'Sincronizando seu perfil…',
     synced: 'Seus dados estão sincronizados.',
     offline: 'Sem conexão. A sincronização será retomada ao voltar online.',
     error: 'Falha na sincronização. Seus dados locais continuam disponíveis.',
     'other-account': 'Este perfil local já está vinculado a outra conta. Entre com essa conta ou use um perfil separado do aplicativo.',
-  }[status]
+  }
+
+  const otherDeviceSaves = availableDeviceSaves.filter(save => save.id !== activeDeviceSave?.id)
 
   return (
     <section className="space-y-4 rounded-xl border border-lira-rule bg-lira-ground p-4 text-lira-ink" aria-label="Conta e sincronização">
       <h3 className="font-display text-base font-bold">Conta e sincronização</h3>
-      <p className="text-xs text-lira-muted">Crie uma conta ou entre para salvar e recuperar seu perfil, amizades, mapas salvos, Digimons, notas e preferências mesmo depois de desinstalar e apagar tudo.</p>
+      <p className="text-xs text-lira-muted">
+        Crie uma conta ou entre para sincronizar seu perfil, amizades, mapas salvos, Digimons e notas em todos os dispositivos, mantendo um save separado de preferências para cada dispositivo apenas nesta conta.
+      </p>
+
       {!accountSyncAvailable ? (
         <p className="text-sm text-lira-muted">A sincronização de contas está indisponível nesta versão.</p>
       ) : account && mode !== 'new-password' ? (
-        <div className="space-y-3">
-          <p className="break-all text-sm">{account}</p>
-          <p className="text-xs text-lira-muted" role="status">{statusText}</p>
-          {lastSync && <p className="text-xs text-lira-muted">Última sincronização {new Date(lastSync).toLocaleString('pt-BR')}</p>}
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={button} disabled={busy || status === 'syncing' || status === 'other-account'} onClick={() => void syncAccountNow()}>Sincronizar agora</button>
-            <button type="button" className={button} disabled={busy} onClick={() => void signOut()}>Sair da conta</button>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <p className="break-all text-sm font-semibold">{account}</p>
+            <p className="text-xs text-lira-muted" role="status">{statusText[status]}</p>
+            {lastSync && status !== 'choose-device-save' && (
+              <p className="text-xs text-lira-muted">Última sincronização {new Date(lastSync).toLocaleString('pt-BR')}</p>
+            )}
           </div>
+
+          {status === 'choose-device-save' ? (
+            <div
+              className="space-y-4 rounded-lg border border-lira-accent/50 bg-lira-surface/80 p-3.5"
+              aria-label="Escolha o save deste dispositivo"
+            >
+              <div className="space-y-1">
+                <h4 className="text-sm font-bold text-lira-ink">Escolha o save deste dispositivo</h4>
+                <p className="text-xs text-lira-muted">
+                  Seu perfil, amigos, mapas salvos, Digimons e notas continuam compartilhados na conta. Escolha se este dispositivo deve ter um save próprio de preferências ou continuar usando um save existente.
+                </p>
+              </div>
+
+              <form onSubmit={handleCreateNewSave} className="space-y-2 rounded-md border border-lira-rule bg-lira-ground/70 p-3">
+                <label htmlFor="new-device-save-name" className="block text-xs font-semibold text-lira-ink">
+                  Criar um save novo para este dispositivo
+                </label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    id="new-device-save-name"
+                    name="deviceSaveName"
+                    type="text"
+                    maxLength={64}
+                    placeholder="Ex: PC de Casa, Notebook, Celular"
+                    value={newSaveName}
+                    onChange={event => setNewSaveName(event.target.value)}
+                    disabled={busy}
+                    className={field}
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className={`${button} inline-flex shrink-0 items-center justify-center gap-1.5`}
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>Criar novo save</span>
+                  </button>
+                </div>
+              </form>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-lira-ink">
+                    Ou continuar usando um save já salvo nesta conta
+                  </p>
+                  <button
+                    type="button"
+                    disabled={busy || loadingDeviceSaves}
+                    onClick={() => void refreshDeviceSaves()}
+                    className={`${secondaryButton} inline-flex items-center gap-1`}
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${loadingDeviceSaves ? 'animate-spin' : ''}`} aria-hidden="true" />
+                    <span>Atualizar</span>
+                  </button>
+                </div>
+
+                <ul className="space-y-2">
+                  {availableDeviceSaves.map(save => (
+                    <li
+                      key={save.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-lira-rule bg-lira-ground/80 p-2.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <PlatformIcon platform={save.platform} />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-lira-ink">{save.name}</p>
+                          <p className="text-[11px] text-lira-muted">{formatSaveUpdatedAt(save)}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleSelectExistingSave(save)}
+                        className={secondaryButton}
+                      >
+                        Continuar com este save
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button type="button" className={button} disabled={busy} onClick={() => void signOut()}>
+                  Sair da conta
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {activeDeviceSave && status !== 'other-account' && (
+                <div className="space-y-3 rounded-lg border border-lira-rule bg-lira-surface/70 p-3" aria-label="Save deste dispositivo">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <PlatformIcon platform={activeDeviceSave.platform} />
+                      <div className="min-w-0">
+                        <p className="text-[11px] uppercase tracking-wide text-lira-muted">Save deste dispositivo</p>
+                        {renamingSave ? (
+                          <form onSubmit={handleRenameSave} className="mt-1 flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              aria-label="Novo nome do save do dispositivo"
+                              maxLength={64}
+                              value={renameDraft}
+                              onChange={event => setRenameDraft(event.target.value)}
+                              disabled={busy}
+                              className="rounded-md border border-lira-rule bg-lira-ground px-2 py-1 text-xs text-lira-ink"
+                              autoFocus
+                            />
+                            <button
+                              type="submit"
+                              aria-label="Confirmar nome"
+                              disabled={busy || !renameDraft.trim()}
+                              className={secondaryButton}
+                            >
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Cancelar renomeação"
+                              disabled={busy}
+                              onClick={() => setRenamingSave(false)}
+                              className={secondaryButton}
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </form>
+                        ) : (
+                          <p className="truncate text-sm font-bold text-lira-ink">
+                            {activeDeviceSave.name}{' '}
+                            <span className="font-normal text-xs text-lira-muted">
+                              ({formatDevicePlatformLabel(activeDeviceSave.platform)})
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {!renamingSave && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setRenameDraft(activeDeviceSave.name)
+                            setRenamingSave(true)
+                          }}
+                          className={`${secondaryButton} inline-flex items-center gap-1`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Renomear</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleToggleManageSaves()}
+                          className={secondaryButton}
+                        >
+                          {showManageSaves ? 'Ocultar saves' : `Trocar save${otherDeviceSaves.length > 0 ? ` (${availableDeviceSaves.length})` : ''}`}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {showManageSaves && (
+                    <div className="space-y-3 border-t border-dashed border-lira-rule/70 pt-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-lira-ink">Saves de dispositivos desta conta</p>
+                        <button
+                          type="button"
+                          disabled={busy || loadingDeviceSaves}
+                          onClick={() => void refreshDeviceSaves()}
+                          className={`${secondaryButton} inline-flex items-center gap-1`}
+                        >
+                          <RefreshCw className={`h-3.5 w-3.5 ${loadingDeviceSaves ? 'animate-spin' : ''}`} aria-hidden="true" />
+                          <span>Atualizar</span>
+                        </button>
+                      </div>
+
+                      <ul className="space-y-2">
+                        {availableDeviceSaves.map(save => {
+                          const isCurrent = save.id === activeDeviceSave.id
+                          const isConfirmingDelete = confirmDeleteSaveId === save.id
+                          return (
+                            <li
+                              key={save.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-lira-rule bg-lira-ground/80 p-2.5"
+                            >
+                              <div className="flex min-w-0 items-center gap-2">
+                                <PlatformIcon platform={save.platform} />
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-bold text-lira-ink">
+                                    {save.name}
+                                    {isCurrent && (
+                                      <span className="ml-2 rounded bg-lira-accent/15 px-1.5 py-0.5 text-[10px] font-semibold text-lira-accent">
+                                        Este dispositivo
+                                      </span>
+                                    )}
+                                  </p>
+                                  <p className="text-[11px] text-lira-muted">{formatSaveUpdatedAt(save)}</p>
+                                </div>
+                              </div>
+
+                              {!isCurrent && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {isConfirmingDelete ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => void handleDeleteSave(save.id)}
+                                        className={dangerButton}
+                                      >
+                                        Confirmar exclusão
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => setConfirmDeleteSaveId(null)}
+                                        className={secondaryButton}
+                                      >
+                                        Cancelar
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => void handleSelectExistingSave(save)}
+                                        className={secondaryButton}
+                                      >
+                                        Usar neste dispositivo
+                                      </button>
+                                      {!save.isLegacy && (
+                                        <button
+                                          type="button"
+                                          aria-label={`Excluir save ${save.name}`}
+                                          disabled={busy}
+                                          onClick={() => setConfirmDeleteSaveId(save.id)}
+                                          className={dangerButton}
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                        </button>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </li>
+                          )
+                        })}
+                      </ul>
+
+                      <form onSubmit={handleCreateNewSave} className="space-y-1.5 rounded-md border border-dashed border-lira-rule bg-lira-ground/60 p-2.5">
+                        <label htmlFor="create-extra-device-save-name" className="block text-xs font-semibold text-lira-ink">
+                          Criar novo save separado para este dispositivo
+                        </label>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <input
+                            id="create-extra-device-save-name"
+                            type="text"
+                            maxLength={64}
+                            value={newSaveName}
+                            onChange={event => setNewSaveName(event.target.value)}
+                            disabled={busy}
+                            className={field}
+                          />
+                          <button
+                            type="submit"
+                            disabled={busy}
+                            className={`${secondaryButton} inline-flex shrink-0 items-center justify-center gap-1`}
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Criar novo save</span>
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className={button}
+                  disabled={busy || status === 'syncing' || status === 'other-account'}
+                  onClick={() => void syncAccountNow()}
+                >
+                  Sincronizar agora
+                </button>
+                <button type="button" className={button} disabled={busy} onClick={() => void signOut()}>
+                  Sair da conta
+                </button>
+              </div>
+            </>
+          )}
         </div>
       ) : status === 'starting' ? (
-        <p className="text-xs text-lira-muted" role="status">{statusText}</p>
+        <p className="text-xs text-lira-muted" role="status">{statusText[status]}</p>
       ) : (
         <form onSubmit={submit} className="space-y-3">
           {mode === 'sign-in' || mode === 'sign-up' ? (
@@ -232,15 +655,26 @@ export function AccountSettingsTab() {
         </form>
       )}
       {error && <p className="text-sm text-lira-amber" role="alert">{error}</p>}
-      <div className="space-y-2 rounded-lg border border-dashed border-lira-rule/70 bg-lira-surface/60 p-3">
+      <div className="space-y-2.5 rounded-lg border border-dashed border-lira-rule/70 bg-lira-surface/60 p-3">
         <p className="text-xs font-bold text-lira-ink">Dados incluídos na sincronização</p>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
-          <div><dt className="text-lira-muted">Perfil</dt><dd className="font-bold text-lira-ink truncate">{playerName || 'Player'}</dd></div>
-          <div><dt className="text-lira-muted">Amigos</dt><dd className="font-bold text-lira-ink">{friendsCount}</dd></div>
-          <div><dt className="text-lira-muted">Mapas salvos</dt><dd className="font-bold text-lira-ink">{savedSpacesCount}</dd></div>
-          <div><dt className="text-lira-muted">Digimons</dt><dd className="font-bold text-lira-ink">{digimonsCount}</dd></div>
-          <div><dt className="text-lira-muted">Notas privadas</dt><dd className="font-bold text-lira-ink">{notesCount}</dd></div>
-        </dl>
+        <div className="space-y-1">
+          <p className="text-[11px] font-semibold text-lira-muted">Compartilhados em todos os dispositivos da conta</p>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
+            <div><dt className="text-lira-muted">Perfil</dt><dd className="font-bold text-lira-ink truncate">{playerName || 'Player'}</dd></div>
+            <div><dt className="text-lira-muted">Amigos</dt><dd className="font-bold text-lira-ink">{friendsCount}</dd></div>
+            <div><dt className="text-lira-muted">Mapas salvos</dt><dd className="font-bold text-lira-ink">{savedSpacesCount}</dd></div>
+            <div><dt className="text-lira-muted">Digimons</dt><dd className="font-bold text-lira-ink">{digimonsCount}</dd></div>
+            <div><dt className="text-lira-muted">Notas privadas</dt><dd className="font-bold text-lira-ink">{notesCount}</dd></div>
+          </dl>
+        </div>
+        <div className="border-t border-dashed border-lira-rule/60 pt-2">
+          <p className="text-[11px] font-semibold text-lira-muted">
+            Separados por dispositivo{activeDeviceSave ? ` (${activeDeviceSave.name})` : ''}
+          </p>
+          <p className="text-xs text-lira-ink">
+            Tema, modo de visualização do mapa, zoom da câmera, gráficos e preferências de áudio/transmissão.
+          </p>
+        </div>
       </div>
     </section>
   )

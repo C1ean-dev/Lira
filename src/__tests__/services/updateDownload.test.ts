@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createThrottledProgressEmitter,
   createUpdateDownloadGate,
+  createVerifiedReleaseRegistry,
+  normalizeReleaseVersion,
   singleFlightDownload,
 } from '../../../electron/updateDownload'
 
@@ -115,5 +117,43 @@ describe('createUpdateDownloadGate', () => {
     await waiting
     expect(gate.paused).toBe(false)
     expect(unblocked).toBe(true)
+  })
+})
+
+describe('createVerifiedReleaseRegistry', () => {
+  const v295 = { latestVersion: 'v1.1.295', downloadUrl: 'https://example.com/1.1.295.exe' }
+  const v296 = { latestVersion: 'v1.1.296', downloadUrl: 'https://example.com/1.1.296.exe' }
+
+  it('normalizes semantic release versions', () => {
+    expect(normalizeReleaseVersion('v1.1.295')).toBe('1.1.295')
+    expect(normalizeReleaseVersion('1.1.296')).toBe('1.1.296')
+    expect(normalizeReleaseVersion('invalid')).toBeNull()
+    expect(normalizeReleaseVersion(undefined)).toBeNull()
+  })
+
+  it('tracks sequential verified releases without invalidating the previously ready version until pruned', () => {
+    const registry = createVerifiedReleaseRegistry<typeof v295>()
+
+    registry.record(v295)
+    expect(registry.latest).toEqual(v295)
+    expect(registry.matchesLatest('v1.1.295')).toBe(true)
+    expect(registry.matchesLatest('1.1.295')).toBe(true)
+    expect(registry.matchesLatest(undefined)).toBe(true)
+
+    registry.record(v296)
+    expect(registry.latest).toEqual(v296)
+    expect(registry.matchesLatest('v1.1.296')).toBe(true)
+    expect(registry.matchesLatest('v1.1.295')).toBe(false)
+    expect(registry.resolve('v1.1.296')).toEqual(v296)
+    expect(registry.resolve('v1.1.295')).toEqual(v295)
+    expect(registry.resolve(undefined)).toEqual(v296)
+
+    registry.keepOnlyLatest()
+    expect(registry.resolve('v1.1.295')).toBeNull()
+    expect(registry.resolve('v1.1.296')).toEqual(v296)
+
+    registry.clear()
+    expect(registry.latest).toBeNull()
+    expect(registry.resolve('v1.1.296')).toBeNull()
   })
 })

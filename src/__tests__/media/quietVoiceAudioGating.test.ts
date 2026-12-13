@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { RnnoiseProcessor } from '../../media/RnnoiseProcessor'
-import { RnnoiseRustProcessor } from '../../media/RnnoiseRustProcessor'
 import { MediaManager } from '../../media/MediaManager'
 import { PeerManager } from '../../p2p/PeerManager'
 import { useMediaStore } from '../../store/useMediaStore'
@@ -112,40 +111,6 @@ describe('Quiet Voice Gating & Background Processing Regression Tests', () => {
   })
 
   describe('1. Audio Engine Gating Thresholds for Quiet Microphones (RMS 0.003 - 0.008)', () => {
-
-    it('RnnoiseRustProcessor fallback level gating opens at soft speech level (level > 0.025 / RMS > 0.004)', async () => {
-      vi.useFakeTimers()
-      const rust = new RnnoiseRustProcessor()
-      const mockTrack = { id: 'track-rust', kind: 'audio', enabled: true }
-      const mockStream = {
-        getAudioTracks: () => [mockTrack],
-        getVideoTracks: () => [],
-      } as any
-
-      let reportedGate = false
-      await rust.processStream(
-        mockStream,
-        true,
-        100,
-        'auto',
-        20,
-        (_level, gateOpen) => {
-          reportedGate = gateOpen
-        }
-      )
-
-      const analyser = (rust as any).engine.analyser as MockAnalyserNode
-      expect(analyser).toBeDefined()
-
-      analyser.mockValue = 0.006
-
-      vi.advanceTimersByTime(50)
-
-      expect(reportedGate).toBe(true)
-
-      rust.dispose()
-      vi.useRealTimers()
-    })
 
     it('RnnoiseProcessor fallback level gating opens at soft speech level (level > 0.025 / RMS > 0.004)', async () => {
       vi.useFakeTimers()

@@ -64,6 +64,19 @@ export interface SpotifySourceResult {
   isBrowserPlayer?: boolean
 }
 
+export interface LlmCompletionRequest {
+  url: string
+  headers: Record<string, string>
+  body: string
+}
+
+export interface LlmCompletionResponse {
+  ok: boolean
+  status: number
+  bodyText: string
+  error?: string
+}
+
 export interface IElectronAPI extends GStreamerCaptureAPI {
   onSpaceInvite: (callback: (link: string) => void) => () => void
   platform: string
@@ -143,6 +156,7 @@ export interface IElectronAPI extends GStreamerCaptureAPI {
   secureStorageAvailable?: () => Promise<boolean>
   secureStorageEncrypt?: (plaintext: string) => Promise<string | null>
   secureStorageDecrypt?: (ciphertextB64: string) => Promise<string | null>
+  requestLlmCompletion?: (request: LlmCompletionRequest) => Promise<LlmCompletionResponse>
   minimizeToTray: () => Promise<boolean>
   quitApp: () => Promise<boolean>
   showNativeNotification: (options: {
@@ -311,6 +325,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   secureStorageAvailable: () => ipcRenderer.invoke('secure-storage:available'),
   secureStorageEncrypt: (plaintext: string) => ipcRenderer.invoke('secure-storage:encrypt', plaintext),
   secureStorageDecrypt: (ciphertextB64: string) => ipcRenderer.invoke('secure-storage:decrypt', ciphertextB64),
+  requestLlmCompletion: (request: LlmCompletionRequest) => ipcRenderer.invoke('meeting-summary:request', request),
   minimizeToTray: () => ipcRenderer.invoke('minimize-to-tray'),
   quitApp: () => ipcRenderer.invoke('quit-app'),
   showNativeNotification: (options: {

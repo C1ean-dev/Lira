@@ -272,6 +272,15 @@ export class MediaCallHandler {
     } catch (e) {}
   }
 
+  private static audioCodecStats(stats: RTCStatsReport, codecId?: string) {
+    const codec = codecId ? stats.get(codecId) : undefined
+    const mimeType: string | null = codec?.mimeType ?? null
+    const opusFecAdvertised = mimeType?.toLowerCase() === 'audio/opus'
+      ? /(?:^|;)\s*useinbandfec\s*=\s*1\s*(?:;|$)/i.test(codec.sdpFmtpLine ?? '')
+      : null
+    return { mimeType, opusFecAdvertised }
+  }
+
   static logSenderSnapshot(mediaCalls: Map<string, MediaConnection>, reason: string) {
     mediaCalls.forEach((call, peerId) => {
       try {
@@ -313,10 +322,12 @@ export class MediaCallHandler {
               try {
                 stats.forEach((r: any) => {
                   if (r && r.type === 'outbound-rtp' && !r.isRemote && (r.kind === 'audio' || r.kind === 'video')) {
+                    const codec = r.kind === 'audio' ? MediaCallHandler.audioCodecStats(stats, r.codecId) : undefined
                     outbound[r.kind] = {
                       bytesSent: r.bytesSent ?? null,
                       packetsSent: r.packetsSent ?? null,
                       framesSent: r.framesSent ?? null,
+                      ...(codec && { codec: codec.mimeType, remoteOpusFecAdvertised: codec.opusFecAdvertised }),
                     }
                   }
                 })
@@ -2022,13 +2033,18 @@ export class MediaCallHandler {
             id: report.id, timestamp: report.timestamp,
             packets: report.packetsReceived + report.packetsLost, lost: report.packetsLost,
           }
+          const codec = MediaCallHandler.audioCodecStats(stats, report.codecId)
           inbound.audio = {
+            codec: codec.mimeType,
+            localOpusFecAdvertised: codec.opusFecAdvertised,
             bytesReceived: report.bytesReceived ?? null,
             packetsReceived: report.packetsReceived ?? null,
             packetsLost: report.packetsLost ?? null,
             jitter: report.jitter ?? null,
             audioLevel: report.audioLevel ?? null,
             concealedSamples: report.concealedSamples ?? null,
+            concealmentEvents: report.concealmentEvents ?? null,
+            silentConcealedSamples: report.silentConcealedSamples ?? null,
             jitterBufferDelay: report.jitterBufferDelay ?? null,
             jitterBufferEmittedCount: report.jitterBufferEmittedCount ?? null,
           }

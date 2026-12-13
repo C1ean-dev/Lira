@@ -18,8 +18,8 @@ test('measure both directions of a real Lira conversation using Microsoft speech
   const output = path.resolve(process.env.LIRA_AUDIO_OUTPUT || `.scratch/noise-benchmark/conversation-${Date.now()}`)
   await fs.mkdir(output, { recursive: true })
   const smoke = process.env.LIRA_CONVERSATION_SMOKE === '1'
-  const engines = process.env.LIRA_CONVERSATION_ENGINES?.split(',') || (smoke ? ['bypass', 'rnnoise'] : ['bypass', 'rnnoise', 'rnnoise-rust'])
-  assert.ok(engines.length && engines.every(engine => ['bypass', 'rnnoise', 'rnnoise-rust'].includes(engine)))
+  const engines = process.env.LIRA_CONVERSATION_ENGINES?.split(',') || ['bypass', 'rnnoise']
+  assert.ok(engines.length && engines.every(engine => ['bypass', 'rnnoise'].includes(engine)))
   const variant = process.env.LIRA_CONVERSATION_VARIANT || 'normal'
   assert.ok(['normal', 'audio-only', 'replay-filtered', 'defer-resume', 'settled', 'prewarm-model', 'settled-open-gate', 'buffer-recovery'].includes(variant))
   const encodedProbe = process.env.LIRA_CONVERSATION_ENCODED_PROBE === '1'
@@ -62,7 +62,6 @@ test('measure both directions of a real Lira conversation using Microsoft speech
     for (const capture of report.run.captures) {
       for (const participant of capture.participants) {
         assert.equal(participant.selectedMode, capture.engine === 'bypass' ? 'rnnoise' : capture.engine)
-        if (capture.engine === 'rnnoise-rust') assert.equal(participant.rnnoiseRustStatus, 'ready', 'Never label fallback as RNNoise Rust')
         if (capture.engine === 'rnnoise') assert.equal(participant.rnnoiseStatus, 'ready', 'Never label fallback as RNNoise C')
         assert.ok(participant.before.bytesReceived < participant.after.bytesReceived, 'Actual inbound RTP required')
         assert.ok(participant.before.bytesSent < participant.after.bytesSent, 'Actual outbound RTP required')

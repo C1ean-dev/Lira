@@ -41,7 +41,6 @@ describe('OnlineUsersMenu - Friends Filtering and Count', () => {
       ...original.localPlayer,
       x: 0,
       y: 0,
-      isOwner: false,
       isHost: false,
       role: 'member' as const,
     }
@@ -60,9 +59,8 @@ describe('OnlineUsersMenu - Friends Filtering and Count', () => {
         id: 'local-clean',
         gameId: 'clean-game-id',
         name: 'clean',
-        isOwner: true,
         isHost: true,
-        role: 'owner',
+        role: 'host',
       },
       remotePlayers: {},
     })
@@ -122,7 +120,6 @@ describe('OnlineUsersMenu - Friends Filtering and Count', () => {
       ...original.localPlayer,
       x: 0,
       y: 0,
-      isOwner: false,
       isHost: false,
       role: 'member' as const,
     }

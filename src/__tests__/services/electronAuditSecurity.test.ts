@@ -15,6 +15,36 @@ describe('privileged desktop inputs', () => {
     expect(policy.externalAppLink('spotify:other:unknown')).toBeNull()
   })
 
+  it('validates LLM endpoint URLs and sanitizes LLM request headers', () => {
+    expect(policy.allowLlmEndpointUrl('https://api.openai.com/v1/chat/completions')).toBe('https://api.openai.com/v1/chat/completions')
+    expect(policy.allowLlmEndpointUrl('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent')).toContain('generativelanguage.googleapis.com')
+    expect(policy.allowLlmEndpointUrl('http://localhost:11434/v1/chat/completions')).toBe('http://localhost:11434/v1/chat/completions')
+    expect(policy.allowLlmEndpointUrl('http://127.0.0.1:1234/v1/chat/completions')).toBe('http://127.0.0.1:1234/v1/chat/completions')
+    for (const bad of [
+      null,
+      '',
+      'http://api.openai.com/v1/chat/completions',
+      'file:///etc/passwd',
+      'https://user:pass@api.openai.com/v1',
+      'https://169.254.169.254/latest/meta-data',
+      'http://169.254.169.254/latest/meta-data',
+    ]) {
+      expect(policy.allowLlmEndpointUrl(bad)).toBeNull()
+    }
+
+    const sanitized = policy.sanitizeLlmRequestHeaders({
+      Authorization: 'Bearer sk-test',
+      'X-Goog-Api-Key': 'AIza-test',
+      Cookie: 'session=evil',
+    })
+    expect(sanitized).toEqual({
+      authorization: 'Bearer sk-test',
+      'x-goog-api-key': 'AIza-test',
+      'content-type': 'application/json',
+    })
+    expect(policy.sanitizeLlmRequestHeaders({ Authorization: 'Bearer a\r\nX-Injected: 1' })).toBeNull()
+  })
+
   it('matches the loaded app document and allows fragment changes', () => {
     expect(policy.isAppDocument('file:///Lira/dist/index.html#/chat', 'file:///Lira/dist/index.html')).toBe(true)
     expect(policy.isAppDocument('file:///Lira/dist/other.html', 'file:///Lira/dist/index.html')).toBe(false)
@@ -36,7 +66,7 @@ describe('privileged desktop inputs', () => {
   it('requires the application main frame on the sensitive IPC entry points', () => {
     for (const channel of ['open-external', 'broadcast-presence', 'remove-presence', 'save-native-spaces',
       'download-update', 'download-and-install-update', 'apply-update', 'send-cross-message', 'fetch-cross-messages',
-      'secure-storage:encrypt', 'secure-storage:decrypt', 'request-firewall-access', 'set-screen-source']) {
+      'secure-storage:encrypt', 'secure-storage:decrypt', 'meeting-summary:request', 'request-firewall-access', 'set-screen-source']) {
       const start = main.indexOf(`ipcMain.handle('${channel}',`)
       expect(start, channel).toBeGreaterThanOrEqual(0)
       expect(main.slice(start, start + 450), channel).toContain('isTrustedAppFrame(event)')

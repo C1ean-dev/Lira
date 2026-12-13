@@ -247,7 +247,7 @@ describe('RNNoise offline (calibration preview)', () => {
       const recording = fanNoise(SAMPLE_RATE * 3, 0.1)
       const raw = fakeBuffer(recording, SAMPLE_RATE) as unknown as AudioBuffer
 
-      const processed = await processAudioBufferOffline(raw, 'rnnoise', 0)
+      const processed = await processAudioBufferOffline(raw, 0)
 
       const out = processed.getChannelData(0)
       expect(out.length).toBe(recording.length)
@@ -260,21 +260,6 @@ describe('RNNoise offline (calibration preview)', () => {
       expect(rms(recording.subarray(SAMPLE_RATE * 2))).toBeGreaterThan(0.01)
     })
 
-    it('runs RNNoise Rust offline when requested', async () => {
-      const recording = fanNoise(SAMPLE_RATE * 3, 0.1)
-      const raw = fakeBuffer(recording, SAMPLE_RATE) as unknown as AudioBuffer
-
-      const processed = await processAudioBufferOffline(raw, 'rnnoise-rust', 0)
-
-      const out = processed.getChannelData(0)
-      expect(out.length).toBe(recording.length)
-      const attenuation = toDb(
-        rms(out.subarray(SAMPLE_RATE * 2)) / rms(recording.subarray(SAMPLE_RATE * 2))
-      )
-      expect(attenuation).toBeLessThan(-15)
-      expect(compressorsCreated).toBe(0)
-    })
-
     it('uses AutoGate instead of manual sensitivityPercent when gateMode is auto', async () => {
       const recording = new Float32Array(SAMPLE_RATE * 3)
       recording.set(fanNoise(SAMPLE_RATE * 2, 0.03), 0)
@@ -282,7 +267,7 @@ describe('RNNoise offline (calibration preview)', () => {
       const raw = fakeBuffer(recording, SAMPLE_RATE) as unknown as AudioBuffer
 
       // Even if a high manual sensitivity (95%) is passed, gateMode='auto' must follow AutoGate.
-      const processed = await processAudioBufferOffline(raw, 'rnnoise', 95, 'auto')
+      const processed = await processAudioBufferOffline(raw, 95, 'auto')
       const out = processed.getChannelData(0)
       expect(rms(out.subarray(SAMPLE_RATE, SAMPLE_RATE * 2))).toBeLessThan(0.01)
       expect(rms(out.subarray(SAMPLE_RATE * 2 + SAMPLE_RATE / 4))).toBeGreaterThan(0.05)
@@ -294,7 +279,7 @@ describe('RNNoise offline (calibration preview)', () => {
       const recording = fanNoise(44100, 0.1)
       const raw = fakeBuffer(recording, 44100) as unknown as AudioBuffer
 
-      const processed = await processAudioBufferOffline(raw, 'rnnoise', 0)
+      const processed = await processAudioBufferOffline(raw, 0)
 
       expect(processed).toBe(raw)
       expect(compressorsCreated).toBe(0)

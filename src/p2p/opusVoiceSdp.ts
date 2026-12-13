@@ -1,11 +1,11 @@
-// Transform Opus fmtp parameters for voice resilience against packet loss and NAT table pressure.
+// Advertise Opus FEC on both offer and answer. WebRTC sets the encoder loss estimate
+// from network feedback and handles FEC/PLC in the receiver jitter buffer.
 export function opusVoiceSdp(sdp: string): string {
   if (!sdp || !sdp.includes('m=audio')) return sdp
   const newline = sdp.includes('\r\n') ? '\r\n' : '\n'
   const lines = sdp.split(newline)
   const parameters: Record<string, string> = {
     useinbandfec: '1',
-    packetlossperc: '10',
     usedtx: '1',
     maxaveragebitrate: '48000',
     minptime: '10',
@@ -28,10 +28,12 @@ export function opusVoiceSdp(sdp: string): string {
         const values = new Map<string, string>()
         if (index >= 0) {
           for (const part of section[index].slice(prefix.length).split(';')) {
-            const [key, ...value] = part.trim().split('=')
-            if (key) values.set(key.toLowerCase(), value.join('='))
+            const [name, ...value] = part.split('=')
+            const key = name.trim().toLowerCase()
+            if (key) values.set(key, value.join('=').trim())
           }
         }
+        values.delete('packetlossperc')
         for (const [key, value] of Object.entries(parameters)) {
           values.set(key, value)
         }

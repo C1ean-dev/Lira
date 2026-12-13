@@ -200,7 +200,8 @@ describe('room entry (joinRoom)', () => {
       const dj = { zoneId: 'dj-room', djPeerId: 'owner', djName: 'Aravon', startedAt: 123,
         isDjActive: true, requests: [], requestsRevision: 0 }
       const status = { type: 'SPOTIFY_DJ_STATUS', senderId: 'owner', timestamp: Date.now(), payload: { zoneId: dj.zoneId, djState: dj } }
-      // The host is a third participant. Do not seed connectionHostId by hand.
+      // Model the authenticated session while leaving transport registration to the event handlers.
+      ;(pm as any).roomControlChannels.set(host, { session: { dtlsBound: true } })
       if (first === 'open') host.emit('open')
       else host.open = true
       host.emit('data', status)

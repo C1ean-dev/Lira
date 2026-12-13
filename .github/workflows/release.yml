@@ -95,31 +95,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/find-release-pr-ci.mjs
 
-  verify-rnnoise-wasm:
-    name: Verify RNNoise Rust WASM
-    needs: check-pr-ci
-    if: ${{ !cancelled() && (needs.check-pr-ci.result != 'success' || needs.check-pr-ci.outputs.reuse != 'true') }}
-    runs-on: windows-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: '.node-version'
-
-      - name: Run native RNNoise tests
-        working-directory: native/rnnoise-rust
-        run: cargo test --locked
-
-      - name: Verify packaged WASM against the locked build
-        run: node --test scripts/rnnoise-rust-artifact.test.mjs
-
   test-unit-and-browser:
     name: Unit and Core Browser Tests
     needs: check-pr-ci
@@ -331,7 +306,6 @@ jobs:
     needs:
       - prepare
       - check-pr-ci
-      - verify-rnnoise-wasm
       - test-unit-and-browser
       - test-installer-windows
       - build-and-release
@@ -344,8 +318,7 @@ jobs:
           needs.sign-windows-update.result == 'success' &&
           needs.android.result == 'success' &&
           ((needs.check-pr-ci.result == 'success' && needs.check-pr-ci.outputs.reuse == 'true') ||
-           (needs.verify-rnnoise-wasm.result == 'success' &&
-            needs.test-unit-and-browser.result == 'success' &&
+           (needs.test-unit-and-browser.result == 'success' &&
             needs.test-installer-windows.result == 'success')) }}
     runs-on: ubuntu-latest
     permissions:

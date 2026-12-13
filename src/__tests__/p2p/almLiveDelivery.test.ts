@@ -27,7 +27,6 @@ async function harness() {
   const session = internal.makeSession('presenter', 'epoch', { codec: 'vp8', codedWidth: 1920, codedHeight: 1080, temporalLayers: 3 })
   internal.sessions.set(session.root, session)
   session.queue = { push: vi.fn(), reset: vi.fn() }
-  session.audioQueue = { push: vi.fn(), reset: vi.fn() }
   async function link(edge: AlmEdge, bufferedAmount = 0) {
     session.edges.push(edge)
     const result = await internal.createLink(session, edge, false)
@@ -131,16 +130,20 @@ describe('ALM live delivery over native channel handlers', () => {
   })
 
   it('preserves temporal filtering while forwarding the audio packets unchanged', async () => {
-    const { incoming, child } = await harness()
+    const { incoming, child, session } = await harness()
+    const decodeAudio = vi.fn()
+    session.audioSink = { decode: decodeAudio, close: vi.fn() }
     child.link.edge.maxLayer = 0
     for (const packet of packetizeFrame(video())) incoming.channel.onmessage!({ data: packet })
     child.channel.send.mockClear()
     for (const packet of packetizeFrame(video(1, false, 2))) incoming.channel.onmessage!({ data: packet })
     expect(child.channel.send).not.toHaveBeenCalled()
-    const audio = packetizeFrame({ ...video(), media: 'audio', data: new Uint8Array([4, 5]) })[0]
-    incoming.channel.onmessage!({ data: audio })
+    const audio: AlmFrame = { ...video(), media: 'audio', data: new Uint8Array([4, 5]) }
+    const [packet] = packetizeFrame(audio)
+    incoming.channel.onmessage!({ data: packet })
     expect(child.channel.send).toHaveBeenCalledOnce()
-    expect(child.channel.send.mock.calls[0][0]).toBe(audio)
+    expect(child.channel.send.mock.calls[0][0]).toBe(packet)
+    expect(decodeAudio).toHaveBeenCalledExactlyOnceWith(audio)
   })
 
   it('coalesces recovery keyframe requests from multiple congested children at the source', async () => {
@@ -229,6 +232,32 @@ describe('ALM live delivery over native channel handlers', () => {
     expect(live.transmissionCounters(stream, false)?.rows[0]).toMatchObject({
       freezeCount: 0, freezeDurationSec: 0, droppedFrames: 0,
     })
+  })
+
+  it('lets a viewer join and accept synchronized audio with no encoding APIs', async () => {
+    const { live, deps, internal } = await harness()
+    vi.stubGlobal('VideoEncoder', undefined)
+    vi.stubGlobal('AudioEncoder', undefined)
+    vi.stubGlobal('MediaStreamTrackProcessor', undefined)
+    vi.stubGlobal('VideoDecoder', class { static async isConfigSupported() { return { supported: true } } })
+    vi.stubGlobal('AudioDecoder', undefined)
+    vi.stubGlobal('AudioContext', class {
+      createGain() { return { gain: { value: 0 }, connect: vi.fn(), disconnect: vi.fn() } }
+      createAnalyser() { return { connect: vi.fn(), disconnect: vi.fn() } }
+      async close() {}
+    })
+    vi.stubGlobal('HTMLCanvasElement', class { captureStream() {} })
+    vi.stubGlobal('document', {})
+    const prepareSink = vi.spyOn(internal, 'prepareSink').mockImplementation(() => {})
+    try {
+      live.watch('presenter', true)
+      expect(deps.send).toHaveBeenCalledWith('presenter', expect.objectContaining({ kind: 'join' }))
+      const audio = { codec: 'opus', sampleRate: 44100, numberOfChannels: 2 }
+      await live.receive('presenter', { kind: 'config', root: 'presenter', epoch: 'new-epoch', v: ALM_CONTROL_VERSION,
+        config: { codec: 'vp8', codedWidth: 640, codedHeight: 480 }, audio })
+      expect(prepareSink).toHaveBeenCalledWith(expect.objectContaining({ audioConfig: audio, audioSink: expect.anything() }))
+      expect(deps.send).toHaveBeenCalledWith('presenter', expect.objectContaining({ kind: 'ready', epoch: 'new-epoch' }))
+    } finally { live.close() }
   })
 
   it('authenticates relay fallback reports against the current parent and reconnects its children', async () => {

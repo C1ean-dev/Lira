@@ -37,7 +37,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
     checkEligibility.mockReset()
     useGameStore.setState({
       isHost: false,
-      isOwner: false,
       connectionHostId: HOST_ID,
       localPlayer: {
         ...useGameStore.getState().localPlayer,
@@ -45,7 +44,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
         gameId: 'game-victim',
         name: 'Victim',
         isHost: false,
-        isOwner: false,
         role: 'member',
       },
       remotePlayers: {},
@@ -55,7 +53,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
   it('sanitizes authority fields on the host before storing and relaying PLAYER_JOIN', () => {
     useGameStore.setState({
       isHost: true,
-      isOwner: true,
       connectionHostId: HOST_ID,
       localPlayer: {
         ...useGameStore.getState().localPlayer,
@@ -63,8 +60,7 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
         gameId: 'game-host',
         name: 'Host',
         isHost: true,
-        isOwner: true,
-        role: 'owner',
+        role: 'host',
       },
     })
 
@@ -74,7 +70,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
       timestamp: Date.now(),
       payload: {
         player: makePlayer({
-          isOwner: true,
           isHost: true,
           role: 'admin',
           permissions: { canEditMap: true, canManageRoles: true, canMuteOthers: true, canKick: true },
@@ -89,7 +84,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
     const stored = useGameStore.getState().remotePlayers[ATTACKER_ID]
     expect(stored).toMatchObject({
       id: ATTACKER_ID,
-      isOwner: false,
       isHost: false,
       role: 'member',
     })
@@ -102,7 +96,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
     expect(broadcast.mock.calls[0][1]).toBe(ATTACKER_ID)
     expect(relayed.payload.player).toMatchObject({
       id: ATTACKER_ID,
-      isOwner: false,
       isHost: false,
       role: 'member',
     })
@@ -119,7 +112,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
         [ATTACKER_ID]: makePlayer({
           id: ATTACKER_ID,
           gameId: 'game-attacker',
-          isOwner: false,
           isHost: false,
           role: 'member',
           identityKey: 'real-attacker-key',
@@ -137,7 +129,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
         player: {
           id: HOST_ID,
           gameId: 'game-host',
-          isOwner: true,
           isHost: true,
           role: 'admin',
           permissions: { canEditMap: true, canManageRoles: true },
@@ -155,7 +146,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
     expect(useGameStore.getState().remotePlayers[ATTACKER_ID]).toMatchObject({
       id: ATTACKER_ID,
       gameId: 'game-attacker',
-      isOwner: false,
       isHost: false,
       role: 'member',
       identityKey: 'real-attacker-key',
@@ -168,7 +158,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
     expect(relayed.payload.player).toMatchObject({
       id: ATTACKER_ID,
       gameId: 'game-attacker',
-      isOwner: false,
       isHost: false,
       role: 'member',
       identityKey: 'real-attacker-key',
@@ -180,7 +169,7 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
     expect(relayed.payload.player.minCompatibleVersion).toBeUndefined()
   })
 
-  it('does not accept role, permissions, isOwner or host eviction from a host-relayed PLAYER_JOIN', () => {
+  it('does not accept role changes, permissions or host eviction from a host-relayed PLAYER_JOIN', () => {
     useGameStore.setState({
       remotePlayers: {
         [HOST_ID]: makePlayer({
@@ -188,7 +177,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
           gameId: 'game-host',
           name: 'RealHost',
           isHost: true,
-          isOwner: true,
           role: 'host',
         }),
       },
@@ -202,7 +190,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
         player: makePlayer({
           id: ATTACKER_ID,
           gameId: 'game-host',
-          isOwner: true,
           isHost: true,
           role: 'admin',
           permissions: { canEditMap: true, canManageRoles: true, canMuteOthers: true, canKick: true },
@@ -216,7 +203,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
 
     expect(useGameStore.getState().remotePlayers[HOST_ID]).toMatchObject({
       id: HOST_ID,
-      isOwner: true,
       isHost: true,
     })
     expect(useGameStore.getState().remotePlayers[ATTACKER_ID]).toBeUndefined()
@@ -227,7 +213,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
         player: makePlayer({
           id: ATTACKER_ID,
           gameId: 'game-attacker',
-          isOwner: true,
           isHost: true,
           role: 'admin',
           permissions: { canEditMap: true, canManageRoles: true },
@@ -242,7 +227,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
     const storedAttacker = useGameStore.getState().remotePlayers[ATTACKER_ID]
     expect(storedAttacker).toMatchObject({
       id: ATTACKER_ID,
-      isOwner: false,
       isHost: false,
       role: 'member',
       isMutedByAdmin: true,
@@ -272,7 +256,7 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
     expect(useGameStore.getState().remotePlayers[ATTACKER_ID].isMutedByAdmin).toBe(true)
   })
 
-  it('does not accept role, permissions or isOwner from a host-relayed PLAYER_UPDATE (existing or new)', () => {
+  it('does not accept role changes or permissions from a host-relayed PLAYER_UPDATE (existing or new)', () => {
     useGameStore.setState({
       remotePlayers: {
         [HOST_ID]: makePlayer({
@@ -280,14 +264,12 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
           gameId: 'game-host',
           name: 'RealHost',
           isHost: true,
-          isOwner: false,
           role: 'host',
         }),
         [ATTACKER_ID]: makePlayer({
           id: ATTACKER_ID,
           gameId: 'game-attacker',
           isHost: false,
-          isOwner: false,
           role: 'member',
           isMuted: true,
           isMutedByAdmin: true,
@@ -304,7 +286,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
           player: {
             id: HOST_ID,
             gameId: 'game-host',
-            isOwner: true,
             isHost: true,
             role: 'admin',
             permissions: { canEditMap: true, canManageRoles: true },
@@ -325,7 +306,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
     expect(useGameStore.getState().remotePlayers[ATTACKER_ID]).toMatchObject({
       id: ATTACKER_ID,
       gameId: 'game-attacker',
-      isOwner: false,
       isHost: false,
       role: 'member',
       isMuted: true,
@@ -346,7 +326,6 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
             gameId: 'game-host',
             name: 'UnknownSpoofer',
             appVersion: CURRENT_LIRA_VERSION,
-            isOwner: true,
             isHost: true,
             role: 'admin',
             permissions: { canManageRoles: true },
@@ -365,13 +344,11 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
 
     expect(useGameStore.getState().remotePlayers[HOST_ID]).toMatchObject({
       name: 'RealHost',
-      isOwner: false,
       isHost: true,
       role: 'host',
     })
     expect(useGameStore.getState().remotePlayers[unknownPeerId]).toMatchObject({
       id: unknownPeerId,
-      isOwner: false,
       isHost: false,
       role: 'member',
       isMutedByAdmin: true,
@@ -379,21 +356,18 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
     expect(useGameStore.getState().remotePlayers[unknownPeerId].permissions).toBeUndefined()
   })
 
-  it('derives isOwner solely from isVerifiedRoomOwner even on host PLAYER_JOIN/PLAYER_UPDATE', () => {
+  it('accepts an older host roster and derives the role from the host connection', () => {
     processNetworkMessage(
       {
         type: 'PLAYER_JOIN',
         senderId: HOST_ID,
         timestamp: Date.now(),
         payload: {
-          player: makePlayer({
-            id: HOST_ID,
-            gameId: 'game-successor-host',
-            name: 'SuccessorHost',
+          player: {
+            ...makePlayer({ id: HOST_ID, gameId: 'game-successor-host', name: 'SuccessorHost', isHost: false }),
             isOwner: true,
-            isHost: true,
             role: 'owner',
-          }),
+          },
         },
       },
       HOST_ID,
@@ -401,18 +375,14 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
       broadcast,
       removePeer,
       checkEligibility,
-      CLIENT_ID,
-      undefined,
-      undefined,
-      undefined,
-      (id) => id !== HOST_ID
+      CLIENT_ID
     )
     expect(useGameStore.getState().remotePlayers[HOST_ID]).toMatchObject({
       id: HOST_ID,
-      isOwner: false,
       isHost: true,
       role: 'host',
     })
+    expect(useGameStore.getState().remotePlayers[HOST_ID]).not.toHaveProperty('isOwner')
 
     processNetworkMessage(
       {
@@ -432,16 +402,12 @@ describe('PLAYER_JOIN and PLAYER_UPDATE authority isolation (issue #285)', () =>
       broadcast,
       removePeer,
       checkEligibility,
-      CLIENT_ID,
-      undefined,
-      undefined,
-      undefined,
-      () => false
+      CLIENT_ID
     )
     expect(useGameStore.getState().remotePlayers[HOST_ID]).toMatchObject({
-      isOwner: false,
       isHost: true,
       role: 'host',
     })
+    expect(useGameStore.getState().remotePlayers[HOST_ID]).not.toHaveProperty('isOwner')
   })
 })

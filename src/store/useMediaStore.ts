@@ -1,7 +1,8 @@
+import { z } from 'zod'
 import { createStoredState } from './persistedState'
 import { audioSettingsSchema } from '../validation/schemas'
 import { create } from 'zustand'
-import { DEFAULT_AUDIO_PROCESSOR_MODE, SensitivityMode, AudioProcessorMode, SoundTheme, NoiseEngineStatus, normalizeAudioProcessorMode } from '../types/audio'
+import { SensitivityMode, SoundTheme, NoiseEngineStatus } from '../types/audio'
 import { useGameStore } from './useGameStore'
 import { diagLog, shortId, summarizeStream } from '../utils/diagnosticLogger'
 import { registerReportContext } from '../utils/reportContext'
@@ -19,7 +20,6 @@ export interface MicCalibration {
   noiseFloorDb: number
   peakRmsDb: number
   snrDb: number
-  recommendedMode: AudioProcessorMode
   recommendedSensitivity: number
   calibratedAt: number
 }
@@ -68,8 +68,6 @@ interface MediaStore {
   manualSensitivityThreshold: number
   echoCancellation: boolean
   autoGainControl: boolean
-  audioProcessorMode: AudioProcessorMode
-  hasUserChosenProcessorMode: boolean
   screenShareAudioVolume: number
   duckingEnabled: boolean
   screenShareIsolateCallAudio: boolean
@@ -94,7 +92,6 @@ interface MediaStore {
   setManualSensitivityThreshold: (val: number) => void
   setEchoCancellation: (enabled: boolean) => void
   setAutoGainControl: (enabled: boolean) => void
-  setAudioProcessorMode: (mode: AudioProcessorMode) => void
   setScreenShareAudioVolume: (vol: number) => void
   setDuckingEnabled: (enabled: boolean) => void
   setScreenShareIsolateCallAudio: (enabled: boolean) => void
@@ -111,17 +108,11 @@ interface MediaStore {
   setHardwareAccelerationEnabled: (enabled: boolean) => void
   toggleHardwareAcceleration: () => void
 
-  rnnoiseStatus: 'idle' | 'loading' | 'ready' | 'fallback' | 'error'
+  rnnoiseStatus: NoiseEngineStatus
   rnnoiseError: string | null
-  setRnnoiseStatus: (status: 'idle' | 'loading' | 'ready' | 'fallback' | 'error', error?: string | null) => void
+  setRnnoiseStatus: (status: NoiseEngineStatus, error?: string | null) => void
   rnnoiseStage: string
   setRnnoiseStage: (stage: string) => void
-  rnnoiseRustStatus: NoiseEngineStatus
-  rnnoiseRustError: string | null
-  rnnoiseRustStage: string
-  setRnnoiseRustStatus: (status: NoiseEngineStatus, error?: string | null) => void
-  setRnnoiseRustStage: (stage: string) => void
-
   micCalibrations: Record<string, MicCalibration>
   isCalibrating: boolean
   setMicCalibration: (deviceId: string, cal: MicCalibration) => void
@@ -215,10 +206,6 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
   manualSensitivityThreshold: saved.manualSensitivityThreshold !== undefined ? saved.manualSensitivityThreshold : 20,
   echoCancellation: saved.echoCancellation !== undefined ? saved.echoCancellation : true,
   autoGainControl: saved.autoGainControl !== undefined ? saved.autoGainControl : true,
-  audioProcessorMode: saved.hasUserChosenProcessorMode === true
-    ? normalizeAudioProcessorMode(saved.audioProcessorMode)
-    : DEFAULT_AUDIO_PROCESSOR_MODE,
-  hasUserChosenProcessorMode: saved.hasUserChosenProcessorMode === true,
   screenShareAudioVolume: saved.screenShareAudioVolume !== undefined ? saved.screenShareAudioVolume : 100,
   duckingEnabled: saved.duckingEnabled !== undefined ? saved.duckingEnabled : true,
   screenShareIsolateCallAudio: saved.screenShareIsolateCallAudio !== undefined ? saved.screenShareIsolateCallAudio : true,
@@ -244,10 +231,9 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
       : getHwCodecEnabled(),
 
   micCalibrations: Object.fromEntries(Object.entries(saved.micCalibrations || {}).map(([id, value]) => {
-    const calibration = value as MicCalibration
+    const { recommendedMode: _legacyMode, ...calibration } = value as MicCalibration & { recommendedMode?: unknown }
     return [id, {
       ...calibration,
-      recommendedMode: normalizeAudioProcessorMode(calibration.recommendedMode),
       ...(Number.isFinite(calibration.noiseFloorDb)
         ? { recommendedSensitivity: calculateRecommendedSensitivityFromDb(calibration.noiseFloorDb) }
         : {}),
@@ -267,19 +253,6 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
     if (get().rnnoiseStage === rnnoiseStage) return
     set({ rnnoiseStage })
   },
-  rnnoiseRustStatus: 'idle',
-  rnnoiseRustError: null,
-  setRnnoiseRustStatus: (rnnoiseRustStatus, rnnoiseRustError = null) => {
-    const prev = get()
-    if (prev.rnnoiseRustStatus === rnnoiseRustStatus && prev.rnnoiseRustError === rnnoiseRustError) return
-    set({ rnnoiseRustStatus, rnnoiseRustError })
-  },
-  rnnoiseRustStage: '',
-  setRnnoiseRustStage: (rnnoiseRustStage) => {
-    if (get().rnnoiseRustStage === rnnoiseRustStage) return
-    set({ rnnoiseRustStage })
-  },
-
   setSelectedAudioInput: (selectedAudioInput) => {
     saveAudioSettings({ selectedAudioInput })
     set({ selectedAudioInput })
@@ -322,13 +295,6 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
   setAutoGainControl: (autoGainControl) => {
     saveAudioSettings({ autoGainControl })
     set({ autoGainControl })
-  },
-  setAudioProcessorMode: (audioProcessorMode) => {
-    saveAudioSettings({
-      audioProcessorMode,
-      hasUserChosenProcessorMode: true,
-    })
-    set({ audioProcessorMode, hasUserChosenProcessorMode: true })
   },
   setScreenShareAudioVolume: (screenShareAudioVolume) => {
     const clamped = Math.max(0, Math.min(200, Math.round(screenShareAudioVolume)))
@@ -796,11 +762,9 @@ registerReportContext('media', () => {
     cameraOff: state.isCameraOff,
     screenSharing: state.isScreenSharing,
     deafened: state.isDeafened,
-    processor: state.audioProcessorMode,
-    processorMode: state.audioProcessorMode,
-    userChosenMode: state.hasUserChosenProcessorMode,
+    processor: 'rnnoise',
+    processorMode: 'rnnoise',
     rnnoise: { status: state.rnnoiseStatus, stage: state.rnnoiseStage, error: state.rnnoiseError },
-    rnnoiseRust: { status: state.rnnoiseRustStatus, stage: state.rnnoiseRustStage, error: state.rnnoiseRustError },
     noiseSuppression: state.isNoiseSuppressionEnabled,
     sensitivityMode: state.sensitivityMode,
     threshold: state.manualSensitivityThreshold,
@@ -826,7 +790,6 @@ registerReportContext('media', () => {
 })
 
 const TRACKED_MEDIA_SETTINGS = [
-  'audioProcessorMode',
   'isNoiseSuppressionEnabled',
   'echoCancellation',
   'autoGainControl',
@@ -863,3 +826,124 @@ setSoundEffectsOptionsProvider(() => {
     soundTheme: s.soundTheme,
   }
 })
+
+const ACCOUNT_AUDIO_KEYS = [
+  'isNoiseSuppressionEnabled',
+  'inputVolume',
+  'outputVolume',
+  'sensitivityMode',
+  'manualSensitivityThreshold',
+  'echoCancellation',
+  'autoGainControl',
+  'screenShareAudioVolume',
+  'duckingEnabled',
+  'screenShareIsolateCallAudio',
+  'screenShareAudioMode',
+  'screenShareOptimizationMode',
+  'screenShareResolution',
+  'screenShareFps',
+  'removeCaptureBorder',
+  'soundEffectsEnabled',
+  'soundEffectsVolume',
+  'soundTheme',
+  'isHardwareAccelerationEnabled',
+] as const
+
+type AccountAudioKey = (typeof ACCOUNT_AUDIO_KEYS)[number]
+
+const accountAudioSettingsSchema = z.object({
+  isNoiseSuppressionEnabled: z.boolean().optional(),
+  inputVolume: z.number().finite().min(0).max(200).optional(),
+  outputVolume: z.number().finite().min(0).max(200).optional(),
+  sensitivityMode: z.enum(['auto', 'manual']).optional(),
+  manualSensitivityThreshold: z.number().finite().min(0).max(100).optional(),
+  echoCancellation: z.boolean().optional(),
+  autoGainControl: z.boolean().optional(),
+  screenShareAudioVolume: z.number().finite().min(0).max(200).optional(),
+  duckingEnabled: z.boolean().optional(),
+  screenShareIsolateCallAudio: z.boolean().optional(),
+  screenShareAudioMode: z.enum(['app_only', 'app_and_mic']).optional(),
+  screenShareOptimizationMode: z.enum(['quality', 'smoothness']).optional(),
+  screenShareResolution: z.enum(['auto', '480p', '720p', '1080p']).optional(),
+  screenShareFps: z.union([z.literal('auto'), z.literal(30), z.literal(60)]).optional(),
+  removeCaptureBorder: z.boolean().optional(),
+  soundEffectsEnabled: z.boolean().optional(),
+  soundEffectsVolume: z.number().finite().min(0).max(100).optional(),
+  soundTheme: z.enum(['auto', 'default', 'halloween', 'christmas']).optional(),
+  isHardwareAccelerationEnabled: z.boolean().optional(),
+})
+
+export type AccountAudioSettings = z.infer<typeof accountAudioSettingsSchema>
+
+export function readAccountAudioSettings(): AccountAudioSettings {
+  const merged = { ...audioPreferences.getState(), ...pendingPersist }
+  const result: Record<string, unknown> = {}
+  for (const key of ACCOUNT_AUDIO_KEYS) {
+    if (merged[key] !== undefined) result[key] = merged[key]
+  }
+  const parsed = accountAudioSettingsSchema.safeParse(result)
+  return parsed.success ? parsed.data : {}
+}
+
+export function restoreAccountAudioSettings(value: unknown): void {
+  const restored = accountAudioSettingsSchema.parse(value ?? {})
+  if (persistTimer) {
+    clearTimeout(persistTimer)
+    persistTimer = null
+  }
+  const nextPending: Record<string, any> = {}
+  for (const [k, v] of Object.entries(pendingPersist)) {
+    if (!(ACCOUNT_AUDIO_KEYS as readonly string[]).includes(k)) nextPending[k] = v
+  }
+  pendingPersist = nextPending
+
+  const currentPersisted = audioPreferences.getState()
+  const nextPersisted: Record<string, any> = {}
+  for (const [k, v] of Object.entries(currentPersisted)) {
+    if (!(ACCOUNT_AUDIO_KEYS as readonly string[]).includes(k)) nextPersisted[k] = v
+  }
+  for (const key of ACCOUNT_AUDIO_KEYS) {
+    if (restored[key] !== undefined) nextPersisted[key] = restored[key]
+  }
+  audioPreferences.setState(nextPersisted, true)
+
+  const hwEnabled = restored.isHardwareAccelerationEnabled !== undefined
+    ? restored.isHardwareAccelerationEnabled
+    : getHwCodecEnabled()
+  if (restored.isHardwareAccelerationEnabled !== undefined) {
+    try { setHwCodecEnabled(hwEnabled) } catch {}
+  }
+
+  useMediaStore.setState({
+    isNoiseSuppressionEnabled: restored.isNoiseSuppressionEnabled ?? true,
+    inputVolume: restored.inputVolume ?? 100,
+    outputVolume: restored.outputVolume ?? 100,
+    sensitivityMode: restored.sensitivityMode ?? 'auto',
+    manualSensitivityThreshold: restored.manualSensitivityThreshold ?? 20,
+    echoCancellation: restored.echoCancellation ?? true,
+    autoGainControl: restored.autoGainControl ?? true,
+    screenShareAudioVolume: restored.screenShareAudioVolume ?? 100,
+    duckingEnabled: restored.duckingEnabled ?? true,
+    screenShareIsolateCallAudio: restored.screenShareIsolateCallAudio ?? true,
+    screenShareAudioMode: restored.screenShareAudioMode === 'app_and_mic' ? 'app_and_mic' : 'app_only',
+    screenShareOptimizationMode: restored.screenShareOptimizationMode === 'smoothness' ? 'smoothness' : 'quality',
+    screenShareResolution: restored.screenShareResolution ?? 'auto',
+    screenShareFps: restored.screenShareFps ?? 'auto',
+    removeCaptureBorder: restored.removeCaptureBorder ?? true,
+    soundEffectsEnabled: restored.soundEffectsEnabled ?? true,
+    soundEffectsVolume: restored.soundEffectsVolume ?? 80,
+    soundTheme: restored.soundTheme ?? 'auto',
+    isHardwareAccelerationEnabled: hwEnabled,
+  })
+}
+
+export function subscribeAccountAudioSettings(onChange: () => void): () => void {
+  return useMediaStore.subscribe((state, previous) => {
+    for (const key of ACCOUNT_AUDIO_KEYS) {
+      if (state[key as AccountAudioKey] !== previous[key as AccountAudioKey]) {
+        onChange()
+        return
+      }
+    }
+  })
+}

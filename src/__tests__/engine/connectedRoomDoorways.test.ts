@@ -20,7 +20,7 @@ function context() {
   return { save() {}, restore() {}, fillRect: vi.fn(), strokeRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}, fill() {}, arc() {}, createLinearGradient: () => ({ addColorStop() {} }) } as unknown as CanvasRenderingContext2D
 }
 beforeEach(() => {
-  useGameStore.setState({ localPlayer: { ...originalGame.localPlayer, id: 'me', name: 'Me', currentZoneId: null, role: 'member', isOwner: false, isHost: false } })
+  useGameStore.setState({ localPlayer: { ...originalGame.localPlayer, id: 'me', name: 'Me', currentZoneId: null, role: 'member', isHost: false } })
 })
 afterEach(() => { vi.restoreAllMocks(); useGameStore.setState(originalGame); useMapStore.setState(originalMap) })
 

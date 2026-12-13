@@ -243,3 +243,19 @@ it('retains hidden pixels through drawing, erasing and undo in a reduced canvas'
   expect(raster().slice(4, 8)).toEqual(new Uint8ClampedArray([99, 102, 241, 255]))
   expect(raster().slice(-4)).toEqual(data.slice(-4))
 })
+
+it('loads a source image at 1:1 native pixels without stretching when canvas dimensions differ', async () => {
+  const drawSpy = vi.spyOn(canvas.getContext('2d'), 'drawImage')
+  const srcData = new Uint8ClampedArray(3 * 4 * 4)
+  srcData.set([12, 34, 56, 255], 0)
+  encoded.set('tall-sprite', { width: 3, height: 4, data: srcData })
+  props = { ...props, width: 8, height: 6, source: 'tall-sprite', preservedRaster: undefined }
+  render(); await Promise.resolve(); render()
+  expect(drawSpy).toHaveBeenCalled()
+  // Never pass stretched (dw, dh) arguments to drawImage when loading a drawing layer.
+  for (const call of drawSpy.mock.calls) {
+    expect(call).toHaveLength(3)
+    expect(call[1]).toBe(0)
+    expect(call[2]).toBe(0)
+  }
+})

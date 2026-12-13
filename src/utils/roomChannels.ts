@@ -6,6 +6,7 @@ export const DIGIBOT_ID = 'digibot'
 export const DIGIBOT_CHANNEL_ID = 'bot-digibot'
 export const MAX_ROOM_CHANNELS = 30
 export const MAX_CHANNEL_NAME_LENGTH = 24
+export const ROOM_CHANNEL_HOST_REQUIRED = 'Só o anfitrião pode criar ou alterar canais.'
 const MAX_CHANNEL_DESCRIPTION_LENGTH = 120
 const CHANNEL_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/
 const BOT_ID_PATTERN = /^[a-z0-9-]{1,32}$/
@@ -141,7 +142,7 @@ export function getChannelMenu(
     })
   }
   if (!ctx.canManage) {
-    return { items, note: 'Só o dono do espaço cria ou altera canais.' }
+    return { items, note: ROOM_CHANNEL_HOST_REQUIRED }
   }
   if (channel && canRenameChannel(channel)) items.push({ action: 'rename', label: 'Renomear canal' })
   if (channel && canDeleteChannel(channel)) items.push({ action: 'delete', label: 'Excluir canal', tone: 'danger' })

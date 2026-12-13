@@ -29,7 +29,6 @@ export interface ProfileModalTarget {
   friendKey?: string
   friendSince?: number
   spotifyActivity?: Player['spotifyActivity']
-  isOwner?: boolean
   isHost?: boolean
   role?: Player['role']
 }
@@ -117,7 +116,6 @@ export type ProfileSourcePlayer = Pick<
   | 'statusEmoji'
   | 'currentZoneId'
   | 'spotifyActivity'
-  | 'isOwner'
   | 'isHost'
   | 'role'
 >
@@ -137,7 +135,6 @@ export function buildProfileTargetFromPlayer(player: ProfileSourcePlayer, isLoca
     currentZoneId: player.currentZoneId,
     isOnline: true,
     spotifyActivity: player.spotifyActivity,
-    isOwner: player.isOwner,
     isHost: player.isHost,
     role: player.role,
   }

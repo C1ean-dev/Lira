@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { MediaCallHandler } from '../../p2p/mediaCalls'
+import { appTrail } from '../../utils/breadcrumbs'
 import { useMediaStore } from '../../store/useMediaStore'
 import { diagStats, flushDiagLogs, __resetDiagForTests } from '../../utils/diagnosticLogger'
 
@@ -36,6 +37,20 @@ describe('logSenderSnapshot', () => {
     await tick()
     await tick()
     expect(diagStats().buffered).toBe(2)
+  })
+
+  it('logs the remote FEC preference for the outbound audio codec', async () => {
+    const pc = { ...fakePc(), getStats: async () => new Map<string, object>([
+      ['out', { type: 'outbound-rtp', kind: 'audio', codecId: 'encode' }],
+      ['in', { type: 'inbound-rtp', kind: 'audio', codecId: 'decode' }],
+      ['encode', { type: 'codec', mimeType: 'audio/opus', sdpFmtpLine: 'minptime=10;useinbandfec=0' }],
+      ['decode', { type: 'codec', mimeType: 'audio/opus', sdpFmtpLine: 'minptime=10;useinbandfec=1' }],
+    ]) }
+    MediaCallHandler.logSenderSnapshot(new Map<string, any>([['peer-1', { peerConnection: pc }]]), 'outgoing-connected')
+    await tick()
+    expect(appTrail.stats()['p2p/sender-stats']?.data).toMatchObject({ outbound: { audio: {
+      codec: 'audio/opus', remoteOpusFecAdvertised: false,
+    } } })
   })
 
   it('skips calls without a usable PeerConnection', async () => {

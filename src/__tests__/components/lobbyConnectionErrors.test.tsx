@@ -9,6 +9,7 @@ import { encodeAllInvite, encodeLanInvite } from '../../p2p/directInvite'
 import { FriendsPresenceService } from '../../services/friendsPresenceService'
 import { lanProof } from '../p2p/lanFixture'
 import { FriendsTab } from '../../components/lobby/FriendsTab'
+import { PublicRoomsService } from '../../services/publicRoomsService'
 
 const captured = vi.hoisted(() => ({ props: {} as any, state: [] as unknown[] }))
 vi.mock('react', async importOriginal => {
@@ -56,11 +57,58 @@ describe('joining a space from the lobby', () => {
     expect(onJoined).not.toHaveBeenCalled()
   })
 
-  it('requires an authenticated Hub entry or an invitation for a bare code', async () => {
-    renderToStaticMarkup(<LobbyModal onJoined={vi.fn()} onOpenAvatarCustomizer={() => {}} />)
-    await captured.props.handleJoinByCode('ROOM')
-    expect(PeerManager.getInstance().joinRoom).not.toHaveBeenCalled()
-    expect(captured.state).toContain('Cole um convite do anfitrião ou entre por uma sala autenticada no Hub.')
+  it('waits for the signed Hub announcement and explains when the room is gone', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.spyOn(PublicRoomsService, 'getInstance').mockReturnValue(
+        { refresh: vi.fn(), getRooms: () => [] } as any)
+      renderToStaticMarkup(<LobbyModal onJoined={vi.fn()} onOpenAvatarCustomizer={() => {}} />)
+      const joining = captured.props.handleJoinByCode('ROOM')
+      await vi.advanceTimersByTimeAsync(12500)
+      await joining
+      expect(PeerManager.getInstance().joinRoom).not.toHaveBeenCalled()
+      expect(captured.state).toContain(
+        'Não encontramos esta sala pública no Hub. Ela pode ter fechado ou ficado privada; peça um novo link ou convite ao anfitrião.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('joins by bare code once the signed announcement reaches the Hub list', async () => {
+    vi.useFakeTimers()
+    try {
+      const room = { code: 'ROOM', hostId: 'lira-ROOM-host', hostKeyFp: 'a'.repeat(64) }
+      let calls = 0
+      vi.spyOn(PublicRoomsService, 'getInstance').mockReturnValue(
+        { refresh: vi.fn(), getRooms: () => (++calls > 2 ? [room] : []) } as any)
+      const join = vi.spyOn(PeerManager.getInstance(), 'joinRoom').mockResolvedValue(undefined as any)
+      const onJoined = vi.fn()
+      renderToStaticMarkup(<LobbyModal onJoined={onJoined} onOpenAvatarCustomizer={() => {}} />)
+      const joining = captured.props.handleJoinByCode('ROOM')
+      await vi.advanceTimersByTimeAsync(2000)
+      await joining
+      expect(join).toHaveBeenCalledWith('ROOM', expect.any(Object), 0, undefined, false, room.hostKeyFp, room.hostId)
+      expect(onJoined).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('resolves a short public-room link before joining', async () => {
+    const room = { code: 'ROOM-42', hostId: 'lira-ROOM-42-host', hostKeyFp: 'b'.repeat(64) }
+    vi.spyOn(PublicRoomsService, 'getInstance').mockReturnValue(
+      { refresh: vi.fn(), getRooms: () => [room] } as any)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 'ROOM-42' }), { status: 200 })))
+    const join = vi.spyOn(PeerManager.getInstance(), 'joinRoom').mockResolvedValue(undefined as any)
+    const onJoined = vi.fn()
+    try {
+      renderToStaticMarkup(<LobbyModal onJoined={onJoined} onOpenAvatarCustomizer={() => {}} />)
+      await captured.props.handleJoinByCode('https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO')
+      expect(join).toHaveBeenCalledWith('ROOM-42', expect.any(Object), 0, undefined, false, room.hostKeyFp, room.hostId)
+      expect(onJoined).toHaveBeenCalledOnce()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('uses the authenticated invitation from a friend for a private room outside the Hub', async () => {

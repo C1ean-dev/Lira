@@ -2,36 +2,30 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Mic, RotateCw, Check, Volume2 } from 'lucide-react'
 import { useMediaStore } from '../../store/useMediaStore'
 import { MediaManager } from '../../media/MediaManager'
-import { DEFAULT_AUDIO_PROCESSOR_MODE, AudioProcessorMode, SensitivityMode } from '../../types/audio'
+import { SensitivityMode } from '../../types/audio'
 import { AudioSamplePlayer } from './AudioSamplePlayer'
-import { MultiEngineAudioPlayer } from './MultiEngineAudioPlayer'
-import { ProcessedSampleInfo } from '../../media/MicCalibrator'
 import { MIN_RECOMMENDED_MANUAL_PERCENT } from '../../media/autoGate'
-import { resolveNoiseProcessorPreference, noiseSuppressionDisplay } from '../../media/noiseSuppressionStatus'
+import { noiseSuppressionDisplay } from '../../media/noiseSuppressionStatus'
 import { Switch } from '../ui/Switch'
 
 export const AdvancedAudioTab: React.FC = () => {
   const echoCancellation = useMediaStore((s) => s.echoCancellation)
   const autoGainControl = useMediaStore((s) => s.autoGainControl)
   const isNoiseSuppressionEnabled = useMediaStore((s) => s.isNoiseSuppressionEnabled)
-  const processingMode = useMediaStore(resolveNoiseProcessorPreference)
   const selectedAudioInput = useMediaStore((s) => s.selectedAudioInput)
   const micCalibrations = useMediaStore((s) => s.micCalibrations)
   const isCalibrating = useMediaStore((s) => s.isCalibrating)
-  const hasUserChosenProcessorMode = useMediaStore((s) => s.hasUserChosenProcessorMode)
   const manualSensitivityThreshold = useMediaStore((s) => s.manualSensitivityThreshold)
   const sensitivityMode = useMediaStore((s) => s.sensitivityMode)
   const setEchoCancellation = useMediaStore((s) => s.setEchoCancellation)
   const setAutoGainControl = useMediaStore((s) => s.setAutoGainControl)
   const toggleNoiseSuppression = useMediaStore((s) => s.toggleNoiseSuppression)
-  const setAudioProcessorMode = useMediaStore((s) => s.setAudioProcessorMode)
   const setManualSensitivityThreshold = useMediaStore((s) => s.setManualSensitivityThreshold)
   const setIsCalibrating = useMediaStore((s) => s.setIsCalibrating)
   const clearMicCalibration = useMediaStore((s) => s.clearMicCalibration)
   const rnnoiseStatus = useMediaStore((s) => s.rnnoiseStatus)
-  const rnnoiseRustStatus = useMediaStore((s) => s.rnnoiseRustStatus)
-  const rnnoiseRustError = useMediaStore((s) => s.rnnoiseRustError)
   const rnnoiseError = useMediaStore((s) => s.rnnoiseError)
+  const noiseDisplay = noiseSuppressionDisplay(isNoiseSuppressionEnabled, rnnoiseStatus)
 
   const INITIAL_LIVE_BARS = 64
   const [calProgress, setCalProgress] = useState(0)
@@ -48,17 +42,12 @@ export const AdvancedAudioTab: React.FC = () => {
   const [lastCalibration, setLastCalibration] = useState<{
     noiseFloorDb: number
     snrDb: number
-    recommendedMode: AudioProcessorMode
     recommendedSensitivity: number
     gateMode: SensitivityMode
     rawAudioUrl?: string
     processedAudioUrl?: string
     rawWaveform?: number[]
     processedWaveform?: number[]
-    processedSamples?: {
-      rnnoise: ProcessedSampleInfo
-      'rnnoise-rust': ProcessedSampleInfo
-    }
   } | null>(null)
   const lastTickRef = useRef(0)
   const revokeCalibrationUrls = (cal: typeof lastCalibration) => {
@@ -69,10 +58,6 @@ export const AdvancedAudioTab: React.FC = () => {
     if (cal.processedAudioUrl) {
       try { URL.revokeObjectURL(cal.processedAudioUrl) } catch {}
     }
-    if (cal.processedSamples) {
-      try { URL.revokeObjectURL(cal.processedSamples.rnnoise.audioUrl) } catch {}
-      try { URL.revokeObjectURL(cal.processedSamples['rnnoise-rust'].audioUrl) } catch {}
-    }
   }
 
   useEffect(() => {
@@ -82,10 +67,6 @@ export const AdvancedAudioTab: React.FC = () => {
   }, [lastCalibration])
 
   const currentCalibration = micCalibrations[selectedAudioInput] || null
-  const recommendedMode = lastCalibration?.recommendedMode
-    ?? currentCalibration?.recommendedMode
-    ?? DEFAULT_AUDIO_PROCESSOR_MODE
-
   const handleCalibrate = async () => {
     revokeCalibrationUrls(lastCalibration)
 
@@ -138,14 +119,12 @@ export const AdvancedAudioTab: React.FC = () => {
       setLastCalibration({
         noiseFloorDb: result.noiseFloorDb,
         snrDb: result.snrDb,
-        recommendedMode: result.recommendedMode,
         recommendedSensitivity: result.recommendedSensitivity,
         gateMode: result.gateMode,
         rawAudioUrl: result.rawAudioUrl,
         processedAudioUrl: result.processedAudioUrl,
         rawWaveform: result.rawWaveform,
         processedWaveform: result.processedWaveform,
-        processedSamples: result.processedSamples,
       })
       setCalProgress(1)
       setCalSecondsLeft(0)
@@ -160,14 +139,6 @@ export const AdvancedAudioTab: React.FC = () => {
     clearMicCalibration(selectedAudioInput)
     revokeCalibrationUrls(lastCalibration)
     setLastCalibration(null)
-  }
-
-  const engineLabel = hasUserChosenProcessorMode
-    ? 'Escolha manual'
-    : 'Padrão'
-
-  const engineModeLabel = (mode: AudioProcessorMode): string => {
-    return mode === 'rnnoise-rust' ? 'RNNoise Rust' : 'RNNoise C'
   }
 
   const SuggestedActionRow: React.FC<{
@@ -207,24 +178,10 @@ export const AdvancedAudioTab: React.FC = () => {
             <div className="text-xs font-semibold text-lira-ink">
               Análise de Microfone & Supressão
             </div>
-            <span
-              className={`ml-auto text-[9.5px] font-mono font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-[4px] border ${
-                hasUserChosenProcessorMode
-                  ? 'bg-lira-surface text-lira-ink border-lira-quiet'
-                  : currentCalibration
-                    ? 'bg-lira-online/15 text-lira-online border-lira-online/30'
-                    : 'bg-lira-panel text-lira-muted border-lira-quiet'
-              }`}
-              title="Origem do motor ativo"
-            >
-              {engineLabel}
-            </span>
           </div>
           <div className="text-[10px] text-lira-muted leading-snug">
             Deixe ~2 segundos em silêncio e fale uma frase normal (5 segundos).
-            Medimos o ruído da sala, sugerimos o melhor motor e gravamos uma
-            amostra para comparar os 2 motores. O RNNoise Rust é o padrão até você
-            escolher outro motor abaixo.
+            Meça o ruído da sala e compare a gravação original com o áudio filtrado pelo RNNoise C.
           </div>
 
           <div className="flex items-center gap-2">
@@ -371,22 +328,6 @@ export const AdvancedAudioTab: React.FC = () => {
                   </span>
                 </div>
 
-                <SuggestedActionRow
-                  label="Motor sugerido:"
-                  current={
-                    <span className="font-bold text-lira-accent">
-                      {engineModeLabel(recommendedMode)}
-                    </span>
-                  }
-                  active={processingMode === recommendedMode}
-                  onApply={async () => {
-                    if (processingMode === recommendedMode) return
-                    setAudioProcessorMode(recommendedMode)
-                    await MediaManager.getInstance().reprocessStream()
-                  }}
-                  applyLabel="Aplicar motor"
-                />
-
                 {isManualGate ? (
                   <SuggestedActionRow
                     label="Gate manual sugerido:"
@@ -426,41 +367,18 @@ export const AdvancedAudioTab: React.FC = () => {
                       waveform={lastCalibration.rawWaveform}
                     />
 
-                    {lastCalibration.processedSamples ? (
-                      <MultiEngineAudioPlayer
-                        recommendedMode={lastCalibration.recommendedMode}
-                        recommendedSensitivity={lastCalibration.recommendedSensitivity}
-                        gateMode={lastCalibration.gateMode}
-                        activeMode={processingMode}
-                        samples={lastCalibration.processedSamples}
-                        onApplyEngine={async (mode) => {
-                          setAudioProcessorMode(mode)
-                          await MediaManager.getInstance().reprocessStream()
-                        }}
-                      />
-                    ) : lastCalibration.processedAudioUrl ? (
+                    {lastCalibration.processedAudioUrl && (
                       <AudioSamplePlayer
-                        title="Como vai ficar com as alterações"
-                        subtitle={
-                          lastCalibration.gateMode === 'manual'
-                            ? `Processado com ${engineModeLabel(lastCalibration.recommendedMode)} + Gate Manual (${lastCalibration.recommendedSensitivity}%)`
-                            : `Processado com ${engineModeLabel(lastCalibration.recommendedMode)} + Gate Automático`
-                        }
-                        badge="Com Alterações"
+                        title="Amostra com supressão de ruído"
+                        subtitle={lastCalibration.gateMode === 'manual'
+                          ? 'RNNoise C e gate manual (' + lastCalibration.recommendedSensitivity + '%)'
+                          : 'RNNoise C e gate automático'}
+                        badge="Processado"
                         badgeVariant="processed"
                         audioUrl={lastCalibration.processedAudioUrl}
                         waveform={lastCalibration.processedWaveform}
-                        applyLabel={isManualGate ? 'Aplicar Tudo' : 'Aplicar Motor'}
-                        onApplySettings={async () => {
-                          setAudioProcessorMode(lastCalibration.recommendedMode)
-                          if (isManualGate) {
-                            setManualSensitivityThreshold(lastCalibration.recommendedSensitivity)
-                            MediaManager.getInstance().updateSensitivity('manual', lastCalibration.recommendedSensitivity)
-                          }
-                          await MediaManager.getInstance().reprocessStream()
-                        }}
                       />
-                    ) : null}
+                    )}
                   </div>
                 )}
               </div>
@@ -468,103 +386,23 @@ export const AdvancedAudioTab: React.FC = () => {
           })()}
         </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-xs font-semibold text-lira-ink">
-                <span>Motor de Supressão de Ruído</span>
-              </div>
-              <div className="text-[10px] text-lira-muted">
-                Escolha entre RNNoise C e RNNoise Rust
-              </div>
-              <div className="mt-1.5 space-y-1" role="status" aria-live="polite">
-                <span className="text-[10px] text-lira-ink">
-                  {!isNoiseSuppressionEnabled ? 'Supressão desativada'
-                    : noiseSuppressionDisplay(true, processingMode, rnnoiseStatus, rnnoiseRustStatus).notice
-                      || 'Rede neural ativa'}
-                </span>
-                {isNoiseSuppressionEnabled && noiseSuppressionDisplay(true, processingMode, rnnoiseStatus, rnnoiseRustStatus).canRetry && (
-                  <button type="button" onClick={() => MediaManager.getInstance().reprocessStream()}
-                    className="ml-2 text-[10px] text-lira-accent underline"
-                    title={`Reinicializa o motor ${processingMode === 'rnnoise-rust' ? 'RNNoise Rust' : 'RNNoise C'} sem sair da chamada`}>
-                    Tentar de novo
-                  </button>
-                )}
-                {(processingMode === 'rnnoise-rust' ? rnnoiseRustError : rnnoiseError) && (
-                  <div className="text-[9.5px] text-lira-error">Motivo: {processingMode === 'rnnoise-rust' ? rnnoiseRustError : rnnoiseError}</div>
-                )}
-              </div>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {(
-              [
-                {
-                  id: 'rnnoise',
-                  title: 'RNNoise C',
-                  desc: 'Motor de fallback em C (WASM)',
-                },
-                {
-                  id: 'rnnoise-rust',
-                  title: 'RNNoise Rust',
-                  desc: 'Motor neural padrão em Rust (WASM SIMD)',
-                },
-              ] as Array<{ id: AudioProcessorMode; title: string; desc: string }>
-            ).map((opt) => {
-              const selected = processingMode === opt.id
-              const isRecommended =
-                selected &&
-                currentCalibration?.recommendedMode === opt.id
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={async () => {
-                    if (processingMode === opt.id) return
-                    setAudioProcessorMode(opt.id)
-                    await MediaManager.getInstance().reprocessStream()
-                  }}
-                  className={`text-left p-2 rounded-[8px] border transition-colors ${
-                    selected
-                      ? isRecommended
-                        ? 'border-lira-online bg-lira-online/10'
-                        : 'border-lira-accent bg-lira-surface'
-                      : 'border-lira-quiet bg-lira-panel hover:border-lira-rule'
-                  }`}
-                >
-                  <div
-                    className={`text-[11px] font-bold flex items-center gap-1 ${
-                      isRecommended
-                        ? 'text-lira-online'
-                        : selected
-                          ? 'text-lira-accent'
-                          : 'text-lira-ink'
-                    }`}
-                  >
-                    {opt.title}
-                    {isRecommended && (
-                      <span
-                        className="text-[8px] font-bold uppercase tracking-wide px-1 py-0.5 rounded-[4px] bg-lira-online/20 text-lira-online"
-                        title="Recomendação da calibração"
-                      >
-                        Recomendado
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[9.5px] text-lira-muted mt-0.5 leading-tight">
-                    {opt.desc}
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
         <div className="flex items-center justify-between py-1 border-t border-dashed border-lira-rule/60 pt-3 mt-1">
           <div>
-            <div className="text-xs font-semibold text-lira-ink">Supressor de Ruído DSP</div>
-            <div className="text-[10px] text-lira-muted">
-              Filtra ventiladores, cliques de teclado e zumbidos elétricos
+            <div className="text-xs font-semibold text-lira-ink">Supressão de ruído (RNNoise C)</div>
+            <div className="text-[10px] text-lira-muted" role="status" aria-live="polite">
+              {noiseDisplay.notice ?? noiseDisplay.badge}
+              {noiseDisplay.canRetry && (
+                <button
+                  type="button"
+                  onClick={() => void MediaManager.getInstance().reprocessStream()}
+                  className="ml-2 text-lira-accent underline"
+                >
+                  Tentar novamente
+                </button>
+              )}
+              {noiseDisplay.canRetry && rnnoiseError && (
+                <div className="text-lira-error">{rnnoiseError}</div>
+              )}
             </div>
           </div>
           <Switch

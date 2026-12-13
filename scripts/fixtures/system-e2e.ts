@@ -9,11 +9,14 @@ import { useWhiteboardStore } from '../../src/store/useWhiteboardStore'
 import { useChatStore } from '../../src/store/useChatStore'
 import { parseNetworkMessage } from '../../src/validation/schemas'
 import { almAudioOutput, isAlmStream } from '../../src/media/almStreams'
+import { appTrail } from '../../src/utils/breadcrumbs'
 
 SHARED_RTC_CONFIG.iceServers = []
 useMediaStore.setState({ soundEffectsEnabled: false, soundEffectsVolume: 0 })
 const meters = new WeakMap<MediaStream, AnalyserNode>()
-const trackProcessor = Object.getOwnPropertyDescriptor(globalThis, 'MediaStreamTrackProcessor')
+// ALM playback is gated on VideoDecoder (supportsAlmPlayback), so removing it
+// is what forces the RTP path; MediaStreamTrackProcessor only gates encoding.
+const videoDecoder = Object.getOwnPropertyDescriptor(globalThis, 'VideoDecoder')
 let audioContext: AudioContext | undefined
 const received: unknown[] = [], observed = new WeakSet<object>()
 setInterval(() => {
@@ -43,7 +46,7 @@ Object.assign(window, { liraE2E: {
   snapshot() {
     const game = useGameStore.getState(), media = useMediaStore.getState()
     return {
-      roomId: game.roomId, connected: game.isConnected,
+      roomId: game.roomId, connected: game.isConnected, isHost: game.isHost, isOwner: game.isOwner,
       received, messages: useChatStore.getState().messages,
       connections: [...PeerManager.getInstance().connections].map(([id, connection]) => ({ id, open: connection.open, state: connection.dataChannel?.readyState, buffer: connection.dataChannel?.bufferedAmount, queued: connection.bufferSize })),
       local: game.localPlayer, peers: Object.values(game.remotePlayers),
@@ -53,7 +56,7 @@ Object.assign(window, { liraE2E: {
       media: {
         muted: media.isMuted, cameraOff: media.isCameraOff, sharing: media.isScreenSharing,
         deafened: media.isDeafened, noiseEnabled: media.isNoiseSuppressionEnabled,
-        noiseMode: media.audioProcessorMode, rnnoise: media.rnnoiseStatus, 'rnnoise-rust': media.rnnoiseRustStatus,
+        rnnoise: media.rnnoiseStatus,
       },
     }
   },
@@ -66,9 +69,9 @@ Object.assign(window, { liraE2E: {
     }))).flat()
   },
   useRtpOnly(enabled: boolean) {
-    if (enabled) Object.defineProperty(globalThis, 'MediaStreamTrackProcessor', { value: undefined, configurable: true })
-    else if (trackProcessor) Object.defineProperty(globalThis, 'MediaStreamTrackProcessor', trackProcessor)
-    else Reflect.deleteProperty(globalThis, 'MediaStreamTrackProcessor')
+    if (enabled) Object.defineProperty(globalThis, 'VideoDecoder', { value: undefined, configurable: true })
+    else if (videoDecoder) Object.defineProperty(globalThis, 'VideoDecoder', videoDecoder)
+    else Reflect.deleteProperty(globalThis, 'VideoDecoder')
   },
   simulateRtpDecoderFailure() {
     const call = [...PeerManager.getInstance().mediaCalls.values()][0]
@@ -106,6 +109,17 @@ Object.assign(window, { liraE2E: {
     return Promise.all(Array.from(document.querySelectorAll('audio'))
       .filter(element => element.srcObject instanceof MediaStream && element.srcObject.getAudioTracks().length)
       .map(async element => ({ muted: element.muted, paused: element.paused, rms: await rms(element.srcObject as MediaStream) })))
+  },
+  liveDiagnostics() {
+    const media = useMediaStore.getState()
+    return {
+      sharing: media.isScreenSharing,
+      screens: Object.values(media.peerScreenStreams).map(stream => ({
+        alm: isAlmStream(stream),
+        video: stream.getVideoTracks().map(track => ({ state: track.readyState, ...track.getSettings() })),
+      })),
+      events: appTrail.list().filter(event => event.cat === 'screenshare').slice(-18),
+    }
   },
   playback() {
     const media = useMediaStore.getState()

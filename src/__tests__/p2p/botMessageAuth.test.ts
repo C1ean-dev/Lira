@@ -54,7 +54,6 @@ describe('bot chat message validation & authorization', () => {
     useGameStore.setState({
       roomId: 'ROOM-1',
       isHost: true,
-      isOwner: true,
       localPlayer: { ...useGameStore.getState().localPlayer, id: HOST },
     })
 
@@ -83,7 +82,6 @@ describe('bot chat message validation & authorization', () => {
     useGameStore.setState({
       roomId: 'ROOM-1',
       isHost: false,
-      isOwner: false,
       connectionHostId: HOST,
       localPlayer: { ...useGameStore.getState().localPlayer, id: GUEST },
     })

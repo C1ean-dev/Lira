@@ -40,7 +40,6 @@ describe('Chat autocomplete (@ and /) and BotEmbedCard', () => {
   beforeEach(() => {
     useGameStore.setState({
       roomId: 'ROOM-BOT-UI',
-      isOwner: true,
       isHost: true,
       localPlayer: { ...useGameStore.getState().localPlayer, id: 'host-1', gameId: 'u-host', name: 'Ana' },
       remotePlayers: {

@@ -15,7 +15,7 @@ const room: PrivateZone = { id: 'room', name: 'Room', color: '#fff', x: 5, y: 5,
 const makeMap = (): MapData => ({ id: 'safe', name: 'Safe', width: 24, height: 24, tileSize: 32, spawnPoint: { x: 10, y: 10 }, floors: [], walls: [], zones: [], furniture: [] })
 
 beforeEach(() => {
-  useGameStore.setState({ localPlayer: { ...originalGame.localPlayer, id: 'me', name: 'Me', currentZoneId: null, role: 'member', isOwner: false } })
+  useGameStore.setState({ localPlayer: { ...originalGame.localPlayer, id: 'me', name: 'Me', currentZoneId: null, role: 'member' } })
   useCustomAssetsStore.setState({ customAssets: [block] })
 })
 afterEach(() => {

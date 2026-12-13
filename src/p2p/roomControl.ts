@@ -106,7 +106,6 @@ export interface VerifiedRoomControl {
   fingerprint: string
   requesterFingerprint?: (peerId: string) => string | undefined
   local?: boolean
-  roomOwner?: boolean
 }
 
 export type KnockRejectReason =

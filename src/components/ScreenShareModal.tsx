@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/Dial
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/Tabs'
 import { ScalarSlider } from './ui/Slider'
 import { Switch } from './ui/Switch'
+import { ConfirmModal } from './ConfirmModal'
 
 interface DesktopSource {
   id: string
@@ -40,6 +41,7 @@ export const ScreenShareModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [starting, setStarting] = useState(false)
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [audioCapabilityError, setAudioCapabilityError] = useState<string | null>(null)
+  const [confirmEndStream, setConfirmEndStream] = useState(false)
   const startingRef = useRef(false)
   const closedByUserRef = useRef(false)
 
@@ -338,6 +340,7 @@ export const ScreenShareModal: React.FC<Props> = ({ isOpen, onClose }) => {
   )
 
   return (
+    <>
     <Dialog open onOpenChange={(next) => { if (!next) handleClose() }}>
       <DialogContent
         hideCloseButton
@@ -669,10 +672,7 @@ export const ScreenShareModal: React.FC<Props> = ({ isOpen, onClose }) => {
               <button
                 type="button"
                 disabled={starting}
-                onClick={() => {
-                  MediaManager.getInstance().stopScreenShare()
-                  onClose()
-                }}
+                onClick={() => setConfirmEndStream(true)}
                 className="px-3.5 py-2 rounded-[8px] text-xs font-mono font-bold bg-lira-error/15 hover:bg-lira-error text-lira-error hover:text-lira-ground border border-lira-error/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
                 title="Parar de transmitir agora"
               >
@@ -701,5 +701,21 @@ export const ScreenShareModal: React.FC<Props> = ({ isOpen, onClose }) => {
         </div>
       </DialogContent>
     </Dialog>
+    <ConfirmModal
+      isOpen={confirmEndStream && isScreenSharing}
+      title="Encerrar a transmissão?"
+      message="A transmissão ao vivo termina para todos os espectadores. Para voltar, será preciso compartilhar a tela de novo."
+      confirmText="Encerrar agora"
+      cancelText="Cancelar"
+      variant="danger"
+      icon="alert"
+      onCancel={() => setConfirmEndStream(false)}
+      onConfirm={() => {
+        setConfirmEndStream(false)
+        MediaManager.getInstance().stopScreenShare()
+        onClose()
+      }}
+    />
+    </>
   )
 }

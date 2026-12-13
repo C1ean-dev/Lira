@@ -1,7 +1,6 @@
 import { RNNOISE_PRE_EQ } from './RnnoiseProcessor'
 import { autoGateDenoisedSamples, denoiseSamplesWithVad, gateDenoisedSamples } from './rnnoiseOffline'
-import { denoiseRustSamplesWithVad } from './rnnoiseRustOffline'
-import { DEFAULT_AUDIO_PROCESSOR_MODE, type AudioProcessorMode, type SensitivityMode } from '../types/audio'
+import { type SensitivityMode } from '../types/audio'
 
 function writeString(view: DataView, offset: number, str: string) {
   for (let i = 0; i < str.length; i++) {
@@ -105,7 +104,6 @@ async function renderNeuralPreview(
   rawBuffer: AudioBuffer,
   sensitivityPercent: number,
   OfflineContextClass: OfflineAudioContextClass,
-  mode: AudioProcessorMode,
   gateMode: SensitivityMode = 'manual',
 ): Promise<AudioBuffer> {
   const offlineCtx = new OfflineContextClass(1, rawBuffer.length, rawBuffer.sampleRate)
@@ -130,10 +128,7 @@ async function renderNeuralPreview(
   const rendered = await offlineCtx.startRendering()
   const channel = rendered.getChannelData(0)
 
-  const { output, frameVads } =
-    mode === 'rnnoise-rust'
-      ? await denoiseRustSamplesWithVad(channel)
-      : await denoiseSamplesWithVad(channel)
+  const { output, frameVads } = await denoiseSamplesWithVad(channel)
   channel.set(
     gateMode === 'auto'
       ? autoGateDenoisedSamples(output, rendered.sampleRate, frameVads)
@@ -144,7 +139,6 @@ async function renderNeuralPreview(
 
 export async function processAudioBufferOffline(
   rawBuffer: AudioBuffer,
-  recommendedMode: AudioProcessorMode = DEFAULT_AUDIO_PROCESSOR_MODE,
   sensitivityPercent: number = 20,
   gateMode: SensitivityMode = 'manual',
 ): Promise<AudioBuffer> {
@@ -165,11 +159,10 @@ export async function processAudioBufferOffline(
       rawBuffer,
       sensitivityPercent,
       OfflineContextClass,
-      recommendedMode,
       gateMode
     )
   } catch (err) {
-    console.warn(`[audio] ${recommendedMode} preview unavailable:`, err)
+    console.warn(`[audio] RNNoise C preview unavailable:`, err)
     return rawBuffer
   }
 }

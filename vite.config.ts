@@ -396,7 +396,6 @@ export default defineConfig({
         '**/.scratch/**',
         '**/native/bin/**',
         '**/native/process-audio-capture/obj/**',
-        '**/native/rnnoise-rust/target/**',
         '**/src/data/nativeAssets.json',
         '**/src/data/nativeSpaces.json',
         '**/src/data/spaces/**',

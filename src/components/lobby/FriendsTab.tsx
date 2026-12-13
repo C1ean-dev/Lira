@@ -25,6 +25,7 @@ import { MedalBadgeList } from '../profile/MedalBadgeList'
 import { getNameplateStyle, resolveProfile } from '../../utils/profileUtils'
 import { buildProfileTargetFromFriend, useProfileModalStore } from '../../store/useProfileModalStore'
 import { Button, Input, Badge, Card } from '../ui'
+import { FriendToRemove, RemoveFriendConfirmModal } from '../RemoveFriendConfirmModal'
 
 interface Props {
   onOpenChat: (friend: FriendProfile) => void
@@ -34,7 +35,7 @@ interface Props {
 }
 
 export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom, error, joining }) => {
-  const { friends, friendProfiles, addFriend, removeFriend, localPlayer } = useGameStore()
+  const { friends, friendProfiles, addFriend, localPlayer } = useGameStore()
   const {
     channels,
     messages,
@@ -50,7 +51,7 @@ export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom, error, joi
   const [newFriendName, setNewFriendName] = useState('')
   const [addSuccess, setAddSuccess] = useState(false)
   const [addFeedback, setAddFeedback] = useState<string | null>(null)
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [friendToRemove, setFriendToRemove] = useState<FriendToRemove | null>(null)
   const [presenceTick, setPresenceTick] = useState(0)
   const [sendingTargetIds, setSendingTargetIds] = useState<Set<string>>(new Set())
 
@@ -411,7 +412,6 @@ export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom, error, joi
                 {onlineFriends.map((friend) => {
                   const unread = getUnreadCount(friend)
                   const lastMsg = getLastMessageWithFriend(friend)
-                  const isConfirming = confirmDeleteId === friend.id
                   const statusKey = (friend.status as PresenceStatus) || 'available'
                   const statusMeta = STATUS_META[statusKey] || STATUS_META.available
                   const displayStatusText = friend.statusText || statusMeta.label || 'Disponível'
@@ -528,40 +528,16 @@ export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom, error, joi
                           <span>{unread > 0 ? `Responder (${unread})` : 'Chat'}</span>
                         </Button>
 
-                        {isConfirming ? (
-                          <div className="flex items-center gap-1 bg-lira-surface p-1 rounded-[8px] border border-lira-error/50">
-                            <Button
-                              type="button"
-                              variant="destructive"
-                              size="xs"
-                              onClick={() => {
-                                removeFriend(friend.id)
-                                setConfirmDeleteId(null)
-                              }}
-                              className="h-6 px-2 text-[10px]"
-                            >
-                              Remover
-                            </Button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(null)}
-                              className="px-1.5 py-0.5 text-lira-muted hover:text-lira-ink text-[10px] font-mono"
-                            >
-                              X
-                            </button>
-                          </div>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setConfirmDeleteId(friend.id)}
-                            className="h-8 w-8 hover:text-lira-error hover:border-lira-error/40"
-                            title="Remover dos amigos"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
-                        )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setFriendToRemove({ key: friend.id, name: friend.name })}
+                          className="h-8 w-8 hover:text-lira-error hover:border-lira-error/40"
+                          title="Remover dos amigos"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
                       </div>
                     </Card>
                   )
@@ -580,7 +556,6 @@ export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom, error, joi
                 {offlineFriends.map((friend) => {
                   const unread = getUnreadCount(friend)
                   const lastMsg = getLastMessageWithFriend(friend)
-                  const isConfirming = confirmDeleteId === friend.id
 
                   return (
                     <Card
@@ -657,40 +632,16 @@ export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom, error, joi
                           <span>{unread > 0 ? `Responder (${unread})` : 'Chat'}</span>
                         </Button>
 
-                        {isConfirming ? (
-                          <div className="flex items-center gap-1 bg-lira-surface p-1 rounded-[8px] border border-lira-error/50">
-                            <Button
-                              type="button"
-                              variant="destructive"
-                              size="xs"
-                              onClick={() => {
-                                removeFriend(friend.id)
-                                setConfirmDeleteId(null)
-                              }}
-                              className="h-6 px-2 text-[10px]"
-                            >
-                              Remover
-                            </Button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(null)}
-                              className="px-1.5 py-0.5 text-lira-muted hover:text-lira-ink text-[10px] font-mono"
-                            >
-                              X
-                            </button>
-                          </div>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setConfirmDeleteId(friend.id)}
-                            className="h-8 w-8 hover:text-lira-error hover:border-lira-error/40"
-                            title="Remover dos amigos"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
-                        )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setFriendToRemove({ key: friend.id, name: friend.name })}
+                          className="h-8 w-8 hover:text-lira-error hover:border-lira-error/40"
+                          title="Remover dos amigos"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
                       </div>
                     </Card>
                   )
@@ -700,6 +651,7 @@ export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom, error, joi
           )}
         </div>
       )}
+      <RemoveFriendConfirmModal friendToRemove={friendToRemove} onClose={() => setFriendToRemove(null)} />
     </div>
   )
 }

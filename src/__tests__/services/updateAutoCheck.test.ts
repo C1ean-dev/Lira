@@ -193,15 +193,206 @@ describe('update checks while the app stays open', () => {
       expect(useUpdateStore.getState().status).toBe('ready')
     })
 
-    it('does not ask GitHub again while an update is downloading or ready', async () => {
+    it('does not ask GitHub again while an update is downloading or installing', async () => {
       const check = vi.spyOn(UpdateService, 'checkForUpdates').mockResolvedValue(newVersion)
 
-      useUpdateStore.setState({ status: 'ready', updateInfo: newVersion })
+      useUpdateStore.setState({ status: 'downloading', updateInfo: newVersion })
       await useUpdateStore.getState().checkIfDue()
-      useUpdateStore.setState({ status: 'downloading' })
+      useUpdateStore.setState({ status: 'installing', updateInfo: newVersion })
       await useUpdateStore.getState().checkIfDue()
 
       expect(check).not.toHaveBeenCalled()
+    })
+
+    it('detects and downloads a newer release after an earlier update is already ready', async () => {
+      const v295: UpdateInfo = {
+        hasUpdate: true,
+        currentVersion: '1.1.294',
+        latestVersion: 'v1.1.295',
+        releaseName: 'Lira - v1.1.295',
+        releaseNotes: 'Correção 295',
+        downloadUrl: 'https://example.com/Lira.Setup.1.1.295.exe',
+        releaseUrl: 'https://github.com/example/releases/tag/v1.1.295',
+      }
+      const v296: UpdateInfo = {
+        hasUpdate: true,
+        currentVersion: '1.1.294',
+        latestVersion: 'v1.1.296',
+        releaseName: 'Lira - v1.1.296',
+        releaseNotes: 'Correção 296',
+        downloadUrl: 'https://example.com/Lira.Setup.1.1.296.exe',
+        releaseUrl: 'https://github.com/example/releases/tag/v1.1.296',
+      }
+
+      const check = vi.spyOn(UpdateService, 'checkForUpdates')
+        .mockResolvedValueOnce(v295)
+        .mockResolvedValueOnce(v296)
+      const downloadedVersions = new Set<string>()
+      vi.spyOn(UpdateService, 'isUpdateDownloaded').mockImplementation(async (ver) => !!ver && downloadedVersions.has(ver))
+      const download = vi.spyOn(UpdateService, 'downloadUpdate').mockImplementation(async (_url, ver) => {
+        if (ver) downloadedVersions.add(ver)
+        return true
+      })
+
+      await useUpdateStore.getState().checkIfDue()
+      expect(download).toHaveBeenNthCalledWith(1, v295.downloadUrl, 'v1.1.295')
+      expect(useUpdateStore.getState().updateInfo).toEqual(v295)
+      expect(useUpdateStore.getState().status).toBe('ready')
+
+      vi.advanceTimersByTime(UPDATE_CHECK_INTERVAL_MS)
+      await useUpdateStore.getState().checkIfDue()
+
+      expect(check).toHaveBeenCalledTimes(2)
+      expect(download).toHaveBeenNthCalledWith(2, v296.downloadUrl, 'v1.1.296')
+      expect(useUpdateStore.getState().updateInfo).toEqual(v296)
+      expect(useUpdateStore.getState().status).toBe('ready')
+    })
+
+    it('keeps the ready update without flickering or re-downloading while checking when the same version is still latest', async () => {
+      let resolveCheck!: (info: UpdateInfo) => void
+      vi.spyOn(UpdateService, 'checkForUpdates').mockReturnValue(
+        new Promise<UpdateInfo>((resolve) => { resolveCheck = resolve })
+      )
+      vi.spyOn(UpdateService, 'isUpdateDownloaded').mockResolvedValue(true)
+      const download = vi.spyOn(UpdateService, 'downloadUpdate').mockResolvedValue(true)
+
+      useUpdateStore.setState({
+        status: 'ready',
+        updateInfo: newVersion,
+        progress: { percent: 100, downloaded: 1, total: 1 },
+      })
+
+      const pending = useUpdateStore.getState().checkIfDue()
+      expect(useUpdateStore.getState().status).toBe('ready')
+      expect(useUpdateStore.getState().updateInfo).toEqual(newVersion)
+
+      resolveCheck(newVersion)
+      await pending
+
+      expect(download).not.toHaveBeenCalled()
+      expect(useUpdateStore.getState().status).toBe('ready')
+      expect(useUpdateStore.getState().updateInfo).toEqual(newVersion)
+    })
+
+    it('keeps a ready update intact when a subsequent check fails or throws, then downloads a newer release on retry', async () => {
+      const v295: UpdateInfo = {
+        ...newVersion,
+        currentVersion: '1.1.294',
+        latestVersion: 'v1.1.295',
+        downloadUrl: 'https://example.com/Lira.Setup.1.1.295.exe',
+      }
+      const v296: UpdateInfo = {
+        ...newVersion,
+        currentVersion: '1.1.294',
+        latestVersion: 'v1.1.296',
+        downloadUrl: 'https://example.com/Lira.Setup.1.1.296.exe',
+      }
+
+      const check = vi.spyOn(UpdateService, 'checkForUpdates')
+        .mockResolvedValueOnce(failedCheck)
+        .mockRejectedValueOnce(new Error('network reset'))
+        .mockResolvedValueOnce(v296)
+      vi.spyOn(UpdateService, 'isUpdateDownloaded').mockResolvedValue(false)
+      const download = vi.spyOn(UpdateService, 'downloadUpdate').mockResolvedValue(true)
+
+      useUpdateStore.setState({
+        status: 'ready',
+        updateInfo: v295,
+        progress: { percent: 100, downloaded: 1, total: 1 },
+      })
+
+      await useUpdateStore.getState().checkIfDue()
+      expect(useUpdateStore.getState().status).toBe('ready')
+      expect(useUpdateStore.getState().updateInfo).toEqual(v295)
+      expect(useUpdateStore.getState().lastCheckFailed).toBe(true)
+
+      vi.advanceTimersByTime(UPDATE_RETRY_DELAYS_MS[0])
+      await useUpdateStore.getState().checkIfDue()
+      expect(useUpdateStore.getState().status).toBe('ready')
+      expect(useUpdateStore.getState().updateInfo).toEqual(v295)
+      expect(useUpdateStore.getState().consecutiveCheckFailures).toBe(2)
+
+      vi.advanceTimersByTime(UPDATE_RETRY_DELAYS_MS[1])
+      await useUpdateStore.getState().checkIfDue()
+      expect(check).toHaveBeenCalledTimes(3)
+      expect(download).toHaveBeenCalledWith(v296.downloadUrl, 'v1.1.296')
+      expect(useUpdateStore.getState().updateInfo).toEqual(v296)
+      expect(useUpdateStore.getState().status).toBe('ready')
+      expect(useUpdateStore.getState().lastCheckFailed).toBe(false)
+    })
+
+    it('does not hijack an installation started while a background check for a newer release is in flight', async () => {
+      const v295: UpdateInfo = {
+        ...newVersion,
+        currentVersion: '1.1.294',
+        latestVersion: 'v1.1.295',
+        downloadUrl: 'https://example.com/Lira.Setup.1.1.295.exe',
+        releaseUrl: 'https://github.com/example/releases/tag/v1.1.295',
+      }
+      const v296: UpdateInfo = {
+        ...newVersion,
+        currentVersion: '1.1.294',
+        latestVersion: 'v1.1.296',
+        downloadUrl: 'https://example.com/Lira.Setup.1.1.296.exe',
+        releaseUrl: 'https://github.com/example/releases/tag/v1.1.296',
+      }
+
+      let resolveCheck!: (info: UpdateInfo) => void
+      vi.spyOn(UpdateService, 'checkForUpdates').mockReturnValue(
+        new Promise<UpdateInfo>((resolve) => { resolveCheck = resolve })
+      )
+      vi.spyOn(UpdateService, 'isUpdateDownloaded').mockImplementation(async (ver) => ver === 'v1.1.295')
+      const download = vi.spyOn(UpdateService, 'downloadUpdate').mockResolvedValue(true)
+      const apply = vi.spyOn(UpdateService, 'applyUpdate').mockResolvedValue(true)
+
+      useUpdateStore.setState({
+        status: 'ready',
+        updateInfo: v295,
+        progress: { percent: 100, downloaded: 1, total: 1 },
+      })
+
+      const checkPending = useUpdateStore.getState().checkForUpdatesAndDownload()
+      const applyPending = useUpdateStore.getState().applyUpdate()
+      resolveCheck(v296)
+
+      await Promise.all([checkPending, applyPending])
+
+      expect(download).not.toHaveBeenCalled()
+      expect(apply).toHaveBeenCalledExactlyOnceWith(v295.releaseUrl, 'v1.1.295')
+      expect(useUpdateStore.getState().status).toBe('installing')
+      expect(useUpdateStore.getState().updateInfo).toEqual(v295)
+    })
+
+    it('ignores stale download-complete events from an earlier version while downloading a newer release', async () => {
+      const v296: UpdateInfo = {
+        ...newVersion,
+        currentVersion: '1.1.294',
+        latestVersion: 'v1.1.296',
+        downloadUrl: 'https://example.com/Lira.Setup.1.1.296.exe',
+      }
+
+      let emitDownloaded!: (payload?: { installerPath?: string; version?: string }) => void
+      let finishDownload!: (ok: boolean) => void
+      vi.spyOn(UpdateService, 'checkForUpdates').mockResolvedValue(v296)
+      vi.spyOn(UpdateService, 'isUpdateDownloaded').mockResolvedValue(false)
+      vi.spyOn(UpdateService, 'onProgress').mockReturnValue(() => {})
+      vi.spyOn(UpdateService, 'onUpdateDownloaded').mockImplementation((cb) => {
+        emitDownloaded = cb
+        return () => {}
+      })
+      vi.spyOn(UpdateService, 'downloadUpdate').mockImplementation(
+        () => new Promise<boolean>((resolve) => { finishDownload = resolve })
+      )
+
+      const pending = useUpdateStore.getState().checkForUpdatesAndDownload()
+      await vi.waitFor(() => expect(emitDownloaded).toBeTypeOf('function'))
+
+      emitDownloaded({ version: 'v1.1.295' })
+      expect(useUpdateStore.getState().status).toBe('downloading')
+
+      finishDownload(true)
+      await pending
+      expect(useUpdateStore.getState().status).toBe('ready')
     })
 
     it('runs one check at a time', async () => {

@@ -272,9 +272,9 @@ describe('getChannelMenu', () => {
     const menu = getChannelMenu(projects, { canManage: false, isMuted: true })
     expect(actions(menu)).toEqual(['mark-read', 'toggle-mute'])
     expect(menu.items.find((i) => i.action === 'toggle-mute')?.label).toContain('Ativar')
-    expect(menu.note).toMatch(/dono/)
+    expect(menu.note).toMatch(/anfitrião/)
     expect(actions(getChannelMenu(null, { canManage: false }))).toEqual([])
-    expect(getChannelMenu(null, { canManage: false }).note).toMatch(/dono/)
+    expect(getChannelMenu(null, { canManage: false }).note).toMatch(/anfitrião/)
   })
 
   it('disables "mark as read" when there is nothing unread', () => {

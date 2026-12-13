@@ -9,6 +9,7 @@ import {
   PopularGameMeta,
 } from '../../data/profileCatalog'
 import { MAX_PROFILE_GAMES, PopularGameId } from '../../types/profile'
+import { ConfirmModal } from '../ConfirmModal'
 
 interface Props {
   games: PopularGameId[]
@@ -116,6 +117,7 @@ export const ProfileMuralSection: React.FC<Props> = ({
   const [gameQuery, setGameQuery] = useState('')
   const [gameCategory, setGameCategory] = useState<PopularGameCategory>('Todos')
   const [page, setPage] = useState(1)
+  const [confirmClearGames, setConfirmClearGames] = useState(false)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
 
   const validGames = useMemo(
@@ -234,7 +236,7 @@ export const ProfileMuralSection: React.FC<Props> = ({
             {onClearGames && (
               <button
                 type="button"
-                onClick={onClearGames}
+                onClick={() => setConfirmClearGames(true)}
                 className="text-[11px] font-semibold text-slate-400 hover:text-rose-300 transition-colors"
               >
                 Limpar
@@ -364,6 +366,20 @@ export const ProfileMuralSection: React.FC<Props> = ({
           </>
         )}
       </div>
+      <ConfirmModal
+        isOpen={confirmClearGames}
+        title="Limpar o mural de jogos?"
+        message="Todos os jogos do seu mural são removidos. Dá para adicionar de novo depois, um a um."
+        confirmText="Limpar mural"
+        cancelText="Cancelar"
+        variant="danger"
+        icon="alert"
+        onCancel={() => setConfirmClearGames(false)}
+        onConfirm={() => {
+          setConfirmClearGames(false)
+          onClearGames?.()
+        }}
+      />
     </div>
   )
 }

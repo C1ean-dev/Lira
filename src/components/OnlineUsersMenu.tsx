@@ -33,6 +33,7 @@ import { useMediaStore } from '../store/useMediaStore'
 import { useNetworkQualityStore, DEFAULT_NETWORK_QUALITY } from '../store/useNetworkQualityStore'
 import { NetworkSignalIcon } from './NetworkSignalIcon'
 import { ConfirmModal } from './ConfirmModal'
+import { FriendToRemove, RemoveFriendConfirmModal } from './RemoveFriendConfirmModal'
 import { UserRole } from '../types/game'
 import { goToPlayer } from '../utils/goToPlayer'
 import { PlayerAvatar } from './common/PlayerAvatar'
@@ -64,7 +65,6 @@ const OnlineUsersMenuInner: React.FC = () => {
     hostTransferAvailable,
     friends,
     friendProfiles,
-    removeFriend,
     updatePlayerRole,
     kickPlayer,
   } = useGameStore()
@@ -87,6 +87,7 @@ const OnlineUsersMenuInner: React.FC = () => {
   const [selectedUserMenuId, setSelectedUserMenuId] = useState<string | null>(null)
   const [copiedLink, setCopiedLink] = useState(false)
   const [kickConfirmPlayer, setKickConfirmPlayer] = useState<{ id: string; name: string } | null>(null)
+  const [friendToRemove, setFriendToRemove] = useState<FriendToRemove | null>(null)
   const [transferTargetId, setTransferTargetId] = useState<string | null>(null)
   const [transferError, setTransferError] = useState<string | null>(null)
   const transferInProgress = useRef(false)
@@ -473,7 +474,7 @@ const OnlineUsersMenuInner: React.FC = () => {
                         <button
                           onClick={() => {
                             if (friendKey) {
-                              removeFriend(friendKey)
+                              setFriendToRemove({ key: friendKey, name: player.name })
                             } else {
                               if (isPending) return
                               sendFriendRequest({ id: playerUserId, name: player.name, avatar: player.avatar })
@@ -706,6 +707,7 @@ const OnlineUsersMenuInner: React.FC = () => {
         }}
         onCancel={() => setKickConfirmPlayer(null)}
       />
+      <RemoveFriendConfirmModal friendToRemove={friendToRemove} onClose={() => setFriendToRemove(null)} />
     </div>
   )
 }

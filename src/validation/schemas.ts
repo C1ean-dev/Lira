@@ -34,7 +34,7 @@ export const audioSettingsSchema = z.object({
   inputVolume: optionalFinite, outputVolume: optionalFinite, manualSensitivityThreshold: optionalFinite,
   screenShareAudioVolume: optionalFinite, isNoiseSuppressionEnabled: optionalBool,
   echoCancellation: optionalBool, autoGainControl: optionalBool, duckingEnabled: optionalBool,
-  screenShareIsolateCallAudio: optionalBool, hasUserChosenProcessorMode: optionalBool,
+  screenShareIsolateCallAudio: optionalBool,
 }).catchall(z.union([text, finite, z.boolean(), z.null(), z.array(finite), object]))
 export const attachmentSchema = z.object({ id, name: text, size: finite.nonnegative(), type: text,
   dataUrl: text.startsWith('data:') }).passthrough()
@@ -154,8 +154,8 @@ export const playerSchema = domain<Partial<Player>>(z.object({
   activityAnimation: text.optional(), activityAnimationStartedAt: optionalFinite, activityAnimationManual: optionalBool,
   currentZoneId: text.nullable().optional(), currentHouseId: text.nullable().optional(), avatar: avatarSchema.optional(),
   status: presenceStatusSchema.optional(), statusText: text.optional(), statusEmoji: text.optional(),
-  lastUpdated: optionalFinite, ping: optionalFinite, isOwner: optionalBool, isHost: optionalBool,
-  role: z.enum(['owner', 'host', 'admin', 'member', 'guest']).optional(),
+  lastUpdated: optionalFinite, ping: optionalFinite, isHost: optionalBool,
+  role: z.enum(['host', 'admin', 'member', 'guest', 'owner']).optional(),
   permissions: z.object({ canEditMap: optionalBool, canManageRoles: optionalBool, canMuteOthers: optionalBool, canKick: optionalBool }).optional(),
   isMuted: optionalBool, isMutedByAdmin: optionalBool, isDeafened: optionalBool, isCameraOff: optionalBool,
   isScreenSharing: optionalBool, liveOptIn: optionalBool,
@@ -163,7 +163,12 @@ export const playerSchema = domain<Partial<Player>>(z.object({
   spotifyActivity: z.object({ track: text, artist: text, isPlaying: z.boolean(), startedAt: optionalFinite }).optional(),
   isDjBot: optionalBool, djOwnerId: text.optional(), appVersion: text.optional(), minCompatibleVersion: text.optional(), isOutdated: optionalBool,
   identityKey: text.max(256).optional(), e2eeVersion: optionalFinite,
-}).passthrough())
+}).passthrough().transform(player => {
+  // Older clients still send room ownership fields in their roster.
+  delete player.isOwner
+  if (player.role === 'owner') delete player.role
+  return player
+}))
 const furnitureLightSchema = z.object({
   enabled: z.boolean(),
   color: text.max(32),
@@ -330,8 +335,6 @@ export const networkPayloadSchemas = {
   REACTION: z.object({ reaction: domain<ReactionItem>(z.object({ id, playerId: id, emoji: text, x: finite, y: finite, createdAt: finite }).passthrough()) }), REQUEST_MAP: object,
   HEARTBEAT: object, HEARTBEAT_ACK: z.object({ clientTimestamp: finite }),
   HOST_TRANSFER: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('owner'), id, publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/), signature: p256Signature }),
-    z.object({ kind: z.literal('owner-ready'), id, publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/) }),
     z.object({ kind: z.literal('availability'), id, available: z.boolean() }),
     z.object({
       kind: z.literal('failover-roster'),

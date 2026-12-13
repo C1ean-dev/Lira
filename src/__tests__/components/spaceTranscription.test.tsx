@@ -50,7 +50,7 @@ beforeEach(() => {
     }
     createScriptProcessor() { return { connect: vi.fn(), disconnect: vi.fn(), onaudioprocess: null } }
   })
-  useGameStore.setState({ roomId: 'space', isConnected: true, isOwner: false,
+  useGameStore.setState({ roomId: 'space', isConnected: true,
     localPlayer: { ...game.localPlayer, id: 'local', name: 'Ana', currentZoneId: 'zone' },
     remotePlayers: {
       bob: { ...game.localPlayer, id: 'bob', name: 'Bruno', currentZoneId: 'zone', isScreenSharing: true, isMuted: false, isMutedByAdmin: false },

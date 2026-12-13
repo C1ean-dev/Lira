@@ -66,7 +66,7 @@ export function extractRecommendedLabel(response) {
  */
 export function buildTriagePrompt({ title, body, author, gistLogs }) {
   const systemPrompt = `Você é um engenheiro de software sênior e arquiteto especialista no projeto Lira.
-O Lira é um escritório virtual desktop colaborativo em tempo real construído com Electron, React, TypeScript, WebRTC (P2P mesh), DSP de áudio (RNNoise/DeepFilterNet/Web Audio), bot DJ para streaming de música via Spotify e hub de salas públicas e privadas.
+O Lira é um escritório virtual desktop colaborativo em tempo real construído com Electron, React, TypeScript, WebRTC (P2P mesh), processamento de áudio (RNNoise/Web Audio), bot DJ para streaming de música via Spotify e hub de salas públicas e privadas.
 
 Sua missão:
 1. Analisar o problema reportado pelo usuário, dados do sistema e arquivos de log anexados (lira-errors, call-debug, lira.log, resumo).

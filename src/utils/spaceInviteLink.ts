@@ -78,3 +78,64 @@ export function spaceInviteRoom(invite: string): string {
   if (value.startsWith('LIRA-DIRECT:')) return decodeDirectInvite(value).room
   return value
 }
+
+/** Short public-room links: the server maps the short code back to the room
+ * code while the room is announced in the Hub; guests then join through the
+ * signed Hub announcement, so no secret travels in the link. */
+export const SPACE_INVITE_WEB_ORIGIN = new URL(SPACE_INVITE_WEB_URL).origin
+export const SHORT_ROOM_LINK_BASE = `${SPACE_INVITE_WEB_ORIGIN}/r/`
+const SHORT_ROOM_CODE_PATTERN = /^[A-Za-z0-9_-]{10}$/
+
+export async function shortRoomCode(roomCode: string): Promise<string> {
+  const code = roomCode.trim().toUpperCase()
+  if (!/^[A-Z0-9][A-Z0-9_-]{0,99}$/.test(code)) throw invalid()
+  const subtle = globalThis.crypto?.subtle
+  if (!subtle) throw new Error('Não foi possível gerar o link curto neste dispositivo.')
+  const digest = new Uint8Array(await subtle.digest(
+    'SHA-256', new TextEncoder().encode(`lira:room-short-link:v1:${code}`)))
+  let binary = ''
+  for (const byte of digest) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, 10)
+}
+
+export async function createShortRoomLink(roomCode: string): Promise<string> {
+  return `${SHORT_ROOM_LINK_BASE}${await shortRoomCode(roomCode)}`
+}
+
+export function isShortRoomLink(value: string): boolean {
+  try {
+    const url = new URL(value.trim())
+    const short = /^\/r\/([^/]+)\/?$/.exec(url.pathname)?.[1]
+    return url.origin === SPACE_INVITE_WEB_ORIGIN
+      && !!short && SHORT_ROOM_CODE_PATTERN.test(short)
+      && !url.username && !url.password && !url.search && !url.hash
+  } catch { return false }
+}
+
+export async function resolveShortRoomLink(
+  value: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<string> {
+  if (!isShortRoomLink(value)) throw new Error('Link curto inválido. Confira o link e tente novamente.')
+  const short = new URL(value.trim()).pathname.split('/')[2]
+  let response: Response
+  try {
+    response = await fetchFn(`${SHORT_ROOM_LINK_BASE}${short}?format=json`, {
+      headers: { accept: 'application/json' },
+    })
+  } catch {
+    throw new Error('Não foi possível resolver o link curto. Confira sua conexão e tente novamente.')
+  }
+  if (response.status === 404) {
+    throw new Error('Esta sala pública não está mais ativa. Peça um novo link ao anfitrião.')
+  }
+  if (!response.ok) {
+    throw new Error('Não foi possível resolver o link curto. Tente novamente em instantes.')
+  }
+  const data = await response.json().catch(() => null) as { code?: unknown } | null
+  const code = typeof data?.code === 'string' ? sanitizeRoomCode(data.code) : ''
+  if (!/^[A-Z0-9][A-Z0-9_-]{0,99}$/.test(code)) {
+    throw new Error('Link curto inválido. Confira o link e tente novamente.')
+  }
+  return code
+}

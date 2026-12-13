@@ -22,7 +22,7 @@ import { useMapStore } from '../../store/useMapStore'
 import { PeerManager } from '../../p2p/PeerManager'
 import { FriendsPresenceService } from '../../services/friendsPresenceService'
 import { idleManager } from '../../services/idleManager'
-import { AvatarConfig, PresenceStatus, STATUS_META } from '../../types/game'
+import { AvatarConfig, PresenceStatus, STATUS_META, STATUS_OPTIONS } from '../../types/game'
 import { MAX_PROFILE_GAMES, PopularGameId, UserProfile } from '../../types/profile'
 import { BANNER_PRESETS, BANNER_PRESET_MAP } from '../../data/profileCatalog'
 import { formatMemberSince, formatProfileHandle, getNameplateStyle, resolveProfile } from '../../utils/profileUtils'
@@ -38,6 +38,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/Dia
 import { ProfileMuralSection } from './ProfileMuralSection'
 import { NameplateArtwork } from './ProfileBar'
 import { InlineEditorKind, ProfileInlineEditorSheet } from './ProfileInlineEditorSheet'
+import { FriendToRemove, RemoveFriendConfirmModal } from '../RemoveFriendConfirmModal'
 
 interface Props {
   onOpenAvatarCustomizer?: () => void
@@ -71,7 +72,6 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
   const friendProfiles = useGameStore((s) => s.friendProfiles)
   const setLocalPlayer = useGameStore((s) => s.setLocalPlayer)
   const setLocalStatus = useGameStore((s) => s.setLocalStatus)
-  const removeFriend = useGameStore((s) => s.removeFriend)
   const roomId = useGameStore((s) => s.roomId)
   const roomName = useGameStore((s) => s.roomName)
   const mapZones = useMapStore((s) => s.mapData.zones)
@@ -83,6 +83,7 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
   const [activeTab, setActiveTab] = useState<'mural' | 'activity'>('mural')
   const [editingBioInline, setEditingBioInline] = useState(false)
   const [inlineBioDraft, setInlineBioDraft] = useState('')
+  const [friendToRemove, setFriendToRemove] = useState<FriendToRemove | null>(null)
   const rightScrollRef = useRef<HTMLDivElement | null>(null)
 
   const isLocal = useMemo(() => {
@@ -150,7 +151,6 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
   const effectiveZoneId = isLocal ? localPlayer.currentZoneId : liveRemote?.currentZoneId ?? target?.currentZoneId
   const effectiveSpotify = isLocal ? localPlayer.spotifyActivity : liveRemote?.spotifyActivity ?? target?.spotifyActivity
   const effectiveRole = isLocal ? localPlayer.role : liveRemote?.role ?? target?.role
-  const effectiveIsOwner = isLocal ? localPlayer.isOwner : liveRemote?.isOwner ?? target?.isOwner
   const effectiveIsHost = isLocal ? localPlayer.isHost : liveRemote?.isHost ?? target?.isHost
 
   const activeEditorKind = isLocal ? mapSectionToInlineKind(editorSection) : null
@@ -201,6 +201,7 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
       profile: nextProfile,
       status: nextStatus,
       statusText: nextStatusText,
+      ...(changes.status !== undefined ? { statusEmoji: '' } : {}),
     })
 
     PeerManager.getInstance().sendPlayerUpdate({
@@ -209,6 +210,7 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
       profile: nextProfile,
       status: nextStatus,
       statusText: nextStatusText,
+      ...(changes.status !== undefined ? { statusEmoji: '' } : {}),
     })
     FriendsPresenceService.getInstance().broadcastPresence()
   }
@@ -246,6 +248,7 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
       : STATUS_META[effectiveStatus as PresenceStatus] || STATUS_META.available
 
   return (
+    <>
     <Dialog open onOpenChange={(next) => { if (!next) closeProfile() }}>
       <DialogContent
         hideCloseButton
@@ -274,7 +277,10 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
           <X className="w-4 h-4" />
         </button>
 
-        <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-y-auto md:overflow-hidden">
+        <div
+          aria-hidden={Boolean(isLocal && activeEditorKind) || undefined}
+          className="flex flex-col md:flex-row flex-1 min-h-0 overflow-y-auto md:overflow-hidden"
+        >
           {/* LEFT COLUMN: Discord Profile Card */}
           <div
             className="w-full md:w-[340px] lg:w-[360px] shrink-0 border-b md:border-b-0 md:border-r border-white/[0.08] flex flex-col md:overflow-y-auto"
@@ -384,13 +390,13 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
                     )}
                   </button>
 
-                  {(effectiveIsHost || effectiveIsOwner) && (
+                  {effectiveIsHost && (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 inline-flex items-center gap-1">
                       <Crown className="w-3 h-3" />
                       Host
                     </span>
                   )}
-                  {!effectiveIsHost && !effectiveIsOwner && effectiveRole === 'admin' && (
+                  {!effectiveIsHost && effectiveRole === 'admin' && (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 inline-flex items-center gap-1">
                       <Shield className="w-3 h-3" />
                       Admin
@@ -514,7 +520,7 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
                     type="button"
                     onClick={() => {
                       if (friendKey) {
-                        removeFriend(friendKey)
+                        setFriendToRemove({ key: friendKey, name: effectiveName })
                       } else if (!isFriendPending) {
                         sendFriendRequest({
                           id: effectiveUserId,
@@ -562,6 +568,75 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
                   )}
                 </div>
               )}
+
+              {/* Status */}
+              <div className="pt-2 border-t border-white/[0.08] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    Status
+                  </span>
+                  <span className="text-[10px] font-medium text-slate-400 truncate">
+                    {effectiveStatusText && effectiveStatusText !== statusMeta.label
+                      ? effectiveStatusText
+                      : statusMeta.moonPhase}
+                  </span>
+                </div>
+
+                {isLocal ? (
+                  <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Alterar status">
+                    {STATUS_OPTIONS.map((opt, index) => {
+                      const selected = effectiveStatus === opt.value
+                      const spanFull = STATUS_OPTIONS.length % 2 === 1 && index === STATUS_OPTIONS.length - 1
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => commitLocalChanges({ status: opt.value })}
+                          style={
+                            selected
+                              ? {
+                                  backgroundColor: `${opt.hexColor}1f`,
+                                  borderColor: `${opt.hexColor}80`,
+                                }
+                              : undefined
+                          }
+                          className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-2 transition-all cursor-pointer ${
+                            spanFull ? 'col-span-2' : ''
+                          } ${
+                            selected
+                              ? 'text-white shadow-sm'
+                              : 'bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] hover:border-white/20 text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          <div
+                            className="w-5 h-5 rounded-full overflow-hidden shrink-0"
+                            style={{ backgroundColor: opt.bgColor }}
+                          >
+                            <MoonPhaseIcon status={opt.value} className="w-full h-full" withBackground={true} />
+                          </div>
+                          <span className="text-[11px] font-bold truncate flex-1 text-left">{opt.label}</span>
+                          {selected && (
+                            <Check className="w-3 h-3 shrink-0" style={{ color: opt.hexColor }} aria-hidden="true" />
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 rounded-xl bg-white/[0.04] border border-white/[0.08] px-2.5 py-1.5">
+                    <div
+                      className="w-5 h-5 rounded-full overflow-hidden shrink-0"
+                      style={{ backgroundColor: statusMeta.bgColor }}
+                    >
+                      <MoonPhaseIcon status={effectiveStatus} className="w-full h-full" withBackground={true} />
+                    </div>
+                    <span className="text-xs font-bold text-slate-100 truncate">
+                      {`${effectiveStatusText || statusMeta.label} · ${statusMeta.moonPhase}`}
+                    </span>
+                  </div>
+                )}
+              </div>
 
               {/* Bio (Inline click-to-edit) */}
               {(effectiveProfile.bio || isLocal) && (
@@ -819,5 +894,7 @@ const UserProfileModalInner: React.FC<Props> = ({ onOpenAvatarCustomizer }) => {
         )}
       </DialogContent>
     </Dialog>
+    <RemoveFriendConfirmModal friendToRemove={friendToRemove} onClose={() => setFriendToRemove(null)} />
+    </>
   )
 }

@@ -10,6 +10,7 @@ import { AdvancedAudioTab } from './settings/AdvancedAudioTab'
 import { SystemSettingsTab } from './settings/SystemSettingsTab'
 import { MaintenanceTab } from './settings/MaintenanceTab'
 import { AccountSettingsTab } from './settings/AccountSettingsTab'
+import { useAccountSync } from '../services/accountSync'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
 
 const settingsTabs = [
@@ -24,6 +25,7 @@ export const AudioSettingsModal: React.FC = () => {
   const isSettingsModalOpen = useMediaStore((s) => s.isSettingsModalOpen)
   const setSettingsModalOpen = useMediaStore((s) => s.setSettingsModalOpen)
   const isTestingMic = useMediaStore((s) => s.isTestingMic)
+  const accountSyncStatus = useAccountSync().status
 
   const [inputDevices, setInputDevices] = useState<AudioDeviceInfo[]>([])
   const [outputDevices, setOutputDevices] = useState<AudioDeviceInfo[]>([])
@@ -155,7 +157,16 @@ export const AudioSettingsModal: React.FC = () => {
                 className="flex-col gap-1 whitespace-normal rounded-none border-0 border-b-2 px-0.5 py-2 text-[10px] font-bold leading-tight data-[state=active]:border-lira-accent data-[state=active]:bg-transparent sm:flex-row sm:gap-2 sm:px-2 sm:text-xs"
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {label}
+                <span className="inline-flex items-center gap-1.5">
+                  {label}
+                  {value === 'account' && accountSyncStatus === 'choose-device-save' && (
+                    <span
+                      className="h-2 w-2 rounded-full bg-lira-amber"
+                      title="Escolha o save deste dispositivo"
+                      aria-label="Ação pendente na conta"
+                    />
+                  )}
+                </span>
               </TabsTrigger>
             ))}
           </TabsList>

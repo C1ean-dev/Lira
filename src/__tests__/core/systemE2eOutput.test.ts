@@ -10,6 +10,10 @@ describe('system E2E output directory isolation', () => {
     try {
       expect(resolveE2eOutput('single', '')).toBe(path.resolve('.scratch/e2e-single'))
       expect(resolveE2eOutput('system', '')).toBe(path.resolve('.scratch/e2e-system'))
+      // Suítes de telas dentro das pastas que o CI sobe como artefato
+      expect(resolveE2eOutput('telas-single', '')).toBe(path.resolve('.scratch/e2e-single/telas-single'))
+      expect(resolveE2eOutput('telas-digibot', '')).toBe(path.resolve('.scratch/e2e-single/telas-digibot'))
+      expect(resolveE2eOutput('telas-duo', '')).toBe(path.resolve('.scratch/e2e-system/telas-duo'))
       expect(resolveE2eOutput(undefined, undefined)).toBe(path.resolve('.scratch/e2e-system'))
     } finally {
       if (previous === undefined) delete process.env.LIRA_E2E_OUTPUT

@@ -118,7 +118,6 @@ interface GameStore {
   setProximityState: (peerIds: string[]) => void
 
   roomId: string | null
-  isOwner: boolean
   isHost: boolean
   connectionHostId: string | null
   hostTransferAvailable: boolean
@@ -132,7 +131,7 @@ interface GameStore {
   roomDescription: string
   maxPlayers: number
   roomColor: string
-  setRoomSession: (roomId: string, isOwner: boolean, options?: RoomSessionOptions) => void
+  setRoomSession: (roomId: string, isHost: boolean, options?: RoomSessionOptions) => void
   setConnected: (connected: boolean) => void
   setIsRoomPublic: (isPublic: boolean) => void
   toggleRoomPrivacy: () => void
@@ -459,7 +458,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     direction: 'down',
     isMoving: false,
     role: 'member' as UserRole,
-    isOwner: false,
     isHost: false,
     ping: 15,
     permissions: {
@@ -758,7 +756,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }),
 
   roomId: null,
-  isOwner: false,
   isHost: false,
   connectionHostId: null,
   hostTransferAvailable: false,
@@ -773,7 +770,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   maxPlayers: 20,
   roomColor: '#3b82f6',
 
-  setRoomSession: (roomId, isOwner, options) => {
+  setRoomSession: (roomId, isHost, options) => {
     const isPublic = options?.isPublic ?? false
     const name = options?.roomName || `Espaço de ${get().localPlayer.name}`
     const description = options?.roomDescription || 'Espaço virtual Lira'
@@ -782,9 +779,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     set((state) => ({
       roomId,
-      isOwner,
-      isHost: isOwner,
-      connectionHostId: isOwner ? state.localPlayer.id : null,
+      isHost,
+      connectionHostId: isHost ? state.localPlayer.id : null,
       hostTransferAvailable: false,
       pendingKnocks: [],
       myKnockStatus: {},
@@ -795,10 +791,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       roomColor: color,
       localPlayer: {
         ...state.localPlayer,
-        isOwner,
-        isHost: isOwner,
-        role: isOwner ? ('host' as UserRole) : ('member' as UserRole),
-        permissions: isOwner
+        isHost,
+        role: isHost ? 'host' : 'member',
+        permissions: isHost
           ? { canEditMap: true, canManageRoles: true, canMuteOthers: true, canKick: true }
           : { canEditMap: false, canManageRoles: false, canMuteOthers: false, canKick: false },
       },
@@ -806,7 +801,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     syncPublicRoomRegistration(roomId, isPublic, name)
 
-    if (isOwner && isPublic) {
+    if (isHost && isPublic) {
       const local = get().localPlayer
       PublicRoomsService.getInstance().startHosting({
         id: 'room-' + roomId,
@@ -972,7 +967,6 @@ registerReportContext('room', () => {
     inRoom: !!state.roomId,
     roomId: state.roomId,
     role: state.roomId ? (state.isHost ? 'host' : 'guest') : undefined,
-    owner: state.isOwner,
     connected: state.isConnected,
     status: state.connectionStatus,
     hostId: state.connectionHostId,

@@ -141,14 +141,14 @@ interface MapStore {
 export const autoSaveCurrentSpace = () => {
   try {
     const currentMap = useMapStore.getState().mapData
-    const { roomId, isHost, isOwner, roomName } = useGameStore.getState()
+    const { roomId, isHost, roomName } = useGameStore.getState()
     const { activeSpaceId, savedSpaces, saveCurrentMapToSpace, createSavedSpace } = useSavedSpacesStore.getState()
 
     const normalizedRoomId = roomId ? roomId.trim().toUpperCase() : null
     const activeSpace = activeSpaceId ? savedSpaces.find((s) => s.id === activeSpaceId) : undefined
     const activeSpaceCode = activeSpace?.roomCode ? activeSpace.roomCode.trim().toUpperCase() : null
 
-    if (normalizedRoomId && !isHost && !isOwner) {
+    if (normalizedRoomId && !isHost) {
       if (!activeSpace || activeSpaceCode !== normalizedRoomId) {
         return
       }
@@ -1002,7 +1002,7 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
       if (!zone) return state
       nextLocked = !zone.isLocked
 
-      const { localPlayer, remotePlayers } = useGameStore.getState()
+      const { localPlayer, remotePlayers, isHost } = useGameStore.getState()
       const occupants = [localPlayer, ...Object.values(remotePlayers)].filter(
         (player) => player.id === localPlayer.id || player.currentZoneId === id
       )
@@ -1023,12 +1023,7 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
           addUnique(members, player.name)
         })
 
-        if (
-          localPlayer.isOwner ||
-          localPlayer.role === 'owner' ||
-          localPlayer.role === 'admin' ||
-          localPlayer.role === 'host'
-        ) {
+        if (isHost || localPlayer.role === 'admin') {
           addUnique(admins, localPlayer.name)
         }
       }
@@ -1116,13 +1111,8 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
     if (zone.admins && zone.admins.includes(peerId)) return true
     if (zone.members && zone.members.includes(peerId)) return true
 
-    const local = useGameStore.getState().localPlayer
-    const isLocalAdmin =
-      peerId === local.id &&
-      (local.isOwner ||
-        local.role === 'owner' ||
-        local.role === 'admin' ||
-        local.role === 'host')
+    const { localPlayer: local, isHost } = useGameStore.getState()
+    const isLocalAdmin = peerId === local.id && (isHost || local.role === 'admin')
     if (isLocalAdmin) return true
 
     return false

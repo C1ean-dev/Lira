@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { findApprovedPrRun } from '../../../scripts/find-release-pr-ci.mjs'
 import { findReleaseNotes } from '../../../scripts/find-release-notes.mjs'
 
-const testJobIds = ['verify-rnnoise-wasm', 'test-unit-and-browser', 'test-installer-windows']
+const testJobIds = ['test-unit-and-browser', 'test-installer-windows']
 
 describe('release publication', () => {
   const workflow = load(readFileSync('.github/workflows/release.yml', 'utf8')) as any
@@ -73,7 +73,7 @@ describe('release publication', () => {
     },
   )
 
-  it('checks PR CI in parallel with preparation and runs the three suites as a fallback', () => {
+  it('checks PR CI in parallel with preparation and runs the remaining suites as a fallback', () => {
     const checkJob = workflow.jobs['check-pr-ci']
     expect(checkJob.needs).toBeUndefined()
     expect(checkJob.if).toBe("github.ref == 'refs/heads/main'")
@@ -156,7 +156,6 @@ describe('release publication', () => {
     expect(publishJob.needs).toEqual([
       'prepare',
       'check-pr-ci',
-      'verify-rnnoise-wasm',
       'test-unit-and-browser',
       'test-installer-windows',
       'build-and-release',
@@ -165,7 +164,7 @@ describe('release publication', () => {
     ])
     const publishCondition = publishJob.if.replace(/\s+/g, ' ')
     expect(publishCondition).toContain("!cancelled() && needs.prepare.result == 'success' && needs.build-and-release.result == 'success' && needs.sign-windows-update.result == 'success' && needs.android.result == 'success'")
-    expect(publishCondition).toContain("((needs.check-pr-ci.result == 'success' && needs.check-pr-ci.outputs.reuse == 'true') || (needs.verify-rnnoise-wasm.result == 'success' && needs.test-unit-and-browser.result == 'success' && needs.test-installer-windows.result == 'success'))")
+    expect(publishCondition).toContain("((needs.check-pr-ci.result == 'success' && needs.check-pr-ci.outputs.reuse == 'true') || (needs.test-unit-and-browser.result == 'success' && needs.test-installer-windows.result == 'success'))")
     expect(publishJob.steps).toHaveLength(1)
     expect(publishJob.steps[0].env?.GH_REPO).toBe('${{ github.repository }}')
     expect(publishJob.steps[0].run).toMatch(/gh release edit "\$TAG_NAME" -R "\$GH_REPO" --draft=false --latest/)
@@ -291,7 +290,7 @@ describe('matching a completed PR run to the release content', () => {
   const run = { id: 71, run_number: 7, run_attempt: 2, event: 'pull_request', head_sha: head,
     status: 'completed', conclusion: 'success', pull_requests: [{ number: pull.number }] }
   const artifact = { name: `lira-pr-ci-${pull.number}-2-${tree}`, expired: false }
-  const jobs = ['Verify RNNoise Rust WASM', 'Unit and Core Browser Tests', 'Windows Installer Tests']
+  const jobs = ['Unit and Core Browser Tests', 'Windows Installer Tests']
     .map(name => ({ name, status: 'completed', conclusion: 'success' }))
 
   function gitHub({ pulls = [pull], runs = [run], artifacts = [artifact], completedJobs = jobs } = {}) {
@@ -306,7 +305,7 @@ describe('matching a completed PR run to the release content', () => {
     })
   }
 
-  it('reuses all three successful checks for the same tree, even with a different PR head SHA', async () => {
+  it('reuses both successful checks for the same tree, even with a different PR head SHA', async () => {
     const get = gitHub()
     await expect(findApprovedPrRun({ repository, sha, tree, get })).resolves.toEqual({ pull: 247, run: 71, attempt: 2 })
   })
@@ -318,7 +317,7 @@ describe('matching a completed PR run to the release content', () => {
     ['the Git tree differs', { artifacts: [{ ...artifact, name: `lira-pr-ci-${pull.number}-2-${head}` }] }],
     ['the evidence came from an older attempt', { artifacts: [{ ...artifact, name: `lira-pr-ci-${pull.number}-1-${tree}` }] }],
     ['the evidence expired', { artifacts: [{ ...artifact, expired: true }] }],
-    ['a required job was skipped', { completedJobs: [jobs[0], jobs[1], { ...jobs[2], conclusion: 'skipped' }] }],
+    ['a required job was skipped', { completedJobs: [jobs[0], { ...jobs[1], conclusion: 'skipped' }] }],
   ] satisfies [string, Parameters<typeof gitHub>[0]][])('requires the release suites when %s', async (_reason, response) => {
     await expect(findApprovedPrRun({ repository, sha, tree, get: gitHub(response) })).resolves.toBeNull()
   })

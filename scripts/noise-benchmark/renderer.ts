@@ -1,5 +1,4 @@
 import { RnnoiseProcessor } from '../../src/media/RnnoiseProcessor'
-import { RnnoiseRustProcessor } from '../../src/media/RnnoiseRustProcessor'
 import { processAudioBufferOffline } from '../../src/media/audioBufferUtils'
 
 const recorderSource = `class Capture extends AudioWorkletProcessor {
@@ -30,24 +29,22 @@ Object.assign(window, { noiseBenchmark: {
   async checkDynamics() {
     const results = []
     const context = new OfflineAudioContext(1, 48000, 48000)
-    for (const mode of ['rnnoise', 'rnnoise-rust'] as const) {
-      for (const amplitude of [0.01, 0.5]) {
-        const raw = context.createBuffer(1, 48000, 48000)
-        const input = raw.getChannelData(0)
-        for (let index = 0; index < input.length; index++) input[index] = amplitude * Math.sin(2 * Math.PI * 440 * index / 48000)
-        const rendered = (await processAudioBufferOffline(raw, mode, 0)).getChannelData(0).subarray(24000)
-        const rms = samples => Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length)
-        const gainDb = 20 * Math.log10(rms(rendered) / rms(input.subarray(24000)))
-        const peak = rendered.reduce((maximum, value) => Math.max(maximum, Math.abs(value)), 0)
-        if (!Number.isFinite(gainDb) || peak <= 0 || peak > 1) throw new Error(`${mode} invalid dynamics output: gain=${gainDb}, peak=${peak}`)
-        results.push({ mode, amplitude, gainDb, peak })
-      }
+    for (const amplitude of [0.01, 0.5]) {
+      const raw = context.createBuffer(1, 48000, 48000)
+      const input = raw.getChannelData(0)
+      for (let index = 0; index < input.length; index++) input[index] = amplitude * Math.sin(2 * Math.PI * 440 * index / 48000)
+      const rendered = (await processAudioBufferOffline(raw, 0)).getChannelData(0).subarray(24000)
+      const rms = samples => Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length)
+      const gainDb = 20 * Math.log10(rms(rendered) / rms(input.subarray(24000)))
+      const peak = rendered.reduce((maximum, value) => Math.max(maximum, Math.abs(value)), 0)
+      if (!Number.isFinite(gainDb) || peak <= 0 || peak > 1) throw new Error(`RNNoise invalid dynamics output: gain=${gainDb}, peak=${peak}`)
+      results.push({ mode: 'rnnoise', amplitude, gainDb, peak })
     }
     return results
   },
   async run(url: string, mode: string) {
     const context = new AudioContext({ sampleRate: 48000 })
-    const processor = mode.startsWith('rnnoise-rust') ? new RnnoiseRustProcessor() : new RnnoiseProcessor()
+    const processor = new RnnoiseProcessor()
     const NativeContext = window.AudioContext
     if (mode.endsWith('-interactive')) window.AudioContext = class extends NativeContext {
       constructor(options?: AudioContextOptions) { super({ ...options, latencyHint: 'interactive' }) }
@@ -67,7 +64,7 @@ Object.assign(window, { noiseBenchmark: {
     let moduleUrl: string | undefined
     let captureTimer: ReturnType<typeof setTimeout> | undefined
     const assertReady = () => {
-      if ('isReady' in processor && !processor.isReady()) throw new Error(mode + ' unavailable: ' + processor.getLastError())
+      if (!processor.isReady()) throw new Error(mode + ' unavailable: ' + processor.getLastError())
     }
     try {
       await context.resume()
@@ -100,12 +97,12 @@ Object.assign(window, { noiseBenchmark: {
       source.start(context.currentTime + 0.25)
       const result = await captured
       assertReady()
-      const engineContext = ((processor as any).engine ?? processor).audioCtx as AudioContext
+      const engineContext = (processor as any).audioCtx as AudioContext
       return { raw: base64(result.raw), processed: base64(result.processed),
         graph: { sampleRate: context.sampleRate, sourceBaseLatency: context.baseLatency,
           engineBaseLatency: engineContext?.baseLatency, engineOutputLatency: engineContext?.outputLatency,
-          executionMode: processor.getExecutionMode?.() || 'worklet',
-          sensitivity: mode.endsWith('-open') ? 'manual' : 'auto', threshold: 0, suppression: true, neuralReady: 'isReady' in processor ? processor.isReady() : null,
+          executionMode: 'worklet',
+          sensitivity: mode.endsWith('-open') ? 'manual' : 'auto', threshold: 0, suppression: true, neuralReady: processor.isReady(),
           inference } }
     } finally {
       clearTimeout(captureTimer)

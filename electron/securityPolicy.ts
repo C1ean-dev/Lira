@@ -1,3 +1,47 @@
+export function allowLlmEndpointUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > 2048 || /[\\\x00-\x20\x7f]/.test(trimmed)) return null
+  try {
+    const url = new URL(trimmed)
+    if (url.username || url.password) return null
+    const host = url.hostname.toLowerCase()
+    if (host === '169.254.169.254' || host === 'metadata.google.internal' || host === 'metadata.goog') {
+      return null
+    }
+    if (url.protocol === 'https:') return url.href
+    if (url.protocol === 'http:' && (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1')) {
+      return url.href
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+const ALLOWED_LLM_HEADERS = new Set([
+  'content-type',
+  'authorization',
+  'x-api-key',
+  'x-goog-api-key',
+  'anthropic-version',
+  'http-referer',
+  'x-title',
+])
+
+export function sanitizeLlmRequestHeaders(raw: unknown): Record<string, string> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const headers: Record<string, string> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const lower = key.toLowerCase()
+    if (!ALLOWED_LLM_HEADERS.has(lower)) continue
+    if (typeof value !== 'string' || value.length > 8192 || /[\r\n\0]/.test(value)) return null
+    headers[lower] = value
+  }
+  headers['content-type'] = 'application/json'
+  return headers
+}
+
 export function externalWebUrl(value: unknown): string | null {
   if (typeof value !== 'string' || !/^https?:\/\//i.test(value) || /[\\\x00-\x20\x7f]/.test(value)) return null
   try {
@@ -89,6 +133,10 @@ const PROD_CONNECT_ORIGINS = [
   'https://*.huggingface.co',
   'https://*.hf.co',
   'https://openrouter.ai',
+  'https://api.openai.com',
+  'https://generativelanguage.googleapis.com',
+  'https://api.anthropic.com',
+  'https://api.groq.com',
   'https://digi-api.com',
 ] as const
 

@@ -8,7 +8,7 @@ direto. A sala pode ser usada localmente enquanto aguarda participantes.
 
 ### Entrar por link
 
-Na barra do espaço, **Copiar link do convite** copia um endereço HTTPS:
+No popover **Sala e Convites**, **Link de convite completo** copia um endereço HTTPS:
 `https://p01--lira--tj9yvq5j5cgs.code.run/join#invite=…`. Compartilhe o endereço completo
 no WhatsApp, em sites ou em outros mensageiros. O navegador abre a página do
 convite e tenta abrir o aplicativo automaticamente. Se o navegador bloquear essa
@@ -50,6 +50,17 @@ O destinatário precisa instalar uma versão com suporte a `lira://`
 para o botão da página abrir o aplicativo. Se tiver uma versão anterior, atualize
 o Lira ou use **Copiar convite para colar no Lira** na página. O endpoint `/join`
 precisa estar publicado no servidor Render junto com a versão correspondente do cliente.
+
+### Link curto da sala pública
+
+Com a sala pública, o botão **Link curto da sala** no popover **Sala e Convites**
+copia um endereço curto, como
+`https://p01--lira--tj9yvq5j5cgs.code.run/r/yq7rsknPxO`. Quem abre o link cai na
+página do convite e entra pelo anúncio assinado da sala no Hub — nenhum segredo
+viaja no link. Ele só funciona enquanto a sala estiver pública e ativa: se a
+sala fechar ou ficar privada, o link expira e é preciso pedir um novo ao
+anfitrião. Em sala privada, use o **Link de convite completo**. O link curto
+também pode ser colado no campo **Código da sala** ou clicado no chat do Lira.
 
 ### Convite em texto
 

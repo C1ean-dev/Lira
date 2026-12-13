@@ -1,5 +1,6 @@
 import { parseNetworkMessage } from '../validation/schemas'
 import { receiveWhiteboardMessage } from '../services/whiteboardNetwork'
+import { canModerateZone } from '../utils/roomPermissions'
 import { receiveBoardPointer } from '../services/boardPointerNetwork'
 import { applyConsumptionChange } from '../services/tabletopConsumption'
 import { AtlasChunkReceiver } from '../assets/atlasChunks'
@@ -80,9 +81,8 @@ function isDmStatusPayload(payload: any): boolean {
   return Boolean(payload?.recipientId) || Boolean(payload?.channelId?.startsWith('dm-'))
 }
 
-function resolveNonHostPlayerRole(previous?: Partial<Player>, isOwner?: boolean): Player['role'] {
-  if (isOwner) return 'owner'
-  if (previous?.role && previous.role !== 'owner' && previous.role !== 'host') {
+function resolveNonHostPlayerRole(previous?: Partial<Player>): Player['role'] {
+  if (previous?.role && previous.role !== 'host') {
     return previous.role
   }
   return 'member'
@@ -97,10 +97,6 @@ function isPeerIdentityMatch(candidateId: unknown, peerId: string, remote?: Part
   )
 }
 
-function canModerateZone(control: VerifiedRoomControl, zone?: PrivateZone): boolean {
-  return !!(control.local || control.roomOwner || Object.values(zone?.moderatorIdentities ?? {}).includes(control.fingerprint))
-}
-
 function resolveModerationTarget(control: VerifiedRoomControl, peerId: string,
   { targetUserId, targetGameId }: { targetUserId?: string; targetGameId?: string }) {
   const state = useGameStore.getState()
@@ -109,7 +105,7 @@ function resolveModerationTarget(control: VerifiedRoomControl, peerId: string,
   const map = useMapStore.getState().mapData
   const area = sender.currentHouseId ? map.houseInteriors?.[sender.currentHouseId] : map
   const zone = area?.zones.find(item => item.id === sender.currentZoneId)
-  if (!canModerateZone(control, zone)) return
+  if (!canModerateZone(control.local === true, zone, control.fingerprint)) return
 
   const target = [state.localPlayer, ...Object.values(state.remotePlayers)].find(player =>
     targetUserId ? player.id === targetUserId : !!targetGameId && player.gameId === targetGameId)
@@ -231,7 +227,6 @@ export function processNetworkMessage(
   onDjCallRequest?: (listenerId: string) => void,
   sendToTargetPeer?: (targetPeerId: string, msg: NetworkMessage) => boolean,
   roomControl?: VerifiedRoomControl,
-  isVerifiedRoomOwner: (peerId: string) => boolean = () => false
 ) {
   const msg = parseNetworkMessage(raw)
   if (!msg) return
@@ -311,7 +306,7 @@ export function processNetworkMessage(
         for (const [key, p] of Object.entries(st.remotePlayers)) {
           if (key !== remotePeerId && (p.gameId ?? p.id) === incomingGameId) {
             if (!fromHost) return
-            if (!isPeerHost && (key === st.connectionHostId || p.isHost || p.isOwner)) return
+            if (!isPeerHost && key === st.connectionHostId) return
             st.removeRemotePlayer(key)
           }
         }
@@ -408,7 +403,6 @@ export function processNetworkMessage(
         }
       }
 
-      const isOwner = isVerifiedRoomOwner(remotePeerId)
       const player: Player = {
         x: 0, y: 0, direction: 'down', isMoving: false, avatar: { ...DEFAULT_AVATAR }, status: 'available', lastUpdated: Date.now(),
         ...incomingPlayer,
@@ -420,8 +414,7 @@ export function processNetworkMessage(
         appVersion: incomingVersion,
         minCompatibleVersion: isPeerHost ? incomingPlayer.minCompatibleVersion : undefined,
         isOutdated,
-        isOwner,
-        role: isPeerHost ? 'host' : resolveNonHostPlayerRole(previous, isOwner),
+        role: isPeerHost ? 'host' : resolveNonHostPlayerRole(previous),
         permissions: isPeerHost ? incomingPlayer.permissions : previous?.permissions,
         isMutedByAdmin: isPeerHost
           ? incomingPlayer.isMutedByAdmin
@@ -538,13 +531,11 @@ export function processNetworkMessage(
       if (!fromHost) {
         const sender = remotePlayers[peerId]
         if (!sender) return
-        const senderIsOwner = isVerifiedRoomOwner(peerId)
         updated = {
           ...updated,
           id: peerId,
           gameId: sender.gameId,
-          role: resolveNonHostPlayerRole(sender, senderIsOwner),
-          isOwner: senderIsOwner,
+          role: resolveNonHostPlayerRole(sender),
           permissions: sender.permissions,
           isMutedByAdmin: sender.isMutedByAdmin,
           isMuted: sender.isMutedByAdmin ? true : updated.isMuted,
@@ -569,7 +560,6 @@ export function processNetworkMessage(
       const existing = existingKey ? remotePlayers[existingKey] : undefined
       if (existing && existingKey) {
         const isPeerHost = fromHost && existingKey === peerId && msg.senderId === peerId
-        const isOwner = isVerifiedRoomOwner(existingKey)
         const nextMutedByAdmin = isPeerHost
           ? (updated.isMutedByAdmin ?? existing.isMutedByAdmin)
           : existing.isMutedByAdmin === true
@@ -586,8 +576,7 @@ export function processNetworkMessage(
           id: existingKey,
           gameId: existing.gameId,
           isHost: isPeerHost,
-          isOwner,
-          role: isPeerHost ? 'host' : resolveNonHostPlayerRole(existing, isOwner),
+          role: isPeerHost ? 'host' : resolveNonHostPlayerRole(existing),
           permissions: isPeerHost ? (updated.permissions ?? existing.permissions) : existing.permissions,
           isDjBot: existing.isDjBot,
           identityKey: existing.identityKey,
@@ -615,7 +604,6 @@ export function processNetworkMessage(
           const isPeerHost = fromHost && fallbackKey === peerId && msg.senderId === peerId
           const isDj = isPeerHost ? !!updated.isDjBot : fallbackKey.startsWith('dj-')
           const fallbackOutdated = !isDj && (!updated.appVersion || !normalizeVersion(updated.appVersion) || isNewerVersion(MIN_COMPATIBLE_VERSION, updated.appVersion))
-          const isOwner = isVerifiedRoomOwner(fallbackKey)
           const nextPlayer: Player = {
             ...updated,
             id: fallbackKey,
@@ -636,8 +624,7 @@ export function processNetworkMessage(
               : undefined,
             isCameraOff: updated.isCameraOff !== undefined ? updated.isCameraOff : true,
             isHost: isPeerHost,
-            isOwner,
-            role: isPeerHost ? 'host' : isOwner ? 'owner' : 'member',
+            role: isPeerHost ? 'host' : 'member',
             permissions: isPeerHost ? updated.permissions : undefined,
             minCompatibleVersion: isPeerHost ? updated.minCompatibleVersion : undefined,
             identityKey: isPeerHost ? updated.identityKey : undefined,
@@ -1004,7 +991,7 @@ export function processNetworkMessage(
       const { mapData, activeHouseId } = useMapStore.getState()
       const zoneMap = houseId ? mapData.houseInteriors?.[houseId] : mapData
       const zone = zoneMap?.zones.find(item => item.id === zoneId)
-      if (!zone || (!fromHost && !canModerateZone(roomControl, zone))) return
+      if (!zone || (!fromHost && !canModerateZone(roomControl.local === true, zone, roomControl.fingerprint))) return
       PeerManager.getInstance().handleZoneLockToggled(zoneId)
       useMapStore.getState().updateZone(zoneId, { isLocked }, houseId ?? null)
       if (!isLocked && !houseId) {
@@ -1178,7 +1165,7 @@ export function processNetworkMessage(
           })
           return
         }
-        if (!canModerateZone(roomControl, zone)) {
+        if (!canModerateZone(roomControl.local === true, zone, roomControl.fingerprint)) {
           recordRejectedKnockAttempt({
             peerId,
             messageType: 'ROOM_KNOCK_RESPONSE',

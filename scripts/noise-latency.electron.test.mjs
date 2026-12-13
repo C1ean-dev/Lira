@@ -22,8 +22,8 @@ test('measure real Lira engine delay and intelligibility in Electron', {
   assert.ok(['smoke', 'validation', 'full'].includes(profile))
   const output = path.resolve(process.env.LIRA_AUDIO_OUTPUT || `.scratch/noise-benchmark/delay-${Date.now()}`)
   await fs.mkdir(output, { recursive: true })
-  const engines = process.env.LIRA_AUDIO_ENGINES?.split(',') || ['rnnoise', 'rnnoise-rust']
-  assert.ok(engines.every(engine => ['rnnoise', 'rnnoise-interactive', 'rnnoise-rust', 'rnnoise-rust-interactive'].includes(engine)))
+  const engines = process.env.LIRA_AUDIO_ENGINES?.split(',') || ['rnnoise']
+  assert.ok(engines.every(engine => ['rnnoise', 'rnnoise-interactive'].includes(engine)))
   async function python(action) {
     const args = action === 'test' ? ['-m', 'unittest', 'discover', '-s', 'scripts/noise-benchmark', '-p', 'test_*.py']
       : ['scripts/noise-benchmark/dataset.py', action, output, '--profile', profile]
@@ -86,7 +86,7 @@ test('measure real Lira engine delay and intelligibility in Electron', {
         })
         builder.onLoad({ filter: /.*/, namespace: 'audio-raw' }, async args => {
           let source = await fs.readFile(args.path, 'utf8')
-          if (process.env.LIRA_AUDIO_PROFILE_TIMING === '1' && (args.path.endsWith('rnnoiseWorkletSrc.js') || args.path.endsWith('rnnoiseRustWorkletSrc.js'))) {
+          if (process.env.LIRA_AUDIO_PROFILE_TIMING === '1' && args.path.endsWith('rnnoiseWorkletSrc.js')) {
             source = source.replace('this.slowFrames = 0', 'this.slowFrames = 0; this.histogram = new Uint32Array(101); this.timingFrames = 0; this.timingMax = 0; this.timingSum = 0')
               .replace('const startedAt = Date.now()', 'const startedAt = Date.now(); const perfStart = typeof performance !== "undefined" ? performance.now() : startedAt')
               .replace('this.processedFrames++', `this.processedFrames++;

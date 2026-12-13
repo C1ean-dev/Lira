@@ -18,6 +18,7 @@ import {
 import { FurnitureLightControls } from './custom-element/FurnitureLightControls'
 import { HouseConfigControls } from './custom-element/HouseConfigControls'
 import { broadcastRootMapSync, buildHouseOwnerControlProps } from './custom-element/houseOwnerControl'
+import { ConfirmModal } from '../components/ConfirmModal'
 
 const TINT_PALETTE = [
   { name: 'Original', color: undefined },
@@ -57,6 +58,7 @@ export const FurnitureContextMenu: React.FC = () => {
   const [showColorPalette, setShowColorPalette] = useState<boolean>(false)
   const [showLightPanel, setShowLightPanel] = useState<boolean>(false)
   const [showHousePanel, setShowHousePanel] = useState<boolean>(false)
+  const [furnToDelete, setFurnToDelete] = useState<{ id: string; name: string; isHouse: boolean; x: number; y: number } | null>(null)
 
   const selectedFurn = selectedPlacedFurnitureId
     ? activeMap.furniture.find((f) => f.id === selectedPlacedFurnitureId)
@@ -118,8 +120,36 @@ export const FurnitureContextMenu: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isEditorOpen, selectedFurn, isHouse, canEditSelectedHouse, handleRotate, setSelectedPlacedFurnitureId, setIsMovingFurniture, activeMap.width, activeMap.height, updateFurniture])
 
+  const confirmDeleteFurniture = () => {
+    if (!furnToDelete) return
+    removeFurnitureById(furnToDelete.id)
+    if (furnToDelete.isHouse) {
+      broadcastRootMapSync()
+    } else {
+      PeerManager.getInstance().sendMapEdit('remove_furniture', { id: furnToDelete.id, x: furnToDelete.x, y: furnToDelete.y })
+    }
+    setFurnToDelete(null)
+    setSelectedPlacedFurnitureId(null)
+  }
+
+  const deleteConfirmModal = (
+    <ConfirmModal
+      isOpen={!!furnToDelete}
+      title={furnToDelete?.isHouse ? `Apagar a casa "${furnToDelete.name}"?` : `Apagar "${furnToDelete?.name}" do mapa?`}
+      message={furnToDelete?.isHouse
+        ? 'A casa posicionada, o interior e a zona vinculada somem do mapa para todos. Dá para desfazer com Ctrl+Z no editor.'
+        : 'O móvel some do mapa para todos neste espaço. Dá para desfazer com Ctrl+Z no editor.'}
+      confirmText={furnToDelete?.isHouse ? 'Apagar casa' : 'Apagar móvel'}
+      cancelText="Cancelar"
+      variant="danger"
+      icon="alert"
+      onCancel={() => setFurnToDelete(null)}
+      onConfirm={confirmDeleteFurniture}
+    />
+  )
+
   if (!isEditorOpen || !selectedPlacedFurnitureId || !selectedFurn) {
-    return null
+    return furnToDelete ? deleteConfirmModal : null
   }
 
   const furnDef = customAsset || FURNITURE_CATALOG.find((f) => f.id === selectedFurn.defId)
@@ -132,13 +162,7 @@ export const FurnitureContextMenu: React.FC = () => {
 
   const handleDelete = () => {
     if (isHouse && !canEditSelectedHouse) return
-    removeFurnitureById(selectedFurn.id)
-    if (isHouse) {
-      broadcastRootMapSync()
-    } else {
-      PeerManager.getInstance().sendMapEdit('remove_furniture', { id: selectedFurn.id, x: selectedFurn.x, y: selectedFurn.y })
-    }
-    setSelectedPlacedFurnitureId(null)
+    setFurnToDelete({ id: selectedFurn.id, name: furnName, isHouse, x: selectedFurn.x, y: selectedFurn.y })
   }
 
   const handleStartMove = () => {
@@ -523,6 +547,7 @@ export const FurnitureContextMenu: React.FC = () => {
           <X className="w-4 h-4" />
         </button>
       </div>
+      {deleteConfirmModal}
     </div>
   )
 }
