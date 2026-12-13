@@ -41,6 +41,7 @@ import {
 import { resolveFurnitureDimensions } from '../engine/rendering/furnitureRenderer'
 import type { MapData, PlacedFurniture, PrivateZone } from '../types/map'
 import { recordRejectedKnockAttempt, type VerifiedRoomControl } from './roomControl'
+import { getDjPeerIdPrefix } from './djPeerId'
 
 const receivedAtlases = new Map<string, AtlasDocument>()
 const atlasChunks = new AtlasChunkReceiver()
@@ -71,6 +72,21 @@ function isLocalPlayerMessage(senderId: string, player?: Partial<Player>, myPeer
 
 function isDjMessageSource(msg: NetworkMessage, peerId: string, isHost: boolean): boolean {
   return msg.senderId === peerId || (!isHost && peerId === useGameStore.getState().connectionHostId)
+}
+
+function isOwnedDjBot(player: Player | undefined, ownerId: string): player is Player {
+  return player?.isDjBot === true && player.id.startsWith('dj-') && player.djOwnerId === ownerId
+}
+
+function isGuestDjIntroduction(botId: string, ownerId: string, player: Partial<Player>): boolean {
+  const { roomId, remotePlayers } = useGameStore.getState()
+  const owner = remotePlayers[ownerId]
+  if (!roomId || !owner || owner.isDjBot || owner.isOutdated || ownerId.startsWith('dj-')) return false
+  if (player.isDjBot !== true || player.djOwnerId !== ownerId || player.id !== botId || player.gameId !== botId) return false
+  const previous = remotePlayers[botId]
+  if (previous && !isOwnedDjBot(previous, ownerId)) return false
+  const prefix = getDjPeerIdPrefix(roomId, ownerId)
+  return botId.startsWith(prefix) && /^[a-z0-9]{4,8}$/.test(botId.slice(prefix.length))
 }
 
 function isDmChatMessage(chatMsg: any): boolean {
@@ -288,7 +304,8 @@ export function processNetworkMessage(
     }
 
     case 'PLAYER_JOIN': {
-      if (!fromHost && msg.senderId !== peerId) return
+      if (!fromHost && msg.senderId !== peerId &&
+        !(isHost && isGuestDjIntroduction(msg.senderId, peerId, msg.payload.player))) return
       const remotePeerId = msg.senderId || msg.payload.player?.id || peerId
       // Treat fromHost as host-relayed transport; only messages originated by the host itself (senderId === peerId) are host-asserted.
       const isPeerHost = fromHost && msg.senderId === peerId
@@ -507,8 +524,10 @@ export function processNetworkMessage(
     }
 
     case 'PLAYER_UPDATE': {
-      if (!fromHost && msg.senderId !== peerId) return
-      const localPlayer = useGameStore.getState().localPlayer
+      const { localPlayer, remotePlayers } = useGameStore.getState()
+      const bot = remotePlayers[msg.senderId]
+      const guestDjUpdate = isHost && msg.senderId !== peerId && isOwnedDjBot(bot, peerId)
+      if (!fromHost && msg.senderId !== peerId && !guestDjUpdate) return
       const localId = localPlayer.id
       const localGameId = localPlayer.gameId
       const targetPayloadPlayer = msg.payload?.player
@@ -526,9 +545,16 @@ export function processNetworkMessage(
       if (isLocalPlayerMessage(msg.senderId || targetPayloadPlayer?.id || peerId, targetPayloadPlayer, myPeerId)) {
         return
       }
-      const remotePlayers = useGameStore.getState().remotePlayers
       let updated = { ...msg.payload.player }
-      if (!fromHost) {
+      if (guestDjUpdate) {
+        const { x, y, currentZoneId, currentHouseId } = updated
+        updated = {
+          x: x ?? bot.x,
+          y: y ?? bot.y,
+          currentZoneId: currentZoneId === undefined ? bot.currentZoneId : currentZoneId,
+          currentHouseId: currentHouseId === undefined ? bot.currentHouseId : currentHouseId,
+        }
+      } else if (!fromHost) {
         const sender = remotePlayers[peerId]
         if (!sender) return
         updated = {
@@ -649,6 +675,11 @@ export function processNetworkMessage(
 
     case 'PLAYER_LEAVE': {
       const targetId = msg.payload?.peerId || msg.senderId || peerId
+      if (isHost && targetId !== peerId && msg.senderId === targetId &&
+        isOwnedDjBot(useGameStore.getState().remotePlayers[targetId], peerId)) {
+        removePeer(targetId)
+        return
+      }
       if (!fromHost && (targetId !== peerId || msg.senderId !== peerId)) return
       removePeer(targetId)
       break
