@@ -82,7 +82,7 @@ export const DIGIBOT: LiraBotDefinition = {
       name: 'care',
       aliases: ['cuidar'],
       usage: '/care [alimentar [elemento]|descansar|carinho]',
-      description: 'Cuida do Digimon selecionado (cooldown 5m; alimentar usa comida elemental da loja; descansar trava por 5m)',
+      description: 'Cuida do Digimon selecionado. Alimentar e dar carinho compartilham um intervalo de 5 min. Descansar faz o parceiro dormir por 5 min.',
     },
     {
       name: 'train',

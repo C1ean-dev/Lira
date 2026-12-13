@@ -19,6 +19,7 @@ import {
   type DigimonStatKey,
 } from './digimonCatalog'
 import {
+  canBattleWhilePartnerSleeps,
   computeAnomalyLevel,
   createAnomalyBattle,
   executeBattleTurn,
@@ -597,7 +598,7 @@ function feedDigimonWithItem(
   now: number
 ): string {
   const effect = foodItem.foodEffect!
-  tamer.lastCareAt = now
+  tamer.lastFeedOrPetAt = now
   adjustStress(digimon, effect.stressDelta)
   adjustBond(digimon, effect.bondDelta)
   applyEmotionDelta(digimon, {
@@ -787,7 +788,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               {
                 name: 'Cuidado, Treino & Dark Digivolution',
                 value:
-                  'Use `/care` (cooldown 5 min): `alimentar` usa comidas dos 4 elementos compradas na `/shop` (cada uma dá +10 da sua emoção e -10 da oposta: Luz↔Sombra, Fúria↔Harmonia), `descansar` reduz -20 Estresse (mas trava o Digimon por 5 min) e `carinho` aumenta +10 Vínculo. `/train <stat>` consome **1 carga** (ganha +1 por nível), não dá XP, respeita o teto `valor_base + ABI × 2` e gera **+8 da emoção do atributo** (HP Luz, ATK/SPA Fúria, DEF/SPD Harmonia, SPE Sombra) e **+30 Estresse**. Treinar com Estresse ≥ 70 (ou ficar 3 min em chamada com Estresse ≥ 80) gera **Erros de Cuidado** e abre **Dark Digivolution**.',
+                  'Use `/care`: `alimentar` usa comidas dos 4 elementos compradas na `/shop` (cada uma dá +10 da sua emoção e -10 da oposta: Luz↔Sombra, Fúria↔Harmonia) e `carinho` aumenta +10 Vínculo. Essas duas ações compartilham um intervalo de 5 min. `descansar` reduz -20 Estresse e deixa o parceiro dormindo por 5 min. `/train <stat>` consome **1 carga** (ganha +1 por nível), não dá XP, respeita o teto `valor_base + ABI × 2` e gera **+8 da emoção do atributo** (HP Luz, ATK/SPA Fúria, DEF/SPD Harmonia, SPE Sombra) e **+30 Estresse**. Treinar com Estresse ≥ 70 (ou ficar 3 min em chamada com Estresse ≥ 80) gera **Erros de Cuidado** e abre **Dark Digivolution**.',
                 inline: false,
               },
               {
@@ -805,7 +806,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               {
                 name: 'Anomalias Digitais',
                 value:
-                  'Anomalias surgem no seu Digivice com `/anomaly` ou por atividade no DigiBot com nível escalado pelo seu time. Batalhe com `/battle` (bloqueado se Estresse ≥ 80 ou descansando) para ganhar **+25 a +75 Bits**, **+15 a +35 XP bônus** e drops, gerando **+50 Estresse** ao final. Derrota coloca o time em **recuperação (5 min)** e fugir bloqueia novas batalhas por **5 min**.',
+                  'Anomalias surgem no seu Digivice com `/anomaly` ou por atividade no DigiBot com nível escalado pelo seu time. Batalhe com `/battle` para ganhar **+25 a +75 Bits**, **+15 a +35 XP bônus** e drops, gerando **+50 Estresse** ao final. Parceiros dormindo, em recuperação ou com Estresse ≥ 80 ficam fora do combate. Derrota coloca o time em **recuperação (5 min)** e fugir bloqueia novas batalhas por **5 min**.',
                 inline: false,
               },
             ],
@@ -1157,11 +1158,12 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         if (selectedForBattle) {
           const selectedBattleSpecies = getDigimonSpeciesById(selectedForBattle.speciesId)!
           if (isDigimonLocked(selectedForBattle, now)) {
-            saveDigibotProfileState(resolvedTamerId, state)
-            replies.push(buildLockedDigimonReply(input.channelId, selectedForBattle, selectedBattleSpecies, now, replyTarget))
-            return replies
-          }
-          if (selectedForBattle.stress >= 80) {
+            if (!canBattleWhilePartnerSleeps(tamer, selectedForBattle, now)) {
+              saveDigibotProfileState(resolvedTamerId, state)
+              replies.push(buildLockedDigimonReply(input.channelId, selectedForBattle, selectedBattleSpecies, now, replyTarget))
+              return replies
+            }
+          } else if (selectedForBattle.stress >= 80) {
             saveDigibotProfileState(resolvedTamerId, state)
             replies.push(
               makeBotReply(
@@ -1267,7 +1269,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
               title: `Anomalia Escapou! (${tamer.name} foi derrotado)`,
               description:
                 result.turnLog.join('\n') +
-                `\n\nTodos os seus parceiros caíram em combate e **${targetSpecies.name}** escapou do canal.\n` +
+                `\n\nSeu time foi derrotado e **${targetSpecies.name}** escapou do canal.\n` +
                 `Todos os parceiros do combate sofreram **+50 Estresse** e entraram **em recuperação por 5:00** (interações travadas nesse período).`,
               color: '#fa5252',
               thumbnailUrl: getDigimonArtworkUrl(targetSpecies),
@@ -1310,9 +1312,13 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         }
 
         const selectedPartner = getSelectedDigimon(tamer)
-        const partnerSpecies = selectedPartner ? getDigimonSpeciesById(selectedPartner.speciesId) : undefined
-        const xpResult = selectedPartner
-          ? grantSelectedDigimonXp(tamer, bonusXp, now, { bypassCooldown: true })
+        const activeMember = battleParty[result.battle.activeMemberIndex]
+        const rewardPartner = battleParty.some((member) => member.uid === selectedPartner?.uid)
+          ? selectedPartner
+          : tamer.digimons.find((partner) => partner.uid === activeMember?.uid)
+        const partnerSpecies = rewardPartner ? getDigimonSpeciesById(rewardPartner.speciesId) : undefined
+        const xpResult = rewardPartner
+          ? grantDigimonXp(tamer, rewardPartner, bonusXp, now, { bypassCooldown: true })
           : null
 
         const droppedItem = pickAnomalyDropItem(targetSpecies.rarity, rng)
@@ -2015,6 +2021,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
       const rawTrimmed = args.trim()
       const careParts = rawTrimmed ? rawTrimmed.split(/\s+/) : []
       const action = normalizeDigimonName(careParts[0] ?? '')
+      const isRestAction = action === 'descansar' || action === 'rest'
       const subArg = careParts.slice(1).join(' ').trim()
 
       if (!action) {
@@ -2033,7 +2040,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
                 lockNote,
               color: selected.stress >= 70 ? '#fa5252' : '#40c057',
               thumbnailUrl: getDigimonArtworkUrl(species),
-              footer: 'Cooldown de cuidado: 5:00 • Alimentar usa comida elemental (/shop) • Descansar trava por 5:00',
+              footer: 'Alimentar e dar carinho compartilham um intervalo de 5 min • O parceiro dorme por 5 min ao descansar',
               actions: [
                 { id: 'care-feed', label: 'Alimentar', command: '/care alimentar', variant: 'secondary', autoSubmit: true },
                 { id: 'care-rest', label: 'Descansar', command: '/care descansar', variant: 'primary', autoSubmit: true },
@@ -2054,8 +2061,8 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
         return replies
       }
 
-      if (tamer.lastCareAt > 0 && now - tamer.lastCareAt < CARE_COOLDOWN_MS) {
-        const waitLabel = formatCooldownLabel(CARE_COOLDOWN_MS - (now - tamer.lastCareAt)) || '5:00'
+      if (!isRestAction && tamer.lastFeedOrPetAt > 0 && now - tamer.lastFeedOrPetAt < CARE_COOLDOWN_MS) {
+        const waitLabel = formatCooldownLabel(CARE_COOLDOWN_MS - (now - tamer.lastFeedOrPetAt)) || '5:00'
         replies.push(
           makeBotReply(input.channelId, `Aguarde **${waitLabel}** antes de cuidar do seu Digimon novamente.`, undefined, now + 1, replyTarget)
         )
@@ -2140,7 +2147,7 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
             return replies
           }
         }
-      } else if (action === 'descansar' || action === 'rest') {
+      } else if (isRestAction) {
         if (tamer.activeBattle?.party.some((member) => member.uid === selected.uid)) {
           saveDigibotProfileState(resolvedTamerId, state)
           replies.push(
@@ -2154,16 +2161,15 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           )
           return replies
         }
-        tamer.lastCareAt = now
         adjustStress(selected, -20)
         selected.highStressTicks = 0
         adjustBond(selected, 4)
         applyEmotionDelta(selected, { light: 5 })
         selected.restingUntil = now + DIGIMON_REST_LOCK_MS
         selected.recoveryReason = 'rest'
-        messageText = `**${species.name}** descansou (**-20 Estresse**, agora **${selected.stress}/100**, Luz +5, Vínculo +4) e ficará **descansando por 5:00** (todas as interações e batalhas travadas durante esse tempo).`
+        messageText = `**${species.name}** descansou (**-20 Estresse**, agora **${selected.stress}/100**, Luz +5, Vínculo +4) e ficará **dormindo por 5:00**.`
       } else if (action === 'carinho' || action === 'pet') {
-        tamer.lastCareAt = now
+        tamer.lastFeedOrPetAt = now
         adjustStress(selected, -10)
         adjustBond(selected, 10)
         applyEmotionDelta(selected, { light: 8 })
@@ -2646,8 +2652,8 @@ export async function processDigibotMessage(input: ProcessDigibotInput): Promise
           saveDigibotProfileState(resolvedTamerId, state)
           return replies
         }
-        if (tamer.lastCareAt > 0 && now - tamer.lastCareAt < CARE_COOLDOWN_MS) {
-          const waitLabel = formatCooldownLabel(CARE_COOLDOWN_MS - (now - tamer.lastCareAt)) || '5:00'
+        if (tamer.lastFeedOrPetAt > 0 && now - tamer.lastFeedOrPetAt < CARE_COOLDOWN_MS) {
+          const waitLabel = formatCooldownLabel(CARE_COOLDOWN_MS - (now - tamer.lastFeedOrPetAt)) || '5:00'
           replies.push(
             makeBotReply(input.channelId, `Aguarde **${waitLabel}** antes de cuidar do seu Digimon novamente.`, undefined, now + 1, replyTarget)
           )

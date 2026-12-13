@@ -171,7 +171,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
     : 0
 
   useEffect(() => {
-    const careAt = tamer?.lastCareAt ?? 0
+    const careAt = tamer?.lastFeedOrPetAt ?? 0
     const nextSnap = {
       lastCareAt: careAt,
       uid: selectedDigimon?.uid,
@@ -203,11 +203,9 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
       triggerVoxelAction('eat')
     } else if (bondDelta >= 8) {
       triggerVoxelAction('happy')
-    } else if (stressDelta <= -18) {
-      triggerVoxelAction('rest')
     }
   }, [
-    tamer?.lastCareAt,
+    tamer?.lastFeedOrPetAt,
     selectedDigimon?.uid,
     selectedDigimon?.emotions.light,
     selectedDigimon?.emotions.fury,
@@ -371,7 +369,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
     }
     prevSelectedLockedRef.current = isSelectedLocked
   }, [isSelectedLocked])
-  const recoveryLabel = selectedDigimon?.recoveryReason === 'defeat' ? 'Em recuperação' : 'Descansando'
+  const recoveryLabel = cooldowns.recovery.statusLabel ?? 'Em recuperação'
   const isSelectedInActiveBattle = Boolean(
     selectedDigimon && tamer?.activeBattle?.party.some((m) => m.uid === selectedDigimon.uid)
   )
@@ -384,9 +382,9 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
 
   const battleBlockReason = !cooldowns.battle.ready
     ? `Aguarde ${formatCooldownLabel(cooldowns.battle.remainingMs)} após recuar para batalhar novamente.`
-    : isSelectedLocked && selectedSpecies
-    ? `${selectedSpecies.name} está ${recoveryLabel.toLowerCase()} (${formatCooldownLabel(cooldowns.recovery.remainingMs)}).`
-    : selectedDigimon && selectedDigimon.stress >= 80 && selectedSpecies
+    : isSelectedLocked && selectedSpecies && !cooldowns.canBattleWithAnotherPartner
+    ? `${selectedSpecies.name} está ${recoveryLabel.toLowerCase()}.`
+    : !isSelectedLocked && selectedDigimon && selectedDigimon.stress >= 80 && selectedSpecies
     ? `${selectedSpecies.name} está com Estresse alto (${selectedDigimon.stress}/100). Reduza abaixo de 80 antes de batalhar.`
     : null
 
@@ -623,7 +621,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                 {hasInteractiveVoxelModel(selectedSpecies) ? (
                   <DigimonVoxelStage
                     species={selectedSpecies}
-                    action={voxelAction}
+                    action={isSelectedLocked ? null : voxelAction}
                     resting={isSelectedLocked}
                     size="lg"
                     rareGlow={selectedDigimon.rareData}
@@ -931,7 +929,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                   <span className="text-[11px] font-display font-bold text-lira-online uppercase tracking-wider">
                     Cuidar (/care)
                   </span>
-                  <span className="text-[10px] text-lira-muted">Cooldown compartilhado: 5:00</span>
+                  <span className="text-[10px] text-lira-muted">Alimentar e dar carinho compartilham um intervalo de 5 min</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                   <RpgCooldownButton
@@ -942,7 +940,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                         : '-15 Estresse • +5 Vínculo • +10 Emo • +1 Stat'
                     }
                     icon={<Utensils className="w-3.5 h-3.5 text-lira-online" />}
-                    cooldown={cooldowns.care}
+                    cooldown={isSelectedLocked ? undefined : cooldowns.care}
                     disabled={isSelectedLocked || ownedFoodItems.length === 0}
                     pending={Boolean(pendingCommands['care'])}
                     onClick={() =>
@@ -956,10 +954,9 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                   />
                   <RpgCooldownButton
                     label="Descansar"
-                    sublabel="-20 Estresse • Trava 5m • +4 Vínculo"
+                    sublabel="-20 Estresse • Dorme 5 min • +4 Vínculo"
                     icon={<Moon className="w-3.5 h-3.5 text-lira-accent" />}
                     variant="primary"
-                    cooldown={cooldowns.care}
                     disabled={isSelectedLocked || isSelectedInActiveBattle}
                     pending={Boolean(pendingCommands['care'])}
                     onClick={() => runCommand('/care descansar', 'care')}
@@ -968,7 +965,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     label="Carinho"
                     sublabel="-10 Estresse • +10 Vínculo • +8 Luz"
                     icon={<Heart className="w-3.5 h-3.5 text-rose-400" />}
-                    cooldown={cooldowns.care}
+                    cooldown={isSelectedLocked ? undefined : cooldowns.care}
                     disabled={isSelectedLocked}
                     pending={Boolean(pendingCommands['care'])}
                     onClick={() => runCommand('/care carinho', 'care')}
@@ -1013,15 +1010,7 @@ export const DigibotRpgScreen: React.FC<DigibotRpgScreenProps> = ({
                     <span>0 XP • +{TRAINING_EMOTION_GAIN} emoção do atributo • +30 Estresse</span>
                   </div>
                 </div>
-                {isSelectedLocked ? (
-                  <div className="px-2 py-1.5 rounded-lg bg-lira-error/15 border border-lira-error/40 text-[10px] text-lira-error flex items-center gap-1.5 font-semibold">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {selectedSpecies.name} está {recoveryLabel.toLowerCase()} por mais{' '}
-                      {formatCooldownLabel(cooldowns.recovery.remainingMs)} — treino travado.
-                    </span>
-                  </div>
-                ) : selectedDigimon.stress >= 100 ? (
+                {isSelectedLocked ? null : selectedDigimon.stress >= 100 ? (
                   <div className="px-2 py-1.5 rounded-lg bg-lira-error/15 border border-lira-error/40 text-[10px] text-lira-error flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                     <span>

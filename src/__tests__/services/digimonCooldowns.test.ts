@@ -55,7 +55,7 @@ describe('digimonCooldowns & reactive store notifications', () => {
     digimon.restingUntil = now + 120_000
     digimon.recoveryReason = 'rest'
     registerDigimonCatch(tamer, digimon)
-    tamer.lastCareAt = now - 10_000 // 4m50s left
+    tamer.lastFeedOrPetAt = now - 10_000 // 4m50s left
     tamer.lastEventAt = now - 60_000 // 4m left
     tamer.battleCooldownUntil = now + 90_000 // 1m30s left
     state.lastManualSpawnAt = now - 3_000 // 5s left
@@ -93,7 +93,7 @@ describe('digimonCooldowns & reactive store notifications', () => {
     const state = getDigibotProfileState(USER_ID)
     const tamer = getOrCreateTamer(state, 'u-1', 'Tai')
     const now = 2_000_000
-    tamer.lastCareAt = now - 5_000
+    tamer.lastFeedOrPetAt = now - 5_000
     tamer.lastEventAt = now - 5_000
     state.lastManualSpawnAt = now - 2_000
 
@@ -101,7 +101,7 @@ describe('digimonCooldowns & reactive store notifications', () => {
 
     expect(getCommandCooldown('/care alimentar', snap)?.key).toBe('care')
     expect(getCommandCooldown('/care alimentar food_light', snap)?.key).toBe('care')
-    expect(getCommandCooldown('/cuidar descansar', snap)?.key).toBe('care')
+    expect(getCommandCooldown('/cuidar descansar', snap)).toBeNull()
     expect(getCommandCooldown('/care carinho', snap)?.key).toBe('care')
     expect(getCommandCooldown('/care', snap)).toBeNull()
 

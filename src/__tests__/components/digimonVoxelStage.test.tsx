@@ -339,7 +339,7 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
       callMinutesTotal: 0,
       lastCallTickAt: 0,
       lastEventAt: 0,
-      lastCareAt: 0,
+      lastFeedOrPetAt: 0,
       activeBattle: {
         battleId: 'battle-1',
         spawnId: 'spawn-test-1',
@@ -521,7 +521,7 @@ describe('Digimon Voxel 3D builder, Agumon rig, and DigimonVoxelStage', () => {
       callMinutesTotal: 0,
       lastCallTickAt: 0,
       lastEventAt: 0,
-      lastCareAt: 0,
+      lastFeedOrPetAt: 0,
     }
 
     const { rerender: rerenderScreen } = render(
