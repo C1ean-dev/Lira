@@ -51,6 +51,7 @@ import { useLiveWatchStore } from '../store/useLiveWatchStore'
 import { MediaManager } from '../media/MediaManager'
 import { silentAudioTrack } from '../media/silentAudioTrack'
 import { waitForDjPeerReady } from './djPeerReady'
+import { getDjPeerIdPrefix } from './djPeerId'
 import { djMusicSdp } from './djMusicSdp'
 import { connectLiveView, liveViewReporter } from '../media/liveView'
 import { DynamicBufferManager } from '../services/DynamicBufferManager'
@@ -4145,8 +4146,7 @@ export class PeerManager {
       this.djAudioStream = audioStream
 
       const localPlayer = useGameStore.getState().localPlayer
-      const safeRoomCode = (this.roomCode || 'room').replace(/[^a-zA-Z0-9_-]/g, '')
-      const safeLocalId = localPlayer.id.replace(/-host$/, '').replace(/[^a-zA-Z0-9_-]/g, '').slice(-8)
+      const djPeerIdPrefix = getDjPeerIdPrefix(this.roomCode || 'room', this.peer?.id || localPlayer.id)
 
       let newDjPeer: Peer | null = null
       let djBotId = ''
@@ -4154,7 +4154,7 @@ export class PeerManager {
 
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         const sessionSuffix = Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 6)
-        djBotId = `dj-${safeRoomCode}-${safeLocalId}-${sessionSuffix}`
+        djBotId = `${djPeerIdPrefix}${sessionSuffix}`
         this.djBotId = djBotId
 
         const candidatePeer = createPeerInstance(djBotId, { tier: this.currentSignalingTier })

@@ -17,6 +17,8 @@ describe('Spotify Jam Integration (Per-Zone, No Jam Bot, No Fake Preview)', () =
         y: 15,
       },
       remotePlayers: {},
+      roomId: null,
+      connectionHostId: null,
     })
     useSpotifyJamStore.setState({
       jamsByZone: {},
@@ -365,6 +367,104 @@ describe('Spotify Jam Integration (Per-Zone, No Jam Bot, No Fake Preview)', () =
   })
 
   describe('DJ Mode as an Additional Room Participant with User Controls', () => {
+    const ownerId = 'lira-ROOM-TEST-peer-aravon-40d33471'
+    const otherPeerId = 'lira-ROOM-TEST-peer-visitante-a6c93e52'
+    const djBotId = 'dj-ROOM-TEST-40d33471-riibyes5'
+    const hostId = 'user-tester-1'
+
+    function setUpDjOwner() {
+      const { localPlayer } = useGameStore.getState()
+      useGameStore.setState({
+        roomId: 'ROOM-TEST',
+        connectionHostId: hostId,
+        remotePlayers: {
+          [ownerId]: { ...localPlayer, id: ownerId, gameId: 'aravon', name: 'Aravon' },
+          [otherPeerId]: { ...localPlayer, id: otherPeerId, gameId: 'visitante', name: 'Visitante' },
+        },
+      })
+      return {
+        id: djBotId,
+        gameId: djBotId,
+        name: 'DJ',
+        isDjBot: true,
+        djOwnerId: ownerId,
+        currentZoneId: 'zone-reuniao',
+        currentHouseId: null,
+      }
+    }
+
+    it('registers a guest’s DJ at the host, authorizes its audio and relays it to listeners', async () => {
+      const { MediaCallHandler } = await import('../../p2p/mediaCalls')
+      const player = setUpDjOwner()
+      const broadcast = vi.fn()
+      const message: NetworkMessage<'PLAYER_JOIN'> = {
+        type: 'PLAYER_JOIN', senderId: djBotId, payload: { player }, timestamp: 1,
+      }
+
+      expect(MediaCallHandler.isIncomingCallAuthorized(djBotId)).toBe(false)
+      processNetworkMessage(message, ownerId, true, broadcast, vi.fn(), vi.fn(), hostId)
+
+      expect(useGameStore.getState().remotePlayers[djBotId]).toMatchObject(player)
+      expect(MediaCallHandler.isIncomingCallAuthorized(djBotId)).toBe(true)
+      expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({
+        type: 'PLAYER_JOIN', senderId: djBotId, payload: { player: expect.objectContaining(player) },
+      }), ownerId)
+
+      useGameStore.getState().removeRemotePlayer(djBotId)
+      processNetworkMessage(broadcast.mock.calls[0][0], hostId, false, vi.fn(), vi.fn(), vi.fn(), otherPeerId)
+      expect(MediaCallHandler.isIncomingCallAuthorized(djBotId)).toBe(true)
+    })
+
+    it('moves and removes the registered DJ on messages from its owner', async () => {
+      const { MediaCallHandler } = await import('../../p2p/mediaCalls')
+      const player = setUpDjOwner()
+      const owner = useGameStore.getState().remotePlayers[ownerId]
+      useGameStore.getState().setRemotePlayer({ ...owner, currentZoneId: 'zone-outra', currentHouseId: 'house-2' })
+      useGameStore.getState().setRemotePlayer({ ...owner, ...player })
+      const broadcast = vi.fn()
+      const removePeer = vi.fn((id: string) => useGameStore.getState().removeRemotePlayer(id))
+      const updatedPlayer = { ...player, currentZoneId: 'zone-outra', currentHouseId: 'house-2' }
+      const update: NetworkMessage<'PLAYER_UPDATE'> = {
+        type: 'PLAYER_UPDATE', senderId: djBotId, payload: { player: updatedPlayer }, timestamp: 2,
+      }
+      const leave: NetworkMessage<'PLAYER_LEAVE'> = {
+        type: 'PLAYER_LEAVE', senderId: djBotId, payload: { peerId: djBotId }, timestamp: 3,
+      }
+
+      processNetworkMessage(update, ownerId, true, broadcast, removePeer, vi.fn(), hostId)
+      expect(useGameStore.getState().remotePlayers[djBotId]).toMatchObject(updatedPlayer)
+      expect(MediaCallHandler.isIncomingCallAuthorized(djBotId)).toBe(false)
+      expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ type: 'PLAYER_UPDATE', senderId: djBotId }), ownerId)
+
+      processNetworkMessage(leave, ownerId, true, broadcast, removePeer, vi.fn(), hostId)
+      expect(removePeer).toHaveBeenCalledWith(djBotId)
+      expect(useGameStore.getState().remotePlayers[ownerId]).toBeDefined()
+    })
+
+    it('rejects DJ lifecycle messages sent by another participant', () => {
+      const player = setUpDjOwner()
+      const owner = useGameStore.getState().remotePlayers[ownerId]
+      const broadcast = vi.fn()
+      const removePeer = vi.fn()
+
+      processNetworkMessage({
+        type: 'PLAYER_JOIN', senderId: djBotId, payload: { player: { ...player, djOwnerId: otherPeerId } }, timestamp: 1,
+      }, otherPeerId, true, broadcast, removePeer, vi.fn(), hostId)
+      expect(useGameStore.getState().remotePlayers[djBotId]).toBeUndefined()
+
+      useGameStore.getState().setRemotePlayer({ ...owner, ...player })
+      processNetworkMessage({
+        type: 'PLAYER_UPDATE', senderId: djBotId, payload: { player: { ...player, currentZoneId: 'zone-outra' } }, timestamp: 2,
+      }, otherPeerId, true, broadcast, removePeer, vi.fn(), hostId)
+      processNetworkMessage({
+        type: 'PLAYER_LEAVE', senderId: djBotId, payload: { peerId: djBotId }, timestamp: 3,
+      }, otherPeerId, true, broadcast, removePeer, vi.fn(), hostId)
+
+      expect(useGameStore.getState().remotePlayers[djBotId]).toMatchObject(player)
+      expect(removePeer).not.toHaveBeenCalled()
+      expect(broadcast).not.toHaveBeenCalled()
+    })
+
     it('registers DJ Bot as a participant in the room when PLAYER_JOIN arrives', () => {
       const djPlayerMsg: NetworkMessage = {
         type: 'PLAYER_JOIN',
