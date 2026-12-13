@@ -1,5 +1,6 @@
 import { parseNetworkMessage } from '../validation/schemas'
 import { omitUndefinedFields } from './wireData'
+import { chatFileTransfer, type ChatFileRoute } from './chatFileTransfer'
 import { sendAtlasChunks } from '../assets/atlasChunks'
 import { getTransferAtlas } from '../assets/atlasTransferCache'
 import { IndividualLibrarySync, type LibraryMessage } from '../assets/individualLibrarySync'
@@ -5580,6 +5581,7 @@ export class PeerManager {
       const decoded = await this.pairwiseRatchets.decryptJson<{
         kind?: 'dm' | 'dm-receipt' | 'room-history' | 'bot-state'
         message?: any
+        fileTransfer?: unknown
         receipt?: any
         messages?: any[]
         roomId?: string
@@ -5587,6 +5589,19 @@ export class PeerManager {
 
       const kind = envelope.kind || decoded.kind || (decoded.receipt ? 'dm-receipt' : 'dm')
       const remote = useGameStore.getState().remotePlayers[senderPeerId]
+      if (kind === 'dm' && decoded.fileTransfer) {
+        const route = this.getChatFileRoute(senderPeerId)
+        if (route) {
+          void chatFileTransfer.receive(route, decoded.fileTransfer, ({ message, roomId }) => {
+            const current = useGameStore.getState()
+            if (this.peer !== owner || !roomId || current.roomId !== roomId) return false
+            if (message.recipientId) return this.resolveTargetPeerId(message.recipientId) === senderPeerId
+            if (message.zoneId && current.localPlayer.currentZoneId !== message.zoneId) return false
+            return this.isPeerEligibleForScope(senderPeerId, message.zoneId ? `zone:${message.zoneId}` : 'room')
+          }).catch(() => {})
+        }
+        return
+      }
       // Older peers can still send bot snapshots. Consume the message in the ratchet without applying it.
       if (kind === 'bot-state') return
       if (kind === 'room-history' && Array.isArray(decoded.messages)) {
@@ -5974,6 +5989,25 @@ export class PeerManager {
     void this.sendChatMessageEncrypted(message).catch(() => {
       if (message?.id) useChatStore.getState().setRoomSendNotice(message.id, { text: 'Falha ao enviar pela sala.', retry: true })
     })
+  }
+
+  public getChatFileRoute(recipientId: string): ChatFileRoute | undefined {
+    const owner = this.peer
+    const peerId = this.resolveTargetPeerId(recipientId)
+    if (!owner || !peerId || !this.pairwiseRatchets.hasSession(peerId)) return
+    const nextHop = this.isHost || this.connections.get(peerId)?.open ? peerId : this.getHostPeerId()
+    if (!nextHop || !this.connections.get(nextHop)?.open) return
+    return {
+      key: `room:${peerId}`,
+      send: async (packet) => {
+        if (this.peer !== owner) return false
+        const envelope = await this.pairwiseRatchets.encryptJson(peerId, owner.id, peerId, { fileTransfer: packet })
+        return this.peer === owner && this.sendUnicastViaTopology(peerId, {
+          type: 'E2EE_DIRECT_ENVELOPE', senderId: owner.id,
+          payload: { ...envelope, kind: 'dm' }, timestamp: Date.now(),
+        })
+      },
+    }
   }
 
   private async sendChatMessageEncrypted(message: any) {

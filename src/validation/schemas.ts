@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Player, PublicRoomInfo, ReactionItem, RoomKnockRequest } from '../types/game'
 import type { UserProfile } from '../types/profile'
-import type { ChatMessage, RoomChannel } from '../types/chat'
+import { MAX_CHAT_FILE_BYTES, type ChatMessage, type RoomChannel } from '../types/chat'
 import type { MapData, StoredMapData, PlacedFurniture, PrivateZone, FloorType, WallType, HouseInteriorSpace, StoredHouseInteriorSpace } from '../types/map'
 import { MISSING_FURNITURE_DEF_ID } from '../types/map'
 import type { CustomAsset } from '../types/customAsset'
@@ -38,6 +38,9 @@ export const audioSettingsSchema = z.object({
 }).catchall(z.union([text, finite, z.boolean(), z.null(), z.array(finite), object]))
 export const attachmentSchema = z.object({ id, name: text, size: finite.nonnegative(), type: text,
   dataUrl: text.startsWith('data:') }).passthrough()
+export const chatFileOfferSchema = z.object({
+  id: id.max(64), name: text.min(1).max(255), size: finite.int().positive().max(MAX_CHAT_FILE_BYTES), type: text.max(128),
+})
 const botImageUrlSchema = text
   .max(1024)
   .refine((value) => value.startsWith('https://') || value.startsWith('data:image/'), {
@@ -77,6 +80,7 @@ const botEmbedSchema = z.object({
 
 const chatWireSchema = z.object({ id, senderId: id, senderName: text, channelId: id,
   content: text, timestamp: finite.nonnegative(), attachment: attachmentSchema.optional(),
+  fileOffer: chatFileOfferSchema.optional(),
   recipientId: text.optional(), zoneId: text.optional(), encrypted: z.boolean().optional(),
   status: z.enum(['sent', 'delivered', 'read']).optional(),
   botId: text.max(64).optional(),

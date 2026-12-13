@@ -1,4 +1,4 @@
-import { presenceMessageSchema, userPresenceSchema, friendPacketSchema } from '../validation/schemas'
+import { presenceMessageSchema, userPresenceSchema, friendPacketSchema, chatFileOfferSchema } from '../validation/schemas'
 import { FriendProfile, PresenceStatus } from '../types/game'
 import type { UserProfile } from '../types/profile'
 import { sanitizeIncomingProfile, stripProfileMedia } from '../utils/profileUtils'
@@ -8,6 +8,7 @@ import { useChatStore, getLocalDmChannelId } from '../store/useChatStore'
 import { PublicRoomsService } from './publicRoomsService'
 import { FriendsNetwork } from '../p2p/FriendsNetwork'
 import { PeerManager } from '../p2p/PeerManager'
+import { chatFileTransfer, type ChatFileRoute } from '../p2p/chatFileTransfer'
 import { decodeAllInvite } from '../p2p/directInvite'
 import { isUserId, getPlayerUserId, getFriendUserId, findFriendKey } from '../utils/userId'
 import { readRoomInvite } from '../utils/roomInvite'
@@ -482,6 +483,15 @@ export class FriendsPresenceService {
       }
       const decoded = await this.pairwiseRatchets.decryptJson<any>(userId, payload.envelope)
       if (payload.kind === 'dm') {
+        if (decoded?.fileTransfer) {
+          const route = this.getChatFileRoute(userId)
+          if (route) {
+            void chatFileTransfer.receive(route, decoded.fileTransfer, ({ message }) =>
+              Boolean(message.recipientId && this.resolveUserId(message.recipientId) === userId)
+            ).catch(() => {})
+          }
+          return
+        }
         let plainMsg = decoded?.message ?? decoded
         if (plainMsg?.encryptedAttachment) {
           const attachment = await decryptAttachment(plainMsg.encryptedAttachment)
@@ -659,6 +669,7 @@ export class FriendsPresenceService {
       content: typeof raw.content === 'string' ? raw.content : '',
       timestamp: Math.min(Number(raw.timestamp) || now, now),
       attachment: linkAttachment(raw.attachment),
+      fileOffer: chatFileOfferSchema.safeParse(raw.fileOffer).data,
       roomInvite: this.isFriendUser(userId) ? readRoomInvite(raw.roomInvite) : undefined,
     }
 
@@ -1148,6 +1159,24 @@ export class FriendsPresenceService {
         this.broadcastChannel.postMessage(msg)
       } catch (e) {
       }
+    }
+  }
+
+  public getChatFileRoute(recipientId: string): ChatFileRoute | undefined {
+    const network = this.network
+    const peerId = this.resolveUserId(recipientId)
+    if (!network || !peerId || !this.authenticatedFriends.has(peerId) ||
+        !this.pairwiseRatchets.hasSession(peerId) || !network.isLinked(peerId)) return
+    const senderId = getLocalUserId()
+    return {
+      key: `friend:${peerId}`,
+      send: async (packet) => {
+        if (this.network !== network || getLocalUserId() !== senderId) return false
+        const envelope = await this.pairwiseRatchets.encryptJson(peerId, senderId, peerId, { fileTransfer: packet })
+        return this.network === network && getLocalUserId() === senderId && network.send(peerId, {
+          t: 'e2ee', payload: { kind: 'dm', envelope },
+        })
+      },
     }
   }
 

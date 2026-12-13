@@ -1,5 +1,12 @@
 import type { ChatAttachment } from '../types/chat'
 
+export function formatChatFileSize(bytes: number): string {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+  return `${bytes / 1024 ** 3} GB`
+}
+
 export function isImageAttachment(att?: { type?: string; name?: string } | null): boolean {
   if (!att) return false
   if (att.type && att.type.startsWith('image/')) return true
@@ -147,6 +154,7 @@ export async function downloadAttachmentFile(att: {
 export async function copyChatMessage(msg: {
   content?: string
   attachment?: ChatAttachment | null
+  fileOffer?: { name: string }
 }): Promise<boolean> {
   const hasImage = Boolean(msg.attachment && isImageAttachment(msg.attachment) && msg.attachment.dataUrl)
 
@@ -192,7 +200,7 @@ export async function copyChatMessage(msg: {
   }
 
   // Text fallback or non-image message
-  const textContent = msg.content || msg.attachment?.name || ''
+  const textContent = msg.content || msg.attachment?.name || msg.fileOffer?.name || ''
   return copyTextToClipboard(textContent)
 }
 
