@@ -32,6 +32,11 @@ export async function dismissDmAlert(page) {
   }
 }
 
+export function chatPersonButton(page, name) {
+  return page.getByRole('region', { name: /^(Amigos|No espaço|Conversas)$/ })
+    .getByRole('button', { name }).first()
+}
+
 export async function leaveSpace(page) {
   await page.getByRole('button', { name: 'Sair / Desconectar deste espaço', exact: true }).click()
   await page.getByRole('button', { name: 'Sim, Desconectar', exact: true }).click()

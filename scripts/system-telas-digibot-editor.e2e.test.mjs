@@ -18,11 +18,9 @@ import { clickName, dismissDmAlert } from './e2e/telas-helpers.mjs'
 // Plano de saldo/estresse/cooldown (a ordem dos passos importa):
 // - Saldo inicial 100 Bits; Fruta Solar (30) + Suplemento de Treino (40)
 //   deixam 30 Bits antes da batalha (vitória paga +25..+75 conforme raridade).
-// - Cuidar tem cooldown COMPARTILHADO de 5 min entre Alimentar/Descansar/
-//   Carinho, então só uma ação de cuidado executa por sessão: Alimentar
-//   (consome a fruta da mochila). Carinho/Descansar são assertados como
-//   habilitados antes e desabilitados pelo cooldown depois — executar
-//   Descansar travaria o parceiro por 5 min e quebraria o resto da suíte.
+// - Alimentar consome a fruta da mochila e aciona o intervalo de 5 min
+//   compartilhado com Carinho. Descansar continua disponível, mas usá-lo
+//   colocaria o parceiro para dormir e impediria o treino na sequência.
 // - Batalha antes de alimentar/treinar: vitória soma +50 de estresse,
 //   alimentar tira 15 e treinar soma 30 (abaixo dos 70 de sobrecarga e dos
 //   80 que bloqueiam batalha). Treino exige carga: o parceiro começa com 0,
@@ -200,18 +198,18 @@ test('um usuário usa o DigiBot completo e o editor de espaço', {
       await banner.waitFor({ state: 'hidden', timeout: 30000 })
     })
 
-    await step('DigiBot mochila: alimentar com a Fruta Solar comprada (some da mochila e trava o cuidado)', async () => {
+    await step('DigiBot mochila: Fruta Solar é consumida e bloqueia Carinho, com Descansar disponível', async () => {
       const stressBefore = await gauge('Estresse')
       await openTab('Loja')
       await bag().getByText('Fruta Solar x1', { exact: true }).scrollIntoViewIfNeeded()
       await bag().getByRole('button', { name: 'Alimentar', exact: true }).click()
       await bag().getByText('Fruta Solar x1', { exact: true }).waitFor({ state: 'hidden', timeout: 30000 })
       await openTab('Ações')
-      // Cooldown compartilhado de 5 min: Carinho/Descansar/Alimentar travam
-      // juntos — é o estado que substitui executar Carinho/Descansar aqui.
-      await ana.waitForFunction(() => [...document.querySelectorAll('[role="dialog"] button')]
-        .filter(button => /^(Carinho|Descansar)/.test(button.textContent.trim()))
-        .every(button => button.disabled), null, { timeout: 30000 })
+      const affection = dialog.getByRole('button', { name: /^Carinho/ })
+      const rest = dialog.getByRole('button', { name: /^Descansar/ })
+      await affection.getByText(/^\d+:\d{2}$/).waitFor()
+      assert.equal(await affection.isDisabled(), true, 'alimentar inicia o cooldown de Carinho')
+      assert.equal(await rest.isEnabled(), true, 'o cooldown de Carinho permite Descansar')
       assert.ok(await gauge('Estresse') <= stressBefore, 'alimentar não aumenta o estresse')
     })
 

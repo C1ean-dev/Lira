@@ -11,7 +11,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { localSystem } from './e2e/local-system.mjs'
-import { clickName, dismissDmAlert, leaveSpace, createSpace, joinByInvite } from './e2e/telas-helpers.mjs'
+import { chatPersonButton, clickName, dismissDmAlert, leaveSpace, createSpace, joinByInvite } from './e2e/telas-helpers.mjs'
 
 test('dois usuários percorrem knock, moderação, amigos, mapa, atalhos, live e zona', {
   skip: process.env.LIRA_RUN_SYSTEM_E2E !== '1', timeout: 900000,
@@ -216,8 +216,7 @@ test('dois usuários percorrem knock, moderação, amigos, mapa, atalhos, live e
       if (!await brunoChat.isVisible().catch(() => false)) {
         await clickName(bruno, 'Abrir Chat e Canais')
       }
-      await bruno.getByRole('region', { name: /Amigos|No espaço/ })
-        .getByRole('button', { name: /Ana E2E/ }).first().click()
+      await chatPersonButton(bruno, /Ana E2E/).click()
       const accept = bruno.getByTitle('Aceitar amizade', { exact: true })
       if (!await accept.waitFor({ timeout: 10000 }).then(() => true).catch(() => false)) {
         // Re-add após remoção unilateral: Bruno pode já ter a Ana como amiga
@@ -278,8 +277,7 @@ test('dois usuários percorrem knock, moderação, amigos, mapa, atalhos, live e
       if (!await anaFriends.isVisible().catch(() => false)) {
         await clickName(ana, 'Abrir Chat e Canais')
       }
-      await ana.getByRole('region', { name: /Amigos|No espaço/ })
-        .getByRole('button', { name: /Bruno E2E/ }).first().waitFor({ timeout: 30000 })
+      await chatPersonButton(ana, /Bruno E2E/).waitFor({ timeout: 30000 })
       await dismissDmAlert(ana)
       await ana.getByTitle('Fechar chat', { exact: true }).click()
     })
