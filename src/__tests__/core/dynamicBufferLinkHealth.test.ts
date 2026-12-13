@@ -51,14 +51,18 @@ describe('DynamicBufferManager - Link Health Degraded P2P Upgrade', () => {
     }
   }
 
-  it('triggers forceDegradedUpgrade on direct P2P connection after 3 consecutive samples of high loss', async () => {
+  it.each([
+    { lossPct: 10, jitterMs: 10, shouldUpgrade: false },
+    { lossPct: 11, jitterMs: 10, shouldUpgrade: true },
+    { lossPct: 4, jitterMs: 150, shouldUpgrade: false },
+    { lossPct: 4, jitterMs: 151, shouldUpgrade: true },
+    { lossPct: 3, jitterMs: 151, shouldUpgrade: false },
+  ])('sets TURN upgrade to $shouldUpgrade after three direct samples at $lossPct% loss and $jitterMs ms jitter', async ({ lossPct, jitterMs, shouldUpgrade }) => {
     const mgr = DynamicBufferManager.getInstance()
     mgr.resetForNewCall()
 
     const mockForceDegraded = vi.fn(async () => true)
-    let cumulativeLoss = 0
-    let cumulativeRecv = 0
-    let currentStats = mockStats(0, 0)
+    let currentStats = mockStats(0, 0, jitterMs / 1000)
 
     const pc: any = {
       getStats: vi.fn(async () => currentStats),
@@ -70,32 +74,16 @@ describe('DynamicBufferManager - Link Health Degraded P2P Upgrade', () => {
     const mediaCalls = new Map<string, any>([['peer-zombie', mockCall]])
     vi.spyOn(PeerManager.getInstance(), 'getMediaCalls').mockReturnValue(mediaCalls)
 
-    // Sample 0: baseline (delta will be 0)
-    currentStats = mockStats(cumulativeLoss, cumulativeRecv)
     await mgr.evaluateAndAdjustBuffer()
     expect(mockForceDegraded).not.toHaveBeenCalled()
 
-    // Sample 1: 10% loss
-    cumulativeLoss += 10
-    cumulativeRecv += 90
-    currentStats = mockStats(cumulativeLoss, cumulativeRecv)
-    await mgr.evaluateAndAdjustBuffer()
-    expect(mockForceDegraded).not.toHaveBeenCalled()
+    for (let sample = 1; sample <= 3; sample++) {
+      expect(mockForceDegraded).not.toHaveBeenCalled()
+      currentStats = mockStats(lossPct * sample, (100 - lossPct) * sample, jitterMs / 1000)
+      await mgr.evaluateAndAdjustBuffer()
+    }
 
-    // Sample 2: 10% loss
-    cumulativeLoss += 10
-    cumulativeRecv += 90
-    currentStats = mockStats(cumulativeLoss, cumulativeRecv)
-    await mgr.evaluateAndAdjustBuffer()
-    expect(mockForceDegraded).not.toHaveBeenCalled()
-
-    // Sample 3: 10% loss (3rd consecutive sample) -> triggers upgrade
-    cumulativeLoss += 10
-    cumulativeRecv += 90
-    currentStats = mockStats(cumulativeLoss, cumulativeRecv)
-    await mgr.evaluateAndAdjustBuffer()
-
-    expect(mockForceDegraded).toHaveBeenCalledWith('sustained_packet_loss_or_jitter')
+    expect(mockForceDegraded.mock.calls).toEqual(shouldUpgrade ? [['sustained_packet_loss_or_jitter']] : [])
   })
 
   it('does NOT trigger upgrade if connection is already on a relay candidate', async () => {
@@ -270,10 +258,10 @@ describe('DynamicBufferManager - Link Health Degraded P2P Upgrade', () => {
     const mediaCalls = new Map<string, any>([['peer-degraded', mockCall]])
     vi.spyOn(PeerManager.getInstance(), 'getMediaCalls').mockReturnValue(mediaCalls)
 
-    // Feed 3 lossy samples (10% loss)
+    // The first reading sets the baseline, followed by three samples at 11% loss.
     for (let i = 0; i < 4; i++) {
-      cumulativeLoss += 10
-      cumulativeRecv += 90
+      cumulativeLoss += 11
+      cumulativeRecv += 89
       currentStats = mockStats(cumulativeLoss, cumulativeRecv)
       await mgr.evaluateAndAdjustBuffer()
     }
