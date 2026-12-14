@@ -13,6 +13,7 @@ import { setAvatarAssetCatalog, migrateStoredAvatarReferences } from '../assets/
 import { bumpAssetRevision, bumpAssetImageRevision } from '../assets/assetRevision'
 import { cropSpriteFrame, readSpriteFrame } from '../assets/spriteFrame'
 import { applyBundledFurnitureUpdates } from '../assets/bundledFurnitureUpdates'
+import { upgradeLegacyDungeonPackFrames } from '../assets/dungeonPackAssets'
 
 const ASSETS_STORAGE_KEY = 'lira_custom_user_assets'
 const CATEGORIES_STORAGE_KEY = 'lira_custom_categories'
@@ -381,7 +382,9 @@ export function initializeCustomAssets(): Promise<void> {
     }
     const updatedAssets = applyBundledFurnitureUpdates(assets, bundledLibrary?.assets || [])
     const hasBundledReplacements = updatedAssets !== assets
-    assets = updatedAssets
+    const upgradedAssets = upgradeLegacyDungeonPackFrames(updatedAssets)
+    const hasDungeonUpgrades = upgradedAssets !== updatedAssets
+    assets = upgradedAssets
     const storedIds = new Set(storedLibrary?.assets.map(asset => asset.id))
     const storedCategories = new Set(storedLibrary?.categories)
     const hasBundledAdditions = storedLibrary && bundledLibrary && (
@@ -389,7 +392,7 @@ export function initializeCustomAssets(): Promise<void> {
       bundledLibrary.categories.some(category => !storedCategories.has(category))
     )
     await repairMissingDirectionalFrames(assets)
-    if (raw || legacy?.assets?.length || stored || bundled.length || hasBundledAdditions || hasBundledReplacements) {
+    if (raw || legacy?.assets?.length || stored || bundled.length || hasBundledAdditions || hasBundledReplacements || hasDungeonUpgrades) {
       await commit(assets, categories, deletedAssetIds)
       localStorage.removeItem(ASSETS_STORAGE_KEY)
       if (legacy?.assets?.length && api?.completeAssetAtlasMigration) await api.completeAssetAtlasMigration()

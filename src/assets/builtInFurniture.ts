@@ -1,5 +1,6 @@
 import type { CustomAsset } from '../types/customAsset'
 import { spriteFrame } from './spriteFrame'
+import { createDungeonPackAssets } from './dungeonPackAssets'
 import { createTabletopFoodAssets } from './tabletopFoodAssets'
 import { createVillagePackAssets } from './villagePackAssets'
 
@@ -23,6 +24,7 @@ export function addBuiltInFurniture(assets: CustomAsset[], deletedAssetIds: stri
     createRomanticBedAsset(),
     ...createTabletopFoodAssets(),
     ...createVillagePackAssets(),
+    ...createDungeonPackAssets(),
   ].filter(asset => !known.has(asset.id))
   return additions.length ? [...assets, ...additions] : assets
 }
