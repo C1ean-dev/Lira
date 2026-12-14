@@ -1017,6 +1017,13 @@ export class PeerManager {
     }
 
     restorePeerTransport(this.peer, peerId, prevSnapshot)
+    const currentUpgrade = this.autoTurnUpgradeState.get(peerId)
+    if (currentUpgrade && currentUpgrade.lastAt === now) {
+      this.autoTurnUpgradeState.set(peerId, {
+        count: Math.max(0, currentUpgrade.count - 1),
+        lastAt: now,
+      })
+    }
     qualityStore.setPeerQuality(peerId, {
       route: currentQuality?.route,
       turnProvider: currentQuality?.turnProvider,
@@ -4478,6 +4485,10 @@ export class PeerManager {
     this.endLiveVoiceCallsWithPeer(peerId)
     MediaCallHandler.endMediaCall(this.mediaCalls, peerId, reason)
     this.clearCallDtlsForPeer(peerId)
+    const prevUpgrade = this.autoTurnUpgradeState?.get(peerId)
+    if (prevUpgrade) {
+      this.autoTurnUpgradeState.set(peerId, { count: 0, lastAt: prevUpgrade.lastAt })
+    }
   }
 
   public retryZoneCall(peerId: string) {
@@ -4538,6 +4549,7 @@ export class PeerManager {
     })
     this.incomingLiveVoiceCalls?.forEach((call) => call.close())
     this.incomingLiveVoiceCalls?.clear()
+    this.autoTurnUpgradeState?.clear()
     useMediaStore.getState().clearAllPeerStreams()
     MediaCallHandler.endAllMediaCalls(this.mediaCalls)
     useGameStore.getState().setProximityState([])
