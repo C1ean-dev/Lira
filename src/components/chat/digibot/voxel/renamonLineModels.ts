@@ -325,170 +325,228 @@ export function createKyubimonVoxelRig() {
 
 export function createTaomonVoxelRig() {
   const size = 0.069
-  const silk = '#FAF2DF'
-  const silkShade = '#D3CAD8'
-  const canvas = '#E9DFF1'
-  const ink = '#33323F'
-  const inkLight = '#555360'
-  const wine = '#713F51'
-  const sash = '#70528A'
-  const sashShade = '#503962'
-  const thread = '#DDB751'
-  const threadShade = '#A98543'
-  const foxGold = '#F9D76B'
-  const robe = ellipsoid(new VoxelGrid(), [0, 4.63, -0.05], [3.75, 5.08, 2.92], sashShade)
-  ellipsoid(robe, [0, 4.98, 1.28], [3.24, 3.89, 2.25], canvas)
+  const silk = '#FFFFFF'
+  const silkShade = '#E8E2D2'
+  const cream = '#F6E7C3'
+  const creamShade = '#DCC79C'
+  const ink = '#20242E'
+  const inkLight = '#3A4252'
+  const purple = '#5B2D8E'
+  const purpleShade = '#3E1D66'
+  const purpleLight = '#7A45B5'
+  const gold = '#F2B705'
+  const goldShade = '#C78F06'
+  const silver = '#E3EAF2'
+  const silverShade = '#9FB0C2'
+  const brown = '#6B2F1D'
+  const red = '#C1272D'
+  const fox = '#FFC93C'
+  const foxLight = '#FFDD66'
+  const foxShade = '#E8A51C'
+
+  // White vest over a purple under-robe, gold piping down the front edges.
+  const robe = ellipsoid(new VoxelGrid(), [0, 4.6, -0.1], [3.7, 5.0, 2.9], purpleShade)
+  ellipsoid(robe, [0, 5.0, 0.9], [3.35, 4.1, 2.45], silk)
+  ellipsoid(robe, [0, 7.6, 0.6], [2.9, 1.7, 2.3], silk)
   for (const side of sides) {
-    voxelLine(robe, [side * 2.62, 8.03, 1.2], [side * 1.59, 6.16, 2.87], sash, 1.08)
-    voxelLine(robe, [side * 2.85, 4.29, 1.86], [side * 2.46, 2.38, 2.76], silkShade)
+    voxelLine(robe, [side * 3.0, 8.2, 1.6], [side * 3.25, 2.2, 2.5], gold, 1.02)
+    voxelLine(robe, [side * 2.2, 8.6, 2.2], [side * 0.6, 7.4, 3.2], gold)
   }
+  robe.box(-2, 8, 2, 2, 8, 3, cream)
+  robe.box(-2, 1, -3, 2, 8, -3, silk)
+  for (const side of sides) voxelLine(robe, [side * 2.6, 8, -2.6], [side * 2.6, 1, -2.6], gold)
 
   const crest = new VoxelGrid()
-  const crestWhite = '#FFF8F0'
   for (let y = -5; y <= 5; y++) {
-    const lobe = Math.sqrt(2.6 ** 2 - (Math.abs(y) - 2.5) ** 2)
+    const lobe = Math.sqrt(Math.max(0, 2.6 ** 2 - (Math.abs(y) - 2.5) ** 2))
     const divider = Math.sign(y) * lobe
     for (let x = -5; x <= 5; x++) {
-      if (x * x + y * y <= 5.26 ** 2) crest.set(x, y, 0, x <= divider ? crestWhite : ink)
+      if (x * x + y * y <= 5.26 ** 2) crest.set(x, y, 0, x * x + y * y > 4.72 ** 2 ? ink : x <= divider ? silk : ink)
     }
   }
-  crest.set(0, 3, 0, ink).set(0, 2, 0, ink).set(0, -3, 0, crestWhite).set(0, -2, 0, crestWhite)
+  crest.set(0, 3, 0, ink).set(0, 2, 0, ink).set(0, -3, 0, silk).set(0, -2, 0, silk)
   const belt = new VoxelGrid()
     .box(-3, 0, -2, 3, 1, 2, ink)
     .box(-3, 0, 3, 3, 1, 3, inkLight)
-    .box(-1, 0, 4, 1, 1, 4, '#B3AFC0')
+    .box(-1, 0, 4, 1, 1, 4, silverShade)
     .set(0, 0, 4, ink)
-    .set(0, 1, 4, '#D0C5D7')
+    .set(0, 1, 4, silver)
 
+  // Baggy purple hakama flaring to the ankles, pleated front and back.
   const skirt = new VoxelGrid()
-  for (let y = 0; y >= -10; y--) {
-    const width = Math.round(3.25 - y * 0.17)
+  for (let y = 0; y >= -9; y--) {
+    const width = Math.round(3.4 - y * 0.19)
+    const depth = 2.7 - y * 0.06
     for (let x = -width; x <= width; x++) {
       const pleat = Math.abs(x) % 3 === 1
-      skirt.set(x, y, 2.62 + (pleat ? 0.59 : 0), pleat ? sash : sashShade)
-      skirt.set(x, y, -2.36 + (pleat ? -0.58 : 0), pleat ? '#82669A' : sash)
+      const legGap = y < -7 && Math.abs(x) <= 0
+      if (!legGap) {
+        skirt.set(x, y, depth + (pleat ? 0.55 : 0), pleat ? purpleLight : purple)
+        skirt.set(x, y, -depth - (pleat ? 0.55 : 0), pleat ? purple : purpleShade)
+      }
     }
     for (const side of sides) {
-      voxelLine(skirt, [side * width, y, -2.6], [side * width, y, 2.85], sash)
+      voxelLine(skirt, [side * width, y, -depth], [side * width, y, depth], purple)
     }
+    if (y === -9) skirt.box(-width, y, -3, width, y, 3, purpleShade)
   }
+
+  // Long white apron panel with gold border over the hakama.
   const apron = new VoxelGrid()
   for (let y = -1; y >= -9; y--) {
-    const width = y >= -2 ? 2 : 3
-    apron.box(-width, y, 0, width, y, 0, y === -9 ? threadShade : canvas)
-    apron.set(-width, y, 0, threadShade).set(width, y, 0, thread)
-    if (y < -2 && y > -9) apron.set(-2, y, 0, silkShade)
+    const width = 3
+    apron.box(-width, y, 0, width, y, 0, silk)
+    apron.set(-width, y, 0, gold).set(width, y, 0, gold)
+    if (y === -9) apron.box(-width, y, 0, width, y, 0, gold)
   }
 
+  // Gold calligraphy stroke down the apron, as in the official art.
   const embroidery = new VoxelGrid()
-  embroidery.set(0, 0, 0, thread).set(0, 1, 0, thread)
-  voxelLine(embroidery, [-2, -1, 0], [0, -3, 0], threadShade)
-  voxelLine(embroidery, [2, -1, 0], [0, -3, 0], thread)
-  voxelLine(embroidery, [0, -3, 0], [-1.8, -5.16, 0], thread)
-  voxelLine(embroidery, [-1.8, -5.16, 0], [-2.43, -7.43, 0], threadShade)
-  voxelLine(embroidery, [-2.43, -7.43, 0], [0.6, -5.59, 0], thread)
-  voxelLine(embroidery, [0.6, -5.59, 0], [2.35, -7.45, 0], thread)
-  voxelLine(embroidery, [2.35, -7.45, 0], [0.93, -9.16, 0], threadShade)
-  voxelLine(embroidery, [0.93, -9.16, 0], [1.85, -12.58, 0], thread)
-  voxelLine(embroidery, [1.85, -12.58, 0], [-0.73, -14.81, 0], thread)
-  embroidery.set(-1, -16, 0, '#EDD07C')
+  ellipsoid(embroidery, [0, 1, 0], [1.3, 1.0, 0.6], gold)
+  voxelLine(embroidery, [-2, -1, 0], [2, -1, 0], goldShade, 1.02)
+  voxelLine(embroidery, [0, -1, 0], [0, -4, 0], gold, 0.72)
+  voxelLine(embroidery, [0, -4, 0], [-2.2, -6.4, 0], gold, 0.72)
+  voxelLine(embroidery, [-2.2, -6.4, 0], [-2.6, -9.4, 0], goldShade, 0.72)
+  voxelLine(embroidery, [-2.6, -9.4, 0], [0.8, -7.6, 0], gold, 0.72)
+  voxelLine(embroidery, [0.8, -7.6, 0], [2.6, -10.2, 0], gold, 0.72)
+  voxelLine(embroidery, [2.6, -10.2, 0], [1.0, -12.8, 0], goldShade, 0.72)
+  voxelLine(embroidery, [1.0, -12.8, 0], [2.0, -15.6, 0], gold, 0.72)
+  voxelLine(embroidery, [2.0, -15.6, 0], [-0.8, -17.8, 0], gold, 0.72)
 
-  const mask = ellipsoid(new VoxelGrid(), [0, 2.69, -0.44], [3.25, 3.34, 2.78], ink)
-  ellipsoid(mask, [0, 2.69, 1.35], [2.84, 2.69, 2.16], '#DFA84F')
-  ellipsoid(mask, [0, 2.21, 2.41], [2.49, 2.06, 1.61], foxGold)
-  ellipsoid(mask, [0, 0.8, 3.3], [1.81, 1.18, 1.27], '#F9E49D')
-  mask.set(0, 1, 4, ink).set(0, 0, 4, threadShade).set(0, 4, 3, '#AF7354')
+  // Yellow fox face: white muzzle, purple hair curtains, pointed ears.
+  const mask = ellipsoid(new VoxelGrid(), [0, 2.7, -0.5], [3.25, 3.35, 2.8], purpleShade)
+  ellipsoid(mask, [0, 2.8, 0.9], [2.95, 3.0, 2.35], fox)
+  ellipsoid(mask, [0, 3.6, 2.2], [2.45, 1.9, 1.7], foxLight)
+  ellipsoid(mask, [0, 0.9, 3.0], [1.45, 1.0, 1.45], silk)
+  mask.set(0, 2, 5, ink)
+  // Purple forehead mark.
+  mask.set(0, 7, 3, purple).set(-1, 6, 3, purpleLight).set(1, 6, 3, purpleLight).set(0, 6, 3, purple)
   for (const side of sides) {
-    voxelLine(mask, [side * 1.65, 3.79, 2.63], [side * 3.23, 5.88, -0.13], foxGold, 1.21)
-    mask.set(side * 3, 6, 0, silk)
-    voxelLine(mask, [side * 0.89, 2.48, 3.8], [side * 2.22, 3.3, 3.2], ink)
-    mask.set(side, 3, 4, '#ECA966').set(side * 2, 3, 3, ink)
-    mask.set(side, 2, 4, ink).set(side * 2, 1, 3, wine)
-    voxelLine(mask, [side * 2.47, 2.81, 0.49], [side * 3.14, -0.92, -0.53], sash, 1.08)
+    // Long purple hair falling beside the face to the chest.
+    voxelLine(mask, [side * 3.05, 4.6, -0.1], [side * 3.45, -1.8, 0.35], purple, 1.12)
+    voxelLine(mask, [side * 3.3, 3.2, 0.9], [side * 3.65, -1.2, 1.1], purpleLight)
+    // Pointed yellow ear with white tip, beside the hat.
+    voxelLine(mask, [side * 1.9, 4.9, -0.2], [side * 3.1, 8.6, -0.7], foxShade, 1.3)
+    voxelLine(mask, [side * 2.15, 5.4, 0.55], [side * 3.15, 8.4, 0.0], foxLight, 1.05)
+    mask.set(side * 3, 9, -1, silk).set(side * 3, 10, -1, silk)
+    // Slanted blue eye with black brow and cheek marks.
+    voxelLine(mask, [side * 0.9, 5.7, 3.9], [side * 2.7, 6.3, 3.1], ink)
+    mask.set(side * 1, 4, 4, '#2E7FC2').set(side * 2, 4, 4, ink)
+    mask.set(side * 1, 3, 4, ink).set(side * 2, 3, 3, '#7FC4EE')
+    voxelLine(mask, [side * 2.2, 2.3, 3.3], [side * 3.1, 1.7, 2.5], purple)
+    voxelLine(mask, [side * 2.3, 1.5, 3.2], [side * 3.1, 1.0, 2.4], purpleLight)
   }
-  const hat = ellipsoid(new VoxelGrid(), [0, 8.05, -0.61], [1.73, 4.21, 1.87], ink)
-  ellipsoid(hat, [-0.42, 8.1, -0.17], [1.11, 3.64, 1.62], inkLight)
-  voxelLine(hat, [0, 9.11, 0.22], [0, 12.06, -0.32], ink)
-  hat.box(-1, 5, 0, 1, 5, 1, '#46505A')
 
+  // Tall black eboshi hat rising between the ears.
+  const hat = new VoxelGrid()
+  for (let y = 5; y <= 14; y++) {
+    const width = y < 7 ? 1.85 : y < 11 ? 1.45 : 1.05
+    const back = -0.55 - (y - 5) * 0.13
+    ellipsoid(hat, [0, y, back], [width, 1.05, 1.65], ink)
+  }
+  voxelLine(hat, [-0.8, 6, 0.9], [-0.7, 13.4, -0.5], inkLight)
+  hat.box(-2, 5, -1, 2, 5, 0, ink)
+  hat.set(0, 15, -2, ink)
+
+  // Silver shoulder pad crowned by a tall pointed spire with a red mark.
   const shoulder = (side: number) => {
-    const g = ellipsoid(new VoxelGrid(), [side * 0.28, 0.63, 0.1], [2.44, 2.58, 2.28], silkShade)
-    voxelLine(g, [side * 0.39, 0.82, 0.11], [side * 0.68, 5.14, -0.14], silk, 1.69)
-    voxelLine(g, [side * 0.65, 4.32, -0.15], [side * 1.18, 9.66, -0.62], silkShade, 1.14)
-    voxelLine(g, [side * 0.72, 3.96, 0.85], [side * 1.3, 8.87, -0.11], '#FCF4E8')
-    g.set(side, 10, -1, silk).set(side * 2, 1, 1, canvas)
+    const g = ellipsoid(new VoxelGrid(), [side * 0.3, 0.4, 0.1], [2.6, 1.9, 2.45], silverShade)
+    ellipsoid(g, [side * 0.3, 1.15, 0.35], [2.35, 1.35, 2.2], silver)
+    for (let y = 2; y <= 10; y++) {
+      const width = Math.max(0.38, 1.25 - (y - 2) * 0.11)
+      ellipsoid(g, [side * 0.55, y, -0.15], [width, 1.05, width], silverShade)
+    }
+    voxelLine(g, [side * 0.15, 3.0, 0.85], [side * 0.5, 10.2, 0.35], silver)
+    g.set(side * 1, 11, 0, silver).set(side * 1, 12, 0, silver)
+    g.set(side * 1, 8, 1, red).set(side * 1, 7, 1, red)
     return g
   }
 
+  // Enormous cream sleeve widening to a brown cuff with white triangles.
   const sleeve = (side: number) => {
-    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 1.46, -6.35, 0.25], silkShade, 1.83)
-    voxelLine(g, [side * 1.25, -5.15, 0.4], [side * 2.39, -10.62, 0.91], silk, 1.9)
-    voxelLine(g, [side * 0.67, -3.27, 1.32], [side * 1.92, -9.79, 2.29], '#FFFAE7', 1.07)
-    ellipsoid(g, [side * 2.35, -10.87, 1.03], [2.02, 1.43, 2.07], wine)
-    g.box(side, -11, -1, side * 4, -10, 2, '#593540')
-    for (const offset of [-1, 0, 1]) {
-      const x = side * (2 + offset)
-      g.set(x, -11, 3, silk).set(x + side, -12, 3, wine)
+    const g = new VoxelGrid()
+    for (let y = 0; y >= -15; y--) {
+      const t = -y / 15
+      const cx = side * (0.4 + t * 1.9)
+      const rx = 1.75 + t * 1.15
+      const rz = 1.85 + t * 0.75
+      ellipsoid(g, [cx, y, 0.25 + t * 0.5], [rx, 1.05, rz], y > -13 ? cream : brown)
     }
-    g.set(side * 2, -12, 2, silk).set(side * 3, -12, 2, ink)
+    voxelLine(g, [side * 0.5, -1, 2.2], [side * 2.2, -13, 3.1], '#FFF6DC')
+    voxelLine(g, [side * 2.6, -1.5, 1.4], [side * 4.6, -13, 2.0], creamShade)
+    // Brown cuff band: white triangles and red strokes on the front.
+    for (const offset of [-2, 0, 2]) {
+      const x = Math.round(side * 2.3) + offset
+      g.set(x, -14, 3, silk).set(x, -15, 3, silk)
+      g.set(x - 1, -15, 3, silk).set(x + 1, -15, 3, silk)
+    }
+    g.set(Math.round(side * 2.3) - 1, -13, 3, red).set(Math.round(side * 2.3) + 1, -13, 3, red)
+    g.box(Math.round(side * 2.3) - 2, -16, 0, Math.round(side * 2.3) + 2, -16, 2, brown)
     return g
   }
+
+  // Big white paw foot with gold ankle trim and three black claws.
   const shin = (side: number) => {
-    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 0.59, -9.14, 0.68], sash, 1.79)
-    ellipsoid(g, [side * 0.83, -9.14, 0.82], [2, 1.3, 2.12], threadShade)
-    ellipsoid(g, [side * 0.61, -10.13, 1.61], [2.02, 1.17, 2.64], silkShade)
-    g.box(side - 1, -11, 0, side + 1, -11, 2, '#484A54')
+    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 0.55, -8.6, 0.6], purpleShade, 1.85)
+    ellipsoid(g, [side * 0.75, -8.9, 0.8], [2.15, 1.25, 2.2], gold)
+    ellipsoid(g, [side * 0.7, -9.9, 1.55], [2.25, 1.25, 2.7], silver)
+    ellipsoid(g, [side * 0.7, -9.55, 2.2], [2.0, 0.95, 2.0], silk)
+    g.box(side - 1, -11, 0, side + 1, -11, 3, silverShade)
     for (const claw of [-1, 0, 1]) {
       const x = side + claw
-      g.set(x, -10, 3, silk).set(x, -11, 4 - Math.abs(claw), ink)
+      g.set(x, -10, 4, silk).set(x, -11, 5 - Math.abs(claw), ink)
     }
     return g
   }
 
-  const tail = voxelLine(new VoxelGrid(), [0, 0, 0], [-3.92, -2.45, -2.02], threadShade, 1.72)
-  voxelLine(tail, [-3.71, -2.26, -1.92], [-8.2, -4.48, -2.86], foxGold, 2.29)
-  ellipsoid(tail, [-8.13, -4.67, -2.77], [3.04, 2.04, 2.14], foxGold)
-  voxelLine(tail, [-8.69, -4.68, -2.82], [-11.49, -6.17, -2.42], silkShade, 1.46)
-  voxelLine(tail, [-9.21, -4.72, -1.76], [-12.48, -6.45, -1.98], silk, 1.15)
-  tail.set(-13, -7, -2, silk).set(-9, -6, -2, silkShade).set(-10, -4, -2, silk)
+  // Thick yellow tail curling out to the side, white tip raised.
+  const tail = voxelLine(new VoxelGrid(), [0, 0, 0], [4.4, -2.2, -2.2], foxShade, 2.0)
+  voxelLine(tail, [4.1, -2.0, -2.1], [8.6, -4.2, -2.9], fox, 2.55)
+  ellipsoid(tail, [9.2, -4.4, -2.9], [3.1, 2.5, 2.3], foxLight)
+  voxelLine(tail, [10.6, -3.9, -2.9], [12.6, -1.4, -2.7], fox, 2.0)
+  voxelLine(tail, [12.2, -1.9, -2.2], [13.3, 1.8, -2.5], silkShade, 1.35)
+  voxelLine(tail, [12.9, 0.6, -1.9], [13.7, 4.4, -2.4], silk, 0.85)
 
-  const brush = voxelLine(new VoxelGrid(), [-3.05, -10.96, -1.67], [-4.27, 6.17, -2.73], '#79536B', 1.07)
-  voxelLine(brush, [-3.14, -6.37, -1.21], [-4.29, 4.83, -2.12], '#AF796D')
-  brush.box(-5, 5, -4, -3, 6, -2, threadShade)
-  ellipsoid(brush, [-4.4, 8.05, -2.96], [1.47, 2.71, 1.49], '#D9C0A6')
-  voxelLine(brush, [-4.27, 7.76, -2.25], [-4.89, 10.88, -2.83], '#EEE0C0', 1.07)
-  brush.set(-5, 10, -2, ink).set(-5, 11, -3, ink)
+  // Giant calligraphy brush slung diagonally across the back, black
+  // bristles rising above the shoulder as in the official art.
+  const brush = voxelLine(new VoxelGrid(), [4.3, -9.8, -2.4], [-2.8, 5.8, -3.3], '#7A3B22', 1.12)
+  voxelLine(brush, [3.9, -9.0, -1.75], [-2.55, 4.9, -2.65], '#A85B36')
+  ellipsoid(brush, [-3.0, 6.3, -3.2], [1.55, 1.5, 1.55], goldShade)
+  ellipsoid(brush, [-4.0, 9.0, -3.4], [1.65, 3.1, 1.65], ink)
+  voxelLine(brush, [-3.8, 8.6, -2.3], [-5.3, 12.8, -3.1], inkLight, 1.05)
+  voxelLine(brush, [-4.6, 10.2, -2.6], [-6.0, 13.4, -3.3], silkShade, 0.9)
+  brush.set(-6, 14, -3, ink).set(-5, 14, -2, inkLight)
 
-  const paper = new VoxelGrid().box(-2, -3, 0, 2, 3, 0, '#F9ECCA')
-  paper.box(-2, -3, 0, 2, -3, 0, '#DDA97C').box(-2, 3, 0, 2, 3, 0, '#DDA97C')
-  voxelLine(paper, [-1, 2, 1], [1, 2, 1], '#AD6078')
-  voxelLine(paper, [0, 2, 1], [0, -2, 1], '#AD6078')
-  paper.set(-1, 0, 1, '#AD6078').set(1, -1, 1, '#AD6078')
+  const paper = new VoxelGrid().box(-2, -3, 0, 2, 3, 0, '#FFF3D6')
+  paper.box(-2, -3, 0, 2, -3, 0, red).box(-2, 3, 0, 2, 3, 0, red)
+  voxelLine(paper, [-1, 2, 1], [1, 2, 1], ink)
+  voxelLine(paper, [0, 2, 1], [0, -2, 1], ink)
+  paper.set(-1, 0, 1, red).set(1, -1, 1, red)
 
   return createVoxelBipedRig((root, add) => {
     const torso = add(root, [0, 11.5, -0.12], robe)
     named(add(torso, [0, 0, 0.07], skirt), 'ceremonial-robes')
-    named(add(torso, [0, 0, 3.82], apron), 'apron-panel')
-    named(add(torso, [0, -1.44, 4.39], embroidery), 'gold-embroidery').scale.setScalar(0.43)
-    named(add(torso, [0, 4.88, 3.81], crest), 'taijitu-emblem').scale.setScalar(0.36)
-    named(add(torso, [0, 1.12, 0.14], belt), 'black-belt')
+    named(add(torso, [0, -0.4, 3.95], apron), 'apron-panel')
+    named(add(torso, [0, -1.5, 4.55], embroidery), 'gold-embroidery').scale.setScalar(0.42)
+    named(add(torso, [0, 5.15, 3.95], crest), 'taijitu-emblem').scale.setScalar(0.5)
+    named(add(torso, [0, 1.15, 0.14], belt), 'black-belt')
+    named(add(torso, [0, 0, -0.6], brush), 'talisman-brush')
     const head = named(add(torso, [0, 8.03, 0.58], mask), 'onmyoji-fox-mask')
     named(add(head, [0, 0, -0.17], hat), 'onmyoji-hat')
-    for (const side of sides) named(add(torso, [side * 3.63, 6.86, -0.31], shoulder(side)), 'shoulder-spire')
-    const left = named(add(torso, [3.71, 6.83, 0.22], sleeve(1)), 'wide-sleeve')
-    const right = named(add(torso, [-3.71, 6.83, 0.22], sleeve(-1)), 'wide-sleeve')
-    named(add(right, [3.26, -1.53, -2.0], brush), 'talisman-brush')
+    for (const side of sides) named(add(torso, [side * 3.85, 6.9, -0.3], shoulder(side)), 'shoulder-spire')
+    const left = named(add(torso, [4.35, 6.75, 0.2], sleeve(1)), 'wide-sleeve')
+    const right = named(add(torso, [-4.35, 6.75, 0.2], sleeve(-1)), 'wide-sleeve')
     return {
       torso, head,
-      jaw: add(head, [0, -0.51, 1.52], ellipsoid(new VoxelGrid(), [0, 0, 1.11], [1.91, 0.85, 1.68], '#F3DF9C')),
+      jaw: add(head, [0, -0.51, 1.52], ellipsoid(new VoxelGrid(), [0, 0, 1.11], [1.91, 0.85, 1.68], silkShade)),
       arms: [left, right],
-      legs: [add(root, [2.27, 11.5, 0], shin(1)), add(root, [-2.27, 11.5, 0], shin(-1))],
+      legs: [add(root, [2.35, 11.5, 0.7], shin(1)), add(root, [-2.35, 11.5, 0.7], shin(-1))],
       tail: named(add(torso, [0, -0.85, -2.56], tail), 'white-tipped-tail'),
     }
   }, {
     voxelSize: size, mouth: [0, 0.03, 6.89], chest: [0, 16.2, 9.3], grip: [0, 0.83, 8.31],
     special: createVoxelBipedProjectile({
-      grid: paper, size, colors: ['#FFFAE0', '#EDBB97', '#B96D93'], joint: 'hand', hand: 1,
+      grid: paper, size, colors: ['#FFF6DC', '#F2B705', '#C1272D'], joint: 'hand', hand: 1,
       origins: [[-0.1, -0.24, 0.57], [0.24, -0.12, 0.55]], range: 0.78, arc: 0.14,
     }),
   })
