@@ -3,6 +3,7 @@ import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PokemonCardsModal } from '../../components/pokemon/PokemonCardsModal'
+import { pokemonPageWindow } from '../../components/pokemon/PokemonPagination'
 import { useGameStore } from '../../store/useGameStore'
 import {
   getDigibotProfileState,
@@ -396,5 +397,64 @@ describe('PokemonCardsModal', () => {
     await waitFor(() => expect(screen.getByText(/Catálogo — 2\/631/)).toBeTruthy())
     expect(await screen.findByRole('button', { name: /Ampliar carta Umbreon ex, rank Exótica, pack Prismatic Evolutions/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /Ampliar carta Bulbasaur, rank Comum, pack 151/ })).toBeTruthy()
+  })
+
+  it('catálogo pagina de 24 em 24: só a página atual monta, navega e filtro reseta', async () => {
+    seed(0)
+    const cards = Array.from({ length: 60 }, (_, index) => {
+      const localId = String(index + 1).padStart(3, '0')
+      return { id: `sv03.5-${localId}`, localId, name: `Carta ${localId}`, image: `https://assets.tcgdex.net/en/sv/sv03.5/${localId}` }
+    })
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const parsed = new URL(url)
+      if (parsed.pathname.includes('/sets/sv03.5')) {
+        return { ok: true, status: 200, json: async () => ({ name: '151', cards }) }
+      }
+      if (parsed.pathname.includes('/sets/')) {
+        return { ok: true, status: 200, json: async () => ({ name: 'Outro', cards: [] }) }
+      }
+      const rarity = parsed.searchParams.get('rarity')?.replace('eq:', '')
+      const setId = parsed.searchParams.get('set')?.replace('eq:', '')
+      return {
+        ok: true,
+        status: 200,
+        json: async () => (setId === 'sv03.5' && rarity === 'Common' ? cards : []),
+      }
+    }))
+
+    render(<PokemonCardsModal onClose={() => {}} />)
+    fireEvent.click(await screen.findByRole('tab', { name: /Catálogo/ }))
+
+    // Página 1: 24 de 60 no DOM, carta 025 ainda não montou.
+    const grid = await screen.findByLabelText('Cartas do catálogo')
+    await waitFor(() => expect(grid.querySelectorAll(':scope > li')).toHaveLength(24))
+    expect(screen.getAllByText(/1–24 de 60 cartas · Página 1 de 3/)).toHaveLength(2)
+    expect(screen.queryByLabelText('Carta 025 do pack 151 ainda não obtida')).toBeNull()
+    expect((screen.getByRole('button', { name: 'Página anterior do catálogo' }) as HTMLButtonElement).disabled).toBe(true)
+
+    // Próxima: página 2 com as cartas 025–048.
+    fireEvent.click(screen.getByRole('button', { name: 'Próxima página do catálogo' }))
+    expect(screen.getAllByText(/25–48 de 60 cartas · Página 2 de 3/)).toHaveLength(2)
+    expect(grid.querySelectorAll(':scope > li')).toHaveLength(24)
+    expect(screen.getByLabelText('Carta 025 do pack 151 ainda não obtida')).toBeTruthy()
+    expect(screen.queryByLabelText('Carta 001 do pack 151 ainda não obtida')).toBeNull()
+
+    // Número de página: última página tem só 12 e Próxima desabilita.
+    fireEvent.click(screen.getByRole('button', { name: 'Ir para a página 3 do catálogo' }))
+    expect(screen.getAllByText(/49–60 de 60 cartas · Página 3 de 3/)).toHaveLength(2)
+    expect(grid.querySelectorAll(':scope > li')).toHaveLength(12)
+    expect((screen.getByRole('button', { name: 'Próxima página do catálogo' }) as HTMLButtonElement).disabled).toBe(true)
+
+    // Trocar o filtro volta para a página 1 (59 faltantes: 1 obtida).
+    fireEvent.click(screen.getByRole('button', { name: 'Faltantes' }))
+    expect(screen.getAllByText(/1–24 de 59 cartas · Página 1 de 3/)).toHaveLength(2)
+    expect(grid.querySelectorAll(':scope > li')).toHaveLength(24)
+  })
+
+  it('janela de números de página tem reticências nas pontas', () => {
+    expect(pokemonPageWindow(1, 27)).toEqual([1, 2, '…', 27])
+    expect(pokemonPageWindow(14, 27)).toEqual([1, '…', 13, 14, 15, '…', 27])
+    expect(pokemonPageWindow(27, 27)).toEqual([1, '…', 26, 27])
+    expect(pokemonPageWindow(2, 3)).toEqual([1, 2, 3])
   })
 })

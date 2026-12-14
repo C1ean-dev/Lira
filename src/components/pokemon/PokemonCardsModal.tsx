@@ -39,6 +39,7 @@ import {
 } from '../../services/pokemon/pokemonCollection'
 import { PokemonCardIcon } from './PokemonCardIcon'
 import { PokemonMarketTab } from './PokemonMarketTab'
+import { POKEMON_PAGE_SIZE, PokemonPagination } from './PokemonPagination'
 import {
   CardImage,
   PokemonCardBack,
@@ -272,6 +273,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
 
   const [catalogPackId, setCatalogPackId] = useState<string>(POKEMON_PACKS[0].setId)
   const [filter, setFilter] = useState<CatalogFilter>('all')
+  const [catalogPage, setCatalogPage] = useState(1)
   const [selected, setSelected] = useState<CatalogEntry | null>(null)
 
   const selectedPack = getPokemonPack(selectedPackId) ?? POKEMON_PACKS[0]
@@ -439,6 +441,16 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
     if (filter === 'missing') return entry.count === 0
     return entry.card.rank === filter
   })
+
+  // Paginação do catálogo: só a página atual monta no DOM (a grade
+  // inteira são até 631 cartas). Progresso continua sobre a lista
+  // completa; se a lista encolher, a página é clampada para a última.
+  const catalogTotalPages = Math.max(1, Math.ceil(visibleEntries.length / POKEMON_PAGE_SIZE))
+  const catalogCurrentPage = Math.min(catalogPage, catalogTotalPages)
+  const catalogPageEntries = visibleEntries.slice(
+    (catalogCurrentPage - 1) * POKEMON_PAGE_SIZE,
+    catalogCurrentPage * POKEMON_PAGE_SIZE,
+  )
 
   const catalogOwned = catalogPacks.reduce((sum, pack) => sum + (ownedByPack[pack.setId] ?? 0), 0)
   const catalogTotal = catalogPacks.reduce((sum, pack) => sum + pack.totalCards, 0)
@@ -922,7 +934,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                     size="xs"
                     variant={catalogPackId === option.id ? 'primary' : 'quiet'}
                     aria-pressed={catalogPackId === option.id}
-                    onClick={() => setCatalogPackId(option.id)}
+                    onClick={() => { setCatalogPackId(option.id); setCatalogPage(1) }}
                   >
                     {option.label}
                   </Button>
@@ -956,7 +968,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                   size="xs"
                   variant={filter === option.id ? 'primary' : 'quiet'}
                   aria-pressed={filter === option.id}
-                  onClick={() => setFilter(option.id)}
+                  onClick={() => { setFilter(option.id); setCatalogPage(1) }}
                 >
                   {option.label}
                 </Button>
@@ -991,8 +1003,16 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                   : 'Nenhuma carta aqui ainda. Abra boosters na aba Boosters para começar a coleção.'}
               </p>
             ) : (
-              <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
-                {visibleEntries.map(({ card, count, pack }) => (
+              <>
+              <PokemonPagination
+                page={catalogCurrentPage}
+                totalPages={catalogTotalPages}
+                totalItems={visibleEntries.length}
+                onPageChange={setCatalogPage}
+                label="catálogo"
+              />
+              <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8" aria-label="Cartas do catálogo">
+                {catalogPageEntries.map(({ card, count, pack }) => (
                   <li key={card.id}>
                     {count > 0 ? (
                       <button
@@ -1037,6 +1057,14 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                   </li>
                 ))}
               </ul>
+              <PokemonPagination
+                page={catalogCurrentPage}
+                totalPages={catalogTotalPages}
+                totalItems={visibleEntries.length}
+                onPageChange={setCatalogPage}
+                label="catálogo (rodapé)"
+              />
+              </>
             )}
           </div>
         )}
