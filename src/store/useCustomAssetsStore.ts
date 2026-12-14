@@ -14,6 +14,7 @@ import { bumpAssetRevision, bumpAssetImageRevision } from '../assets/assetRevisi
 import { cropSpriteFrame, readSpriteFrame } from '../assets/spriteFrame'
 import { applyBundledFurnitureUpdates } from '../assets/bundledFurnitureUpdates'
 import { oldRoomCategory, upgradeRoomAssets } from '../assets/roomPresets'
+import { upgradeLegacyDungeonPackFrames } from '../assets/dungeonPackAssets'
 
 const ASSETS_STORAGE_KEY = 'lira_custom_user_assets'
 const CATEGORIES_STORAGE_KEY = 'lira_custom_categories'
@@ -382,8 +383,10 @@ export function initializeCustomAssets(): Promise<void> {
     }
     const updatedAssets = applyBundledFurnitureUpdates(assets, bundledLibrary?.assets || [])
     const hasBundledReplacements = updatedAssets !== assets
-    assets = upgradeRoomAssets(updatedAssets)
-    const hasPackUpgrades = assets !== updatedAssets
+    const upgradedDungeonAssets = upgradeLegacyDungeonPackFrames(updatedAssets)
+    const upgradedAssets = upgradeRoomAssets(upgradedDungeonAssets)
+    const hasPackUpgrades = upgradedAssets !== updatedAssets
+    assets = upgradedAssets
     if (!assets.some(asset => asset.category === oldRoomCategory)) {
       categories = categories.filter(category => category !== oldRoomCategory)
     }

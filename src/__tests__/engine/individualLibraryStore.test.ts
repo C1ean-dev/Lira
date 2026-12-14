@@ -7,6 +7,7 @@ import { openLibrary } from '../../assets/individualLibrary'
 import type { CustomAsset } from '../../types/customAsset'
 import type { AtlasDocument } from '../../assets/atlasFormat'
 import { createRoomAssets, oldRoomCategory, upgradeRoomAssets } from '../../assets/roomPresets'
+import { createDungeonPackAssets } from '../../assets/dungeonPackAssets'
 import { spriteFrame } from '../../assets/spriteFrame'
 import fs from 'node:fs'
 vi.mock('../../p2p/PeerManager', () => ({ PeerManager: { getInstance: () => ({ sendCustomAssetAddOrUpdate: vi.fn() }) } }))
@@ -97,6 +98,23 @@ describe('individual library store migration and lazy loading', () => {
     expect(state.customAssets).toEqual(current)
     expect(upgradeRoomAssets(state.customAssets)).toBe(state.customAssets)
     expect(saveStoredLibrary).toHaveBeenCalledTimes(1)
+  })
+  it('upgrades cached 16px dungeon frames and persists the new size', async () => {
+    const torch = createDungeonPackAssets().find(asset => asset.id === 'lira_pack_dungeon_torch_v1')!
+    const oldFrame = spriteFrame('old-library.png', 0, 0, 16, 16)
+    const legacy = { ...torch, pixelWidth: 16, pixelHeight: 16, frames: [oldFrame], thumbnail: oldFrame }
+    vi.mocked(loadStoredLibrary).mockResolvedValueOnce({ assets: [legacy], categories: ['Dungeon'] })
+    vi.mocked(loadBundledLibrary).mockResolvedValueOnce({ assets: [], categories: [] })
+    const { initializeCustomAssets, useCustomAssetsStore } = await import('../../store/useCustomAssetsStore')
+    await initializeCustomAssets()
+    expect(useCustomAssetsStore.getState().getAssetById(torch.id)).toMatchObject({
+      pixelWidth: 32,
+      pixelHeight: 32,
+      frames: torch.frames,
+    })
+    expect(saveStoredLibrary).toHaveBeenCalledWith(expect.objectContaining({
+      assets: [expect.objectContaining({ id: torch.id, pixelWidth: 32, pixelHeight: 32 })],
+    }))
   })
 
   it('saves newly distributed categories even when all furniture already exists locally', async () => {
