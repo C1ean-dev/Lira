@@ -24,8 +24,11 @@ const FIXTURES: Record<string, { name: string; cards: { id: string; localId: str
     name: '151',
     cards: [
       { id: 'sv03.5-001', localId: '001', name: 'Bulbasaur', rarity: 'Common' },
+      { id: 'sv03.5-002', localId: '002', name: 'Ivysaur', rarity: 'Uncommon' },
       { id: 'sv03.5-025', localId: '025', name: 'Pikachu', rarity: 'Common' },
+      { id: 'sv03.5-149', localId: '149', name: 'Dragonite', rarity: 'Rare' },
       { id: 'sv03.5-003', localId: '003', name: 'Venusaur ex', rarity: 'Double rare' },
+      { id: 'sv03.5-173', localId: '173', name: 'Pikachu', rarity: 'Illustration rare' },
       { id: 'sv03.5-199', localId: '199', name: 'Charizard ex', rarity: 'Special illustration rare' },
     ],
   },
@@ -165,7 +168,7 @@ describe('PokemonCardsModal', () => {
     expect(screen.queryByLabelText(/ainda não obtida/)).toBeNull()
   })
 
-  it('seleciona outro pack, anima a abertura e pular mostra as cartas sem debitar duas vezes', async () => {
+  it('seleciona outro pack, anima a abertura e pular cai nas cartas viradas sem revelar nem debitar duas vezes', async () => {
     seed(120)
     render(<PokemonCardsModal onClose={() => {}} />)
 
@@ -182,16 +185,36 @@ describe('PokemonCardsModal', () => {
     fireEvent.click(openButton)
     fireEvent.click(screen.getByRole('button', { name: 'Pular animação de abertura' }))
 
+    // Pular não revela: as 5 ficam viradas aguardando clique, e o
+    // próximo booster só libera depois de revelar todas.
     const reveal = await screen.findByLabelText('Cartas do booster Prismatic Evolutions')
     expect(reveal.querySelectorAll('figure')).toHaveLength(5)
+    expect(reveal.querySelectorAll('figure[data-revealed="true"]')).toHaveLength(0)
+    const faceDown = screen.getAllByRole('button', { name: /Carta virada com brilho .* Clique para revelar/ })
+    expect(faceDown).toHaveLength(5)
+    expect(screen.getByText(/Clique numa carta para revelar/)).toBeTruthy()
+    expect(reveal.textContent).not.toMatch(/NOVA|Duplicada/)
+    expect((screen.getByRole('button', { name: /Abrir booster Prismatic Evolutions/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByRole('status', { name: /Abrindo booster/ })).toBeNull()
+
+    // Clique revela só a carta clicada.
+    fireEvent.click(faceDown[0])
+    expect(reveal.querySelectorAll('figure[data-revealed="true"]')).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: /Carta virada com brilho/ })).toHaveLength(4)
+
+    // Revelar todas vira as restantes e libera o próximo booster.
+    fireEvent.click(screen.getByRole('button', { name: 'Revelar todas as cartas do booster' }))
+    expect(reveal.querySelectorAll('figure[data-revealed="true"]')).toHaveLength(5)
     expect(reveal.textContent).toMatch(/NOVA|Duplicada \+\d+ Bits/)
     expect(reveal.textContent).toMatch(/Comum|Incomum|Rara|Épica|Lendária|Exótica/)
-    expect(screen.queryByRole('status', { name: /Abrindo booster/ })).toBeNull()
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: /Abrir booster Prismatic Evolutions/ }) as HTMLButtonElement).disabled).toBe(false),
+    )
     await waitFor(() => expect(screen.queryByLabelText('Saldo: 120 Bits')).toBeNull())
     expect(loadPokemonCollection(USER_ID).boostersOpened).toBe(1)
   })
 
-  it('com prefers-reduced-motion, abre direto no resultado sem animação', async () => {
+  it('com prefers-reduced-motion, abre direto nas cartas viradas sem animação', async () => {
     seed(120)
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
     render(<PokemonCardsModal onClose={() => {}} />)
@@ -202,8 +225,76 @@ describe('PokemonCardsModal', () => {
 
     const reveal = await screen.findByLabelText('Cartas do booster 151')
     expect(reveal.querySelectorAll('figure')).toHaveLength(5)
+    expect(reveal.querySelectorAll('figure[data-revealed="true"]')).toHaveLength(0)
     expect(screen.queryByRole('button', { name: 'Pular animação de abertura' })).toBeNull()
+
+    // O clique continua revelando, sem flip animado.
+    fireEvent.click(screen.getAllByRole('button', { name: /Carta virada com brilho/ })[0])
+    expect(reveal.querySelectorAll('figure[data-revealed="true"]')).toHaveLength(1)
     expect(loadPokemonCollection(USER_ID).boostersOpened).toBe(1)
+  })
+
+  it('carta virada brilha na cor do rank e o pack brilha com a raridade máxima (Exótica)', async () => {
+    seed(120)
+    render(<PokemonCardsModal onClose={() => {}} />)
+    const openButton = await screen.findByRole('button', { name: 'Abrir booster 151 por 60 Bits' })
+    await waitFor(() => expect((openButton as HTMLButtonElement).disabled).toBe(false))
+
+    // Sorteio determinístico: capa + (rank, carta) por slot =
+    // Comum, Incomum, Rara, Épica, Exótica.
+    const rolls = [0, 0.1, 0, 0.6, 0, 0.82, 0, 0.93, 0, 0.995, 0]
+    let rollIndex = 0
+    vi.spyOn(Math, 'random').mockImplementation(() => rolls[rollIndex++] ?? 0.5)
+    fireEvent.click(openButton)
+
+    // Pack abrindo brilha rosa de Exótica, o maior rank do booster.
+    const stage = await screen.findByRole('status', { name: /Abrindo booster 151, capa / })
+    expect(stage.getAttribute('data-max-rank')).toBe('exotic')
+    expect(stage.querySelector('[data-pack-aura="exotic"]')).toBeTruthy()
+    expect((stage as HTMLElement).style.boxShadow).toContain('251, 113, 133')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pular animação de abertura' }))
+    const reveal = await screen.findByLabelText('Cartas do booster 151')
+    const faceDown = screen.getAllByRole('button', { name: /Carta virada com brilho/ })
+    expect(faceDown.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Carta virada com brilho Comum. Clique para revelar',
+      'Carta virada com brilho Incomum. Clique para revelar',
+      'Carta virada com brilho Rara. Clique para revelar',
+      'Carta virada com brilho Épica. Clique para revelar',
+      'Carta virada com brilho Exótica. Clique para revelar',
+    ])
+    // Verso de cada carta carrega o brilho do próprio rank, com
+    // intensidade crescente de Comum para Exótica.
+    const glows = [...reveal.querySelectorAll('[data-rank-glow]')]
+    expect(glows.map((el) => el.getAttribute('data-rank-glow'))).toEqual([
+      'common', 'uncommon', 'rare', 'epic', 'exotic',
+    ])
+    const figures = [...reveal.querySelectorAll('figure')]
+    expect((figures[0] as HTMLElement).style.boxShadow).toContain('148, 163, 184')
+    expect((figures[0] as HTMLElement).style.boxShadow).toContain('6px')
+    expect((figures[4] as HTMLElement).style.boxShadow).toContain('251, 113, 133')
+    expect((figures[4] as HTMLElement).style.boxShadow).toContain('34px')
+    expect(glows[4].className).toContain('animate-pokemon-rank-glow-pulse')
+    expect(glows[0].className).not.toContain('animate-pokemon-rank-glow-pulse')
+  })
+
+  it('pack brilha contido quando a melhor carta é só Rara', async () => {
+    seed(120)
+    render(<PokemonCardsModal onClose={() => {}} />)
+    const openButton = await screen.findByRole('button', { name: 'Abrir booster 151 por 60 Bits' })
+    await waitFor(() => expect((openButton as HTMLButtonElement).disabled).toBe(false))
+
+    // Comum, Comum, Incomum, Comum e o slot garantido cai em Rara.
+    const rolls = [0, 0.1, 0, 0.1, 0, 0.6, 0, 0.1, 0, 0.5, 0]
+    let rollIndex = 0
+    vi.spyOn(Math, 'random').mockImplementation(() => rolls[rollIndex++] ?? 0.5)
+    fireEvent.click(openButton)
+
+    const stage = await screen.findByRole('status', { name: /Abrindo booster 151, capa / })
+    expect(stage.getAttribute('data-max-rank')).toBe('rare')
+    expect(stage.querySelector('[data-pack-aura="rare"]')).toBeTruthy()
+    expect((stage as HTMLElement).style.boxShadow).toContain('56, 189, 248')
+    expect((stage as HTMLElement).style.boxShadow).not.toContain('251, 113, 133')
   })
 
   it('capa que falha ao carregar cai para o logo do pack', async () => {
