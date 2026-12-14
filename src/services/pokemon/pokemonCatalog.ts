@@ -39,6 +39,24 @@ export const POKEMON_RANK_LABELS: Record<PokemonCardRank, string> = {
 }
 
 /**
+ * Verso real da carta do Pokémon TCG (azul com redemoinho, Pokébola no
+ * centro, logo amarelo em cima e invertido embaixo), usado nas cartas
+ * viradas aguardando revelação. Imagem externa por URL — arquivo
+ * `File:Cardback.jpg` da Bulbapedia (745×1040), conferido ao vivo em
+ * 2026-12-14; sem binário no repo.
+ */
+export const POKEMON_CARD_BACK_IMAGE_URL =
+  'https://archives.bulbagarden.net/media/upload/1/17/Cardback.jpg'
+
+/**
+ * Mesmo verso hospedado na Wikimedia (arquivo da Wikipédia inglesa),
+ * usado se a Bulbapedia bloquear a imagem (403 de hotlink observado
+ * em 2026-12-14); se as duas falharem, volta o verso em CSS.
+ */
+export const POKEMON_CARD_BACK_FALLBACK_IMAGE_URL =
+  'https://upload.wikimedia.org/wikipedia/en/3/36/Pokemon_Trading_Card_Game_cardback.png'
+
+/**
  * Raridades reais dos sets Scarlet & Violet na TCGdex → rank do gacha.
  * 151 e Destined Rivals têm Illustration rare; Prismatic Evolutions não
  * tem, mas é o único dos três com ACE SPEC Rare (→ Épica, como Double rare).

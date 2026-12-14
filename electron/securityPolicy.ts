@@ -120,6 +120,9 @@ const PROD_IMG_ORIGINS = [
   'https://assets.tcgdex.net',
   // Capas reais dos booster packs do gacha Pokémon.
   'https://pokemondungeon.com',
+  // Verso real da carta Pokémon (Bulbapedia, fallback Wikimedia) no gacha.
+  'https://archives.bulbagarden.net',
+  'https://upload.wikimedia.org',
 ] as const
 
 const PROD_CONNECT_ORIGINS = [

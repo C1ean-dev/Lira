@@ -11,6 +11,10 @@ import {
   saveDigibotProfileState,
 } from '../../services/bots/digimonStore'
 import {
+  POKEMON_CARD_BACK_FALLBACK_IMAGE_URL,
+  POKEMON_CARD_BACK_IMAGE_URL,
+} from '../../services/pokemon/pokemonCatalog'
+import {
   createEmptyPokemonCollection,
   loadPokemonCollection,
   savePokemonCollection,
@@ -278,6 +282,40 @@ describe('PokemonCardsModal', () => {
     expect(glows[0].className).not.toContain('animate-pokemon-rank-glow-pulse')
   })
 
+  it('carta virada usa o verso real da carta Pokémon, com fallback se a imagem falhar', async () => {
+    seed(120)
+    render(<PokemonCardsModal onClose={() => {}} />)
+    const openButton = await screen.findByRole('button', { name: 'Abrir booster 151 por 60 Bits' })
+    await waitFor(() => expect((openButton as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(openButton)
+    fireEvent.click(await screen.findByRole('button', { name: 'Pular animação de abertura' }))
+
+    const reveal = await screen.findByLabelText('Cartas do booster 151')
+    const backs = [...reveal.querySelectorAll('img[data-pokemon-card-back="true"]')]
+    expect(backs).toHaveLength(5)
+    for (const back of backs) {
+      expect(back.getAttribute('src')).toBe(POKEMON_CARD_BACK_IMAGE_URL)
+      expect(POKEMON_CARD_BACK_IMAGE_URL).toContain('archives.bulbagarden.net')
+    }
+    // Brilho por rank continua ao redor do verso real.
+    expect(reveal.querySelectorAll('[data-rank-glow]')).toHaveLength(5)
+
+    // Se a Bulbapedia bloquear, cai para o mesmo verso na Wikimedia;
+    // se ele também falhar, volta o verso CSS (ícone) sem perder o
+    // brilho nem travar o clique para revelar.
+    fireEvent.error(backs[0])
+    const fallbackBacks = [...reveal.querySelectorAll('img[data-pokemon-card-back="true"]')]
+    expect(fallbackBacks).toHaveLength(5)
+    expect(fallbackBacks[0].getAttribute('src')).toBe(POKEMON_CARD_BACK_FALLBACK_IMAGE_URL)
+    fireEvent.error(fallbackBacks[0])
+    expect(reveal.querySelectorAll('img[data-pokemon-card-back="true"]')).toHaveLength(4)
+    const figures = [...reveal.querySelectorAll('figure')]
+    expect(figures[0].querySelector('svg')).toBeTruthy()
+    expect(figures[0].querySelector('[data-rank-glow]')).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: /Carta virada com brilho/ })[0])
+    expect(reveal.querySelectorAll('figure[data-revealed="true"]')).toHaveLength(1)
+  })
+
   it('pack brilha contido quando a melhor carta é só Rara', async () => {
     seed(120)
     render(<PokemonCardsModal onClose={() => {}} />)
@@ -326,6 +364,12 @@ describe('PokemonCardsModal', () => {
     // Catálogo do pack 151 por padrão, com faltantes.
     await waitFor(() => expect(screen.getByText(/Catálogo — 1\/207/)).toBeTruthy())
     expect(screen.getByLabelText('Carta 025 do pack 151 ainda não obtida')).toBeTruthy()
+    // Faltante mostra o verso real esmaecido com o ??? por cima.
+    const missing = screen.getByLabelText('Carta 025 do pack 151 ainda não obtida')
+    expect(missing.querySelector('img[data-pokemon-card-back="true"]')?.getAttribute('src')).toBe(
+      POKEMON_CARD_BACK_IMAGE_URL,
+    )
+    expect(missing.textContent).toContain('???')
     expect(screen.getByRole('button', { name: /Ampliar carta Bulbasaur, rank Comum, pack 151/ })).toBeTruthy()
 
     // Troca para Prismatic Evolutions: mostra a Umbreon ex Exótica obtida.

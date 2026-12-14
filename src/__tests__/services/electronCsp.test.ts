@@ -75,6 +75,8 @@ describe('Electron Content Security Policy (issue #290)', () => {
         'https://*.spotifycdn.net',
         'https://assets.tcgdex.net',
         'https://pokemondungeon.com',
+        'https://archives.bulbagarden.net',
+        'https://upload.wikimedia.org',
       ]),
     )
     expect(imgSrc).not.toContain('*')

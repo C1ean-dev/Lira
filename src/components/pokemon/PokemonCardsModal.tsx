@@ -5,6 +5,8 @@ import { useGameStore } from '../../store/useGameStore'
 import { getPlayerUserId } from '../../utils/userId'
 import { getDigibotStateVersion, subscribeDigibotState } from '../../services/bots/digimonStore'
 import {
+  POKEMON_CARD_BACK_FALLBACK_IMAGE_URL,
+  POKEMON_CARD_BACK_IMAGE_URL,
   POKEMON_PACKS,
   POKEMON_RANK_LABELS,
   POKEMON_RANK_ORDER,
@@ -207,9 +209,11 @@ function PackCoverFan({ pack, cover }: { pack: PokemonPack; cover: PokemonPackCo
 }
 
 /**
- * Verso de carta desenhado em CSS, usado na abertura. Com `rank`, o
- * verso brilha na cor/intensidade do rank da carta escondida — é o
- * spoiler visual pedido: dá para comparar as cartas viradas lado a lado.
+ * Verso real da carta Pokémon, usado nas cartas viradas da abertura.
+ * Com `rank`, o verso brilha na cor/intensidade do rank da carta
+ * escondida — é o spoiler visual pedido: dá para comparar as cartas
+ * viradas lado a lado. Se a imagem externa falhar, volta o verso azul
+ * desenhado em CSS (a carta nunca fica vazia).
  */
 function PokemonCardBack({
   rank,
@@ -221,31 +225,51 @@ function PokemonCardBack({
   style?: React.CSSProperties
 }) {
   const glow = rank ? RANK_GLOW[rank] : null
+  // 0 = Bulbapedia, 1 = Wikimedia (se a primeira bloquear), 2 = CSS.
+  const [sourceStage, setSourceStage] = useState(0)
+  const failed = sourceStage >= 2
   return (
     <div
       aria-hidden="true"
       data-rank-glow={rank}
+      // Sem `relative`: quem usa posiciona o verso (flip/emergência/
+      // catálogo são absolute), e a imagem absoluta ancora nele.
       className={`flex items-center justify-center overflow-hidden rounded-[8px] border-2 border-amber-200/80 bg-[radial-gradient(circle_at_50%_42%,#3b82f6_0%,#1d4ed8_45%,#172554_100%)] shadow-[inset_0_0_0_4px_rgba(255,255,255,0.14)] ${
         rank ? 'pokemon-card-back-glow' : ''
       } ${glow?.pulse ? 'animate-pokemon-rank-glow-pulse' : ''} ${className ?? ''}`}
       style={{ ...(rank ? rankGlowStyle(rank) : null), ...style }}
     >
+      {!failed && (
+        <img
+          src={sourceStage === 0 ? POKEMON_CARD_BACK_IMAGE_URL : POKEMON_CARD_BACK_FALLBACK_IMAGE_URL}
+          alt=""
+          aria-hidden="true"
+          data-pokemon-card-back="true"
+          draggable={false}
+          loading="lazy"
+          decoding="async"
+          onError={() => setSourceStage((stage) => stage + 1)}
+          className="absolute inset-0 h-full w-full rounded-[6px] object-cover"
+        />
+      )}
       {rank === 'exotic' && (
         <span
           aria-hidden="true"
-          className="animate-pokemon-rank-shine pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-rose-200/80 to-transparent"
+          className="animate-pokemon-rank-shine pointer-events-none absolute inset-y-0 left-0 z-10 w-1/2 bg-gradient-to-r from-transparent via-rose-200/80 to-transparent"
         />
       )}
-      <span
-        className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/70 bg-lira-ground/25"
-        style={
-          glow
-            ? { boxShadow: `0 0 ${glow.blurPx}px rgba(${glow.rgb}, ${glow.alpha})` }
-            : undefined
-        }
-      >
-        <PokemonCardIcon className="h-7 w-7 text-white/90" />
-      </span>
+      {failed && (
+        <span
+          className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/70 bg-lira-ground/25"
+          style={
+            glow
+              ? { boxShadow: `0 0 ${glow.blurPx}px rgba(${glow.rgb}, ${glow.alpha})` }
+              : undefined
+          }
+        >
+          <PokemonCardIcon className="h-7 w-7 text-white/90" />
+        </span>
+      )}
     </div>
   )
 }
@@ -333,6 +357,13 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
   }, [])
 
   useEffect(() => clearAnimationTimers, [clearAnimationTimers])
+
+  // Pré-carrega o verso real da carta para ele já estar pronto quando
+  // as cartas saírem viradas do pack.
+  useEffect(() => {
+    const preload = new Image()
+    preload.src = POKEMON_CARD_BACK_IMAGE_URL
+  }, [])
 
   // Pular pula só a animação do pack: cai nas cartas viradas, sem revelar.
   const skipOpeningAnimation = useCallback(() => {
@@ -1076,9 +1107,11 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                         aria-label={`Carta ${card.localId} do pack ${pack.name} ainda não obtida`}
                         className="rounded-[10px] border-2 border-dashed border-lira-quiet bg-lira-surface/40 p-1"
                       >
-                        <div className="flex aspect-[63/88] w-full flex-col items-center justify-center gap-1 rounded-[8px] text-lira-muted">
-                          <PokemonCardIcon className="h-8 w-8 opacity-40" />
-                          <span className="text-sm font-bold">???</span>
+                        <div className="relative aspect-[63/88] w-full">
+                          <PokemonCardBack className="absolute inset-0 h-full w-full opacity-40 saturate-50" />
+                          <span className="absolute inset-0 flex items-center justify-center text-sm font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                            ???
+                          </span>
                         </div>
                         <span className="mt-1 block px-0.5 text-[10px] font-semibold text-lira-muted">
                           #{card.localId}
