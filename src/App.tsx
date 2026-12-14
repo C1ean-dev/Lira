@@ -37,12 +37,15 @@ const AudioSettingsModal = lazy(loadAudioSettingsModal)
 const UserProfileModal = lazy(loadUserProfileModal)
 const PersonalDigibotModal = lazy(() =>
   import('./components/chat/digibot/PersonalDigibotModal').then(m => ({ default: m.PersonalDigibotModal })))
+const PokemonCardsModal = lazy(() =>
+  import('./components/pokemon/PokemonCardsModal').then(m => ({ default: m.PokemonCardsModal })))
 
 export const App: React.FC = () => {
   const [inLobby, setInLobby] = useState(true)
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false)
   const [isDisconnectModalOpen, setIsDisconnectModalOpen] = useState(false)
   const [isDigibotOpen, setIsDigibotOpen] = useState(false)
+  const [isPokemonCardsOpen, setIsPokemonCardsOpen] = useState(false)
 
   const isConnected = useGameStore((s) => s.isConnected)
   const toggleMute = useMediaStore((s) => s.toggleMute)
@@ -186,6 +189,7 @@ export const App: React.FC = () => {
           <SpaceShell
             onOpenAvatarModal={() => setIsAvatarModalOpen(true)}
             onOpenDigibot={() => setIsDigibotOpen(true)}
+            onOpenPokemonCards={() => setIsPokemonCardsOpen(true)}
             onApplyUpdate={startInteractiveUpdate}
             hasUpdate={!!updateInfo?.hasUpdate}
             isUpdateReady={updateStatus === 'ready'}
@@ -241,6 +245,12 @@ export const App: React.FC = () => {
       {isDigibotOpen && (
         <Suspense fallback={null}>
           <PersonalDigibotModal onClose={() => setIsDigibotOpen(false)} />
+        </Suspense>
+      )}
+
+      {isPokemonCardsOpen && (
+        <Suspense fallback={null}>
+          <PokemonCardsModal onClose={() => setIsPokemonCardsOpen(false)} />
         </Suspense>
       )}
 

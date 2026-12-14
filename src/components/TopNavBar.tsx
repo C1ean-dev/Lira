@@ -46,11 +46,13 @@ import { ReportIssueModal } from './ReportIssueModal'
 import { createShortRoomLink, createSpaceInviteLink, shortRoomCode } from '../utils/spaceInviteLink'
 import { canPlayerEditHouse, getHouseOwner, resolveHouseOwnerDisplayName } from '../engine/houseOwnership'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/Tooltip'
+import { PokemonCardIcon } from './pokemon/PokemonCardIcon'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/Popover'
 
 interface Props {
   onOpenAvatarModal: () => void
   onOpenDigibot?: () => void
+  onOpenPokemonCards?: () => void
   onApplyUpdate?: () => void
   hasUpdate?: boolean
   isUpdateReady?: boolean
@@ -64,6 +66,7 @@ const RAIL_ICON_BTN =
 export const TopNavBar: React.FC<Props> = ({
   onOpenAvatarModal: _onOpenAvatarModal,
   onOpenDigibot,
+  onOpenPokemonCards,
   onApplyUpdate,
   hasUpdate,
   isUpdateReady,
@@ -560,6 +563,22 @@ export const TopNavBar: React.FC<Props> = ({
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="right">Meus Digimons</TooltipContent>
+              </Tooltip>
+            )}
+
+            {onOpenPokemonCards && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={onOpenPokemonCards}
+                    aria-label="Cartas Pokémon"
+                    className={`${RAIL_ICON_BTN} bg-lira-surface text-lira-ink border-lira-quiet hover:border-lira-accent hover:text-lira-accent`}
+                  >
+                    <PokemonCardIcon className="w-4 h-4" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right">Cartas Pokémon</TooltipContent>
               </Tooltip>
             )}
 

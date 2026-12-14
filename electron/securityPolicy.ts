@@ -117,6 +117,7 @@ const PROD_IMG_ORIGINS = [
   'https://*.scdn.co',
   'https://*.spotifycdn.com',
   'https://*.spotifycdn.net',
+  'https://assets.tcgdex.net',
 ] as const
 
 const PROD_CONNECT_ORIGINS = [
@@ -138,6 +139,7 @@ const PROD_CONNECT_ORIGINS = [
   'https://api.anthropic.com',
   'https://api.groq.com',
   'https://digi-api.com',
+  'https://api.tcgdex.net',
 ] as const
 
 function toExtraConnectOrigin(rawUrl: string | undefined, mode: CspMode): string[] {
