@@ -127,11 +127,65 @@ export function parsePokemonCollection(value: unknown): PokemonCollection {
   }
 }
 
+const collectionListeners = new Set<() => void>()
+let collectionVersion = 0
+
+/** Avisa mudanças na coleção (booster, vitrine, restore da conta). */
+export function subscribePokemonCollection(listener: () => void): () => void {
+  collectionListeners.add(listener)
+  return () => {
+    collectionListeners.delete(listener)
+  }
+}
+
+export function getPokemonCollectionVersion(): number {
+  return collectionVersion
+}
+
+function notifyPokemonCollectionListeners(): void {
+  collectionVersion += 1
+  for (const listener of collectionListeners) listener()
+}
+
+/**
+ * Marca que este aparelho já teve coleção de verdade. Sem isso, um
+ * aparelho novo (coleção vazia) criaria o item 'pokemon' vazio na
+ * conta e outro aparelho com coleção local ainda não sincronizada a
+ * perderia ao adotar o item vazio no primeiro sync. Com a marca, a
+ * coleção vazia pós-venda continua sincronizando como objeto (não
+ * apaga o que o servidor fez via mercado).
+ */
+function collectionSeenStorageKey(userId: string): string {
+  return `lira_pokemon_cards_seen_v1:${userId}`
+}
+
+function markCollectionSeen(userId: string): void {
+  try {
+    globalThis.localStorage?.setItem(collectionSeenStorageKey(userId), '1')
+  } catch {
+    // Sem armazenamento a marca é só otimização de sync.
+  }
+}
+
+function hasSeenCollection(userId: string): boolean {
+  try {
+    return globalThis.localStorage?.getItem(collectionSeenStorageKey(userId)) === '1'
+  } catch {
+    return false
+  }
+}
+
+function collectionHasProgress(collection: PokemonCollection): boolean {
+  return collection.boostersOpened > 0 || Object.keys(collection.cards).length > 0
+}
+
 export function loadPokemonCollection(userId: string): PokemonCollection {
   try {
     const raw = globalThis.localStorage?.getItem(collectionStorageKey(userId))
     if (!raw) return createEmptyPokemonCollection()
-    return parsePokemonCollection(JSON.parse(raw))
+    const collection = parsePokemonCollection(JSON.parse(raw))
+    if (collectionHasProgress(collection)) markCollectionSeen(userId)
+    return collection
   } catch {
     return createEmptyPokemonCollection()
   }
@@ -142,6 +196,61 @@ export function savePokemonCollection(userId: string, collection: PokemonCollect
     globalThis.localStorage?.setItem(collectionStorageKey(userId), JSON.stringify(collection))
   } catch {
     // Sem espaço de armazenamento a abertura já foi debitada; não derruba a UI.
+  }
+  if (collectionHasProgress(collection)) markCollectionSeen(userId)
+  notifyPokemonCollectionListeners()
+}
+
+/**
+ * Coleção para sincronizar como item de conta 'pokemon'. Aparelho que
+ * nunca teve coleção devolve null (não cria item vazio na conta);
+ * coleção vazia de quem já jogou devolve o objeto vazio.
+ */
+export function readAccountPokemon(userId: string): PokemonCollection | null {
+  const collection = loadPokemonCollection(userId)
+  if (!collectionHasProgress(collection) && !hasSeenCollection(userId)) return null
+  return collection
+}
+
+/** Restaura a coleção vinda da conta (sync ou refresh pós-mercado). */
+export function restoreAccountPokemon(payload: unknown, userId: string): boolean {
+  if (payload === null) {
+    savePokemonCollection(userId, createEmptyPokemonCollection())
+    return true
+  }
+  if (!isRecord(payload)) throw new Error('Dados de cartas Pokémon da conta inválidos.')
+  const collection = parsePokemonCollection(payload)
+  markCollectionSeen(userId)
+  savePokemonCollection(userId, collection)
+  return true
+}
+
+/** Soma uma cópia da carta na coleção (booster, vitrine do dia). */
+export function addPokemonCardToCollection(
+  collection: PokemonCollection,
+  card: PokemonCard,
+  now: number,
+): void {
+  const existing = collection.cards[card.id]
+  if (existing) {
+    existing.count += 1
+    existing.setId = card.setId
+    existing.name = card.name
+    existing.rarity = card.rarity
+    existing.rank = card.rank
+    existing.localId = card.localId
+    existing.image = card.image
+  } else {
+    collection.cards[card.id] = {
+      count: 1,
+      setId: card.setId,
+      name: card.name,
+      rarity: card.rarity,
+      rank: card.rank,
+      localId: card.localId,
+      image: card.image,
+      firstObtainedAt: now,
+    }
   }
 }
 
@@ -229,27 +338,7 @@ export async function openPokemonBooster(params: {
   })
 
   for (const { card } of results) {
-    const existing = collection.cards[card.id]
-    if (existing) {
-      existing.count += 1
-      existing.setId = card.setId
-      existing.name = card.name
-      existing.rarity = card.rarity
-      existing.rank = card.rank
-      existing.localId = card.localId
-      existing.image = card.image
-    } else {
-      collection.cards[card.id] = {
-        count: 1,
-        setId: card.setId,
-        name: card.name,
-        rarity: card.rarity,
-        rank: card.rank,
-        localId: card.localId,
-        image: card.image,
-        firstObtainedAt: now,
-      }
-    }
+    addPokemonCardToCollection(collection, card, now)
   }
   collection.boostersOpened += 1
   collection.boostersByPack[pack.setId] = (collection.boostersByPack[pack.setId] ?? 0) + 1

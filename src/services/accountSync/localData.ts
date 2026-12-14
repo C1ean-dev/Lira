@@ -5,6 +5,7 @@ import { readAccountAudioSettings, restoreAccountAudioSettings, subscribeAccount
 import { readAccountSpace, restoreAccountSpace, useSavedSpacesStore } from '../../store/useSavedSpacesStore'
 import { readAccountNotes, restoreAccountNotes, useProfileModalStore } from '../../store/useProfileModalStore'
 import { readAccountDigimon, restoreAccountDigimon, subscribeDigibotState } from '../bots/digimonStore'
+import { readAccountPokemon, restoreAccountPokemon, subscribePokemonCollection } from '../pokemon/pokemonCollection'
 import { getLocalStorage } from '../../store/persistedState'
 import { useThemeStore } from '../../store/useThemeStore'
 import { FriendsPresenceService } from '../friendsPresenceService'
@@ -102,6 +103,7 @@ export function createLocalAccountData(
       if (
         key === 'profile' ||
         key === 'digimon' ||
+        key === 'pokemon' ||
         key === 'notes' ||
         /^(space|friend):.{1,512}$/s.test(key)
       ) {
@@ -116,6 +118,7 @@ export function createLocalAccountData(
       return [
         'profile',
         'digimon',
+        'pokemon',
         'notes',
         ...(saveId ? [deviceMetaKey(saveId), devicePreferencesKey(saveId)] : []),
         ...useGameStore.getState().friends.map(id => `friend:${id}`),
@@ -125,6 +128,7 @@ export function createLocalAccountData(
     async read(key) {
       if (key === 'profile') return { ...readAccountProfile() }
       if (key === 'digimon') return readAccountDigimon(getLocalUserId())
+      if (key === 'pokemon') return readAccountPokemon(getLocalUserId())
       if (key === 'notes') return readAccountNotes()
 
       const saveId = activeSaveId()
@@ -182,6 +186,8 @@ export function createLocalAccountData(
           return false
         }
         return restoreAccountDigimon(payload, getLocalUserId())
+      } else if (key === 'pokemon') {
+        return restoreAccountPokemon(payload, getLocalUserId())
       } else if (key === 'notes') {
         restoreAccountNotes(payload)
       } else if (key.startsWith('space:')) {
@@ -241,6 +247,8 @@ export function watchAccountData(onChange: (scope: AccountDataChangeScope) => vo
     useThemeStore.subscribe(() => onChange('preferences')),
     subscribeAccountAudioSettings(() => onChange('preferences')),
     subscribeDigibotState(() => onChange('account')),
+    subscribePokemonCollection(() => onChange('account')),
+    subscribePokemonCollection(() => onChange('account')),
     useProfileModalStore.subscribe((state, previous) => {
       if (state.notes !== previous.notes) onChange('account')
     }),
