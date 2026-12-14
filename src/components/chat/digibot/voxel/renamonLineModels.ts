@@ -142,9 +142,9 @@ export function createRenamonVoxelRig() {
   })
 }
 
-const kyubimonGold = '#FFD55A'
-const kyubimonGoldLight = '#FFE281'
-const kyubimonGoldShade = '#DFAD43'
+const kyubimonGold = '#FFC93C'
+const kyubimonGoldLight = '#FFDD66'
+const kyubimonGoldShade = '#E8A51C'
 const kyubimonWhite = '#FBF7ED'
 const kyubimonWhiteShade = '#CFCDDD'
 
@@ -158,8 +158,8 @@ function foxfire(scale: number, lean: number) {
 
 function kyubimonTail(x: number, y: number, z: number) {
   const g = voxelLine(new VoxelGrid(), [0, 0, 0], [x * 0.49, y * 0.26 - 1.36, z * 0.43], kyubimonGoldShade, 1.44)
-  voxelLine(g, [x * 0.44, y * 0.24 - 1.12, z * 0.39], [x * 0.81, y * 0.57, z * 0.82], kyubimonGold, 2.08)
-  voxelLine(g, [x * 0.65, y * 0.42, z * 0.71], [x * 0.94, y * 0.79, z * 0.96], kyubimonGoldLight, 1.84)
+  voxelLine(g, [x * 0.44, y * 0.24 - 1.12, z * 0.39], [x * 0.81, y * 0.57, z * 0.82], kyubimonGold, 1.32)
+  voxelLine(g, [x * 0.65, y * 0.42, z * 0.71], [x * 0.94, y * 0.79, z * 0.96], kyubimonGoldLight, 1.18)
   voxelLine(g, [x * 0.86, y * 0.77, z * 0.93], [x * 0.98, y * 0.91, z], kyubimonWhiteShade, 1.44)
   voxelLine(g, [x * 0.94, y * 0.86, z + 0.59], [x, y, z], kyubimonWhite, 1.13)
   return g
@@ -173,8 +173,9 @@ export function createKyubimonVoxelRig() {
   ellipsoid(body, [0, 1.62, 0.73], [4.28, 4.03, 7.51], kyubimonGold)
   voxelLine(body, [0, 1.87, 3.48], [0, 5.36, 8.24], kyubimonGold, 2.85)
   ellipsoid(body, [0, 3.67, 3.01], [3.55, 2.51, 4.44], kyubimonGoldLight)
-  const mane = ellipsoid(new VoxelGrid(), [0, 2.98, 5.66], [4.06, 3.68, 2.91], kyubimonWhiteShade)
-  ellipsoid(mane, [0, 2.57, 7.06], [3.30, 2.97, 1.81], kyubimonWhite)
+  const mane = ellipsoid(new VoxelGrid(), [0, 2.6, 5.4], [4.9, 4.6, 3.4], kyubimonWhiteShade)
+  ellipsoid(mane, [0, 2.2, 7.2], [4.0, 3.8, 2.1], kyubimonWhite)
+  ellipsoid(mane, [0, -1.6, 6.6], [3.4, 3.2, 2.4], kyubimonWhite)
   for (const side of sides) {
     voxelLine(mane, [side * 2, 4.52, 6.11], [side * 4.71, 4.27, 3.21], kyubimonWhite, 1.17)
     voxelLine(mane, [side * 2.14, 3.54, 6.47], [side * 4.74, 2.08, 3.01], kyubimonWhiteShade, 1.19)
@@ -194,6 +195,26 @@ export function createKyubimonVoxelRig() {
       [0.88, 0.88, 0.92], red)
     ellipsoid(rope, [x - Math.sin(angle) * outward, y - Math.cos(angle) * outward, z - depth],
       [0.88, 0.88, 0.92], kyubimonWhite)
+  }
+
+  for (const side of sides) {
+    // Shimenawa arcs looping up over the back, striped red/white.
+    for (let index = 0; index <= 16; index++) {
+      const t = index / 16
+      const angle = Math.PI * t
+      const x = side * (2.6 + Math.sin(angle) * 2.2)
+      const y = 6.4 + Math.sin(angle) * 5.6
+      const z = 6.2 - t * 3.4
+      ellipsoid(rope, [x, y, z], [0.88, 0.88, 0.88], index % 2 ? kyubimonWhite : red)
+    }
+    // Hanging front ends finishing in gold bells.
+    for (let index = 0; index <= 8; index++) {
+      const t = index / 8
+      ellipsoid(rope, [side * (3.6 - t * 0.7), 3.4 - t * 5.2, 9.3 - t * 0.4],
+        [1.0, 1.0, 1.0], index % 2 ? kyubimonWhite : red)
+    }
+    ellipsoid(rope, [side * 2.9, -2.6, 8.9], [1.5, 1.5, 1.5], '#F2B705')
+    rope.set(side * 3, -4, 9, '#B97E06')
   }
 
   // Half-size voxels leave room for the openings in the loops and the folds in the knot.
@@ -216,17 +237,18 @@ export function createKyubimonVoxelRig() {
   voxelLine(bow, [-1, 0.92, 2.14], [1.4, 0.42, 2.44], kyubimonWhite, 1.03)
   bow.set(-1, -1, 2, red).set(1, -1, 2, '#E4777E')
 
-  const head = ellipsoid(new VoxelGrid(), [0, 2.41, -0.38], [3.86, 3.64, 3.13], kyubimonGold)
-  ellipsoid(head, [0, 2.22, 2.69], [3.06, 1.96, 2.91], kyubimonGoldLight)
-  ellipsoid(head, [0, 0.91, 4], [2.02, 1.13, 2.59], kyubimonGold)
-  head.box(-1, 1, 6, 1, 1, 6, charcoal).set(0, 2, 6, '#6E596E')
+  const head = ellipsoid(new VoxelGrid(), [0, 2.7, -0.6], [3.3, 3.3, 3.4], kyubimonGold)
+  ellipsoid(head, [0, 2.3, 2.6], [2.7, 1.9, 3.2], kyubimonGoldLight)
+  ellipsoid(head, [0, 1.15, 5.2], [1.55, 1.0, 3.4], kyubimonGold)
+  ellipsoid(head, [0, 0.45, 5.6], [1.35, 0.75, 3.0], kyubimonWhite)
+  head.set(0, 2, 8, charcoal)
   const forehead = taijitu(new VoxelGrid(), [0, 4.61, 3.03], 1)
   const eye = (side: number) => {
     const g = new VoxelGrid()
     const pixels = ['..###..', '.#shr#.', '#sippv#', '.#irv#.', '..###..']
     const colors: Record<string, string> = {
-      '#': '#3E2B50', s: '#F3DDE7', h: '#FFF8F1', r: '#CC4E73',
-      i: '#F289A3', p: '#271C36', v: '#933C68',
+      '#': '#3E2B50', s: '#DDEBF3', h: '#FFF8F1', r: '#2E7FC2',
+      i: '#7FC4EE', p: '#14202E', v: '#1D4E79',
     }
     for (const [row, line] of pixels.entries()) {
       for (const [column, pixel] of [...line].entries()) {
@@ -245,10 +267,10 @@ export function createKyubimonVoxelRig() {
     voxelLine(head, [side * 1.58, 3.73, 4.57], [side * 3.55, 4.48, 2.7], kyubimonGoldLight)
   }
   const ear = (side: number) => {
-    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 1.34, 4.68, -1.04], kyubimonGoldShade, 1.49)
-    voxelLine(g, [side * 0.17, 0.45, 0.63], [side * 1.4, 4.63, -0.46], kyubimonGoldLight, 1.21)
+    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 1.1, 5.8, -1.2], kyubimonGoldShade, 1.35)
+    voxelLine(g, [side * 0.17, 0.45, 0.63], [side * 1.15, 5.7, -0.6], kyubimonGoldLight, 1.1)
     voxelLine(g, [side * 0.57, 1.03, 0.89], [side * 1.33, 4.28, 0.26], '#AA769D')
-    g.set(side * 2, 5, -1, deepViolet).set(side * 2, 6, -2, deepViolet)
+    g.set(side * 1, 6, -1, kyubimonWhite).set(side * 1, 7, -2, kyubimonWhite)
     return g
   }
   const paw = (front: boolean) => {
@@ -261,20 +283,25 @@ export function createKyubimonVoxelRig() {
     return g
   }
   const fan = [
-    [-13.21, 4.95, -7.12], [-11.05, 10, -9.67], [-7.91, 14.57, -10.58], [-4.38, 17.59, -9.11],
-    [0, 19.18, -7.38],
-    [4.38, 17.59, -9.11], [7.91, 14.57, -10.58], [11.05, 10, -9.67], [13.21, 4.95, -7.12],
+    [-11.5, 6.5, -7.12], [-9.6, 11.5, -9.67], [-6.9, 15.8, -10.58], [-3.8, 18.6, -9.11],
+    [0, 20.2, -7.38],
+    [3.8, 18.6, -9.11], [6.9, 15.8, -10.58], [9.6, 11.5, -9.67], [11.5, 6.5, -7.12],
   ] as const
 
   return createVoxelWolfRig(0.064, ['#DDFBFA', '#88DDF4', '#429BD4'], (root, add) => {
     const hips = add(root, [0, 9.5, -1.77], body)
     named(add(hips, [0, 0, 0.05], mane), 'white-neck-mane')
     named(add(hips, [0, 0, 0], rope), 'braided-neck-rope')
-    named(add(hips, [0.4, 1.39, 9.18], bow), 'neck-bow').scale.setScalar(0.5)
+    named(add(hips, [0, -1.2, 9.8], bow), 'neck-bow').scale.setScalar(0.38)
+    for (const side of sides) {
+      const mark = add(hips, [side * 4.35, 0.6, -4.4], taijitu(new VoxelGrid(), [0, 0, 0], 2))
+      mark.rotation.y = side * Math.PI / 2
+      mark.scale.setScalar(0.62)
+    }
     const face = add(hips, [0, 5.49, 8.39], head)
     named(add(face, [0, 0, 0.25], forehead), 'forehead-taijitu')
     for (const side of sides) {
-      named(add(face, [side * 2.48, 3.95, -0.96], ear(side)), 'fox-ear')
+      named(add(face, [side * 2.7, 4.6, -1.3], ear(side)), 'fox-ear')
       named(add(face, [side * 2.51, 3.06, 4.57], eye(side)), 'fox-eye').scale.setScalar(0.5)
     }
     const tails = add(hips, [0, 1.33, -6.45], new VoxelGrid())
