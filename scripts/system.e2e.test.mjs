@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { localSystem } from './e2e/local-system.mjs'
+import { chatPersonButton } from './e2e/telas-helpers.mjs'
 // Cobertura de telas com dois usuários (knock, moderação, mapa, atalhos,
 // live): o job de CI "two users" executa este arquivo diretamente, então a
 // suíte irmã é registrada por import p/ rodar no CI sem alterar o workflow.
@@ -142,7 +143,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await ana.getByRole('heading', { name: /Pessoas no Espaço/ }).waitFor({ state: 'hidden' })
       // A solicitação abre a conversa do remetente; o destinatário deve abri-la.
       await bruno.getByRole('button', { name: 'Abrir Chat e Canais', exact: true }).click()
-      await bruno.getByRole('region', { name: 'No espaço', exact: true }).getByRole('button', { name: /Ana E2E/ }).click()
+      await chatPersonButton(bruno, /Ana E2E/).click()
       await bruno.getByTitle('Aceitar amizade', { exact: true }).click()
       await ana.getByText('Amizade Confirmada', { exact: true }).waitFor()
       await bruno.getByText('Amizade Confirmada', { exact: true }).waitFor()
