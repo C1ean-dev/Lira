@@ -4,7 +4,10 @@
  * Três packs baseados em sets reais da era Scarlet & Violet:
  * 151 (`sv03.5`, 207 cartas), Prismatic Evolutions (`sv08.5`, 180) e
  * Destined Rivals (`sv10`, 244) — IDs, contagens e logos conferidos ao
- * vivo na TCGdex em 2026-12-14.
+ * vivo na TCGdex em 2026-12-14. As capas reais dos booster packs
+ * (1 arte no 151, 4 no Prismatic Evolutions, 4 no Destined Rivals)
+ * vêm das páginas de set do Pokémon Dungeon, conferidas ao vivo na
+ * mesma data; são imagens externas por URL, sem binário no repo.
  *
  * A lista do set na TCGdex traz id/nome/imagem, mas não a raridade;
  * a raridade vem de consultas filtradas por `set` + `rarity` (o filtro
@@ -56,6 +59,13 @@ export function pokemonRankForRarity(rarity: string): PokemonCardRank {
   return POKEMON_RARITY_RANKS[rarity] ?? 'rare'
 }
 
+export interface PokemonPackCover {
+  /** Personagens da arte da capa (ex.: "Eevee e Sylveon"). */
+  name: string
+  /** URL direta da arte real do booster pack. */
+  imageUrl: string
+}
+
 export interface PokemonPack {
   setId: string
   /** Nome real do pack/set. */
@@ -67,6 +77,8 @@ export interface PokemonPack {
   priceBits: number
   /** URL base do logo do set na TCGdex, sem extensão. */
   logo: string
+  /** Artes reais da capa do booster pack (variantes do pack físico). */
+  covers: PokemonPackCover[]
 }
 
 export const POKEMON_PACKS: PokemonPack[] = [
@@ -78,6 +90,12 @@ export const POKEMON_PACKS: PokemonPack[] = [
     totalCards: 207,
     priceBits: 60,
     logo: 'https://assets.tcgdex.net/en/sv/sv03.5/logo',
+    covers: [
+      {
+        name: 'Mew',
+        imageUrl: 'https://pokemondungeon.com/wp-content/uploads/2026/08/151_Booster.png',
+      },
+    ],
   },
   {
     setId: 'sv08.5',
@@ -87,6 +105,24 @@ export const POKEMON_PACKS: PokemonPack[] = [
     totalCards: 180,
     priceBits: 60,
     logo: 'https://assets.tcgdex.net/en/sv/sv08.5/logo',
+    covers: [
+      {
+        name: 'Eevee e Sylveon',
+        imageUrl: 'https://pokemondungeon.com/wp-content/uploads/2026/09/Prismatic_Evolutions_Booster_Eevee_Sylveon.png',
+      },
+      {
+        name: 'Vaporeon, Jolteon e Flareon',
+        imageUrl: 'https://pokemondungeon.com/wp-content/uploads/2026/09/Prismatic_Evolutions_Booster_Vaporeon_Jolteon_Flareon.png',
+      },
+      {
+        name: 'Espeon e Umbreon',
+        imageUrl: 'https://pokemondungeon.com/wp-content/uploads/2026/09/Prismatic_Evolutions_Booster_Espeon_Umbreon.png',
+      },
+      {
+        name: 'Leafeon e Glaceon',
+        imageUrl: 'https://pokemondungeon.com/wp-content/uploads/2026/09/Prismatic_Evolutions_Booster_Leafeon_Glaceon.png',
+      },
+    ],
   },
   {
     setId: 'sv10',
@@ -96,6 +132,24 @@ export const POKEMON_PACKS: PokemonPack[] = [
     totalCards: 244,
     priceBits: 60,
     logo: 'https://assets.tcgdex.net/en/sv/sv10/logo',
+    covers: [
+      {
+        name: 'Equipe Rocket',
+        imageUrl: 'https://pokemondungeon.com/wp-content/uploads/2026/09/SV10_Booster_Team_Rocket.png',
+      },
+      {
+        name: 'Giovanni e Mewtwo',
+        imageUrl: 'https://pokemondungeon.com/wp-content/uploads/2026/09/SV10_Booster_Giovanni_Mewtwo.png',
+      },
+      {
+        name: 'Cynthia e Garchomp',
+        imageUrl: 'https://pokemondungeon.com/wp-content/uploads/2026/09/SV10_Booster_Cynthia_Garchomp.png',
+      },
+      {
+        name: 'Ethan e Ho-Oh',
+        imageUrl: 'https://pokemondungeon.com/wp-content/uploads/2026/09/SV10_Booster_Ethan_Ho-Oh.png',
+      },
+    ],
   },
 ]
 
@@ -139,6 +193,18 @@ export function pokemonCardImageUrl(card: Pick<PokemonCard, 'image'>, quality: '
 
 export function pokemonPackLogoUrl(pack: Pick<PokemonPack, 'logo'>): string {
   return `${pack.logo}.png`
+}
+
+/**
+ * Sorteia a arte da capa do pack, como no pack físico: 151 tem uma
+ * arte só; Prismatic Evolutions e Destined Rivals têm quatro cada.
+ */
+export function pickPokemonPackCover(
+  pack: Pick<PokemonPack, 'covers'>,
+  rng: () => number = Math.random,
+): PokemonPackCover {
+  const index = Math.min(pack.covers.length - 1, Math.max(0, Math.floor(rng() * pack.covers.length)))
+  return pack.covers[index]
 }
 
 interface TcgdexCardBrief {

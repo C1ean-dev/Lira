@@ -12,6 +12,7 @@ import {
 } from '../../services/bots/digimonStore'
 import {
   createEmptyPokemonCollection,
+  loadPokemonCollection,
   savePokemonCollection,
 } from '../../services/pokemon/pokemonCollection'
 
@@ -151,6 +152,12 @@ describe('PokemonCardsModal', () => {
     expect(screen.getByRole('button', { name: /Pack Prismatic Evolutions, 1 de 180 cartas, 60 Bits/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /Pack Destined Rivals, 0 de 244 cartas, 60 Bits/ })).toBeTruthy()
 
+    // Capa real de cada pack no card de seleção.
+    expect(screen.getByAltText('Capa do pack 151 — Mew')).toBeTruthy()
+    expect(screen.getByAltText(/Capa do pack Prismatic Evolutions — /)).toBeTruthy()
+    expect(screen.getByAltText(/Capa do pack Destined Rivals — /)).toBeTruthy()
+    expect(screen.getAllByText(/4 capas reais/)).toHaveLength(2)
+
     // Taxas por rank visíveis e nada do catálogo nesta aba.
     expect(screen.getByText(/Comum 55%/)).toBeTruthy()
     expect(screen.getByText(/Exótica 1%/)).toBeTruthy()
@@ -158,7 +165,7 @@ describe('PokemonCardsModal', () => {
     expect(screen.queryByLabelText(/ainda não obtida/)).toBeNull()
   })
 
-  it('seleciona outro pack e abre o booster dele', async () => {
+  it('seleciona outro pack, anima a abertura e pular mostra as cartas sem debitar duas vezes', async () => {
     seed(120)
     render(<PokemonCardsModal onClose={() => {}} />)
 
@@ -167,11 +174,46 @@ describe('PokemonCardsModal', () => {
     await waitFor(() => expect((openButton as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(openButton)
 
+    // Palco de abertura com a capa sorteada e botão de pular; abrir de
+    // novo durante a animação não debita outra vez.
+    const stage = await screen.findByRole('status', { name: /Abrindo booster Prismatic Evolutions, capa / })
+    expect(stage).toBeTruthy()
+    expect((openButton as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(openButton)
+    fireEvent.click(screen.getByRole('button', { name: 'Pular animação de abertura' }))
+
     const reveal = await screen.findByLabelText('Cartas do booster Prismatic Evolutions')
     expect(reveal.querySelectorAll('figure')).toHaveLength(5)
     expect(reveal.textContent).toMatch(/NOVA|Duplicada \+\d+ Bits/)
     expect(reveal.textContent).toMatch(/Comum|Incomum|Rara|Épica|Lendária|Exótica/)
+    expect(screen.queryByRole('status', { name: /Abrindo booster/ })).toBeNull()
     await waitFor(() => expect(screen.queryByLabelText('Saldo: 120 Bits')).toBeNull())
+    expect(loadPokemonCollection(USER_ID).boostersOpened).toBe(1)
+  })
+
+  it('com prefers-reduced-motion, abre direto no resultado sem animação', async () => {
+    seed(120)
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+    render(<PokemonCardsModal onClose={() => {}} />)
+
+    const openButton = await screen.findByRole('button', { name: 'Abrir booster 151 por 60 Bits' })
+    await waitFor(() => expect((openButton as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(openButton)
+
+    const reveal = await screen.findByLabelText('Cartas do booster 151')
+    expect(reveal.querySelectorAll('figure')).toHaveLength(5)
+    expect(screen.queryByRole('button', { name: 'Pular animação de abertura' })).toBeNull()
+    expect(loadPokemonCollection(USER_ID).boostersOpened).toBe(1)
+  })
+
+  it('capa que falha ao carregar cai para o logo do pack', async () => {
+    seed(120)
+    render(<PokemonCardsModal onClose={() => {}} />)
+
+    const cover = await screen.findByAltText('Capa do pack 151 — Mew')
+    fireEvent.error(cover)
+    const fallback = await screen.findByRole('img', { name: 'Capa do pack 151 — Mew' })
+    expect(fallback.textContent).toContain('151')
   })
 
   it('sem saldo, desabilita o booster e mostra quanto falta', async () => {

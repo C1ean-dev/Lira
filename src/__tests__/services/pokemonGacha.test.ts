@@ -12,6 +12,7 @@ import {
   getPokemonPack,
   loadPokemonCatalog,
   parsePokemonCatalog,
+  pickPokemonPackCover,
   pokemonRankForRarity,
   type PokemonCard,
 } from '../../services/pokemon/pokemonCatalog'
@@ -70,6 +71,26 @@ function seedBits(bits: number) {
 beforeEach(() => {
   localStorage.clear()
   resetDigibotProfileState(USER_ID)
+})
+
+describe('capas reais dos packs', () => {
+  it('cada pack tem as variantes reais e o sorteio fica dentro delas', () => {
+    const [pack151, prismatic, destined] = POKEMON_PACKS
+    expect(pack151.covers.map((cover) => cover.name)).toEqual(['Mew'])
+    expect(prismatic.covers).toHaveLength(4)
+    expect(destined.covers).toHaveLength(4)
+    for (const pack of POKEMON_PACKS) {
+      for (const cover of pack.covers) {
+        expect(cover.imageUrl).toMatch(/^https:\/\/pokemondungeon\.com\//)
+      }
+    }
+    // RNG determinístico percorre as 4 variantes de cada pack com 4 artes.
+    for (const pack of [prismatic, destined]) {
+      const picked = [0, 0.25, 0.5, 0.99].map((value) => pickPokemonPackCover(pack, () => value))
+      expect(picked).toEqual(pack.covers)
+    }
+    expect(pickPokemonPackCover(pack151, () => 0.99).name).toBe('Mew')
+  })
 })
 
 describe('packs reais', () => {

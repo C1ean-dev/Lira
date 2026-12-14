@@ -118,6 +118,8 @@ const PROD_IMG_ORIGINS = [
   'https://*.spotifycdn.com',
   'https://*.spotifycdn.net',
   'https://assets.tcgdex.net',
+  // Capas reais dos booster packs do gacha Pokémon.
+  'https://pokemondungeon.com',
 ] as const
 
 const PROD_CONNECT_ORIGINS = [

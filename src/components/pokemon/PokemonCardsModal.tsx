@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { BookOpen, Coins, LoaderCircle, PackageOpen, RefreshCw, Sparkles } from 'lucide-react'
+import { BookOpen, Coins, LoaderCircle, PackageOpen, RefreshCw, SkipForward, Sparkles } from 'lucide-react'
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui'
 import { useGameStore } from '../../store/useGameStore'
 import { getPlayerUserId } from '../../utils/userId'
@@ -11,12 +11,14 @@ import {
   POKEMON_TOTAL_CARDS,
   getPokemonPack,
   loadPokemonCatalog,
+  pickPokemonPackCover,
   pokemonCardImageUrl,
   pokemonPackLogoUrl,
   type PokemonCard,
   type PokemonCardRank,
   type PokemonCatalog,
   type PokemonPack,
+  type PokemonPackCover,
 } from '../../services/pokemon/pokemonCatalog'
 import {
   POKEMON_BOOSTER_SIZE,
@@ -40,7 +42,7 @@ const RANK_RING: Record<PokemonCardRank, string> = {
   uncommon: 'border-emerald-400/70',
   rare: 'border-sky-400/80',
   epic: 'border-violet-400/90',
-  legendary: 'border-amber-300',
+  legendary: 'border-amber-300 shadow-[0_0_12px_rgba(252,211,77,0.4)]',
   exotic: 'border-rose-400 shadow-[0_0_14px_rgba(251,113,133,0.45)]',
 }
 
@@ -88,6 +90,127 @@ function CardImage({ card, quality, className }: { card: PokemonCard; quality: '
   )
 }
 
+/**
+ * Capa real do booster pack. Se a imagem externa falhar, cai para o
+ * logo do set sobre o gradiente do pack (visual anterior).
+ */
+function PackCoverImage({
+  pack,
+  cover,
+  className,
+  style,
+  decorative = false,
+}: {
+  pack: PokemonPack
+  cover: PokemonPackCover
+  className?: string
+  style?: React.CSSProperties
+  decorative?: boolean
+}) {
+  const [failed, setFailed] = useState(false)
+  if (failed) {
+    return (
+      <div
+        role={decorative ? undefined : 'img'}
+        aria-label={decorative ? undefined : `Capa do pack ${pack.name} — ${cover.name}`}
+        aria-hidden={decorative || undefined}
+        className={`flex flex-col items-center justify-center gap-1.5 rounded-[8px] border border-lira-quiet p-2 ${className ?? ''}`}
+        style={{ background: PACK_GRADIENT[pack.setId], ...style }}
+      >
+        <img src={pokemonPackLogoUrl(pack)} alt="" loading="lazy" className="max-h-10 max-w-full object-contain drop-shadow" />
+        <span className="text-center text-[10px] font-bold text-lira-ink">{pack.name}</span>
+      </div>
+    )
+  }
+  return (
+    <img
+      src={cover.imageUrl}
+      alt={decorative ? '' : `Capa do pack ${pack.name} — ${cover.name}`}
+      aria-hidden={decorative || undefined}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className={`object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.45)] ${className ?? ''}`}
+      style={style}
+    />
+  )
+}
+
+/** Capas do pack em leque: a sorteada na frente, as variantes atrás. */
+function PackCoverFan({ pack, cover }: { pack: PokemonPack; cover: PokemonPackCover }) {
+  const others = pack.covers.filter((variant) => variant.imageUrl !== cover.imageUrl)
+  return (
+    <span className="relative block h-[124px] w-[88px] shrink-0" aria-hidden="false">
+      {others.map((variant, index) => {
+        const offset = index - (others.length - 1) / 2
+        return (
+          <PackCoverImage
+            key={variant.imageUrl}
+            pack={pack}
+            cover={variant}
+            decorative
+            className="absolute left-1/2 top-1 h-[116px] w-auto max-w-none opacity-80"
+            style={{
+              transform: `translateX(calc(-50% + ${offset * 13}px)) rotate(${offset * 8}deg)`,
+              zIndex: index,
+            }}
+          />
+        )
+      })}
+      <PackCoverImage
+        key={cover.imageUrl}
+        pack={pack}
+        cover={cover}
+        className="absolute left-1/2 top-0 z-10 h-[124px] w-auto max-w-none"
+        style={{ transform: 'translateX(-50%)' }}
+      />
+    </span>
+  )
+}
+
+/** Verso de carta desenhado em CSS, usado na abertura. */
+function PokemonCardBack({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`flex items-center justify-center rounded-[8px] border-2 border-amber-200/80 bg-[radial-gradient(circle_at_50%_42%,#3b82f6_0%,#1d4ed8_45%,#172554_100%)] shadow-[inset_0_0_0_4px_rgba(255,255,255,0.14)] ${className ?? ''}`}
+      style={style}
+    >
+      <span className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/70 bg-lira-ground/25">
+        <PokemonCardIcon className="h-7 w-7 text-white/90" />
+      </span>
+    </div>
+  )
+}
+
+const OPENING_PARTICLES = [
+  { x: -92, y: -86, delay: 0 },
+  { x: -58, y: -118, delay: 45 },
+  { x: -24, y: -96, delay: 90 },
+  { x: 18, y: -124, delay: 30 },
+  { x: 54, y: -92, delay: 75 },
+  { x: 90, y: -70, delay: 15 },
+  { x: -104, y: -34, delay: 105 },
+  { x: 106, y: -28, delay: 60 },
+  { x: -40, y: -140, delay: 120 },
+  { x: 38, y: -146, delay: 100 },
+]
+
+type OpeningPhase = 'pack' | 'tear' | 'cards' | 'done'
+
+interface OpeningAnimation {
+  pack: PokemonPack
+  cover: PokemonPackCover
+  phase: OpeningPhase
+}
+
+function prefersReducedMotion(): boolean {
+  try {
+    return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  } catch {
+    return false
+  }
+}
+
 export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
   const localPlayer = useGameStore((s) => s.localPlayer)
   const userId = getPlayerUserId(localPlayer)
@@ -107,7 +230,33 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
   const [selectedPackId, setSelectedPackId] = useState(POKEMON_PACKS[0].setId)
   const [opening, setOpening] = useState(false)
   const [openError, setOpenError] = useState<string | null>(null)
-  const [reveal, setReveal] = useState<{ pack: PokemonPack; cards: PokemonBoosterCardResult[] } | null>(null)
+  const [reveal, setReveal] = useState<{
+    pack: PokemonPack
+    cover: PokemonPackCover
+    cards: PokemonBoosterCardResult[]
+  } | null>(null)
+  // Capa mostrada no card de seleção de cada pack (sorteada ao abrir o modal).
+  const [coverByPack, setCoverByPack] = useState<Record<string, PokemonPackCover>>(() =>
+    Object.fromEntries(POKEMON_PACKS.map((pack) => [pack.setId, pickPokemonPackCover(pack)])),
+  )
+  const [openingAnimation, setOpeningAnimation] = useState<OpeningAnimation | null>(null)
+  const animationTimersRef = useRef<number[]>([])
+  const skipAnimationRef = useRef(false)
+
+  const animating = !!openingAnimation && openingAnimation.phase !== 'done'
+
+  const clearAnimationTimers = useCallback(() => {
+    for (const timer of animationTimersRef.current) window.clearTimeout(timer)
+    animationTimersRef.current = []
+  }, [])
+
+  useEffect(() => clearAnimationTimers, [clearAnimationTimers])
+
+  const skipOpeningAnimation = useCallback(() => {
+    skipAnimationRef.current = true
+    clearAnimationTimers()
+    setOpeningAnimation((current) => (current ? { ...current, phase: 'done' } : current))
+  }, [clearAnimationTimers])
 
   const [catalogPackId, setCatalogPackId] = useState<string>(POKEMON_PACKS[0].setId)
   const [filter, setFilter] = useState<CatalogFilter>('all')
@@ -145,20 +294,33 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     setCollection(loadPokemonCollection(userId))
     setReveal(null)
-  }, [userId])
+    setOpeningAnimation(null)
+    clearAnimationTimers()
+  }, [userId, clearAnimationTimers])
 
   const selectedCatalog = catalogs[selectedPackId]
   const missingBits = Math.max(0, selectedPack.priceBits - balance)
-  const canOpen = !!selectedCatalog && !opening && missingBits === 0
+  const canOpen = !!selectedCatalog && !opening && !animating && missingBits === 0
 
   const handleSelectPack = (setId: string) => {
+    if (animating) return
+    clearAnimationTimers()
     setSelectedPackId(setId)
     setReveal(null)
+    setOpeningAnimation(null)
     setOpenError(null)
   }
 
   const handleOpenBooster = async () => {
-    if (!selectedCatalog || opening) return
+    if (!selectedCatalog || opening || animating) return
+    // A capa sorteada aparece na hora; cartas e débito são decididos e
+    // salvos na compra — a animação é só apresentação.
+    const cover = pickPokemonPackCover(selectedPack)
+    skipAnimationRef.current = false
+    clearAnimationTimers()
+    setCoverByPack((prev) => ({ ...prev, [selectedPack.setId]: cover }))
+    setOpeningAnimation({ pack: selectedPack, cover, phase: 'pack' })
+    setReveal(null)
     setOpening(true)
     setOpenError(null)
     try {
@@ -169,8 +331,33 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
         catalogCards: selectedCatalog.cards,
       })
       setCollection(result.collection)
-      setReveal({ pack: result.pack, cards: result.cards })
+      setReveal({ pack: result.pack, cover, cards: result.cards })
+      // Pré-carrega as artes durante o rasgo para o flip não mostrar carta vazia.
+      for (const { card } of result.cards) {
+        const url = pokemonCardImageUrl(card, 'low')
+        if (url) {
+          const preload = new Image()
+          preload.src = url
+        }
+      }
+      if (skipAnimationRef.current || prefersReducedMotion()) {
+        setOpeningAnimation({ pack: result.pack, cover, phase: 'done' })
+      } else {
+        const advance = (phase: OpeningPhase, delayMs: number) => {
+          animationTimersRef.current.push(
+            window.setTimeout(() => {
+              setOpeningAnimation((current) =>
+                current && current.cover.imageUrl === cover.imageUrl ? { ...current, phase } : current,
+              )
+            }, delayMs),
+          )
+        }
+        advance('tear', 700)
+        advance('cards', 1400)
+        advance('done', 2950)
+      }
     } catch (error) {
+      setOpeningAnimation(null)
       if (error instanceof PokemonInsufficientBitsError) {
         setOpenError(`Faltam ${error.missingBits} Bits para abrir o booster ${selectedPack.name}.`)
       } else {
@@ -292,37 +479,47 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
               {POKEMON_PACKS.map((pack) => {
                 const owned = ownedByPack[pack.setId] ?? 0
                 const isSelected = pack.setId === selectedPackId
+                const cover = coverByPack[pack.setId] ?? pack.covers[0]
                 return (
                   <button
                     key={pack.setId}
                     type="button"
                     aria-pressed={isSelected}
                     aria-label={`Pack ${pack.name}, ${owned} de ${pack.totalCards} cartas, ${pack.priceBits} Bits`}
+                    disabled={animating}
                     onClick={() => handleSelectPack(pack.setId)}
-                    className={`rounded-[12px] border-2 p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-lira-accent ${
+                    className={`flex items-center gap-3 overflow-hidden rounded-[12px] border-2 p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-lira-accent disabled:cursor-not-allowed disabled:opacity-70 ${
                       isSelected ? 'border-lira-accent' : 'border-lira-quiet hover:border-lira-accent/60'
                     }`}
                     style={{ background: PACK_GRADIENT[pack.setId] }}
                   >
-                    <img
-                      src={pokemonPackLogoUrl(pack)}
-                      alt={`Logo ${pack.name}`}
-                      loading="lazy"
-                      className="h-10 max-w-full object-contain object-left drop-shadow"
-                    />
-                    <span className="mt-2 block text-sm font-bold text-lira-ink">{pack.name}</span>
-                    <span className="block text-[11px] text-lira-muted">
-                      {pack.series} · {pack.tagline}
-                    </span>
-                    <span className="mt-2 flex items-center justify-between text-[11px] font-semibold text-lira-ink">
-                      <span>{owned}/{pack.totalCards} cartas</span>
-                      <span className="text-lira-amber">{pack.priceBits} Bits</span>
-                    </span>
-                    <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-lira-ground/60">
-                      <span
-                        className="block h-full bg-lira-accent"
-                        style={{ width: `${Math.round((owned / pack.totalCards) * 100)}%` }}
+                    <PackCoverFan pack={pack} cover={cover} />
+                    <span className="min-w-0 flex-1">
+                      <img
+                        src={pokemonPackLogoUrl(pack)}
+                        alt={`Logo ${pack.name}`}
+                        loading="lazy"
+                        className="h-8 max-w-full object-contain object-left drop-shadow"
                       />
+                      <span className="mt-1.5 block text-sm font-bold text-lira-ink">{pack.name}</span>
+                      <span className="block text-[11px] text-lira-muted">
+                        {pack.series} · {pack.tagline}
+                      </span>
+                      <span className="mt-1 block text-[10px] font-semibold text-lira-muted">
+                        {pack.covers.length > 1
+                          ? `${pack.covers.length} capas reais · capa ${cover.name}`
+                          : `Capa ${cover.name}`}
+                      </span>
+                      <span className="mt-2 flex items-center justify-between text-[11px] font-semibold text-lira-ink">
+                        <span>{owned}/{pack.totalCards} cartas</span>
+                        <span className="text-lira-amber">{pack.priceBits} Bits</span>
+                      </span>
+                      <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-lira-ground/60">
+                        <span
+                          className="block h-full bg-lira-accent"
+                          style={{ width: `${Math.round((owned / pack.totalCards) * 100)}%` }}
+                        />
+                      </span>
                     </span>
                   </button>
                 )
@@ -362,12 +559,12 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                     onClick={() => void handleOpenBooster()}
                     aria-label={`Abrir booster ${selectedPack.name} por ${selectedPack.priceBits} Bits`}
                   >
-                    {opening ? (
+                    {opening || animating ? (
                       <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
                     ) : (
                       <Sparkles className="h-4 w-4" aria-hidden="true" />
                     )}
-                    Abrir booster · {selectedPack.priceBits} Bits
+                    {animating ? 'Abrindo…' : `Abrir booster · ${selectedPack.priceBits} Bits`}
                   </Button>
                   {missingBits > 0 && (
                     <p className="text-center text-[11px] text-lira-muted">
@@ -396,34 +593,146 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                 <p className="mt-3 text-xs text-lira-error" role="alert">{openError}</p>
               )}
 
-              {reveal && (
+              {openingAnimation && openingAnimation.phase !== 'done' && openingAnimation.phase !== 'cards' && (
+                <div
+                  role="status"
+                  aria-label={`Abrindo booster ${openingAnimation.pack.name}, capa ${openingAnimation.cover.name}`}
+                  onClick={skipOpeningAnimation}
+                  className="relative mt-4 flex min-h-[360px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[12px] border border-lira-rule bg-[radial-gradient(circle_at_50%_38%,rgba(167,139,250,0.28),transparent_62%)] px-4 py-5"
+                >
+                  <div className="relative flex h-[292px] w-[210px] items-center justify-center">
+                    {openingAnimation.phase === 'pack' ? (
+                      <PackCoverImage
+                        key={openingAnimation.cover.imageUrl}
+                        pack={openingAnimation.pack}
+                        cover={openingAnimation.cover}
+                        className="animate-pokemon-pack-wiggle h-[292px] w-auto max-w-full"
+                      />
+                    ) : (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="animate-pokemon-pack-flash absolute left-1/2 top-[22%] h-44 w-44 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.95),rgba(251,191,36,0.55)_42%,transparent_70%)]"
+                        />
+                        {OPENING_PARTICLES.map((particle, index) => (
+                          <span
+                            key={index}
+                            aria-hidden="true"
+                            className="animate-pokemon-pack-particle absolute left-1/2 top-[24%] h-2 w-2 rounded-[2px] bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.9)]"
+                            style={{
+                              ['--particle-x' as string]: `${particle.x}px`,
+                              ['--particle-y' as string]: `${particle.y}px`,
+                              animationDelay: `${particle.delay}ms`,
+                            }}
+                          />
+                        ))}
+                        {[0, 1, 2, 3, 4].map((index) => (
+                          <PokemonCardBack
+                            key={index}
+                            className="animate-pokemon-card-emerge absolute bottom-8 left-1/2 h-[104px] w-[74px]"
+                            style={{
+                              ['--emerge-rotate' as string]: `${(index - 2) * 9}deg`,
+                              marginLeft: `${(index - 2) * 34 - 37}px`,
+                              animationDelay: `${index * 55}ms`,
+                              zIndex: index,
+                            }}
+                          />
+                        ))}
+                        <PackCoverImage
+                          key={`${openingAnimation.cover.imageUrl}-bottom`}
+                          pack={openingAnimation.pack}
+                          cover={openingAnimation.cover}
+                          decorative
+                          className="animate-pokemon-pack-tear-bottom absolute inset-0 z-10 h-full w-full"
+                          style={{ clipPath: 'polygon(0 17%, 100% 13%, 100% 100%, 0 100%)' }}
+                        />
+                        <PackCoverImage
+                          key={`${openingAnimation.cover.imageUrl}-top`}
+                          pack={openingAnimation.pack}
+                          cover={openingAnimation.cover}
+                          decorative
+                          className="animate-pokemon-pack-tear-top absolute inset-0 z-20 h-full w-full"
+                          style={{ clipPath: 'polygon(0 0, 100% 0, 100% 14%, 0 18%)' }}
+                        />
+                      </>
+                    )}
+                  </div>
+                  <p className="mt-2 text-center text-sm font-bold text-lira-ink">
+                    {openingAnimation.phase === 'pack'
+                      ? `Abrindo ${openingAnimation.pack.name}…`
+                      : 'Rasgando o pack…'}
+                  </p>
+                  <p className="mt-0.5 text-center text-[11px] text-lira-muted">
+                    Capa {openingAnimation.cover.name}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="quiet"
+                    className="absolute bottom-3 right-3"
+                    aria-label="Pular animação de abertura"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      skipOpeningAnimation()
+                    }}
+                  >
+                    <SkipForward className="h-4 w-4" aria-hidden="true" />
+                    Pular
+                  </Button>
+                </div>
+              )}
+
+              {reveal && (!openingAnimation || openingAnimation.phase === 'cards' || openingAnimation.phase === 'done') && (
                 <div aria-label={`Cartas do booster ${reveal.pack.name}`} className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-5">
-                  {reveal.cards.map((result, index) => (
-                    <figure
-                      key={`${result.card.id}-${index}`}
-                      className={`animate-pokemon-card-reveal rounded-[10px] border-2 bg-lira-panel p-1.5 ${RANK_RING[result.card.rank]}`}
-                      style={{ animationDelay: `${index * 140}ms` }}
-                    >
-                      <CardImage card={result.card} quality="low" />
-                      <figcaption className="mt-1.5 space-y-0.5 text-center">
-                        <span className="block truncate text-[11px] font-bold text-lira-ink" title={result.card.name}>
-                          {result.card.name}
-                        </span>
-                        <span className={`block text-[10px] font-bold ${RANK_TEXT[result.card.rank]}`}>
-                          {POKEMON_RANK_LABELS[result.card.rank]}
-                        </span>
-                        {result.isNew ? (
-                          <span className="inline-block rounded-full bg-lira-accent px-2 py-0.5 text-[10px] font-bold text-lira-ground">
-                            NOVA
+                  {reveal.cards.map((result, index) => {
+                    const flipping = openingAnimation?.phase === 'cards'
+                    const highRank = result.card.rank === 'legendary' || result.card.rank === 'exotic'
+                    return (
+                      <figure
+                        key={`${result.card.id}-${index}`}
+                        className={`rounded-[10px] border-2 bg-lira-panel p-1.5 ${RANK_RING[result.card.rank]}`}
+                      >
+                        <div className="pokemon-flip-card">
+                          <div
+                            className={`pokemon-flip-inner ${flipping ? 'animate-pokemon-card-flip' : ''}`}
+                            style={flipping ? { animationDelay: `${index * 190}ms` } : undefined}
+                          >
+                            <div className="pokemon-flip-face relative overflow-hidden rounded-[8px]">
+                              <CardImage card={result.card} quality="low" />
+                              {flipping && highRank && (
+                                <span
+                                  aria-hidden="true"
+                                  className="animate-pokemon-rank-shine pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/70 to-transparent"
+                                  style={{ animationDelay: `${index * 190 + 330}ms` }}
+                                />
+                              )}
+                            </div>
+                            <PokemonCardBack className="pokemon-flip-face pokemon-flip-back-face h-full w-full" />
+                          </div>
+                        </div>
+                        <figcaption
+                          className={`mt-1.5 space-y-0.5 text-center ${flipping ? 'animate-pokemon-reveal-caption' : ''}`}
+                          style={flipping ? { animationDelay: `${index * 190 + 300}ms` } : undefined}
+                        >
+                          <span className="block truncate text-[11px] font-bold text-lira-ink" title={result.card.name}>
+                            {result.card.name}
                           </span>
-                        ) : (
-                          <span className="inline-block rounded-full border border-lira-amber/60 px-2 py-0.5 text-[10px] font-bold text-lira-amber">
-                            Duplicada +{result.refundBits} Bits
+                          <span className={`block text-[10px] font-bold ${RANK_TEXT[result.card.rank]}`}>
+                            {POKEMON_RANK_LABELS[result.card.rank]}
                           </span>
-                        )}
-                      </figcaption>
-                    </figure>
-                  ))}
+                          {result.isNew ? (
+                            <span className="inline-block rounded-full bg-lira-accent px-2 py-0.5 text-[10px] font-bold text-lira-ground">
+                              NOVA
+                            </span>
+                          ) : (
+                            <span className="inline-block rounded-full border border-lira-amber/60 px-2 py-0.5 text-[10px] font-bold text-lira-amber">
+                              Duplicada +{result.refundBits} Bits
+                            </span>
+                          )}
+                        </figcaption>
+                      </figure>
+                    )
+                  })}
                 </div>
               )}
             </section>
