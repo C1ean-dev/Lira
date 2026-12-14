@@ -1,22 +1,119 @@
 /**
  * Catálogo de cartas Pokémon (TCGdex) para o gacha.
  *
- * Set inicial: Scarlet & Violet — 151 (`sv03.5`, 207 cartas).
+ * Três packs baseados em sets reais da era Scarlet & Violet:
+ * 151 (`sv03.5`, 207 cartas), Prismatic Evolutions (`sv08.5`, 180) e
+ * Destined Rivals (`sv10`, 244) — IDs, contagens e logos conferidos ao
+ * vivo na TCGdex em 2026-12-14.
+ *
  * A lista do set na TCGdex traz id/nome/imagem, mas não a raridade;
- * a raridade vem de consultas filtradas por `set` + `rarity` (verificado
- * ao vivo em 2026-12-14: o filtro `eq:` é sensível a maiúsculas, ex.
- * "Ultra Rare" com R maiúsculo e "Double rare" com r minúsculo).
+ * a raridade vem de consultas filtradas por `set` + `rarity` (o filtro
+ * `eq:` é sensível a maiúsculas, ex. "Ultra Rare" com R maiúsculo e
+ * "Double rare" com r minúsculo).
+ *
+ * Cada carta tem um RANK próprio do gacha, de Comum a Exótica, mapeado
+ * da raridade real do set.
  */
 
-export type PokemonCardTier = 'common' | 'uncommon' | 'rare' | 'ultra' | 'secret'
+export type PokemonCardRank = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'exotic'
+
+export const POKEMON_RANK_ORDER: PokemonCardRank[] = [
+  'common',
+  'uncommon',
+  'rare',
+  'epic',
+  'legendary',
+  'exotic',
+]
+
+export const POKEMON_RANK_LABELS: Record<PokemonCardRank, string> = {
+  common: 'Comum',
+  uncommon: 'Incomum',
+  rare: 'Rara',
+  epic: 'Épica',
+  legendary: 'Lendária',
+  exotic: 'Exótica',
+}
+
+/**
+ * Raridades reais dos sets Scarlet & Violet na TCGdex → rank do gacha.
+ * 151 e Destined Rivals têm Illustration rare; Prismatic Evolutions não
+ * tem, mas é o único dos três com ACE SPEC Rare (→ Épica, como Double rare).
+ */
+export const POKEMON_RARITY_RANKS: Record<string, PokemonCardRank> = {
+  Common: 'common',
+  Uncommon: 'uncommon',
+  Rare: 'rare',
+  'Double rare': 'epic',
+  'ACE SPEC Rare': 'epic',
+  'Illustration rare': 'legendary',
+  'Ultra Rare': 'legendary',
+  'Special illustration rare': 'exotic',
+  'Hyper rare': 'exotic',
+}
+
+export function pokemonRankForRarity(rarity: string): PokemonCardRank {
+  return POKEMON_RARITY_RANKS[rarity] ?? 'rare'
+}
+
+export interface PokemonPack {
+  setId: string
+  /** Nome real do pack/set. */
+  name: string
+  series: string
+  tagline: string
+  /** Total de cartas do set (inclui secretas), conferido na TCGdex. */
+  totalCards: number
+  priceBits: number
+  /** URL base do logo do set na TCGdex, sem extensão. */
+  logo: string
+}
+
+export const POKEMON_PACKS: PokemonPack[] = [
+  {
+    setId: 'sv03.5',
+    name: '151',
+    series: 'Scarlet & Violet',
+    tagline: 'Os 151 originais de Kanto',
+    totalCards: 207,
+    priceBits: 60,
+    logo: 'https://assets.tcgdex.net/en/sv/sv03.5/logo',
+  },
+  {
+    setId: 'sv08.5',
+    name: 'Prismatic Evolutions',
+    series: 'Scarlet & Violet',
+    tagline: 'Eevee e suas evoluções',
+    totalCards: 180,
+    priceBits: 60,
+    logo: 'https://assets.tcgdex.net/en/sv/sv08.5/logo',
+  },
+  {
+    setId: 'sv10',
+    name: 'Destined Rivals',
+    series: 'Scarlet & Violet',
+    tagline: 'Equipe Rocket contra os treinadores',
+    totalCards: 244,
+    priceBits: 60,
+    logo: 'https://assets.tcgdex.net/en/sv/sv10/logo',
+  },
+]
+
+export const POKEMON_DEFAULT_PACK = POKEMON_PACKS[0]
+export const POKEMON_TOTAL_CARDS = POKEMON_PACKS.reduce((sum, pack) => sum + pack.totalCards, 0)
+
+export function getPokemonPack(setId: string): PokemonPack | undefined {
+  return POKEMON_PACKS.find((pack) => pack.setId === setId)
+}
 
 export interface PokemonCard {
   id: string
+  setId: string
   localId: string
   name: string
   /** Raridade original da TCGdex (ex.: "Special illustration rare"). */
   rarity: string
-  tier: PokemonCardTier
+  rank: PokemonCardRank
   /** URL base da imagem na TCGdex, sem sufixo de qualidade. */
   image?: string
 }
@@ -28,43 +125,20 @@ export interface PokemonCatalog {
   cards: PokemonCard[]
 }
 
-export const POKEMON_SET_ID = 'sv03.5'
-export const POKEMON_SET_NAME = '151'
-export const POKEMON_SET_SERIES = 'Scarlet & Violet'
-
 const TCGDEX_API = 'https://api.tcgdex.net/v2/en'
-const CATALOG_CACHE_KEY = `lira_pokemon_catalog_v1:${POKEMON_SET_ID}`
 const CATALOG_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
-export const POKEMON_TIER_ORDER: PokemonCardTier[] = ['common', 'uncommon', 'rare', 'ultra', 'secret']
-
-export const POKEMON_TIER_LABELS: Record<PokemonCardTier, string> = {
-  common: 'Comum',
-  uncommon: 'Incomum',
-  rare: 'Rara',
-  ultra: 'Ultra rara',
-  secret: 'Secreta',
-}
-
-/** Raridades reais do set 151 na TCGdex mapeadas para os tiers do gacha. */
-export const POKEMON_RARITY_TIERS: Record<string, PokemonCardTier> = {
-  Common: 'common',
-  Uncommon: 'uncommon',
-  Rare: 'rare',
-  'Double rare': 'rare',
-  'Illustration rare': 'ultra',
-  'Ultra Rare': 'ultra',
-  'Special illustration rare': 'secret',
-  'Hyper rare': 'secret',
-}
-
-export function pokemonTierForRarity(rarity: string): PokemonCardTier {
-  return POKEMON_RARITY_TIERS[rarity] ?? 'rare'
+function catalogCacheKey(setId: string): string {
+  return `lira_pokemon_catalog_v1:${setId}`
 }
 
 export function pokemonCardImageUrl(card: Pick<PokemonCard, 'image'>, quality: 'low' | 'high'): string | undefined {
   if (!card.image) return undefined
   return `${card.image}/${quality}.webp`
+}
+
+export function pokemonPackLogoUrl(pack: Pick<PokemonPack, 'logo'>): string {
+  return `${pack.logo}.png`
 }
 
 interface TcgdexCardBrief {
@@ -91,19 +165,21 @@ function parseBrief(value: unknown): { id: string; localId: string; name: string
   }
 }
 
-export function parsePokemonCatalog(value: unknown): PokemonCatalog | null {
-  if (!isRecord(value)) return null
-  if (value.setId !== POKEMON_SET_ID || !Array.isArray(value.cards) || !value.cards.length) return null
+export function parsePokemonCatalog(value: unknown, setId: string): PokemonCatalog | null {
+  const pack = getPokemonPack(setId)
+  if (!pack || !isRecord(value) || value.setId !== setId || !Array.isArray(value.cards) || !value.cards.length) {
+    return null
+  }
   const cards: PokemonCard[] = []
   for (const raw of value.cards) {
     const brief = parseBrief(raw)
     if (!brief || !isRecord(raw)) return null
     const rarity = typeof raw.rarity === 'string' && raw.rarity ? raw.rarity : 'Rare'
-    cards.push({ ...brief, rarity, tier: pokemonTierForRarity(rarity) })
+    cards.push({ ...brief, setId, rarity, rank: pokemonRankForRarity(rarity) })
   }
   return {
-    setId: POKEMON_SET_ID,
-    setName: typeof value.setName === 'string' && value.setName ? value.setName : POKEMON_SET_NAME,
+    setId,
+    setName: typeof value.setName === 'string' && value.setName ? value.setName : pack.name,
     fetchedAt: typeof value.fetchedAt === 'number' && Number.isFinite(value.fetchedAt) ? value.fetchedAt : 0,
     cards: sortPokemonCards(cards),
   }
@@ -116,11 +192,11 @@ export function sortPokemonCards(cards: PokemonCard[]): PokemonCard[] {
   })
 }
 
-function readCachedCatalog(): PokemonCatalog | null {
+function readCachedCatalog(setId: string): PokemonCatalog | null {
   try {
-    const raw = globalThis.localStorage?.getItem(CATALOG_CACHE_KEY)
+    const raw = globalThis.localStorage?.getItem(catalogCacheKey(setId))
     if (!raw) return null
-    return parsePokemonCatalog(JSON.parse(raw))
+    return parsePokemonCatalog(JSON.parse(raw), setId)
   } catch {
     return null
   }
@@ -128,7 +204,7 @@ function readCachedCatalog(): PokemonCatalog | null {
 
 function writeCachedCatalog(catalog: PokemonCatalog): void {
   try {
-    globalThis.localStorage?.setItem(CATALOG_CACHE_KEY, JSON.stringify(catalog))
+    globalThis.localStorage?.setItem(catalogCacheKey(catalog.setId), JSON.stringify(catalog))
   } catch {
     // Cache é otimização; sem espaço o catálogo continua em memória.
   }
@@ -141,45 +217,50 @@ async function fetchJson(url: string, fetchFn: typeof fetch): Promise<unknown> {
 }
 
 /**
- * Busca o catálogo completo do set: 1 consulta do set + 1 por raridade.
+ * Busca o catálogo completo de UM pack: 1 consulta do set + 1 por
+ * raridade. Carregado sob demanda (só o pack usado) e cacheado por set.
  * Usa o cache local quando fresco; se a rede falhar, devolve o cache
- * mesmo vencido (álbum e booster continuam funcionando offline).
+ * mesmo vencido (catálogo e booster continuam funcionando offline).
  */
-let catalogInFlight: Promise<PokemonCatalog> | null = null
+const catalogInFlight = new Map<string, Promise<PokemonCatalog>>()
 
 export async function loadPokemonCatalog(
+  setId: string,
   options: { fetchFn?: typeof fetch; now?: number; forceRefresh?: boolean } = {},
 ): Promise<PokemonCatalog> {
+  const pack = getPokemonPack(setId)
+  if (!pack) throw new Error(`Pack desconhecido: ${setId}`)
   const now = options.now ?? Date.now()
-  const cached = readCachedCatalog()
+  const cached = readCachedCatalog(setId)
   if (cached && !options.forceRefresh && now - cached.fetchedAt < CATALOG_CACHE_TTL_MS) {
     return cached
   }
-  if (catalogInFlight && !options.fetchFn) return catalogInFlight
-  const promise = fetchPokemonCatalog(options, now, cached)
+  const inFlight = catalogInFlight.get(setId)
+  if (inFlight && !options.fetchFn) return inFlight
+  const promise = fetchPokemonCatalog(pack, options, now, cached)
   if (!options.fetchFn) {
-    catalogInFlight = promise
+    catalogInFlight.set(setId, promise)
     promise.catch(() => {}).finally(() => {
-      if (catalogInFlight === promise) catalogInFlight = null
+      if (catalogInFlight.get(setId) === promise) catalogInFlight.delete(setId)
     })
   }
   return promise
 }
 
 async function fetchPokemonCatalog(
+  pack: PokemonPack,
   options: { fetchFn?: typeof fetch; forceRefresh?: boolean },
   now: number,
   cached: PokemonCatalog | null,
 ): Promise<PokemonCatalog> {
-
   const fetchFn = options.fetchFn ?? globalThis.fetch.bind(globalThis)
   try {
-    const rarities = Object.keys(POKEMON_RARITY_TIERS)
+    const rarities = Object.keys(POKEMON_RARITY_RANKS)
     const [setData, ...rarityLists] = await Promise.all([
-      fetchJson(`${TCGDEX_API}/sets/${POKEMON_SET_ID}`, fetchFn),
+      fetchJson(`${TCGDEX_API}/sets/${pack.setId}`, fetchFn),
       ...rarities.map((rarity) =>
         fetchJson(
-          `${TCGDEX_API}/cards?set=eq:${POKEMON_SET_ID}&rarity=eq:${encodeURIComponent(rarity)}&pagination:itemsPerPage=250`,
+          `${TCGDEX_API}/cards?set=eq:${pack.setId}&rarity=eq:${encodeURIComponent(rarity)}&pagination:itemsPerPage=250`,
           fetchFn,
         ),
       ),
@@ -203,13 +284,13 @@ async function fetchPokemonCatalog(
       const brief = parseBrief(item)
       if (!brief) continue
       const rarity = rarityById.get(brief.id) ?? 'Rare'
-      cards.push({ ...brief, rarity, tier: pokemonTierForRarity(rarity) })
+      cards.push({ ...brief, setId: pack.setId, rarity, rank: pokemonRankForRarity(rarity) })
     }
     if (!cards.length) throw new Error('Catálogo vazio da TCGdex')
 
     const catalog: PokemonCatalog = {
-      setId: POKEMON_SET_ID,
-      setName: typeof setData.name === 'string' && setData.name ? setData.name : POKEMON_SET_NAME,
+      setId: pack.setId,
+      setName: typeof setData.name === 'string' && setData.name ? setData.name : pack.name,
       fetchedAt: now,
       cards: sortPokemonCards(cards),
     }

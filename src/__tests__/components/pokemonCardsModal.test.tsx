@@ -18,34 +18,64 @@ import {
 const USER_ID = 'u-pokemon-ui'
 const initialGame = useGameStore.getState()
 
-const FIXTURE = [
-  { id: 'sv03.5-001', localId: '001', name: 'Bulbasaur', rarity: 'Common' },
-  { id: 'sv03.5-025', localId: '025', name: 'Pikachu', rarity: 'Common' },
-  { id: 'sv03.5-003', localId: '003', name: 'Venusaur ex', rarity: 'Double rare' },
-  { id: 'sv03.5-166', localId: '166', name: 'Bulbasaur', rarity: 'Illustration rare' },
-  { id: 'sv03.5-199', localId: '199', name: 'Charizard ex', rarity: 'Special illustration rare' },
-  { id: 'sv03.5-002', localId: '002', name: 'Ivysaur', rarity: 'Uncommon' },
-].map((c) => ({ ...c, image: `https://assets.tcgdex.net/en/sv/sv03.5/${c.localId}` }))
+const FIXTURES: Record<string, { name: string; cards: { id: string; localId: string; name: string; rarity: string }[] }> = {
+  'sv03.5': {
+    name: '151',
+    cards: [
+      { id: 'sv03.5-001', localId: '001', name: 'Bulbasaur', rarity: 'Common' },
+      { id: 'sv03.5-025', localId: '025', name: 'Pikachu', rarity: 'Common' },
+      { id: 'sv03.5-003', localId: '003', name: 'Venusaur ex', rarity: 'Double rare' },
+      { id: 'sv03.5-199', localId: '199', name: 'Charizard ex', rarity: 'Special illustration rare' },
+    ],
+  },
+  'sv08.5': {
+    name: 'Prismatic Evolutions',
+    cards: [
+      { id: 'sv08.5-001', localId: '001', name: 'Exeggcute', rarity: 'Common' },
+      { id: 'sv08.5-131', localId: '131', name: 'Treasure Tracker', rarity: 'ACE SPEC Rare' },
+      { id: 'sv08.5-161', localId: '161', name: 'Umbreon ex', rarity: 'Special illustration rare' },
+    ],
+  },
+  sv10: {
+    name: 'Destined Rivals',
+    cards: [
+      { id: 'sv10-001', localId: '001', name: "Ethan's Pinsir", rarity: 'Uncommon' },
+      { id: 'sv10-231', localId: '231', name: "Team Rocket's Mewtwo ex", rarity: 'Special illustration rare' },
+    ],
+  },
+}
 
 function mockCatalogFetch() {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const parsed = new URL(url)
-    if (parsed.pathname.endsWith('/sets/sv03.5')) {
+    const setMatch = parsed.pathname.match(/\/sets\/(.+)$/)
+    if (setMatch) {
+      const fixture = FIXTURES[decodeURIComponent(setMatch[1])]
       return {
         ok: true,
         status: 200,
         json: async () => ({
-          name: '151',
-          cards: FIXTURE.map(({ rarity: _rarity, ...brief }) => brief),
+          name: fixture.name,
+          cards: fixture.cards.map(({ rarity: _rarity, ...brief }) => ({
+            ...brief,
+            image: `https://assets.tcgdex.net/en/sv/${decodeURIComponent(setMatch[1])}/${brief.localId}`,
+          })),
         }),
       }
     }
+    const setId = parsed.searchParams.get('set')?.replace('eq:', '') ?? ''
     const rarity = parsed.searchParams.get('rarity')?.replace('eq:', '')
+    const fixture = FIXTURES[setId]
     return {
       ok: true,
       status: 200,
       json: async () =>
-        FIXTURE.filter((c) => c.rarity === rarity).map(({ rarity: _rarity, ...brief }) => brief),
+        (fixture?.cards ?? [])
+          .filter((c) => c.rarity === rarity)
+          .map(({ rarity: _rarity, ...brief }) => ({
+            ...brief,
+            image: `https://assets.tcgdex.net/en/sv/${setId}/${brief.localId}`,
+          })),
     }
   }))
 }
@@ -59,12 +89,23 @@ function seed(bits: number) {
   const collection = createEmptyPokemonCollection()
   collection.cards['sv03.5-001'] = {
     count: 1,
+    setId: 'sv03.5',
     name: 'Bulbasaur',
     rarity: 'Common',
-    tier: 'common',
+    rank: 'common',
     localId: '001',
     image: 'https://assets.tcgdex.net/en/sv/sv03.5/001',
     firstObtainedAt: 1,
+  }
+  collection.cards['sv08.5-161'] = {
+    count: 1,
+    setId: 'sv08.5',
+    name: 'Umbreon ex',
+    rarity: 'Special illustration rare',
+    rank: 'exotic',
+    localId: '161',
+    image: 'https://assets.tcgdex.net/en/sv/sv08.5/161',
+    firstObtainedAt: 2,
   }
   savePokemonCollection(USER_ID, collection)
 }
@@ -96,42 +137,87 @@ describe('PokemonCardsModal', () => {
     useGameStore.setState(initialGame)
   })
 
-  it('mostra saldo, booster e álbum com faltantes, e abre um booster', async () => {
+  it('abre na aba Boosters com os 3 packs, sem o catálogo misturado', async () => {
     seed(120)
     render(<PokemonCardsModal onClose={() => {}} />)
 
     expect(await screen.findByRole('dialog', { name: 'Cartas Pokémon' })).toBeTruthy()
     expect(screen.getByLabelText('Saldo: 120 Bits')).toBeTruthy()
-    expect(screen.getByText(/Ganhe 1 Bit por minuto em chamada de voz/)).toBeTruthy()
-    await waitFor(() => expect(screen.getByText(/Álbum — 1\/6/)).toBeTruthy())
-    expect(screen.getByLabelText('Carta 025 ainda não obtida')).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /Boosters/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('tab', { name: /Catálogo/ }).getAttribute('aria-selected')).toBe('false')
 
-    const openButton = screen.getByRole('button', { name: 'Abrir booster por 60 Bits' })
-    expect((openButton as HTMLButtonElement).disabled).toBe(false)
+    // Os 3 packs reais, com progresso por pack.
+    expect(screen.getByRole('button', { name: /Pack 151, 1 de 207 cartas, 60 Bits/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Pack Prismatic Evolutions, 1 de 180 cartas, 60 Bits/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Pack Destined Rivals, 0 de 244 cartas, 60 Bits/ })).toBeTruthy()
+
+    // Taxas por rank visíveis e nada do catálogo nesta aba.
+    expect(screen.getByText(/Comum 55%/)).toBeTruthy()
+    expect(screen.getByText(/Exótica 1%/)).toBeTruthy()
+    expect(screen.queryByText(/Catálogo —/)).toBeNull()
+    expect(screen.queryByLabelText(/ainda não obtida/)).toBeNull()
+  })
+
+  it('seleciona outro pack e abre o booster dele', async () => {
+    seed(120)
+    render(<PokemonCardsModal onClose={() => {}} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Pack Prismatic Evolutions/ }))
+    const openButton = await screen.findByRole('button', { name: 'Abrir booster Prismatic Evolutions por 60 Bits' })
+    await waitFor(() => expect((openButton as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(openButton)
 
-    const reveal = await screen.findByLabelText('Cartas do booster')
+    const reveal = await screen.findByLabelText('Cartas do booster Prismatic Evolutions')
     expect(reveal.querySelectorAll('figure')).toHaveLength(5)
     expect(reveal.textContent).toMatch(/NOVA|Duplicada \+\d+ Bits/)
-    // 120 - 60 + reembolso de duplicatas (>= 0)
+    expect(reveal.textContent).toMatch(/Comum|Incomum|Rara|Épica|Lendária|Exótica/)
     await waitFor(() => expect(screen.queryByLabelText('Saldo: 120 Bits')).toBeNull())
   })
 
   it('sem saldo, desabilita o booster e mostra quanto falta', async () => {
     seed(10)
     render(<PokemonCardsModal onClose={() => {}} />)
-    await waitFor(() => expect(screen.getByText(/Álbum — 1\/6/)).toBeTruthy())
-    const openButton = screen.getByRole('button', { name: 'Abrir booster por 60 Bits' })
+    const openButton = await screen.findByRole('button', { name: 'Abrir booster 151 por 60 Bits' })
+    await waitFor(() => expect(screen.getByText(/Faltam 50 Bits \(≈50 min de chamada\)/)).toBeTruthy())
     expect((openButton as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText(/Faltam 50 Bits \(≈50 min de chamada\)/)).toBeTruthy()
   })
 
-  it('filtro de faltantes esconde as cartas obtidas', async () => {
+  it('aba Catálogo é separada: sem botão de booster, com filtro por pack e rank', async () => {
+    seed(120)
+    render(<PokemonCardsModal onClose={() => {}} />)
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Catálogo/ }))
+    expect(screen.getByRole('tab', { name: /Catálogo/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.queryByRole('button', { name: /Abrir booster/ })).toBeNull()
+
+    // Catálogo do pack 151 por padrão, com faltantes.
+    await waitFor(() => expect(screen.getByText(/Catálogo — 1\/207/)).toBeTruthy())
+    expect(screen.getByLabelText('Carta 025 do pack 151 ainda não obtida')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Ampliar carta Bulbasaur, rank Comum, pack 151/ })).toBeTruthy()
+
+    // Troca para Prismatic Evolutions: mostra a Umbreon ex Exótica obtida.
+    fireEvent.click(screen.getByRole('button', { name: /Prismatic Evolutions \(1\/180\)/ }))
+    await waitFor(() => expect(screen.getByText(/Catálogo — 1\/180/)).toBeTruthy())
+    expect(screen.getByRole('button', { name: /Ampliar carta Umbreon ex, rank Exótica, pack Prismatic Evolutions/ })).toBeTruthy()
+
+    // Filtro por rank Exótica esconde as faltantes comuns.
+    fireEvent.click(screen.getByRole('button', { name: 'Exótica' }))
+    expect(screen.queryByLabelText(/ainda não obtida/)).toBeNull()
+    expect(screen.getByRole('button', { name: /Ampliar carta Umbreon ex/ })).toBeTruthy()
+
+    // Filtro de faltantes esconde as obtidas.
+    fireEvent.click(screen.getByRole('button', { name: 'Faltantes' }))
+    expect(screen.queryByRole('button', { name: /Ampliar carta Umbreon ex/ })).toBeNull()
+    expect(screen.getByLabelText('Carta 001 do pack Prismatic Evolutions ainda não obtida')).toBeTruthy()
+  })
+
+  it('catálogo "Todos" soma os packs e mostra o progresso geral', async () => {
     seed(0)
     render(<PokemonCardsModal onClose={() => {}} />)
-    await waitFor(() => expect(screen.getByText(/Álbum — 1\/6/)).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: 'Faltantes' }))
-    expect(screen.queryByRole('button', { name: /Ampliar carta Bulbasaur/ })).toBeNull()
-    expect(screen.getByLabelText('Carta 025 ainda não obtida')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('tab', { name: /Catálogo/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Todos \(2\/631\)/ }))
+    await waitFor(() => expect(screen.getByText(/Catálogo — 2\/631/)).toBeTruthy())
+    expect(await screen.findByRole('button', { name: /Ampliar carta Umbreon ex, rank Exótica, pack Prismatic Evolutions/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Ampliar carta Bulbasaur, rank Comum, pack 151/ })).toBeTruthy()
   })
 })

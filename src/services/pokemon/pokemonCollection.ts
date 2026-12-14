@@ -5,13 +5,14 @@ import {
   updateDigibotProfile,
 } from '../bots/digimonStore'
 import {
-  POKEMON_SET_ID,
-  pokemonTierForRarity,
+  POKEMON_DEFAULT_PACK,
+  getPokemonPack,
+  pokemonRankForRarity,
   type PokemonCard,
-  type PokemonCardTier,
+  type PokemonCardRank,
+  type PokemonPack,
 } from './pokemonCatalog'
 import {
-  POKEMON_BOOSTER_PRICE_BITS,
   POKEMON_DUPLICATE_REFUND_BITS,
   rollPokemonBooster,
 } from './pokemonGacha'
@@ -19,29 +20,36 @@ import {
 /**
  * Coleção de cartas Pokémon, separada do perfil do Digimon.
  * Só os Bits são compartilhados (saldo do TamerProfile).
+ *
+ * Formato v2: cartas de vários packs, cada uma com seu `setId` e rank.
+ * O formato v1 (só set 151, campo `tier`) é migrado na leitura, na
+ * mesma chave de armazenamento — contagens, pity e boosters abertos
+ * são preservados.
  */
 
 export interface PokemonCollectedCard {
   count: number
+  setId: string
   name: string
   rarity: string
-  tier: PokemonCardTier
+  rank: PokemonCardRank
   localId: string
   image?: string
   firstObtainedAt: number
 }
 
 export interface PokemonCollection {
-  version: 1
-  setId: string
+  version: 2
   boostersOpened: number
-  /** Boosters seguidos sem ultra rara ou melhor. */
+  /** Boosters abertos por pack (setId → quantidade). */
+  boostersByPack: Record<string, number>
+  /** Boosters seguidos sem Lendária ou melhor. */
   pityCounter: number
   cards: Record<string, PokemonCollectedCard>
 }
 
 export function createEmptyPokemonCollection(): PokemonCollection {
-  return { version: 1, setId: POKEMON_SET_ID, boostersOpened: 0, pityCounter: 0, cards: {} }
+  return { version: 2, boostersOpened: 0, boostersByPack: {}, pityCounter: 0, cards: {} }
 }
 
 function collectionStorageKey(userId: string): string {
@@ -56,29 +64,64 @@ function nonNegativeInt(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0
 }
 
+/** O id da carta na TCGdex é `<setId>-<número>` (ex.: `sv08.5-161`). */
+function setIdFromCardId(cardId: string): string | undefined {
+  const separator = cardId.lastIndexOf('-')
+  if (separator <= 0) return undefined
+  const setId = cardId.slice(0, separator)
+  return getPokemonPack(setId) ? setId : undefined
+}
+
 export function parsePokemonCollection(value: unknown): PokemonCollection {
   const empty = createEmptyPokemonCollection()
-  if (!isRecord(value) || value.setId !== POKEMON_SET_ID || !isRecord(value.cards)) return empty
+  if (!isRecord(value) || !isRecord(value.cards)) return empty
+
+  // v1: um único set no topo; v2: setId em cada carta.
+  const legacySetId =
+    value.version !== 2 && typeof value.setId === 'string' && getPokemonPack(value.setId)
+      ? value.setId
+      : undefined
+  if (value.version !== 2 && !legacySetId) return empty
+
   const cards: Record<string, PokemonCollectedCard> = {}
   for (const [id, raw] of Object.entries(value.cards)) {
     if (!isRecord(raw) || typeof raw.name !== 'string' || !raw.name) continue
     const count = nonNegativeInt(raw.count)
     if (!count) continue
+    const setId =
+      (typeof raw.setId === 'string' && getPokemonPack(raw.setId) ? raw.setId : undefined) ??
+      legacySetId ??
+      setIdFromCardId(id)
+    if (!setId) continue
     const rarity = typeof raw.rarity === 'string' && raw.rarity ? raw.rarity : 'Rare'
     cards[id] = {
       count,
+      setId,
       name: raw.name,
       rarity,
-      tier: pokemonTierForRarity(rarity),
+      // Rank sempre recalculado da raridade: migra o `tier` do v1 e
+      // acompanha qualquer recalibragem futura do mapeamento.
+      rank: pokemonRankForRarity(rarity),
       localId: typeof raw.localId === 'string' ? raw.localId : id.split('-').pop() ?? '',
       image: typeof raw.image === 'string' && raw.image.startsWith('https://') ? raw.image : undefined,
       firstObtainedAt: nonNegativeInt(raw.firstObtainedAt),
     }
   }
+
+  const boostersOpened = nonNegativeInt(value.boostersOpened)
+  const boostersByPack: Record<string, number> = {}
+  if (isRecord(value.boostersByPack)) {
+    for (const [setId, count] of Object.entries(value.boostersByPack)) {
+      if (getPokemonPack(setId)) boostersByPack[setId] = nonNegativeInt(count)
+    }
+  } else if (legacySetId && boostersOpened > 0) {
+    boostersByPack[legacySetId] = boostersOpened
+  }
+
   return {
-    version: 1,
-    setId: POKEMON_SET_ID,
-    boostersOpened: nonNegativeInt(value.boostersOpened),
+    version: 2,
+    boostersOpened,
+    boostersByPack,
     pityCounter: nonNegativeInt(value.pityCounter),
     cards,
   }
@@ -102,6 +145,15 @@ export function savePokemonCollection(userId: string, collection: PokemonCollect
   }
 }
 
+/** Quantas cartas distintas a coleção tem de cada pack. */
+export function countOwnedByPack(collection: PokemonCollection): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const card of Object.values(collection.cards)) {
+    counts[card.setId] = (counts[card.setId] ?? 0) + 1
+  }
+  return counts
+}
+
 export function getPokemonBitsBalance(userId: string): number {
   return getDigibotProfileState(userId).tamers[userId]?.bits ?? 0
 }
@@ -114,6 +166,7 @@ export interface PokemonBoosterCardResult {
 }
 
 export interface OpenPokemonBoosterResult {
+  pack: PokemonPack
   cards: PokemonBoosterCardResult[]
   priceBits: number
   refundBits: number
@@ -132,18 +185,21 @@ export class PokemonInsufficientBitsError extends Error {
 }
 
 /**
- * Abre um booster: sorteia, debita os Bits (líquido do reembolso de
- * duplicatas) dentro do lock do perfil e salva a coleção. Se o saldo
+ * Abre um booster do pack: sorteia, debita os Bits (líquido do reembolso
+ * de duplicatas) dentro do lock do perfil e salva a coleção. Se o saldo
  * não cobre o preço, nada é debitado nem salvo.
  */
 export async function openPokemonBooster(params: {
   userId: string
   playerName: string
+  pack?: PokemonPack
   catalogCards: PokemonCard[]
   rng?: () => number
   now?: number
 }): Promise<OpenPokemonBoosterResult> {
   const { userId, playerName, catalogCards } = params
+  const pack = params.pack ?? POKEMON_DEFAULT_PACK
+  const priceBits = pack.priceBits
   const now = params.now ?? Date.now()
   const collection = loadPokemonCollection(userId)
   const roll = rollPokemonBooster(catalogCards, { rng: params.rng, pityCounter: collection.pityCounter })
@@ -155,17 +211,17 @@ export async function openPokemonBooster(params: {
     return {
       card,
       isNew,
-      refundBits: isNew ? 0 : POKEMON_DUPLICATE_REFUND_BITS[card.tier],
+      refundBits: isNew ? 0 : POKEMON_DUPLICATE_REFUND_BITS[card.rank],
     }
   })
   const refundBits = results.reduce((sum, result) => sum + result.refundBits, 0)
-  const netCost = POKEMON_BOOSTER_PRICE_BITS - refundBits
+  const netCost = priceBits - refundBits
 
   const balanceAfter = await updateDigibotProfile(userId, () => {
     const state = getDigibotProfileState(userId)
     const tamer = getOrCreateTamer(state, userId, playerName)
-    if (tamer.bits < POKEMON_BOOSTER_PRICE_BITS) {
-      throw new PokemonInsufficientBitsError(POKEMON_BOOSTER_PRICE_BITS - tamer.bits)
+    if (tamer.bits < priceBits) {
+      throw new PokemonInsufficientBitsError(priceBits - tamer.bits)
     }
     tamer.bits = Math.max(0, tamer.bits - netCost)
     saveDigibotProfileState(userId, state)
@@ -176,17 +232,19 @@ export async function openPokemonBooster(params: {
     const existing = collection.cards[card.id]
     if (existing) {
       existing.count += 1
+      existing.setId = card.setId
       existing.name = card.name
       existing.rarity = card.rarity
-      existing.tier = card.tier
+      existing.rank = card.rank
       existing.localId = card.localId
       existing.image = card.image
     } else {
       collection.cards[card.id] = {
         count: 1,
+        setId: card.setId,
         name: card.name,
         rarity: card.rarity,
-        tier: card.tier,
+        rank: card.rank,
         localId: card.localId,
         image: card.image,
         firstObtainedAt: now,
@@ -194,12 +252,14 @@ export async function openPokemonBooster(params: {
     }
   }
   collection.boostersOpened += 1
-  collection.pityCounter = roll.hasUltraOrBetter ? 0 : collection.pityCounter + 1
+  collection.boostersByPack[pack.setId] = (collection.boostersByPack[pack.setId] ?? 0) + 1
+  collection.pityCounter = roll.hasLegendaryOrBetter ? 0 : collection.pityCounter + 1
   savePokemonCollection(userId, collection)
 
   return {
+    pack,
     cards: results,
-    priceBits: POKEMON_BOOSTER_PRICE_BITS,
+    priceBits,
     refundBits,
     balanceAfter,
     pityTriggered: roll.pityTriggered,
