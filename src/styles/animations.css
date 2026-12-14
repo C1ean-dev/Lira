@@ -35,3 +35,185 @@
 .animate-profile-glow {
   animation: profile-glow 3s ease-in-out infinite;
 }
+
+@keyframes pokemon-card-reveal {
+  from { opacity: 0; transform: perspective(600px) rotateY(90deg) translateY(8px); }
+  to { opacity: 1; transform: perspective(600px) rotateY(0deg) translateY(0); }
+}
+
+.animate-pokemon-card-reveal {
+  animation: pokemon-card-reveal 0.45s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pokemon-card-reveal {
+    animation: none;
+  }
+}
+
+/* --- Abertura de booster Pokémon --- */
+
+@keyframes pokemon-pack-wiggle {
+  0%, 100% { transform: rotate(-2deg) translateY(0) scale(1); filter: brightness(1); }
+  25% { transform: rotate(2.5deg) translateY(-5px) scale(1.03); filter: brightness(1.12); }
+  55% { transform: rotate(-3deg) translateY(1px) scale(1.05); filter: brightness(1.2); }
+  80% { transform: rotate(1.5deg) translateY(-3px) scale(1.04); filter: brightness(1.15); }
+}
+
+.animate-pokemon-pack-wiggle {
+  animation: pokemon-pack-wiggle 0.65s ease-in-out infinite;
+  transform-origin: 50% 85%;
+}
+
+@keyframes pokemon-pack-tear-top {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  35% { transform: translate(6px, -16px) rotate(7deg); opacity: 1; }
+  100% { transform: translate(46px, -72px) rotate(24deg); opacity: 0; }
+}
+
+.animate-pokemon-pack-tear-top {
+  animation: pokemon-pack-tear-top 0.62s ease-in both;
+}
+
+@keyframes pokemon-pack-tear-bottom {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
+  45% { transform: translate(-3px, 8px) rotate(-2deg) scale(1.02); opacity: 1; }
+  100% { transform: translate(-14px, 34px) rotate(-6deg) scale(0.94); opacity: 0; }
+}
+
+.animate-pokemon-pack-tear-bottom {
+  animation: pokemon-pack-tear-bottom 0.62s ease-in both;
+}
+
+@keyframes pokemon-pack-flash {
+  0% { opacity: 0; transform: scale(0.55); }
+  35% { opacity: 0.95; }
+  100% { opacity: 0; transform: scale(1.65); }
+}
+
+.animate-pokemon-pack-flash {
+  animation: pokemon-pack-flash 0.62s ease-out both;
+}
+
+@keyframes pokemon-pack-particle {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.5) rotate(0deg); }
+  25% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: translate(var(--particle-x, 0px), var(--particle-y, -70px)) scale(1.15) rotate(160deg);
+  }
+}
+
+.animate-pokemon-pack-particle {
+  animation: pokemon-pack-particle 0.72s ease-out both;
+}
+
+@keyframes pokemon-card-emerge {
+  0% { opacity: 0; transform: translateY(58px) rotate(var(--emerge-rotate, 0deg)) scale(0.82); }
+  45% { opacity: 1; }
+  100% { opacity: 1; transform: translateY(-46px) rotate(var(--emerge-rotate, 0deg)) scale(1); }
+}
+
+.animate-pokemon-card-emerge {
+  animation: pokemon-card-emerge 0.58s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+
+.pokemon-flip-card {
+  perspective: 700px;
+}
+
+.pokemon-flip-inner {
+  position: relative;
+  transform-style: preserve-3d;
+  /* Flip controlado pelo clique: virada (180deg) → revelada (0deg). */
+  transition: transform 0.62s cubic-bezier(0.25, 0.8, 0.35, 1.1);
+}
+
+.animate-pokemon-card-flip {
+  animation: pokemon-card-flip 0.62s cubic-bezier(0.25, 0.8, 0.35, 1.1) both;
+}
+
+@keyframes pokemon-card-flip {
+  0% { transform: rotateY(180deg) translateY(20px) scale(0.92); }
+  55% { transform: rotateY(88deg) translateY(-7px) scale(1.04); }
+  100% { transform: rotateY(0deg) translateY(0) scale(1); }
+}
+
+.pokemon-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.pokemon-flip-back-face {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+
+@keyframes pokemon-reveal-caption {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-pokemon-reveal-caption {
+  animation: pokemon-reveal-caption 0.32s ease-out both;
+}
+
+@keyframes pokemon-rank-shine {
+  0% { opacity: 0; transform: translateX(-130%) skewX(-18deg); }
+  35% { opacity: 0.85; }
+  100% { opacity: 0; transform: translateX(230%) skewX(-18deg); }
+}
+
+.animate-pokemon-rank-shine {
+  animation: pokemon-rank-shine 0.85s ease-out both;
+}
+
+/* Brilho do rank na carta virada e na aura do pack: cor/intensidade
+   vêm das variáveis --rank-glow-* definidas por rank no modal. */
+.pokemon-card-back-glow {
+  box-shadow:
+    inset 0 0 0 4px rgba(255, 255, 255, 0.14),
+    inset 0 0 22px rgba(var(--rank-glow-rgb), calc(var(--rank-glow-alpha) * 0.55)),
+    0 0 var(--rank-glow-blur) rgba(var(--rank-glow-rgb), var(--rank-glow-alpha));
+}
+
+@keyframes pokemon-rank-glow-pulse {
+  0%, 100% {
+    filter: brightness(1);
+    box-shadow:
+      inset 0 0 0 4px rgba(255, 255, 255, 0.14),
+      inset 0 0 22px rgba(var(--rank-glow-rgb), calc(var(--rank-glow-alpha) * 0.55)),
+      0 0 var(--rank-glow-blur) rgba(var(--rank-glow-rgb), var(--rank-glow-alpha));
+  }
+  50% {
+    filter: brightness(1.22);
+    box-shadow:
+      inset 0 0 0 4px rgba(255, 255, 255, 0.2),
+      inset 0 0 30px rgba(var(--rank-glow-rgb), var(--rank-glow-alpha)),
+      0 0 calc(var(--rank-glow-blur) * 1.7) rgba(var(--rank-glow-rgb), var(--rank-glow-alpha));
+  }
+}
+
+.animate-pokemon-rank-glow-pulse {
+  animation: pokemon-rank-glow-pulse 1.15s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pokemon-pack-wiggle,
+  .animate-pokemon-pack-tear-top,
+  .animate-pokemon-pack-tear-bottom,
+  .animate-pokemon-pack-flash,
+  .animate-pokemon-pack-particle,
+  .animate-pokemon-card-emerge,
+  .animate-pokemon-card-flip,
+  .animate-pokemon-reveal-caption,
+  .animate-pokemon-rank-shine,
+  .animate-pokemon-rank-glow-pulse {
+    animation: none;
+  }
+
+  .pokemon-flip-inner {
+    transition: none;
+  }
+}

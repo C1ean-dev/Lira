@@ -223,4 +223,20 @@ describe('side navigation icon rail', () => {
     rerender(<CurrentLocationPill />)
     expect(screen.getByRole('status', { name: 'Local atual' }).textContent).toContain('Corredor Geral')
   })
+
+  it('renders Cartas Pokémon as its own rail entry, separate from Meus Digimons', () => {
+    const onOpenDigibot = vi.fn()
+    const onOpenPokemonCards = vi.fn()
+    render(
+      <TopNavBar
+        onOpenAvatarModal={() => {}}
+        onOpenDigibot={onOpenDigibot}
+        onOpenPokemonCards={onOpenPokemonCards}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Cartas Pokémon' }))
+    expect(onOpenPokemonCards).toHaveBeenCalledTimes(1)
+    expect(onOpenDigibot).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Meus Digimons' })).toBeTruthy()
+  })
 })

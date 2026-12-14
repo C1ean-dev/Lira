@@ -26,6 +26,7 @@ import { BedInteractionPrompt } from './BedInteractionPrompt'
 interface Props {
   onOpenAvatarModal: () => void
   onOpenDigibot: () => void
+  onOpenPokemonCards: () => void
   onApplyUpdate: () => void
   hasUpdate: boolean
   isUpdateReady: boolean
@@ -36,6 +37,7 @@ interface Props {
 export const SpaceShell: React.FC<Props> = ({
   onOpenAvatarModal,
   onOpenDigibot,
+  onOpenPokemonCards,
   onApplyUpdate,
   hasUpdate,
   isUpdateReady,
@@ -58,6 +60,7 @@ export const SpaceShell: React.FC<Props> = ({
       <TopNavBar
         onOpenAvatarModal={onOpenAvatarModal}
         onOpenDigibot={onOpenDigibot}
+        onOpenPokemonCards={onOpenPokemonCards}
         onApplyUpdate={onApplyUpdate}
         hasUpdate={hasUpdate}
         isUpdateReady={isUpdateReady}

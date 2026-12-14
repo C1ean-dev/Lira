@@ -117,6 +117,12 @@ const PROD_IMG_ORIGINS = [
   'https://*.scdn.co',
   'https://*.spotifycdn.com',
   'https://*.spotifycdn.net',
+  'https://assets.tcgdex.net',
+  // Capas reais dos booster packs do gacha Pokémon.
+  'https://pokemondungeon.com',
+  // Verso real da carta Pokémon (Bulbapedia, fallback Wikimedia) no gacha.
+  'https://archives.bulbagarden.net',
+  'https://upload.wikimedia.org',
 ] as const
 
 const PROD_CONNECT_ORIGINS = [
@@ -138,6 +144,7 @@ const PROD_CONNECT_ORIGINS = [
   'https://api.anthropic.com',
   'https://api.groq.com',
   'https://digi-api.com',
+  'https://api.tcgdex.net',
 ] as const
 
 function toExtraConnectOrigin(rawUrl: string | undefined, mode: CspMode): string[] {
