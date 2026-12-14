@@ -98,8 +98,16 @@ export async function imageDataUrl(src: string): Promise<string> {
     const response = await fetch(src)
     if (response.ok) {
       const blob = await response.blob()
-      const mime = Object.keys(mimeExtensions).includes(blob.type) ? blob.type : 'image/png'
       const bytes = new Uint8Array(await blob.arrayBuffer())
+      // A missing public asset can return the app HTML with status 200.
+      // Only persist recognized raster bytes. Otherwise try browser decoding below.
+      const prefix = String.fromCharCode(...bytes.subarray(0, 12))
+      const mime = prefix.startsWith('\x89PNG\r\n\x1a\n') ? 'image/png'
+        : prefix.startsWith('\xff\xd8\xff') ? 'image/jpeg'
+        : /^GIF8[79]a/.test(prefix) ? 'image/gif'
+        : prefix.startsWith('RIFF') && prefix.endsWith('WEBP') ? 'image/webp'
+        : null
+      if (!mime) throw new Error('Formato de imagem inválido')
       let binary = ''
       for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
       return `data:${mime};base64,${btoa(binary)}`

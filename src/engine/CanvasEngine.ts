@@ -18,6 +18,8 @@ import type { MapData } from '../types/map'
 import { useCustomAssetsStore } from '../store/useCustomAssetsStore'
 import { findSafePlayerPosition } from './physics/safePlayerPosition'
 import {
+  houseExitOpening,
+  isExitOpeningAt,
   findHouseAtTile,
   findTriggeredHouseEntry,
   isPlayerOnHouseExit,
@@ -110,12 +112,8 @@ export class CanvasEngine {
 
     if (!mapStore.isEditorOpen && mapStore.activeHouseId) {
       const interior = mapStore.getActiveHouseInterior()
-      if (
-        interior &&
-        targetX >= interior.exitDoor.x &&
-        targetX < interior.exitDoor.x + interior.exitDoor.width &&
-        targetY >= interior.exitDoor.y
-      ) {
+      if (interior && isExitOpeningAt(houseExitOpening(map.width, map.height, interior.exitDoor), targetX, targetY)) {
+        targetX = Math.max(1, Math.min(map.width - 2, targetX))
         targetY = interior.exitDoor.y
       }
     }

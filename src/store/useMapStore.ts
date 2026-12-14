@@ -1,3 +1,5 @@
+import { exitPlacement } from '../engine/physics/exitPlacement'
+import { roomPresets } from '../assets/roomPresets'
 import { storedMapSchema } from '../validation/schemas'
 import { createStoredState } from './persistedState'
 import { create } from 'zustand'
@@ -12,6 +14,7 @@ import {
   createHouseInteriorSpace,
   findBorderWallType,
   houseInteriorToMapData,
+  relocateHouseExit,
   resizeHouseInteriorSpace,
 } from '../engine/houseInterior'
 import {
@@ -58,6 +61,7 @@ interface HouseTransitionState {
 }
 
 interface HouseInteriorUpdateConfig {
+  roomPreset?: string
   name?: string
   width?: number
   height?: number
@@ -76,6 +80,7 @@ interface MapStore {
   getActiveMapData: () => MapData
   ensureHouseInterior: (houseId: string) => HouseInteriorSpace | null
   updateHouseInteriorConfig: (houseId: string, config: HouseInteriorUpdateConfig) => void
+  moveHouseExit: (x: number, y: number) => string | null
   resetActiveHouseInterior: () => void
   canEditHouse: (houseId: string) => boolean
   setHouseOwner: (houseId: string, owner: { ownerId: string; ownerName?: string } | null) => SetHouseOwnerResult
@@ -269,6 +274,7 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
       }
     }
     baseSet({
+      ...(get().activeTool === 'move_exit' && { activeTool: 'select' as const }),
       activeHouseId: houseId,
       selectedPlacedFurnitureId: null,
       isMovingFurniture: false,
@@ -343,7 +349,14 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
             })
           : null)
       if (!baseInterior) return state
-      const resized = resizeHouseInteriorSpace(baseInterior, config)
+      if (config.roomPreset && !roomPresets.some(room => room.id === config.roomPreset)) return state
+      const resized = config.roomPreset
+        ? createHouseInteriorSpace({
+            ...baseInterior, houseShell: { defaultRoomPreset: config.roomPreset },
+          })
+        : config.name !== undefined && Object.keys(config).length === 1
+          ? { ...baseInterior, name: config.name }
+          : resizeHouseInteriorSpace(baseInterior, config)
       const nextFurniture =
         config.name !== undefined
           ? state.mapData.furniture.map((f) =>
@@ -364,8 +377,27 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
         },
       }
       saveMap(updatedMap)
+      if (config.roomPreset && state.activeHouseId === houseId) {
+        useGameStore.getState().setLocalPlayer({ ...resized.spawnPoint, seatedOn: null, isMoving: false })
+        return { mapData: updatedMap, selectedPlacedFurnitureId: null, isMovingFurniture: false }
+      }
       return { mapData: updatedMap }
     }),
+  moveHouseExit: (x, y) => {
+    const state = get()
+    const id = state.activeHouseId
+    const interior = state.getActiveHouseInterior()
+    if (!id || !interior || !state.canEditHouse(id)) return 'Você não pode editar esta casa.'
+    const { door, error } = exitPlacement(interior, x, y)
+    if (error) return error
+    const mapData = {
+      ...state.mapData,
+      houseInteriors: { ...state.mapData.houseInteriors, [id]: relocateHouseExit(interior, door) },
+    }
+    saveMap(mapData)
+    set({ mapData, activeTool: 'select' })
+    return null
+  },
   resetActiveHouseInterior: () =>
     set((state) => {
       const activeHouseId = state.activeHouseId
@@ -390,7 +422,7 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
             ? asset.houseShell.defaultInteriorWall
             : (existing ? findBorderWallType(existing.walls) : undefined),
         accentColor: existing?.accentColor ?? asset?.houseShell?.defaultZoneColor,
-        houseShell: asset?.houseShell,
+        houseShell: { ...asset?.houseShell, defaultRoomPreset: undefined },
         tileSize: state.mapData.tileSize,
       })
       const updatedMap: MapData = {
@@ -464,7 +496,7 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
     if (wasOpen) {
       autoSaveCurrentSpace()
     }
-    set({ isEditorOpen: !wasOpen })
+    set({ isEditorOpen: !wasOpen, ...(state.activeTool === 'move_exit' && { activeTool: 'select' as const }) })
   },
   setEditorOpen: (open) => {
     const state = get()
@@ -475,7 +507,7 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
     if (wasOpen && !open) {
       autoSaveCurrentSpace()
     }
-    set({ isEditorOpen: open })
+    set({ isEditorOpen: open, ...(!open && state.activeTool === 'move_exit' && { activeTool: 'select' as const }) })
   },
 
   activeTool: 'place_furniture',

@@ -65,6 +65,7 @@ export interface HouseShellConfig {
   defaultInteriorFloor?: FloorType
   /** Parede padrão do perímetro do interior da casa (null = sem parede). */
   defaultInteriorWall?: WallType | null
+  defaultRoomPreset?: string
   interiorTint?: number
   wallTint?: number
   defaultZoneColor?: string

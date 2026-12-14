@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildLibrary, librarySheetPath } from '../../assets/individualLibrary'
+import { buildLibrary, imageDataUrl, librarySheetPath } from '../../assets/individualLibrary'
 import { loadBundledLibrary, loadStoredLibrary, saveStoredLibrary } from '../../assets/individualLibraryStorage'
 vi.mock('virtual:lira-individual-library', () => ({ default: true }))
 const hero = { id: 'hero', name: 'Hero', type: 'avatar' as const, category: 'People', width: 1, height: 1, frames: ['data:image/png;base64,aGVybw=='], createdAt: 1 }
@@ -46,4 +46,9 @@ describe('individual library renderer storage', () => {
     expect(save.mock.calls[0][0].images).toEqual({})
     expect(load).toHaveBeenCalledOnce()
   })
+})
+
+it('rejects a successful HTML fallback instead of caching it as PNG', async () => {
+  vi.stubGlobal('fetch', async () => new Response('<!doctype html><html></html>', { status: 200 }))
+  await expect(imageDataUrl('/assets/absent.png')).rejects.toThrow()
 })

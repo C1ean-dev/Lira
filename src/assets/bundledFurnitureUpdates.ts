@@ -1,3 +1,4 @@
+import { knownLibraryImage } from './individualLibrary'
 import previousFurniture from '../data/bundledFurnitureHistory.json'
 import type { CustomAsset } from '../types/customAsset'
 import { readSpriteFrame, spriteFrame } from './spriteFrame'
@@ -22,11 +23,21 @@ const signature = (asset: unknown) => JSON.stringify(canonical(asset))
 // copy can be replaced; a personal edit or an unknown older version wins.
 const previousSignatures = new Map(previousFurniture.map(asset => [asset.id, signature(asset)]))
 export function applyBundledFurnitureUpdates(local: CustomAsset[], bundled: CustomAsset[]): CustomAsset[] {
+  // A previous dev build saved an HTML fallback under this content hash.
+  const brokenSheet = '7cb4f91d5334ebe2cf0911b3609f13e5ffa21d0d118d8e8cabdd16b958f3ade6.png'
+  const brokenUrl = knownLibraryImage(brokenSheet)
   const updates = new Map(bundled.map(asset => [asset.id, asset]))
   let changed = false
   const result = local.map(asset => {
     const previous = previousSignatures.get(asset.id)
     const incoming = updates.get(asset.id)
+    if (asset.houseShell && incoming?.houseShell && asset.frames?.length === 1) {
+      const source = readSpriteFrame(asset.frames[0])?.source
+      if (source && (source === brokenUrl || source.endsWith(brokenSheet)) && incoming.frames[0] !== asset.frames[0]) {
+        changed = true
+        return { ...asset, frames: incoming.frames, thumbnail: incoming.thumbnail }
+      }
+    }
     if (!previous || !incoming || signature(asset) !== previous || signature(incoming) === previous) return asset
     changed = true
     return incoming

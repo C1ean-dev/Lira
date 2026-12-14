@@ -40,6 +40,19 @@ export const PixelArtThumbnail: React.FC<PixelArtThumbnailProps> = ({
           const def = customAsset || FURNITURE_CATALOG.find((f) => f.id === id)
           if (!def) return
 
+          // A house's map dimensions only cover its base. Fit the full roof and façade here.
+          if (customAsset?.houseShell) {
+            const src = customAsset.thumbnail || customAsset.frames?.[0]
+            const image = src && getCustomAssetImage(src)
+            if (image && image.complete && image.naturalWidth && image.naturalHeight) {
+              const scale = (size - 4) / Math.max(image.naturalWidth, image.naturalHeight)
+              const w = Math.round(image.naturalWidth * scale)
+              const h = Math.round(image.naturalHeight * scale)
+              ctx.drawImage(image, Math.round((size - w) / 2), Math.round((size - h) / 2), w, h)
+            }
+            if (src) return
+          }
+
           const furnWidthPx = (customAsset && customAsset.pixelWidth) ? customAsset.pixelWidth : def.width * TILE_SIZE
           const furnHeightPx = (customAsset && customAsset.pixelHeight) ? customAsset.pixelHeight : def.height * TILE_SIZE
 

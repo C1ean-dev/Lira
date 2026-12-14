@@ -3,7 +3,7 @@ import type { CustomAsset } from '../../types/customAsset'
 import type { Direction } from '../../types/game'
 import type { MapData, PrivateZone } from '../../types/map'
 import { TILE_SIZE } from '../Constants'
-import { findBorderWallType } from '../houseInterior'
+import { findBorderWallType, houseExitOpening } from '../houseInterior'
 import { getZoneWallTheme, type ZoneWallTheme } from '../rendering/wallRenderer'
 import { getZoneGeometry } from '../zoneGeometry'
 import { useMapStore } from '../../store/useMapStore'
@@ -323,17 +323,28 @@ export class PixiWallLayer {
 
         const roomW = map.width * TILE_SIZE
         const roomH = map.height * TILE_SIZE
-        const exitStartX = interior.exitDoor.x * TILE_SIZE
-        const exitEndX = (interior.exitDoor.x + interior.exitDoor.width) * TILE_SIZE
-        const bottomY = (map.height - 1) * TILE_SIZE
-
-        const segments: Array<{ x: number; y: number; w: number; h: number; dir: Direction }> = [
-          { x: 0, y: 0, w: roomW, h: TILE_SIZE, dir: 'up' },
-          { x: 0, y: TILE_SIZE, w: TILE_SIZE, h: Math.max(0, roomH - TILE_SIZE * 2), dir: 'left' },
-          { x: Math.max(TILE_SIZE, roomW - TILE_SIZE), y: TILE_SIZE, w: TILE_SIZE, h: Math.max(0, roomH - TILE_SIZE * 2), dir: 'right' },
-          { x: 0, y: bottomY, w: exitStartX, h: TILE_SIZE, dir: 'down' },
-          { x: exitEndX, y: bottomY, w: Math.max(0, roomW - exitEndX), h: TILE_SIZE, dir: 'down' },
-        ]
+        const gap = houseExitOpening(map.width, map.height, interior.exitDoor)
+        const segments: Array<{ x: number; y: number; w: number; h: number; dir: Direction }> = []
+        for (const dir of ['up', 'down'] as const) {
+          const row = dir === 'up' ? 0 : map.height - 1
+          const y = row * TILE_SIZE
+          const end = gap?.y === row ? gap.x * TILE_SIZE : roomW
+          segments.push({ x: 0, y, w: end, h: TILE_SIZE, dir })
+          if (gap?.y === row) {
+            const x = end + gap.width * TILE_SIZE
+            segments.push({ x, y, w: roomW - x, h: TILE_SIZE, dir })
+          }
+        }
+        for (const dir of ['left', 'right'] as const) {
+          const col = dir === 'left' ? 0 : map.width - 1
+          const x = col * TILE_SIZE
+          const end = gap?.x === col ? gap.y * TILE_SIZE : roomH - TILE_SIZE
+          segments.push({ x, y: TILE_SIZE, w: TILE_SIZE, h: end - TILE_SIZE, dir })
+          if (gap?.x === col) {
+            const y = end + TILE_SIZE
+            segments.push({ x, y, w: TILE_SIZE, h: roomH - TILE_SIZE - y, dir })
+          }
+        }
 
         const houseContainer = new Container()
         const perimGfx = new Graphics()
@@ -366,11 +377,15 @@ export class PixiWallLayer {
           perimGfx.rect(seg.x, seg.y, seg.w, seg.h).stroke({ width: 1, color: 0x000000, alpha: 0.25 })
         }
 
-        // Draw doorway jambs at exit opening
-        const frameColor = parseHexColor(interior.accentColor, 0xf59e0b)
-        perimGfx.rect(exitStartX - 4, bottomY, 4, TILE_SIZE).fill(0x451a03)
-        perimGfx.rect(exitEndX, bottomY, 4, TILE_SIZE).fill(0x451a03)
-        perimGfx.rect(exitStartX, bottomY + 2, exitEndX - exitStartX, TILE_SIZE - 6).fill({ color: frameColor, alpha: 0.25 })
+        if (gap) {
+          const x = gap.x * TILE_SIZE, y = gap.y * TILE_SIZE, w = gap.width * TILE_SIZE
+          const side = gap.x === 0 || gap.x === map.width - 1
+          for (const offset of [-4, side ? TILE_SIZE : w]) {
+            if (side) perimGfx.rect(x, y + offset, w, 4).fill(0x451a03)
+            else perimGfx.rect(x + offset, y, 4, TILE_SIZE).fill(0x451a03)
+          }
+          perimGfx.rect(x, y, w, TILE_SIZE).fill({ color: parseHexColor(interior.accentColor, 0xf59e0b), alpha: 0.25 })
+        }
 
         houseContainer.addChild(perimGfx)
         this.container.addChild(houseContainer)

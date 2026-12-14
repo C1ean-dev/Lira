@@ -13,6 +13,7 @@ import { setAvatarAssetCatalog, migrateStoredAvatarReferences } from '../assets/
 import { bumpAssetRevision, bumpAssetImageRevision } from '../assets/assetRevision'
 import { cropSpriteFrame, readSpriteFrame } from '../assets/spriteFrame'
 import { applyBundledFurnitureUpdates } from '../assets/bundledFurnitureUpdates'
+import { oldRoomCategory, upgradeRoomAssets } from '../assets/roomPresets'
 
 const ASSETS_STORAGE_KEY = 'lira_custom_user_assets'
 const CATEGORIES_STORAGE_KEY = 'lira_custom_categories'
@@ -381,15 +382,19 @@ export function initializeCustomAssets(): Promise<void> {
     }
     const updatedAssets = applyBundledFurnitureUpdates(assets, bundledLibrary?.assets || [])
     const hasBundledReplacements = updatedAssets !== assets
-    assets = updatedAssets
+    assets = upgradeRoomAssets(updatedAssets)
+    const hasPackUpgrades = assets !== updatedAssets
+    if (!assets.some(asset => asset.category === oldRoomCategory)) {
+      categories = categories.filter(category => category !== oldRoomCategory)
+    }
     const storedIds = new Set(storedLibrary?.assets.map(asset => asset.id))
     const storedCategories = new Set(storedLibrary?.categories)
     const hasBundledAdditions = storedLibrary && bundledLibrary && (
       assets.some(asset => !storedIds.has(asset.id)) ||
-      bundledLibrary.categories.some(category => !storedCategories.has(category))
+      bundledLibrary.categories.some(category => categories.includes(category) && !storedCategories.has(category))
     )
     await repairMissingDirectionalFrames(assets)
-    if (raw || legacy?.assets?.length || stored || bundled.length || hasBundledAdditions || hasBundledReplacements) {
+    if (raw || legacy?.assets?.length || stored || bundled.length || hasBundledAdditions || hasBundledReplacements || hasPackUpgrades) {
       await commit(assets, categories, deletedAssetIds)
       localStorage.removeItem(ASSETS_STORAGE_KEY)
       if (legacy?.assets?.length && api?.completeAssetAtlasMigration) await api.completeAssetAtlasMigration()
