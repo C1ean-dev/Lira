@@ -1,3 +1,4 @@
+import { furnishRoom, roomHeight, roomPresets, roomWidth } from '../assets/roomPresets'
 import { DEFAULT_HOUSE_SHELL, type CustomAsset, type HouseDoorCell, type HouseShellConfig } from '../types/customAsset'
 import type { FloorType, HouseInteriorExit, HouseInteriorSpace, MapData, PlacedFurniture, WallType } from '../types/map'
 
@@ -103,6 +104,32 @@ export function computeInteriorExitDoor(width: number, height: number): HouseInt
   }
 }
 
+// The trigger is on walkable floor. Only a trigger next to a wall opens that wall.
+export function houseExitOpening(width: number, height: number, door: HouseInteriorExit) {
+  if (door.y === height - 2) return { ...door, y: height - 1 }
+  if (door.y === 1) return { ...door, y: 0 }
+  if (door.x === 1) return { x: 0, y: door.y, width: 1 }
+  if (door.x + door.width === width - 1) return { x: width - 1, y: door.y, width: 1 }
+  return null
+}
+
+export function isExitOpeningAt(opening: HouseInteriorExit | null, x: number, y: number) {
+  return opening && y === opening.y && x >= opening.x && x < opening.x + opening.width
+}
+
+export function relocateHouseExit(interior: HouseInteriorSpace, exitDoor: HouseInteriorExit): HouseInteriorSpace {
+  const { width, height } = interior
+  const oldGap = houseExitOpening(width, height, interior.exitDoor)
+  const newGap = houseExitOpening(width, height, exitDoor)
+  const border = findBorderWallType(interior.walls)
+  const walls = interior.walls.map((row, y) => row.map((cell, x) => {
+    if (isExitOpeningAt(newGap, x, y)) return null
+    if (isExitOpeningAt(oldGap, x, y)) return cell ?? border
+    return cell
+  }))
+  return { ...interior, exitDoor, walls, wallOverrides: undefined }
+}
+
 export function buildEmptyInteriorGrid(
   width: number,
   height: number,
@@ -112,13 +139,14 @@ export function buildEmptyInteriorGrid(
 ): { floors: FloorType[][]; walls: (WallType | null)[][] } {
   const floors: FloorType[][] = []
   const walls: (WallType | null)[][] = []
+  const opening = houseExitOpening(width, height, exitDoor)
   for (let y = 0; y < height; y++) {
     const floorRow: FloorType[] = []
     const wallRow: (WallType | null)[] = []
     for (let x = 0; x < width; x++) {
       floorRow.push(floorType)
       const isPerimeter = y === 0 || y === height - 1 || x === 0 || x === width - 1
-      const isExitOpening = y === height - 1 && x >= exitDoor.x && x < exitDoor.x + exitDoor.width
+      const isExitOpening = isExitOpeningAt(opening, x, y)
       wallRow.push(isPerimeter && !isExitOpening ? wallType : null)
     }
     floors.push(floorRow)
@@ -142,7 +170,8 @@ export function createHouseInteriorSpace(params: {
   houseShell?: HouseShellConfig
 }): HouseInteriorSpace {
   const shell = params.houseShell
-  const dims = clampHouseInteriorDimensions(
+  const room = roomPresets.find(item => item.id === shell?.defaultRoomPreset)
+  const dims = room ? { width: roomWidth, height: roomHeight } : clampHouseInteriorDimensions(
     params.width ?? shell?.defaultInteriorWidth ?? DEFAULT_HOUSE_SHELL.defaultInteriorWidth,
     params.height ?? shell?.defaultInteriorHeight ?? DEFAULT_HOUSE_SHELL.defaultInteriorHeight
   )
@@ -154,13 +183,13 @@ export function createHouseInteriorSpace(params: {
           ? shell.defaultInteriorWall
           : DEFAULT_HOUSE_SHELL.defaultInteriorWall)
   const exitDoor = computeInteriorExitDoor(dims.width, dims.height)
-  const { floors, walls } = buildEmptyInteriorGrid(dims.width, dims.height, floorType, wallType, exitDoor)
+  const { floors, walls } = buildEmptyInteriorGrid(dims.width, dims.height, floorType, room ? null : wallType, exitDoor)
   const spawnX = Math.max(1, Math.min(dims.width - 2, exitDoor.x + Math.floor((exitDoor.width - 1) / 2)))
   const spawnY = Math.max(1, dims.height - 3)
   const cleanOwnerId = typeof params.ownerId === 'string' ? params.ownerId.trim() : ''
   const cleanOwnerName = typeof params.ownerName === 'string' ? params.ownerName.trim() : ''
 
-  return {
+  const interior: HouseInteriorSpace = {
     houseId: params.houseId,
     defId: params.defId,
     name: params.name,
@@ -178,6 +207,7 @@ export function createHouseInteriorSpace(params: {
     defaultFloor: floorType,
     accentColor: params.accentColor ?? shell?.defaultZoneColor ?? DEFAULT_HOUSE_SHELL.defaultZoneColor,
   }
+  return room ? furnishRoom(interior, room) : interior
 }
 
 export function resizeHouseInteriorSpace(
@@ -200,11 +230,23 @@ export function resizeHouseInteriorSpace(
     options.wallType !== undefined
       ? options.wallType
       : (interior.walls.length > 0 ? findBorderWallType(interior.walls) : DEFAULT_HOUSE_SHELL.defaultInteriorWall)
-  const exitDoor = computeInteriorExitDoor(dims.width, dims.height)
-
   const oldW = interior.width
   const oldH = interior.height
   const oldExit = interior.exitDoor
+  const original = computeInteriorExitDoor(oldW, oldH)
+  const moved = oldExit.x !== original.x || oldExit.y !== original.y
+  const exitDoor = computeInteriorExitDoor(dims.width, dims.height)
+  if (moved) {
+    const right = dims.width - 1 - exitDoor.width
+    exitDoor.x = oldExit.x + oldExit.width === oldW - 1 ? right : Math.min(oldExit.x, right)
+    exitDoor.y = oldExit.y === oldH - 2 ? dims.height - 2 : Math.min(oldExit.y, dims.height - 2)
+  }
+  const spawnX = Math.min(dims.width - 2, moved ? interior.spawnPoint.x : exitDoor.x)
+  const spawnY = Math.min(dims.height - 2, moved ? interior.spawnPoint.y : dims.height - 3)
+  if (isPlayerOnHouseExit(spawnX, spawnY, exitDoor)) {
+    exitDoor.y = spawnY === dims.height - 2 ? spawnY - 1 : spawnY + 1
+  }
+  const opening = houseExitOpening(dims.width, dims.height, exitDoor)
 
   const floors: FloorType[][] = []
   const walls: (WallType | null)[][] = []
@@ -216,27 +258,26 @@ export function resizeHouseInteriorSpace(
       floorRow.push(existingFloor ?? fillFloor)
 
       const isNewPerimeter = y === 0 || y === dims.height - 1 || x === 0 || x === dims.width - 1
-      const isNewExitOpening = y === dims.height - 1 && x >= exitDoor.x && x < exitDoor.x + exitDoor.width
+      const isNewExitOpening = isExitOpeningAt(opening, x, y)
       if (isNewPerimeter) {
         wallRow.push(isNewExitOpening ? null : borderWall)
       } else {
         const wasOldBottomOrRightPerimeter = x === oldW - 1 || y === oldH - 1
-        const wasOldExitOpening =
-          y === oldH - 1 && x >= oldExit.x && x < oldExit.x + oldExit.width
         const existingWall = y < oldH && x < oldW ? interior.walls[y]?.[x] ?? null : null
-        wallRow.push(wasOldBottomOrRightPerimeter || wasOldExitOpening ? null : existingWall)
+        wallRow.push(wasOldBottomOrRightPerimeter ? null : existingWall)
       }
     }
     floors.push(floorRow)
     walls.push(wallRow)
   }
 
+  const inset = borderWall ? 1 : 0
   const furniture = interior.furniture
-    .filter((item) => item.x < dims.width - 1 && item.y < dims.height - 1)
+    .filter((item) => item.x < dims.width - inset && item.y < dims.height - inset)
     .map((item) => ({
       ...item,
-      x: Math.max(1, item.x),
-      y: Math.max(1, item.y),
+      x: Math.max(inset, item.x),
+      y: Math.max(inset, item.y),
     }))
 
   const zones = interior.zones
@@ -252,9 +293,6 @@ export function resizeHouseInteriorSpace(
         height: Math.max(1, Math.min(z.height, dims.height - 1 - zy)),
       }
     })
-
-  const spawnX = Math.max(1, Math.min(dims.width - 2, exitDoor.x + Math.floor((exitDoor.width - 1) / 2)))
-  const spawnY = Math.max(1, dims.height - 3)
 
   return {
     ...interior,
@@ -296,12 +334,13 @@ export function applyHousePerimeterWalls(
   wallType: WallType | null,
   exitDoor: HouseInteriorExit
 ): (WallType | null)[][] {
+  const opening = houseExitOpening(width, height, exitDoor)
   return walls.map((row, y) => {
     const isTopOrBottom = y === 0 || y === height - 1
     return row.map((cell, x) => {
       const isPerimeter = isTopOrBottom || x === 0 || x === width - 1
       if (!isPerimeter) return cell
-      const isExitOpening = y === height - 1 && x >= exitDoor.x && x < exitDoor.x + exitDoor.width
+      const isExitOpening = isExitOpeningAt(opening, x, y)
       return isExitOpening ? null : (cell || wallType)
     })
   })

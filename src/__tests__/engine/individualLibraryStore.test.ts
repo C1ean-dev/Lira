@@ -6,6 +6,7 @@ import { loadStoredAtlas, loadBundledAtlases } from '../../assets/atlasStorage'
 import { openLibrary } from '../../assets/individualLibrary'
 import type { CustomAsset } from '../../types/customAsset'
 import type { AtlasDocument } from '../../assets/atlasFormat'
+import { createRoomAssets, oldRoomCategory, upgradeRoomAssets } from '../../assets/roomPresets'
 import { createDungeonPackAssets } from '../../assets/dungeonPackAssets'
 import { spriteFrame } from '../../assets/spriteFrame'
 import fs from 'node:fs'
@@ -80,6 +81,23 @@ describe('individual library store migration and lazy loading', () => {
     expect(restarted.useCustomAssetsStore.getState().customAssets).toEqual(saved.assets)
     expect(restarted.useCustomAssetsStore.getState().getAssetById(deleted.id)).toBeUndefined()
     expect(saveStoredLibrary).not.toHaveBeenCalled()
+  })
+  it('migrates persisted room cuts to native tile size and the pokemon tab once', async () => {
+    const current = createRoomAssets()
+    const legacy = current.map(asset => {
+      const old = spriteFrame('old.png', 0, 0, asset.width * 8, asset.height * 8)
+      return { ...asset, category: oldRoomCategory, frames: [old], thumbnail: old, pixelWidth: undefined, pixelHeight: undefined }
+    })
+    vi.mocked(loadStoredLibrary).mockResolvedValueOnce({ assets: legacy, categories: [oldRoomCategory] })
+    vi.mocked(loadBundledLibrary).mockResolvedValueOnce({ assets: current, categories: ['pokemon'] })
+    const { initializeCustomAssets, useCustomAssetsStore } = await import('../../store/useCustomAssetsStore')
+    await initializeCustomAssets()
+    const state = useCustomAssetsStore.getState()
+    expect(state.customCategories).toContain('pokemon')
+    expect(state.customCategories).not.toContain(oldRoomCategory)
+    expect(state.customAssets).toEqual(current)
+    expect(upgradeRoomAssets(state.customAssets)).toBe(state.customAssets)
+    expect(saveStoredLibrary).toHaveBeenCalledTimes(1)
   })
   it('upgrades cached 16px dungeon frames and persists the new size', async () => {
     const torch = createDungeonPackAssets().find(asset => asset.id === 'lira_pack_dungeon_torch_v1')!

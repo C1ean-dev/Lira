@@ -146,7 +146,8 @@ export interface StoredMapData extends Omit<MapData, 'floors' | 'walls' | 'house
   houseInteriors?: Record<string, StoredHouseInteriorSpace>
 }
 
-export type EditorTool = 
+export type EditorTool =
+  | 'move_exit'
   | 'select' 
   | 'paint_floor' 
   | 'paint_wall' 

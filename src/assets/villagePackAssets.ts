@@ -10,7 +10,7 @@ function resolveAssetBase(base = import.meta.env.BASE_URL): string {
 
 /**
  * Built-in Village, Halloween, Interiors, and placeable Portal House assets
- * sliced directly from `public/assets/packs/{village,halloween,interiors}.png`.
+ * sliced directly from `public/assets/packs/{village,halloween,interiors,buildings-colour}.png`.
  */
 export function createVillagePackAssets(base = import.meta.env.BASE_URL): CustomAsset[] {
   const assetBase = resolveAssetBase(base)
@@ -124,6 +124,26 @@ export function createVillagePackAssets(base = import.meta.env.BASE_URL): Custom
     floorAsset('lira_floor_interior_wood_v1', 'Assoalho Madeira', interiorsSheet, 48, 32, 16, 16, '#b45309'),
   ]
 
+  // Columns in Buildings_Colour are padded to 16 source pixels per map tile.
+  // Only the base blocks movement. The taller façade extends above it.
+  const cityHouse = (
+    key: string, name: string, rect: readonly [number, number, number, number],
+    rows: number, doorCols: number[], color: string, interiorWidth: number, interiorHeight: number
+  ) => houseAsset(
+    `lira_house_${key}_v1`, name, `${assetBase}assets/packs/buildings-colour.png`, rect, rect[2] / 16, rows,
+    {
+      doorCols,
+      doorCells: doorCols.map(col => ({ col, row: rows - 1 })),
+      overhangPx: rect[3] * 2 - rows * 32,
+      defaultInteriorWidth: interiorWidth,
+      defaultInteriorHeight: interiorHeight,
+      defaultInteriorFloor: 'wood_parquet',
+      defaultInteriorWall: 'drywall_white',
+      defaultZoneColor: color,
+    },
+    color
+  )
+
   const houses: CustomAsset[] = [
     houseAsset('lira_house_village_red_v1', 'Casa da Vila', villageSheet, [68, 123, 72, 101], 7, 6, {
       doorCols: [1, 2],
@@ -157,6 +177,10 @@ export function createVillagePackAssets(base = import.meta.env.BASE_URL): Custom
       wallTint: 0x94a3b8,
       defaultZoneColor: '#a855f7',
     }, '#7e22ce'),
+    cityHouse('diner', 'Lanchonete', [5, 45, 128, 105], 4, [4, 5], '#3698dc', 14, 11),
+    cityHouse('church', 'Igreja', [151, 4, 112, 165], 5, [3], '#cc5258', 14, 16),
+    cityHouse('hotel', 'Hotel', [283, 30, 112, 163], 5, [3], '#b45332', 18, 14),
+    cityHouse('convenience', 'Loja 24h', [411, 77, 96, 86], 4, [2, 3], '#14b8a6', 12, 10),
   ]
 
   const halloweenProps: CustomAsset[] = [

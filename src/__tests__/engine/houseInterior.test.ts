@@ -1,10 +1,13 @@
+import { readSpriteFrame } from '../../assets/spriteFrame'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createRoomAssets, roomPresets } from '../../assets/roomPresets'
 import { createVillagePackAssets } from '../../assets/villagePackAssets'
 import {
   buildHouseCollisionGrid,
   clampHouseInteriorDimensions,
   createHouseInteriorSpace,
   findBorderWallType,
+  houseInteriorToMapData,
   findTriggeredHouseEntry,
   formatHouseOccupantsInline,
   isPlayerOnHouseExit,
@@ -46,6 +49,94 @@ describe('Portal house interiors system', () => {
     useMapStore.getState().setMapData(originalMap)
     useCustomAssetsStore.setState(originalAssets)
     useGameStore.getState().setLocalPlayer(originalLocalPlayer)
+  })
+
+  it.each(roomPresets)('applies and saves the editable $name sprites with a clear entrance', room => {
+    const assets = [...createVillagePackAssets('./'), ...createRoomAssets('./')]
+    useCustomAssetsStore.setState({ customAssets: assets })
+    const store = useMapStore.getState()
+    const house = { id: 'test-room', defId: 'lira_house_witch_tower_v1', x: 8, y: 8 }
+    store.addFurniture(house)
+    store.setActiveHouseId(house.id)
+    store.updateHouseInteriorConfig(house.id, { roomPreset: room.id })
+    const current = () => useMapStore.getState().mapData.houseInteriors![house.id]
+    const interior = current()
+    expect(useGameStore.getState().localPlayer).toMatchObject(interior.spawnPoint)
+    const map = houseInteriorToMapData(interior)
+    expect(interior.furniture.length).toBeGreaterThan(6)
+    expect(new Set(interior.furniture.map(f => f.id)).size).toBe(interior.furniture.length)
+    for (const id of new Set(interior.floors.flat())) {
+      expect(assets.find(a => a.id === id)?.type).toBe('floor')
+    }
+    for (const item of interior.furniture) {
+      const asset = assets.find(a => a.id === item.defId)!
+      expect(asset.type).toBe('furniture')
+      expect(readSpriteFrame(asset.frames[0])).toMatchObject({ width: asset.width * 32, height: asset.height * 32 })
+      expect(item.x + asset.width).toBeLessThanOrEqual(interior.width)
+      expect(item.y + asset.height).toBeLessThanOrEqual(interior.height)
+    }
+    expect(checkCollision(interior.spawnPoint.x, interior.spawnPoint.y, map)).toBe(false)
+    expect(checkCollision(interior.exitDoor.x, interior.exitDoor.y, map)).toBe(false)
+    // A route may turn around chairs and tables, but must reach the middle of the room.
+    const reachable = [interior.spawnPoint]
+    const visited = new Set<string>()
+    for (const { x, y } of reachable) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy
+        const key = nx + ',' + ny
+        if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height || visited.has(key)) continue
+        visited.add(key)
+        if (!checkCollision(nx, ny, map)) reachable.push({ x: nx, y: ny })
+      }
+    }
+    expect(reachable.some(point => point.y <= map.height / 2 - 1)).toBe(true)
+    store.updateHouseInteriorConfig(house.id, { name: 'Casa' })
+    expect(current().furniture).toEqual(interior.furniture)
+    const saved = storedMapSchema.parse(compressMapDataForStorage(useMapStore.getState().mapData))
+    const restored = hydrateMapData(saved).houseInteriors![house.id]
+    expect(restored.floors).toEqual(interior.floors)
+    expect(restored.furniture).toEqual(interior.furniture)
+  })
+
+  it('moves an exit without moving the entrance, repairs wall gaps and persists the new trigger', () => {
+    useCustomAssetsStore.setState({ customAssets: createVillagePackAssets('./') })
+    const store = useMapStore.getState()
+    const id = 'move-exit'
+    store.addFurniture({ id, defId: 'lira_house_witch_tower_v1', x: 8, y: 8 })
+    store.updateHouseInteriorConfig(id, { width: 12, height: 10, wallType: 'wood_panel' })
+    store.setActiveHouseId(id)
+    const current = () => useMapStore.getState().getActiveHouseInterior()!
+    const original = current()
+    expect(store.moveHouseExit(original.spawnPoint.x, original.spawnPoint.y)).toBeTruthy()
+    expect(store.moveHouseExit(0, 1)).toBeTruthy()
+    expect(current()).toBe(original)
+    for (const [x, y, gapX, gapY] of [[2, 1, 2, 0], [1, 4, 0, 4], [9, 4, 11, 4], [2, 8, 2, 9]]) {
+      expect(store.moveHouseExit(x, y)).toBeNull()
+      expect(current().walls[gapY][gapX]).toBeNull()
+      expect(current().walls[9][original.exitDoor.x]).toBe('wood_panel')
+      expect(current().spawnPoint).toEqual(original.spawnPoint)
+      expect(isPlayerOnHouseExit(x, y, current().exitDoor)).toBe(true)
+    }
+    expect(store.moveHouseExit(3, 4)).toBeNull()
+    expect(current().walls[9][2]).toBe('wood_panel')
+    expect(isPlayerOnHouseExit(original.exitDoor.x, original.exitDoor.y, current().exitDoor)).toBe(false)
+    store.updateHouseInteriorConfig(id, { width: 15, height: 12 })
+    expect(current().exitDoor).toEqual({ x: 3, y: 4, width: 2 })
+    const saved = storedMapSchema.parse(compressMapDataForStorage(useMapStore.getState().mapData))
+    expect(hydrateMapData(saved).houseInteriors![id].exitDoor).toEqual(current().exitDoor)
+  })
+
+  it('rejects blocked and disconnected exit tiles', () => {
+    useCustomAssetsStore.setState({ customAssets: createVillagePackAssets('./') })
+    const store = useMapStore.getState()
+    const id = 'blocked-exit'
+    store.addFurniture({ id, defId: 'lira_house_witch_tower_v1', x: 8, y: 8 })
+    store.setActiveHouseId(id)
+    const interior = store.getActiveHouseInterior()!
+    for (let x = 1; x < interior.width - 1; x++) store.setWallTile(x, 3, 'wood_panel')
+    expect(store.moveHouseExit(2, 3)).toBeTruthy()
+    expect(store.moveHouseExit(2, 1)).toBeTruthy()
+    expect(store.getActiveHouseInterior()!.exitDoor).toEqual(interior.exitDoor)
   })
 
   it('creates house interiors with clamped size, valid exitDoor row, and walkable spawn', () => {
@@ -160,6 +251,31 @@ describe('Portal house interiors system', () => {
       new Map([[customHouse.id, customHouse]])
     )
     expect(triggered?.house.id).toBe('ch-1')
+  })
+
+  it.each(['diner', 'church', 'hotel', 'convenience'])('places and enters the %s through its front door', key => {
+    const assets = createVillagePackAssets('./')
+    useCustomAssetsStore.setState({ customAssets: assets })
+    const asset = assets.find(item => item.id === `lira_house_${key}_v1`)!
+    const frame = readSpriteFrame(asset.frames[0])!
+    expect(asset.category).toBe('Casas')
+    expect(frame.width * 2).toBe(asset.pixelWidth)
+    expect(frame.height * 2).toBe(asset.pixelHeight! + asset.houseShell!.overhangPx!)
+    const house = { id: key, defId: asset.id, x: 6, y: 6 }
+    useMapStore.getState().addFurniture(house)
+    const map = useMapStore.getState().mapData
+    const byId = new Map([[asset.id, asset]])
+    expect(checkCollision(house.x, house.y, map)).toBe(true)
+    for (const { col, row } of resolveHouseDoorCells(asset.width, asset.height, asset.houseShell)) {
+      const x = house.x + col, y = house.y + row
+      expect(row).toBe(asset.height - 1)
+      expect(checkCollision(x, y, map)).toBe(false)
+      expect(findTriggeredHouseEntry(map, x, y, byId)?.house.id).toBe(key)
+    }
+    expect(enterHouse(key, { skipTransition: true })).toBe(true)
+    expect(useMapStore.getState().getActiveHouseInterior()?.name).toBe(asset.name)
+    expect(exitHouse()).toBe(true)
+    expect(useGameStore.getState().localPlayer.y).toBe(house.y + asset.height)
   })
 
   it('enters and exits house subspaces cleanly, isolates map edits, and prevents nested houses', () => {

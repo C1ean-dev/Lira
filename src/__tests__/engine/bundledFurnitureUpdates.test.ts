@@ -1,8 +1,11 @@
+import { readSpriteFrame, spriteFrame } from '../../assets/spriteFrame'
+import { applyBundledFurnitureUpdates } from '../../assets/bundledFurnitureUpdates'
+import { addBuiltInFurniture } from '../../assets/builtInFurniture'
 import '../helpers/mockAssetPersistence'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import previousFurniture from '../../data/bundledFurnitureHistory.json'
-import { openLibrary } from '../../assets/individualLibrary'
+import { libraryImagePath, openLibrary } from '../../assets/individualLibrary'
 import { loadStoredLibrary, loadBundledLibrary, saveStoredLibrary } from '../../assets/individualLibraryStorage'
 import type { CustomAsset } from '../../types/customAsset'
 vi.mock('../../p2p/PeerManager', () => ({ PeerManager: { getInstance: () => ({}) } }))
@@ -86,4 +89,24 @@ it('preserves a local pixel edit even when it has no updatedAt timestamp', async
   const { initializeCustomAssets, useCustomAssetsStore } = await import('../../store/useCustomAssetsStore')
   await initializeCustomAssets()
   expect(useCustomAssetsStore.getState().getAssetById(pixelEdit.id)).toEqual(pixelEdit)
+})
+
+it('ships the real building sheet and repairs cached HTML without losing house edits', () => {
+  const catalog = JSON.parse(fs.readFileSync('public/assets/library/catalog.json', 'utf8'))
+  const png = fs.readFileSync('public/assets/packs/buildings-colour.png')
+  const bundled = addBuiltInFurniture(shipped().assets)
+  const broken = '7cb4f91d5334ebe2cf0911b3609f13e5ffa21d0d118d8e8cabdd16b958f3ade6.png'
+  for (const key of ['church', 'hotel', 'diner', 'convenience']) {
+    const house = bundled.find(asset => asset.id === `lira_house_${key}_v1`)!
+    const cut = readSpriteFrame(house.frames[0])!
+    const file = cut.source.startsWith('file:///app/bundle/')
+      ? 'public/assets/library/' + libraryImagePath(catalog, cut.source.split('/').pop()!)
+      : 'public/assets/packs/' + cut.source.split('/').pop()
+    expect(fs.readFileSync(file).equals(png)).toBe(true)
+    const stale = spriteFrame('file:///profile/' + broken, cut.x, cut.y, cut.width, cut.height)
+    const local = { ...house, name: 'Personalizada', frames: [stale], thumbnail: stale }
+    const fixed = applyBundledFurnitureUpdates([local], [house])
+    expect(fixed[0]).toEqual({ ...house, name: local.name })
+    expect(applyBundledFurnitureUpdates(fixed, [house])).toBe(fixed)
+  }
 })

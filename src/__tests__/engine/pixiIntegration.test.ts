@@ -30,10 +30,10 @@ afterEach(() => {
 })
 
 describe('PixiJS integration & buildable Village/Halloween/Interiors assets', () => {
-  it('ships Village, Halloween, Interiors floors, props and 3 cutaway houses with valid PNG sprite bounds', () => {
+  it('ships Village, Halloween, Interiors floors, props and 7 cutaway houses with valid PNG sprite bounds', () => {
     const packAssets = createVillagePackAssets('./')
     expect(packAssets.filter((a) => a.type === 'floor')).toHaveLength(6)
-    expect(packAssets.filter((a) => a.houseShell)).toHaveLength(3)
+    expect(packAssets.filter((a) => a.houseShell)).toHaveLength(7)
     expect(packAssets.some((a) => a.category === 'Halloween')).toBe(true)
     expect(packAssets.some((a) => a.category === 'Vila')).toBe(true)
     expect(packAssets.some((a) => a.category === 'Interiores')).toBe(true)
@@ -41,7 +41,7 @@ describe('PixiJS integration & buildable Village/Halloween/Interiors assets', ()
     for (const asset of packAssets) {
       for (const frameStr of asset.frames) {
         const frame = readSpriteFrame(frameStr)!
-        expect(frame.source).toMatch(/^\.\/assets\/packs\/(?:village|halloween|interiors)\.png$/)
+        expect(frame.source).toMatch(/^\.\/assets\/packs\/(?:village|halloween|interiors|buildings-colour)\.png$/)
         const png = readFileSync(`public/${frame.source.slice(2)}`)
         const w = png.readUInt32BE(16)
         const h = png.readUInt32BE(20)

@@ -1,0 +1,70 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { roomHeight, roomPresets, roomPreview, roomSheet, roomWidth } from '../../assets/roomPresets'
+import type { HouseShellConfig } from '../../types/customAsset'
+
+interface Props {
+  houseShell: HouseShellConfig
+  live: boolean
+  onChange: (shell: HouseShellConfig) => void
+}
+
+export function RoomPicker({ houseShell, live, onChange }: Props) {
+  const canvases = useRef<Array<HTMLCanvasElement | null>>([])
+  const [pending, setPending] = useState<string>()
+  useEffect(() => {
+    const atlas = new Image()
+    atlas.onload = () => {
+      roomPresets.forEach((room, index) => {
+        const context = canvases.current[index]?.getContext('2d')
+        if (!context) return
+        for (const { x, y, width, height, left, top } of roomPreview(room)) {
+          context.drawImage(atlas, x, y, width, height, left, top, width, height)
+        }
+      })
+    }
+    atlas.src = roomSheet()
+    return () => { atlas.onload = null }
+  }, [])
+
+  function apply(id: string) {
+    onChange({
+      ...houseShell, defaultRoomPreset: id,
+      defaultInteriorWidth: roomWidth, defaultInteriorHeight: roomHeight, defaultInteriorWall: null,
+    })
+    setPending(undefined)
+  }
+
+  return (
+    <fieldset className="min-w-0">
+      <legend className="text-[11px] font-semibold mb-1">Quartos</legend>
+      <div className="grid grid-cols-3 gap-1">
+        {roomPresets.map((room, index) => (
+          <button type="button" key={room.id}
+            aria-pressed={(live ? pending : houseShell.defaultRoomPreset) === room.id}
+            onClick={() => live ? setPending(room.id) : apply(room.id)}
+            className="flex flex-col items-center rounded-md border border-lira-rule bg-lira-ground p-1 text-[10px] hover:border-lira-amber aria-pressed:border-lira-amber aria-pressed:text-lira-amber">
+            <canvas ref={node => { canvases.current[index] = node }} aria-hidden="true"
+              width={roomWidth * 32} height={roomHeight * 32}
+              className="w-full max-w-16 mb-1" style={{ imageRendering: 'pixelated' }} />
+            {room.name}
+          </button>
+        ))}
+      </div>
+      {pending && (
+        <div className="mt-2 text-[11px]">
+          <p>Substituir pisos, paredes, móveis e zonas por {roomPresets.find(room => room.id === pending)?.name} ({roomWidth}×{roomHeight})?</p>
+          <div className="mt-1 flex gap-3">
+            <button type="button" className="font-bold text-lira-amber" onClick={() => apply(pending)}>Aplicar quarto</button>
+            <button type="button" onClick={() => setPending(undefined)}>Cancelar</button>
+          </div>
+        </div>
+      )}
+      {!live && houseShell.defaultRoomPreset && (
+        <button type="button" className="mt-1 text-[11px] text-lira-muted"
+          onClick={() => onChange({ ...houseShell, defaultRoomPreset: undefined })}>
+          Usar quarto vazio
+        </button>
+      )}
+    </fieldset>
+  )
+}

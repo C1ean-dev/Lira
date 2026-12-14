@@ -1,3 +1,4 @@
+import { broadcastRootMapSync } from '../editor/custom-element/houseOwnerControl'
 import { consumableAt } from '../services/tabletopConsumption'
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Sparkles, RotateCw, LocateFixed } from 'lucide-react'
@@ -40,6 +41,8 @@ export const MapViewport: React.FC = () => {
   const isManualSimplified = useGameStore((s) => s.isManualSimplified)
   const isEditorOpen = useMapStore((s) => s.isEditorOpen)
   const activeTool = useMapStore((s) => s.activeTool)
+  const [exitError, setExitError] = useState<string | null>(null)
+  useEffect(() => { setExitError(null) }, [activeTool])
   const selectedFloor = useMapStore((s) => s.selectedFloor)
   const selectedWall = useMapStore((s) => s.selectedWall)
   const selectedFurnitureDefId = useMapStore((s) => s.selectedFurnitureDefId)
@@ -307,6 +310,13 @@ export const MapViewport: React.FC = () => {
 
     const tile = engineRef.current.screenToTile(mouseX, mouseY, snapStep)
     const exactTile = engineRef.current.screenToTile(mouseX, mouseY, 0)
+
+    if (isEditorOpen && activeTool === 'move_exit') {
+      const error = useMapStore.getState().moveHouseExit(tile.x, tile.y)
+      setExitError(error)
+      if (!error) broadcastRootMapSync()
+      return
+    }
 
     isMouseDownRef.current = true
     lastPaintedTileRef.current = `${tile.x},${tile.y}`
@@ -914,6 +924,12 @@ export const MapViewport: React.FC = () => {
             <span className="text-lira-muted font-normal">Girar (<kbd className="px-1.5 py-0.5 rounded-[4px] bg-lira-surface border border-lira-quiet text-lira-amber font-mono text-[10px]">R</kbd>)</span>
             <span className="text-lira-rule">•</span>
             <span className="text-lira-muted font-normal">Deselecionar (<kbd className="px-1.5 py-0.5 rounded-[4px] bg-lira-surface border border-lira-quiet text-lira-ink font-mono text-[10px]">Esc</kbd> ou clique nela)</span>
+          </div>
+        )}
+
+        {isEditorOpen && activeTool === 'move_exit' && (
+          <div role="status" className="rounded-lg border border-lira-rule bg-lira-panel px-4 py-2 text-xs text-lira-ink">
+            {exitError || 'Clique no piso para mover a saída.'} Esc cancela.
           </div>
         )}
 

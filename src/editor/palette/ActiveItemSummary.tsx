@@ -1,5 +1,5 @@
 import React from 'react'
-import { Sparkles, Armchair, Trash2, X } from 'lucide-react'
+import { DoorOpen, Sparkles, Armchair, Trash2, X } from 'lucide-react'
 import { PixelArtThumbnail } from '../PixelArtThumbnail'
 import { FloorType, WallType } from '../../types/map'
 import { FurnitureDef } from '../../engine/PixelArtRenderer'
@@ -69,6 +69,14 @@ export const ActiveItemSummary: React.FC<Props> = ({
             <Trash2 className="w-6 h-6 text-lira-error" />
           </div>
         ),
+      }
+    }
+    if (activeTool === 'move_exit') {
+      return {
+        title: 'Mover saída',
+        subtitle: 'Clique no piso livre. Esc cancela.',
+        badge: 'Casa',
+        thumbnail: <DoorOpen className="w-8 h-8 text-lira-amber" />,
       }
     }
     if (activeTool === 'draw_zone') {

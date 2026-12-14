@@ -1,10 +1,11 @@
+import { exitPlacement } from '../physics/exitPlacement'
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js'
 import { useCustomAssetsStore } from '../../store/useCustomAssetsStore'
 import { useGameStore } from '../../store/useGameStore'
 import { useMapStore } from '../../store/useMapStore'
 import { useSettingsStore } from '../../store/useSettingsStore'
 import { STATUS_META, type Direction, type Player } from '../../types/game'
-import type { PlacedFurniture, PrivateZone } from '../../types/map'
+import type { MapData, PlacedFurniture, PrivateZone } from '../../types/map'
 import { FURNITURE_CATALOG, TILE_SIZE } from '../Constants'
 import { getStatusIconImage } from '../avatar/statusIcons'
 import { formatHouseOccupantsInline } from '../houseInterior'
@@ -511,6 +512,14 @@ export class PixiOverlayLayer {
       .fill(overlapping ? 0xdc2626 : col)
   }
 
+  private exitPreview?: {
+    map: MapData
+    assets: ReturnType<typeof useCustomAssetsStore.getState>['customAssets']
+    x: number
+    y: number
+    placement: ReturnType<typeof exitPlacement>
+  }
+
   private drawHoverOverlay(
     mapStore: ReturnType<typeof useMapStore.getState>,
     customById: Map<string, ReturnType<typeof useCustomAssetsStore.getState>['customAssets'][number]>,
@@ -521,6 +530,21 @@ export class PixiOverlayLayer {
     const map = mapStore.getActiveMapData()
     const tx = hoverTile.x
     const ty = hoverTile.y
+
+    if (activeTool === 'move_exit') {
+      const interior = mapStore.getActiveHouseInterior()
+      if (!interior) return
+      const assets = useCustomAssetsStore.getState().customAssets
+      const cached = this.exitPreview
+      if (!cached || cached.map !== map || cached.assets !== assets || cached.x !== tx || cached.y !== ty) {
+        this.exitPreview = { map, assets, x: tx, y: ty, placement: exitPlacement(interior, tx, ty) }
+      }
+      const { door, error } = this.exitPreview!.placement
+      const color = error ? 0xef4444 : 0x34d399
+      this.gizmosGfx.roundRect(door.x * TILE_SIZE + 2, door.y * TILE_SIZE + 4, door.width * TILE_SIZE - 4, TILE_SIZE - 6, 5)
+        .fill({ color, alpha: 0.4 }).stroke({ width: 2, color })
+      return
+    }
 
     if (activeTool === 'place_furniture') {
       const dir = mapStore.placementDirection || 'down'

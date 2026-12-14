@@ -210,6 +210,18 @@ export const HousesTab: React.FC<Props> = ({
             </div>
           </div>
 
+          <button
+            type="button"
+            aria-pressed={activeTool === 'move_exit'}
+            className="flex w-full items-center justify-center gap-2 rounded-md border border-lira-amber/60 px-2 py-2 text-xs text-lira-amber hover:bg-lira-amber/10 aria-pressed:bg-lira-amber aria-pressed:text-lira-ground"
+            onClick={() => {
+              useMapStore.getState().setSelectedPlacedFurnitureId(null)
+              setActiveTool(activeTool === 'move_exit' ? 'select' : 'move_exit')
+            }}
+          >
+            <DoorOpen className="h-4 w-4" />
+            {activeTool === 'move_exit' ? 'Cancelar mudança de saída' : 'Mover saída'}
+          </button>
           {showActiveConfig && (
             <HouseConfigControls
               compact
@@ -225,6 +237,7 @@ export const HousesTab: React.FC<Props> = ({
                   width: next.defaultInteriorWidth,
                   height: next.defaultInteriorHeight,
                   wallType: next.defaultInteriorWall,
+                  roomPreset: next.defaultRoomPreset,
                 })
                 broadcastRootMapSync()
               }}
@@ -324,7 +337,7 @@ export const HousesTab: React.FC<Props> = ({
                   </div>
 
                   <div className="flex-1 flex items-center justify-center w-full overflow-hidden my-0.5 pointer-events-none">
-                    <PixelArtThumbnail type="furniture" id={item.id} size={36} />
+                    <PixelArtThumbnail type="furniture" id={item.id} size={64} className="max-w-full max-h-full object-contain" />
                   </div>
 
                   <div className="w-full text-center pointer-events-none">
@@ -464,6 +477,7 @@ export const HousesTab: React.FC<Props> = ({
                           width: next.defaultInteriorWidth,
                           height: next.defaultInteriorHeight,
                           wallType: next.defaultInteriorWall,
+                          roomPreset: next.defaultRoomPreset,
                         })
                         broadcastRootMapSync()
                       }}

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { RoomPicker } from './RoomPicker'
 import { Crown, Home, Lock, UserCheck, UserX } from 'lucide-react'
 import { DEFAULT_HOUSE_SHELL, type HouseShellConfig } from '../../types/customAsset'
 import type { WallType } from '../../types/map'
@@ -90,7 +91,7 @@ export const HouseConfigControls: React.FC<Props> = ({
     if (!digitsOnly) return
     const parsed = parseInt(digitsOnly, 10)
     if (Number.isFinite(parsed) && parsed >= min && parsed <= max) {
-      onChange({ ...houseShell, [field]: parsed })
+      onChange({ ...houseShell, defaultRoomPreset: undefined, [field]: parsed })
     }
   }
 
@@ -114,7 +115,7 @@ export const HouseConfigControls: React.FC<Props> = ({
     const clamped = Math.max(min, Math.min(max, parsed))
     setText(String(clamped))
     if (clamped !== currentVal) {
-      onChange({ ...houseShell, [field]: clamped })
+      onChange({ ...houseShell, defaultRoomPreset: undefined, [field]: clamped })
     }
   }
 
@@ -244,23 +245,33 @@ export const HouseConfigControls: React.FC<Props> = ({
             </label>
           </div>
 
-          <label className="flex flex-col gap-1 text-[11px]">
-            <span className="text-lira-muted font-semibold">Parede</span>
-            <select
-              value={wall}
-              onChange={(e) =>
-                onChange({
-                  ...houseShell,
-                  defaultInteriorWall: e.target.value ? (e.target.value as WallType) : null,
-                })
-              }
-              className="px-2 py-1 rounded-[8px] bg-lira-ground border border-lira-rule text-xs text-lira-ink focus:outline-none focus:border-lira-amber"
-            >
-              {WALL_OPTIONS.map((opt) => (
-                <option key={opt.value || 'none'} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </label>
+          <RoomPicker
+            key={ownerConfig?.houseId}
+            houseShell={houseShell}
+            live={Boolean(onChangeHouseName)}
+            onChange={onChange}
+          />
+          <details className="text-[11px] text-lira-muted">
+            <summary className="cursor-pointer">Personalizar paredes</summary>
+            <label className="flex flex-col gap-1 pt-1">
+              <span className="sr-only">Parede</span>
+              <select
+                value={wall}
+                onChange={(e) =>
+                  onChange({
+                    ...houseShell,
+                    defaultRoomPreset: undefined,
+                    defaultInteriorWall: e.target.value ? (e.target.value as WallType) : null,
+                  })
+                }
+                className="px-2 py-1 rounded-[8px] bg-lira-ground border border-lira-rule text-xs text-lira-ink focus:outline-none focus:border-lira-amber"
+              >
+                {WALL_OPTIONS.map((opt) => (
+                  <option key={opt.value || 'none'} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </label>
+          </details>
 
           <div className="flex items-center justify-between gap-2 text-[10px] text-lira-muted">
             <span>Para mudar o chão, entre na casa e use a aba Pisos.</span>
