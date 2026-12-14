@@ -17,75 +17,124 @@ const sides = [1, -1] as const
 
 export function createGallantmonVoxelRig() {
   const size = 0.071
-  const armor = ellipsoid(new VoxelGrid(), [0, 2.15, -0.17], [3.84, 3.85, 2.75], wine)
-  ellipsoid(armor, [0, 5.83, 0.03], [4.49, 4.01, 3.18], silverShade)
-  ellipsoid(armor, [0, 5.47, 1.67], [3.88, 3.59, 2.3], pearl)
-  ellipsoid(armor, [0, 1.88, 1.08], [3.26, 2.79, 1.96], silver)
+  const white = '#F4F1EC'
+  const brightRed = '#C1272D'
+  const deepRed = '#8E1B25'
+  // Torso: white cuirass, narrow waist, red belt, pointed fauld (settei front)
+  const armor = ellipsoid(new VoxelGrid(), [0, 2.0, -0.2], [3.5, 3.6, 2.6], silverShade)
+  ellipsoid(armor, [0, 5.6, 0.1], [4.1, 3.7, 3.0], silver)
+  ellipsoid(armor, [0, 5.2, 1.6], [3.6, 3.4, 2.2], white)
+  ellipsoid(armor, [0, 6.9, 1.9], [3.1, 2.2, 1.9], pearl)
+  ellipsoid(armor, [0, 1.4, 1.2], [2.7, 2.2, 1.8], white)
+  armor.box(-2, -1, 2, 2, 0, 3, brightRed) // belt
+  armor.set(0, -1, 4, goldLight)
+  // pointed white fauld over the hips
+  for (let y = -2; y >= -6; y--) {
+    const half = Math.max(0, 3 - (-2 - y))
+    armor.box(-half, y, 2, half, y, 3, y < -4 ? silver : white)
+  }
+  armor.set(0, -7, 3, silver)
+  for (const side of sides) {
+  }
+  // small Digital Hazard triangle on the abdomen
+  armor.set(0, 3, 4, brightRed).set(-1, 2, 4, brightRed).set(1, 2, 4, brightRed)
+  armor.set(0, 2, 4, white)
   const cuirass = new VoxelGrid()
+  cuirass.set(0, 7, 4, goldLight)
+  // Helm: silver crown, red faceplate, yellow eyes, grille, pointed ear-horns
+  const helm = ellipsoid(new VoxelGrid(), [0, 2.0, 0.1], [3.4, 3.7, 3.1], silver)
+  ellipsoid(helm, [0, 4.2, -0.1], [3.6, 2.6, 3.3], white)
+  ellipsoid(helm, [0, 2.6, 2.7], [2.9, 2.2, 1.6], brightRed) // red faceplate
+  ellipsoid(helm, [0, 0.2, 2.6], [2.4, 1.3, 1.5], silverShade) // grille/muzzle
+  for (let x = -1; x <= 1; x++) helm.set(x, 0, 4, steelBlack)
+  helm.set(0, 1, 4, steelBlack)
   for (const side of sides) {
-    voxelLine(cuirass, [side * 3.43, 6.48, 3.25], [0, 2.71, 3.77], gold, 1.12)
-    voxelLine(cuirass, [side * 1.72, 5.4, 4.02], [0, 4.13, 4.77], crimson, 1.05)
-    voxelLine(cuirass, [side * 2.95, 0.4, 2.03], [side * 4.19, -3.82, 0.68], silver, 1.3)
-    voxelLine(cuirass, [side * 3.26, 0.31, 2.43], [side * 4.59, -3.33, 1.24], gold)
+    helm.set(side * 2, 3, 4, '#FFD23E').set(side * 1, 3, 4, '#3A2A1A')
+    // tall pointed ear-horn, silver with red inner edge
+    voxelLine(helm, [side * 2.6, 4.6, 0.6], [side * 4.0, 8.6, -0.6], white, 1.05)
+    voxelLine(helm, [side * 3.4, 6.8, -0.2], [side * 4.3, 9.6, -0.9], pearl)
+    voxelLine(helm, [side * 2.2, 4.8, 1.8], [side * 3.4, 8.2, 0.4], brightRed)
   }
-  cuirass.set(0, 4, 5, ruby).set(0, 6, 5, goldLight)
-  const helm = ellipsoid(new VoxelGrid(), [0, 2.13, 0.18], [3.7, 3.85, 3.25], silver)
-  ellipsoid(helm, [0, 4.37, -0.03], [3.99, 2.87, 3.53], pearl)
-  ellipsoid(helm, [0, 2.37, 2.85], [3.23, 1.37, 1.7], steelBlack)
-  ellipsoid(helm, [0, 0.15, 2.67], [2.68, 1.26, 1.54], silverShade)
+  helm.set(0, 6, 3, brightRed).set(0, 7, 2, brightRed) // center crest spike base
+  voxelLine(helm, [0, 6.4, 1.6], [0, 9.2, 0.2], silver)
+  // thin black antenna ribbons sweeping back from the helm
+  const plume = new VoxelGrid()
   for (const side of sides) {
-    helm.set(side * 2, 2, 4, '#6CD3E0').set(side, 2, 4, '#A1E1DA')
-    voxelLine(helm, [side * 2.53, 2.78, 3.07], [side * 4.46, 6.55, -1.54], gold, 1.15)
-    voxelLine(helm, [side * 4.13, 5.07, -0.92], [side * 4.97, 7.71, -2.66], pearl, 1.07)
+    voxelLine(plume, [side * 1, 7.6, 0.4], [side * 4.5, 10.4, -2.4], steelBlack)
+    voxelLine(plume, [side * 4.5, 10.4, -2.4], [side * 7.5, 9.6, -5.6], steelBlack)
+    voxelLine(plume, [side * 7.5, 9.6, -5.6], [side * 8.2, 7.8, -7.4], steelBlack)
   }
-  const plume = voxelLine(new VoxelGrid(), [0, 5.17, 2.85], [0, 8.17, -0.81], ruby, 1.34)
-  voxelLine(plume, [0, 8.17, -0.81], [0, 8.75, -4.02], crimson, 1.16)
-  voxelLine(plume, [0, 8.75, -4.02], [0, 7.11, -6.79], wine)
+  // Cape: wide crimson, visible at both sides, jagged hem
   const cape = new VoxelGrid()
   for (let y = 0; y >= -19; y--) {
-    const width = 4.1 + Math.min(4.5, -y * 0.29)
-    const z = -0.14 * -y
+    const width = 4.6 + Math.min(4.6, -y * 0.32)
+    const z = -0.16 * -y
     for (let x = -Math.floor(width); x <= Math.floor(width); x++) {
-      const fold = Math.cos(x * 0.96)
-      cape.set(x + -y * 0.12, y + Math.abs(x) * Number(y < -15) * 0.16, z + fold,
-        fold > 0.3 ? ruby : fold > -0.5 ? crimson : wine)
+      if (y < -16 && Math.abs(x) % 3 === 0 && y === -19) continue
+      const fold = Math.cos(x * 0.85)
+      cape.set(x, y + (Math.abs(x) > 6 ? 1 : 0), z + fold,
+        fold > 0.35 ? brightRed : fold > -0.45 ? crimson : deepRed)
     }
   }
   const gauntlet = (side: number) => {
-    const g = ellipsoid(new VoxelGrid(), [side * 0.54, -0.11, 0.03], [2.67, 2.61, 2.95], silverShade)
-    ellipsoid(g, [side * 0.83, 0.47, 1.01], [2.72, 2.11, 2.43], pearl)
-    voxelLine(g, [side * 1.89, 1.15, 2.35], [side * 2.98, -0.87, 1.94], gold, 1.02)
-    voxelLine(g, [side * 0.65, -2.09, 0.33], [side * 1.31, -7.66, 1.48], crimson, 1.64)
-    ellipsoid(g, [side * 1.21, -5.53, 1.43], [1.86, 2.71, 1.93], pearl)
-    ellipsoid(g, [side * 1.37, -8, 1.55], [1.5, 1.5, 1.5], silverShade)
+    const g = new VoxelGrid()
+    // big red pauldron with gold rim, pointed outer edge
+    ellipsoid(g, [side * 1.1, 0.7, 0], [3.0, 2.9, 3.1], deepRed)
+    ellipsoid(g, [side * 1.3, 1.2, 0.9], [2.9, 2.4, 2.6], brightRed)
+    voxelLine(g, [side * 3.4, 2.6, 1.6], [side * 4.4, -0.6, 0.8], gold, 1.05)
+    voxelLine(g, [side * 4.4, -0.6, 0.8], [side * 2.6, -2.2, 1.2], gold)
+    g.set(side * 2, 3, 2, goldLight)
+    // white arm below the pauldron
+    voxelLine(g, [side * 1.0, -1.8, 0.6], [side * 1.5, -6.4, 1.4], silver, 1.55)
+    ellipsoid(g, [side * 1.45, -5.2, 1.35], [1.8, 2.4, 1.9], white)
+    ellipsoid(g, [side * 1.6, -7.8, 1.55], [1.45, 1.45, 1.45], silverShade) // fist
     return g
   }
   const greave = (side: number) => {
-    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 0.62, -7.51, 0.29], crimson, 1.8)
-    ellipsoid(g, [side * 0.35, -4.63, 0.75], [1.95, 3.2, 1.69], silver)
-    ellipsoid(g, [side * 0.72, -8.98, 1.04], [1.82, 2.5, 1.96], pearl)
-    ellipsoid(g, [side * 0.73, -10.87, 2.14], [1.78, 1.38, 2.62], silver)
-    g.box(side - 1, -12, 0, side + 1, -12, 3, steelBlack)
-    voxelLine(g, [0, -6.9, 2.14], [side * 0.8, -9.51, 2.75], gold, 1.03)
-    g.box(side - 1, -11, 3, side + 1, -10, 4, gold)
+    const g = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 0.5, -7.2, 0.3], silver, 1.75)
+    ellipsoid(g, [side * 0.25, -3.4, 0.8], [1.9, 3.0, 1.7], white) // thigh
+    g.set(side * 2, -1, 2, gold) // gold thigh trim
+    // red diamond knee guard with gold frame
+    g.set(side * 1, -5, 3, gold).set(side * 1, -7, 3, gold)
+    g.box(side * 1 - 1, -6, 3, side * 1 + 1, -6, 3, gold)
+    g.set(side * 1, -6, 4, brightRed)
+    ellipsoid(g, [side * 0.6, -9.0, 1.0], [1.75, 2.4, 1.9], white) // shin
+    g.box(side - 1, -11, 1, side + 1, -11, 3, brightRed) // red ankle
+    // long pointed gold toe
+    ellipsoid(g, [side * 0.7, -11.9, 2.2], [1.6, 0.9, 2.4], gold)
+    voxelLine(g, [side * 0.7, -12, 4.2], [side * 0.7, -12, 6.0], goldLight)
+    g.box(side - 1, -12, 0, side + 1, -12, 1, steelBlack)
     return g
   }
-  const gram = voxelLine(new VoxelGrid(), [-1.53, -12.93, 2.3], [-2.05, 3.12, 3.95], silverShade, 1.07)
-  for (const [y, radius] of [[-7.08, 2.6], [-4.57, 2.34], [-1.45, 1.85], [1.64, 1.3]]) {
-    ellipsoid(gram, [-2.15 - (y + 7) * 0.15, y, 3.53 + (y + 7) * 0.19], [radius, 2.75, radius], pearl)
+  // Gram: huge conical silver lance, red/gold round guard at the hand
+  const gram = new VoxelGrid()
+  for (let y = -6; y <= 11; y++) {
+    const t = (y + 6) / 17
+    const radius = Math.max(0.55, 2.7 * (1 - t) + 0.4)
+    const cx = -1.7 - t * 2.6
+    const cz = 3.4 + t * 1.6
+    ellipsoid(gram, [cx, y, cz], [radius, 1.15, radius], y % 4 === 0 ? silver : pearl)
   }
-  voxelLine(gram, [-1.15, -7.56, 4.79], [-4.14, 8.83, 5.43], silver, 1.19)
-  voxelLine(gram, [-3.62, 3.57, 5.07], [-4.68, 10.55, 5.7], pearl, 1.08)
-  voxelRing(gram, [-2.1, -6.5, 5.23], [2.01, 1.2], gold)
-  gram.set(-3, 2, 6, ruby)
-  const aegis = ellipsoid(new VoxelGrid(), [2.83, -5.01, 3.61], [4.8, 5.65, 1.61], wine)
-  ellipsoid(aegis, [2.96, -4.88, 4.53], [4.12, 4.89, 1.17], silver)
-  voxelRing(aegis, [2.94, -4.9, 5.67], [3.94, 4.7], goldLight)
-  voxelRing(aegis, [2.94, -4.9, 5.93], [2.6, 3.08], crimson)
-  ellipsoid(aegis, [2.94, -4.95, 5.7], [2, 2.38, 0.93], pearl)
-  voxelLine(aegis, [2.95, -6.44, 6.65], [2.95, -3.13, 6.65], crimson)
-  voxelLine(aegis, [1.59, -4.59, 6.7], [4.56, -4.59, 6.7], crimson)
-  for (const [x, y] of [[0, -2], [6, -2], [0, -8], [6, -8]]) aegis.set(x, y, 6, '#FBE8B3')
+  voxelLine(gram, [-4.3, 11, 5.0], [-4.3, 13.8, 5.2], white)
+  ellipsoid(gram, [-1.6, -7.6, 3.3], [2.9, 1.5, 2.9], brightRed) // guard disc
+  voxelRing(gram, [-1.6, -7.6, 4.6], [2.7, 1.4], gold)
+  gram.set(-2, -8, 5, goldLight)
+  voxelLine(gram, [-1.5, -8.6, 3.2], [-1.3, -12.6, 2.8], silverShade, 1.05) // shaft below hand
+  // Aegis: oval silver shield, thick gold rim, gold triangles, red triforce
+  const aegis = ellipsoid(new VoxelGrid(), [3.1, -4.6, 3.0], [4.3, 5.9, 1.3], gold)
+  ellipsoid(aegis, [3.1, -4.6, 3.9], [3.9, 5.4, 1.4], silver)
+  ellipsoid(aegis, [3.1, -4.6, 4.6], [3.4, 4.9, 1.6], white)
+  voxelRing(aegis, [3.1, -4.6, 5.9], [2.5, 3.4], silverShade)
+  // gold triangles around the rim
+  for (const [x, y] of [[3, 0], [3, -9], [0, -5], [6, -5]]) {
+    aegis.set(x, y, 6, goldLight)
+  }
+  // central red triforce: three triangles
+  aegis.set(3, -3, 6, brightRed).set(2, -4, 6, brightRed).set(4, -4, 6, brightRed)
+  aegis.set(3, -4, 6, brightRed)
+  aegis.set(1, -6, 6, brightRed).set(2, -6, 6, brightRed).set(1, -5, 6, brightRed)
+  aegis.set(5, -6, 6, brightRed).set(4, -6, 6, brightRed).set(5, -5, 6, brightRed)
+  aegis.set(3, -6, 6, white)
 
   const beam = voxelLine(new VoxelGrid(), [0, 0, -6], [0, 0, 8], '#F2FBF5', 1.07)
   voxelLine(beam, [-2, 0, 0], [0, 0, 5], '#7BDCE4')
