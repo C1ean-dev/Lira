@@ -103,7 +103,20 @@ export const PixelArtThumbnail: React.FC<PixelArtThumbnailProps> = ({
           ctx.restore()
         } else if (type === 'wall') {
           ctx.save()
-          PixelArtRenderer.drawWall(ctx, id as WallType, 0, 0, size)
+          const frameUrl = customAsset?.frames?.[0] || customAsset?.thumbnail
+          const texture = frameUrl ? getCustomAssetImage(frameUrl) : null
+          if (texture && texture.complete && texture.naturalWidth > 0) {
+            const scale = Math.max(1, Math.floor(size / Math.max(texture.naturalWidth, texture.naturalHeight)))
+            const tileW = texture.naturalWidth * scale
+            const tileH = texture.naturalHeight * scale
+            for (let y = 0; y < size; y += tileH) {
+              for (let x = 0; x < size; x += tileW) {
+                ctx.drawImage(texture, x, y, tileW, tileH)
+              }
+            }
+          } else {
+            PixelArtRenderer.drawWall(ctx, id as WallType, 0, 0, size)
+          }
           ctx.restore()
 
         }
