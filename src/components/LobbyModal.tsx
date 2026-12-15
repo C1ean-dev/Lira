@@ -696,7 +696,15 @@ export const LobbyModal: React.FC<Props> = ({
     })
 
     try {
-      if (targetSpace.isPublished && targetSpace.roomCode) {
+      const normalizedTargetCode = targetSpace.roomCode?.trim().toUpperCase() || ''
+      const isPublishedOnServer = Boolean(
+        targetSpace.isPublished ||
+        (normalizedTargetCode &&
+          PublicRoomsService.getInstance()
+            .getRooms()
+            .some((r) => r.isServerPublished && r.code.trim().toUpperCase() === normalizedTargetCode))
+      )
+      if (isPublishedOnServer && targetSpace.roomCode) {
         try {
           await enterServerPublishedRoom(targetSpace.roomCode, targetSpace.name, targetSpace.id)
           onJoined()

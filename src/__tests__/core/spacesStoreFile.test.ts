@@ -200,4 +200,43 @@ describe('electron/spacesStoreFile', () => {
     const index = await readSpacesIndex(dataDir)
     expect(index.spaces.map((s) => s.id).sort()).toEqual(['space-a', 'space-b', 'space-c', 'space-d'])
   })
+
+  it('persists server publication metadata across updates and reloads', async () => {
+    const dataDir = makeDataDir()
+    await writeSpace(dataDir, { id: 'space-pub', name: 'Publicado', roomCode: 'ROOM-PUB-1' }, makeSampleMap())
+
+    await updateSpaceMetadata(dataDir, 'space-pub', {
+      isPublished: true,
+      publishedOwnerKeyFp: 'abc123fp',
+      publishedAt: 1700000000000,
+      publishedRevision: 2,
+    })
+
+    const reloaded = await readSpacesIndex(dataDir)
+    const entry = reloaded.spaces.find((s) => s.id === 'space-pub')
+    expect(entry).toMatchObject({
+      id: 'space-pub',
+      isPublished: true,
+      publishedOwnerKeyFp: 'abc123fp',
+      publishedAt: 1700000000000,
+      publishedRevision: 2,
+    })
+
+    // Map save preserves publication metadata too.
+    await writeSpace(dataDir, { ...entry!, name: 'Publicado v2' }, makeSampleMap())
+    const afterMapSave = (await readSpacesIndex(dataDir)).spaces.find((s) => s.id === 'space-pub')
+    expect(afterMapSave?.isPublished).toBe(true)
+    expect(afterMapSave?.publishedOwnerKeyFp).toBe('abc123fp')
+
+    // Unpublishing clears publication metadata on disk.
+    await updateSpaceMetadata(dataDir, 'space-pub', {
+      isPublished: false,
+      publishedOwnerKeyFp: undefined,
+      publishedAt: undefined,
+      publishedRevision: undefined,
+    })
+    const afterUnpublish = (await readSpacesIndex(dataDir)).spaces.find((s) => s.id === 'space-pub')
+    expect(afterUnpublish?.isPublished).toBe(false)
+    expect(afterUnpublish?.publishedOwnerKeyFp).toBeUndefined()
+  })
 })

@@ -1460,6 +1460,10 @@ export class PeerManager {
     this.cancelHostTransfer()
     this.cancelHostRecovery()
     this.stopHeartbeat()
+    if (!recovering && this.roomCode && this.roomCode !== sanitizeRoomCode(roomCode)) {
+      void PublishedRoomsService.getInstance().flushPendingMapSaves()
+      PublishedRoomsService.getInstance().stopActiveSessionHeartbeat(true)
+    }
     this.clearPendingZoneCalls()
     this.roomCode = sanitizeRoomCode(roomCode)
     this.isHost = true
@@ -1752,6 +1756,10 @@ export class PeerManager {
     this.cancelHostTransfer()
     this.cancelHostRecovery()
     this.stopHeartbeat()
+    if (this.roomCode && this.roomCode !== nextRoom) {
+      void PublishedRoomsService.getInstance().flushPendingMapSaves()
+      PublishedRoomsService.getInstance().stopActiveSessionHeartbeat(true)
+    }
     this.clearPendingZoneCalls()
     if (this.roomCode !== nextRoom) {
       this.acceptedHostTransfers.clear()
