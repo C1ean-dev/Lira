@@ -92,6 +92,8 @@ interface RoomSessionOptions {
   isPublic?: boolean
   maxPlayers?: number
   color?: string
+  isServerPublished?: boolean
+  publishedOwnerKeyFp?: string | null
 }
 
 interface GameStore {
@@ -127,6 +129,8 @@ interface GameStore {
   signalingTier: SignalingTier
   setSignalingTier: (tier: SignalingTier) => void
   isRoomPublic: boolean
+  isServerPublished: boolean
+  publishedOwnerKeyFp: string | null
   roomName: string
   roomDescription: string
   maxPlayers: number
@@ -134,6 +138,7 @@ interface GameStore {
   setRoomSession: (roomId: string, isHost: boolean, options?: RoomSessionOptions) => void
   setConnected: (connected: boolean) => void
   setIsRoomPublic: (isPublic: boolean) => void
+  setServerPublishedState: (isServerPublished: boolean, ownerKeyFp?: string | null) => void
   toggleRoomPrivacy: () => void
   updatePublicRoomDetails: (details: Partial<RoomSessionOptions>) => void
   setConnectionHostId: (id: string | null) => void
@@ -765,6 +770,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   signalingTier: 'render',
   setSignalingTier: (signalingTier) => set({ signalingTier }),
   isRoomPublic: false,
+  isServerPublished: false,
+  publishedOwnerKeyFp: null,
   roomName: 'Espaço Principal',
   roomDescription: 'Sala aberta e compartilhada',
   maxPlayers: 20,
@@ -772,6 +779,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   setRoomSession: (roomId, isHost, options) => {
     const isPublic = options?.isPublic ?? false
+    const isServerPublished = options?.isServerPublished ?? false
+    const publishedOwnerKeyFp = options?.publishedOwnerKeyFp ?? null
     const name = options?.roomName || `Espaço de ${get().localPlayer.name}`
     const description = options?.roomDescription || 'Espaço virtual Lira'
     const maxPlayers = options?.maxPlayers || 20
@@ -785,6 +794,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       pendingKnocks: [],
       myKnockStatus: {},
       isRoomPublic: isPublic,
+      isServerPublished: roomId ? isServerPublished : false,
+      publishedOwnerKeyFp: roomId ? publishedOwnerKeyFp : null,
       roomName: name,
       roomDescription: description,
       maxPlayers,
@@ -853,6 +864,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       PublicRoomsService.getInstance().stopHosting()
     }
   },
+
+  setServerPublishedState: (isServerPublished, ownerKeyFp) =>
+    set((state) => ({
+      isServerPublished,
+      publishedOwnerKeyFp: ownerKeyFp !== undefined ? ownerKeyFp : (isServerPublished ? state.publishedOwnerKeyFp : null),
+    })),
 
   toggleRoomPrivacy: () => {
     const { isRoomPublic, setIsRoomPublic } = get()

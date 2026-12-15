@@ -13,6 +13,9 @@ import { isShortRoomLink, normalizeSpaceInvite, resolveShortRoomLink } from '../
 import { MediaManager } from '../media/MediaManager'
 import { createEmptyWorkspace } from '../editor/templates'
 import { PublicRoomsService } from '../services/publicRoomsService'
+import { PublishedRoomsService } from '../services/publishedRoomsService'
+import { createHostPeerId } from '../p2p/lanProtocol'
+import { hydrateMapData } from '../utils/mapSerialization'
 import { FriendsPresenceService } from '../services/friendsPresenceService'
 import { PublicRoomInfo, Player, FriendProfile } from '../types/game'
 import { SavedSpace } from '../store/useSavedSpacesStore'
@@ -195,6 +198,7 @@ export const LobbyModal: React.FC<Props> = ({
   const [publicRooms, setPublicRooms] = useState<PublicRoomInfo[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [copiedRoomCode, setCopiedRoomCode] = useState<string | null>(null)
+  const [publishingSpaceId, setPublishingSpaceId] = useState<string | null>(null)
 
   const enterGuardRef = useRef(createEnterGuard())
 
@@ -219,13 +223,20 @@ export const LobbyModal: React.FC<Props> = ({
   }, [])
 
   useEffect(() => {
+    const hub = PublicRoomsService.getInstance()
+    void hub.syncServerPublishedRooms()
+  }, [])
+
+  useEffect(() => {
     if (activeTab === 'available_rooms') {
       const hub = PublicRoomsService.getInstance()
       setPublicRooms(hub.getRooms())
       hub.refresh()
+      void hub.syncServerPublishedRooms()
 
       const interval = setInterval(() => {
         hub.refresh()
+        void hub.syncServerPublishedRooms()
       }, 3000)
       return () => clearInterval(interval)
     }
@@ -241,6 +252,7 @@ export const LobbyModal: React.FC<Props> = ({
   const handleManualRefresh = () => {
     const hub = PublicRoomsService.getInstance()
     hub.refresh()
+    void hub.syncServerPublishedRooms()
     setPublicRooms(hub.getRooms())
   }
 
@@ -266,13 +278,153 @@ export const LobbyModal: React.FC<Props> = ({
     setTimeout(() => setCopiedRoomCode(null), 2000)
   }
 
+  const enterServerPublishedRoom = async (
+    roomCode: string,
+    fallbackRoomName: string,
+    linkedSpaceId?: string,
+  ) => {
+    const normalizedCode = sanitizeRoomCode(roomCode)
+    const publishedService = PublishedRoomsService.getInstance()
+    const proposedHostId = createHostPeerId(normalizedCode)
+    const hostColor = useGameStore.getState().localPlayer.avatar?.shirtColor || '#4c6ef5'
+
+    const enterSession = async (takeover = false, previousHostId?: string) =>
+      publishedService.enterPublishedRoom(normalizedCode, {
+        hostId: proposedHostId,
+        hostName: userName.trim(),
+        hostColor,
+        playerCount: 1,
+        includeMap: true,
+        ...(takeover ? { takeover: true, previousHostId } : {}),
+      })
+
+    let entry = await enterSession()
+    const hydratedMap = entry.mapData ? hydrateMapData(entry.mapData) : null
+    if (hydratedMap) {
+      useMapStore.getState().setMapData(hydratedMap)
+    }
+
+    const matchingSpace = linkedSpaceId
+      ? useSavedSpacesStore.getState().getSpaceById(linkedSpaceId)
+      : useSavedSpacesStore.getState().savedSpaces.find(
+          (s) => s.roomCode.trim().toUpperCase() === normalizedCode.toUpperCase()
+        )
+
+    if (matchingSpace) {
+      setActiveSpaceId(matchingSpace.id)
+      setSelectedSpaceId(matchingSpace.id)
+      if (hydratedMap) {
+        updateSavedSpace(matchingSpace.id, {
+          mapData: hydratedMap,
+          name: entry.room.name || matchingSpace.name,
+          description: entry.room.description ?? matchingSpace.description,
+          color: entry.room.color || matchingSpace.color,
+          isPublished: true,
+          publishedOwnerKeyFp: entry.room.ownerKeyFp,
+          publishedRevision: entry.room.revision,
+        })
+      }
+    } else {
+      setActiveSpaceId(null)
+    }
+
+    const activeMap = hydratedMap ?? useMapStore.getState().mapData
+    const spawnX = activeMap.spawnPoint?.x ?? 34
+    const spawnY = activeMap.spawnPoint?.y ?? 20
+
+    useMediaStore.getState().setMuted(true)
+    useMediaStore.getState().setCameraOff(true)
+    setLocalPlayer({
+      name: userName.trim(),
+      x: spawnX,
+      y: spawnY,
+      currentZoneId: null,
+      currentHouseId: null,
+      isCameraOff: true,
+      isMuted: true,
+    })
+
+    const playerPayload: Player = {
+      ...useGameStore.getState().localPlayer,
+      name: userName.trim(),
+      x: spawnX,
+      y: spawnY,
+      currentZoneId: null,
+      currentHouseId: null,
+      isCameraOff: true,
+      isMuted: true,
+    }
+
+    const hostRoom = async (hostEntry: typeof entry) => {
+      const hostIdToUse = hostEntry.hostId || proposedHostId
+      try {
+        await Promise.all([
+          MediaManager.getInstance().startMedia(false, true),
+          PeerManager.getInstance().createRoom(
+            normalizedCode,
+            playerPayload,
+            {
+              roomName: hostEntry.room.name || fallbackRoomName,
+              roomDescription: hostEntry.room.description || 'Espaço publicado no servidor Lira',
+              isPublic: true,
+              maxPlayers: hostEntry.room.maxPlayers || 25,
+              color: hostEntry.room.color || '#4c6ef5',
+              isServerPublished: true,
+              publishedOwnerKeyFp: hostEntry.room.ownerKeyFp ?? null,
+            },
+            0,
+            0,
+            false,
+            hostIdToUse,
+          ),
+        ])
+      } catch (hostErr) {
+        void publishedService.releasePublishedSession(normalizedCode, hostIdToUse)
+        throw hostErr
+      }
+    }
+
+    if (entry.role === 'host') {
+      await hostRoom(entry)
+    } else {
+      try {
+        await Promise.all([
+          MediaManager.getInstance().startMedia(false, true),
+          PeerManager.getInstance().joinRoom(
+            normalizedCode,
+            playerPayload,
+            0,
+            undefined,
+            false,
+            entry.hostKeyFp,
+            entry.hostId,
+          ),
+        ])
+        useGameStore.getState().setServerPublishedState(true, entry.room.ownerKeyFp ?? null)
+      } catch (joinErr) {
+        // If the previous host disappeared just before TTL expiry, retry once with takeover.
+        const retryEntry = await enterSession(true, entry.hostId).catch(() => null)
+        if (retryEntry && retryEntry.role === 'host') {
+          if (retryEntry.mapData) {
+            useMapStore.getState().setMapData(hydrateMapData(retryEntry.mapData))
+          }
+          await hostRoom(retryEntry)
+        } else {
+          throw joinErr
+        }
+      }
+    }
+
+    PublicRoomsService.getInstance().upsertServerPublishedRoom?.(entry.room)
+  }
+
   const handleJoinPublicRoom = async (room: PublicRoomInfo) => {
     if (!userName.trim()) {
       setError('Por favor, informe seu nickname antes de entrar na sala.')
       setActiveTab('connect')
       return
     }
-    if (!room.hostKeyFp) {
+    if (!room.isServerPublished && !room.hostKeyFp) {
       setError('A sala não publicou a chave do anfitrião. Peça a ele um convite atualizado.')
       return
     }
@@ -282,6 +434,12 @@ export const LobbyModal: React.FC<Props> = ({
     setError(null)
 
     try {
+      if (room.isServerPublished) {
+        await enterServerPublishedRoom(room.code, room.name)
+        onJoined()
+        return
+      }
+
       useMediaStore.getState().setMuted(true)
       useMediaStore.getState().setCameraOff(true)
       setLocalPlayer({ name: userName.trim(), isCameraOff: true, isMuted: true })
@@ -495,7 +653,7 @@ export const LobbyModal: React.FC<Props> = ({
           {
             roomName: createdSpace.name,
             roomDescription: description,
-            isPublic: true,
+            isPublic: false,
             maxPlayers: 25,
             color,
           }
@@ -538,6 +696,26 @@ export const LobbyModal: React.FC<Props> = ({
     })
 
     try {
+      if (targetSpace.isPublished && targetSpace.roomCode) {
+        try {
+          await enterServerPublishedRoom(targetSpace.roomCode, targetSpace.name, targetSpace.id)
+          onJoined()
+          diagLog('room', 'enter-ok', { spaceId: targetSpace.id, serverPublished: true })
+          return
+        } catch (pubErr: any) {
+          if (pubErr?.status === 404) {
+            updateSavedSpace(targetSpace.id, {
+              isPublished: false,
+              publishedOwnerKeyFp: undefined,
+              publishedAt: undefined,
+              publishedRevision: undefined,
+            })
+          } else {
+            throw pubErr
+          }
+        }
+      }
+
       const targetMapData = (await loadSpaceMap(targetSpace.id)) ?? targetSpace.mapData
       useMapStore.getState().setMapData(targetMapData)
       setActiveSpaceId(targetSpace.id)
@@ -582,7 +760,7 @@ export const LobbyModal: React.FC<Props> = ({
             playerPayload,
             {
               roomName: targetSpace.name,
-              isPublic: true,
+              isPublic: false,
             }
           ),
         ])
@@ -606,7 +784,7 @@ export const LobbyModal: React.FC<Props> = ({
               playerPayload,
               {
                 roomName: targetSpace.name,
-                isPublic: true,
+                isPublic: false,
               }
             ),
           ])
@@ -652,6 +830,67 @@ export const LobbyModal: React.FC<Props> = ({
       updateSavedSpace(spaceId, { name: editingSpaceName.trim() })
     }
     setEditingSpaceId(null)
+  }
+
+  const handlePublishSpace = async (spaceId: string) => {
+    const targetSpace = useSavedSpacesStore.getState().getSpaceById(spaceId)
+    if (!targetSpace) return
+    setPublishingSpaceId(spaceId)
+    setError(null)
+    try {
+      const fullMap = (await loadSpaceMap(spaceId)) ?? targetSpace.mapData
+      let code = targetSpace.roomCode
+      if (!isGeneratedRoomCode(code)) {
+        code = generateRoomCode()
+        updateSavedSpace(spaceId, { roomCode: code })
+      }
+      const published = await PublishedRoomsService.getInstance().publishRoom({
+        code,
+        name: targetSpace.name,
+        description: targetSpace.description,
+        color: targetSpace.color,
+        maxPlayers: 25,
+        ownerName: userName.trim() || localPlayer.name || 'Anfitrião',
+        ownerColor: localPlayer.avatar?.shirtColor || targetSpace.color || '#4c6ef5',
+        channels: targetSpace.channels,
+        mapData: fullMap,
+      })
+      updateSavedSpace(spaceId, {
+        roomCode: published.code,
+        isPublished: true,
+        publishedOwnerKeyFp: published.ownerKeyFp,
+        publishedAt: Date.now(),
+        publishedRevision: published.revision,
+      })
+      PublicRoomsService.getInstance().upsertServerPublishedRoom?.(published)
+      void PublicRoomsService.getInstance().syncServerPublishedRooms?.()
+    } catch (err: any) {
+      setError(err?.message || 'Não foi possível publicar a sala no servidor Lira.')
+    } finally {
+      setPublishingSpaceId(null)
+    }
+  }
+
+  const handleUnpublishSpace = async (spaceId: string) => {
+    const targetSpace = useSavedSpacesStore.getState().getSpaceById(spaceId)
+    if (!targetSpace || !targetSpace.roomCode) return
+    setPublishingSpaceId(spaceId)
+    setError(null)
+    try {
+      await PublishedRoomsService.getInstance().unpublishRoom(targetSpace.roomCode)
+      updateSavedSpace(spaceId, {
+        isPublished: false,
+        publishedOwnerKeyFp: undefined,
+        publishedAt: undefined,
+        publishedRevision: undefined,
+      })
+      PublicRoomsService.getInstance().removeServerPublishedRoom?.(targetSpace.roomCode)
+      void PublicRoomsService.getInstance().syncServerPublishedRooms?.()
+    } catch (err: any) {
+      setError(err?.message || 'Não foi possível despublicar a sala do servidor.')
+    } finally {
+      setPublishingSpaceId(null)
+    }
   }
 
   return (
@@ -872,6 +1111,9 @@ export const LobbyModal: React.FC<Props> = ({
               handleCopyCode={handleCopyCode}
               loading={loading}
               error={error}
+              publishingSpaceId={publishingSpaceId}
+              onPublishSpace={handlePublishSpace}
+              onUnpublishSpace={handleUnpublishSpace}
               handleRegenerateCode={(spaceId) => {
                 const freshCode = generateRoomCode()
                 updateSavedSpace(spaceId, { roomCode: freshCode })

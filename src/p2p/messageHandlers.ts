@@ -18,6 +18,7 @@ import { useUpdateStore } from '../store/useUpdateStore'
 import { PeerManager } from './PeerManager'
 import { SuperPeerVoiceRelay } from './SuperPeerVoiceRelay'
 import { PublicRoomsService } from '../services/publicRoomsService'
+import { PublishedRoomsService } from '../services/publishedRoomsService'
 import { MediaManager } from '../media/MediaManager'
 import { resolveUniquePlayerName } from '../utils/playerName'
 import { sanitizeRoomChannels } from '../utils/roomChannels'
@@ -491,6 +492,9 @@ export function processNetworkMessage(
       if (isHost && useGameStore.getState().isRoomPublic) {
         const totalPlayers = Object.keys(useGameStore.getState().remotePlayers).length + 1
         PublicRoomsService.getInstance().updateHosting({ playerCount: totalPlayers })
+        if (useGameStore.getState().isServerPublished) {
+          PublishedRoomsService.getInstance().updateActiveSessionNow()
+        }
       }
       checkZoneCallEligibility(player)
       if (isPlayerInCorridor(useGameStore.getState().localPlayer) || useGameStore.getState().proximityPeerIds.length > 0) {
@@ -699,6 +703,9 @@ export function processNetworkMessage(
         }
 
         useMapStore.getState().setMapData(nextMap)
+        if (isHost) {
+          autoSaveCurrentSpace()
+        }
 
         const local = useGameStore.getState().localPlayer
         if (
@@ -905,6 +912,9 @@ export function processNetworkMessage(
             useMapStore.getState().updateZone(data.id, data.partial || data.zone || {}, targetHouseId)
           }
         })
+        if (isHost) {
+          autoSaveCurrentSpace()
+        }
       }
       break
     }

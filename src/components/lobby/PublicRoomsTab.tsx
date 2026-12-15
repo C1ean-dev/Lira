@@ -284,10 +284,16 @@ export const PublicRoomsTab: React.FC<Props> = ({
                     <span className="font-display text-sm font-bold text-lira-ink truncate group-hover:text-lira-accent transition-colors">
                       {room.name}
                     </span>
+                    {room.isServerPublished && (
+                      <Badge variant="default" className="text-[10px] px-1.5 py-0 shrink-0" title="Mapa e alterações salvos no servidor Lira">
+                        <Globe className="w-2.5 h-2.5 text-lira-accent" />
+                        <span>Servidor Lira</span>
+                      </Badge>
+                    )}
                   </div>
 
-                  <Badge variant="online">
-                    <span className="w-1.5 h-1.5 rounded-full bg-lira-online" />
+                  <Badge variant={room.playerCount > 0 ? 'online' : 'default'}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${room.playerCount > 0 ? 'bg-lira-online' : 'bg-lira-muted'}`} />
                     <Users className="w-3 h-3" />
                     <span>{room.playerCount} online</span>
                   </Badge>

@@ -16,6 +16,7 @@ import { useChatStore } from '../store/useChatStore'
 import { buildAtlas, atlasDigest } from '../assets/atlasService'
 import { CustomAsset } from '../types/customAsset'
 import { PublicRoomsService } from '../services/publicRoomsService'
+import { PublishedRoomsService } from '../services/publishedRoomsService'
 import { processNetworkMessage } from './messageHandlers'
 import { failoverRosterBytes, hostTransferBytes, type FailoverRosterCandidate, type SignedTransferPlan } from './hostTransferAuth'
 import {
@@ -1424,6 +1425,10 @@ export class PeerManager {
     this.pendingManualInvite = undefined
   }
 
+  public getCurrentHostPeerId(): string | null {
+    return this.peer?.id ?? this.roomHostId
+  }
+
   public async createRoom(
     roomCode: string,
     localPlayer: Player,
@@ -1434,6 +1439,8 @@ export class PeerManager {
       maxPlayers?: number
       color?: string
       connectionMode?: 'auto' | 'lan' | 'direct'
+      isServerPublished?: boolean
+      publishedOwnerKeyFp?: string | null
     },
     tierIndex: number = 0,
     retryCount: number = 0,
@@ -1594,6 +1601,20 @@ export class PeerManager {
         })
         if (recovering) useGameStore.getState().setConnectionHostId(id)
         else useGameStore.getState().setRoomSession(this.roomCode!, true, options)
+        if (useGameStore.getState().isServerPublished && this.roomCode) {
+          PublishedRoomsService.getInstance().startActiveSessionHeartbeat(
+            this.roomCode,
+            id,
+            () => {
+              const s = useGameStore.getState()
+              return {
+                hostName: s.localPlayer.name,
+                hostColor: s.localPlayer.avatar?.shirtColor || s.roomColor,
+                playerCount: Object.keys(s.remotePlayers).length + 1,
+              }
+            },
+          )
+        }
         restoreRoomChannels(this.roomCode!)
         useGameStore.getState().setConnected(true)
         useGameStore.getState().setConnectionStatus('connected')
@@ -2576,6 +2597,9 @@ export class PeerManager {
       if (useGameStore.getState().isRoomPublic) {
         const totalPlayers = Object.keys(useGameStore.getState().remotePlayers).length + 1
         PublicRoomsService.getInstance().updateHosting({ playerCount: totalPlayers })
+        if (useGameStore.getState().isServerPublished) {
+          PublishedRoomsService.getInstance().updateActiveSessionNow()
+        }
       }
       this.broadcast(
         {
@@ -3143,6 +3167,30 @@ export class PeerManager {
           maxPlayers: useGameStore.getState().maxPlayers,
           color: useGameStore.getState().roomColor,
         }, useGameStore.getState().localPlayer.status === 'invisible')
+      }
+      if (useGameStore.getState().isServerPublished) {
+        const published = PublishedRoomsService.getInstance()
+        const playerCount = Object.keys(useGameStore.getState().remotePlayers).length + 1
+        void published.enterPublishedRoom(recovery.roomCode, {
+          hostId: id,
+          hostName: currentLocal.name,
+          hostColor: currentLocal.avatar?.shirtColor || useGameStore.getState().roomColor,
+          playerCount,
+          includeMap: false,
+          takeover: true,
+        }).catch(() => {})
+        published.startActiveSessionHeartbeat(
+          recovery.roomCode,
+          id,
+          () => {
+            const s = useGameStore.getState()
+            return {
+              hostName: s.localPlayer.name,
+              hostColor: s.localPlayer.avatar?.shirtColor || s.roomColor,
+              playerCount: Object.keys(s.remotePlayers).length + 1,
+            }
+          },
+        )
       }
     })
 
@@ -6410,6 +6458,8 @@ export class PeerManager {
     this.signalingReconnectAttempts = 0
     this.stopHeartbeat()
     PublicRoomsService.getInstance().stopHosting()
+    void PublishedRoomsService.getInstance().flushPendingMapSaves()
+    PublishedRoomsService.getInstance().stopActiveSessionHeartbeat(true)
 
     if (this.peer && this.connections.size > 0) {
       const leaveMsg: NetworkMessage = {

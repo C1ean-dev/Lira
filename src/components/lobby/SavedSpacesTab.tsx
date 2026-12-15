@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react'
-import { Plus, LayoutGrid, Check, X, Copy, ArrowRight, Edit2, Trash2, Download, Upload } from 'lucide-react'
+import { Plus, LayoutGrid, Check, X, Copy, ArrowRight, Edit2, Trash2, Download, Upload, Globe, Lock, RefreshCw } from 'lucide-react'
 import { SavedSpace } from '../../store/useSavedSpacesStore'
 import { ConfirmModal } from '../ConfirmModal'
-import { Button, Input, Card } from '../ui'
+import { Button, Input, Card, Badge } from '../ui'
 
 interface Props {
   savedSpaces: SavedSpace[]
@@ -25,6 +25,9 @@ interface Props {
   handleRegenerateCode?: (spaceId: string) => void
   onExportSpace?: (spaceId: string) => void | Promise<void>
   onImportSpacesFile?: (file: File) => void | Promise<void>
+  publishingSpaceId?: string | null
+  onPublishSpace?: (spaceId: string) => void | Promise<void>
+  onUnpublishSpace?: (spaceId: string) => void | Promise<void>
 }
 
 export const SavedSpacesTab: React.FC<Props> = ({
@@ -48,8 +51,12 @@ export const SavedSpacesTab: React.FC<Props> = ({
   handleRegenerateCode,
   onExportSpace,
   onImportSpacesFile,
+  publishingSpaceId,
+  onPublishSpace,
+  onUnpublishSpace,
 }) => {
   const [spaceToDelete, setSpaceToDelete] = useState<{ id: string; name: string } | null>(null)
+  const [spaceToUnpublish, setSpaceToUnpublish] = useState<{ id: string; name: string } | null>(null)
   const importInputRef = useRef<HTMLInputElement | null>(null)
   return (
     <div className="p-4 sm:p-6 space-y-3.5 sm:space-y-4 overflow-y-auto flex-1 font-mono text-lira-ink bg-lira-panel">
@@ -187,6 +194,17 @@ export const SavedSpacesTab: React.FC<Props> = ({
                           <span className="font-display text-sm font-bold truncate text-lira-ink group-hover:text-lira-accent transition-colors">
                             {space.name}
                           </span>
+                          {space.isPublished ? (
+                            <Badge variant="online" className="text-[10px] px-1.5 py-0 shrink-0" title="Salva e publicada no servidor Lira">
+                              <Globe className="w-2.5 h-2.5" />
+                              <span>Publicada</span>
+                            </Badge>
+                          ) : (
+                            <Badge variant="default" className="text-[10px] px-1.5 py-0 shrink-0" title="Sala privada (apenas local)">
+                              <Lock className="w-2.5 h-2.5" />
+                              <span>Privada</span>
+                            </Badge>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 mt-0.5">
                           <span className="text-[10px] font-mono text-lira-muted">
@@ -199,14 +217,51 @@ export const SavedSpacesTab: React.FC<Props> = ({
 
                 {!isEditing && (
                   <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                    {space.isPublished
+                      ? onUnpublishSpace && (
+                          <Button
+                            type="button"
+                            variant="quiet"
+                            size="sm"
+                            disabled={loading || publishingSpaceId === space.id}
+                            onClick={() => setSpaceToUnpublish({ id: space.id, name: space.name })}
+                            className="cursor-pointer text-[11px] border-lira-online/40 text-lira-online hover:border-lira-error/50 hover:text-lira-error"
+                            title="Remover sala do servidor Lira (voltar a privada)"
+                          >
+                            {publishingSpaceId === space.id ? (
+                              <RefreshCw className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Globe className="w-3 h-3" />
+                            )}
+                            <span>Despublicar</span>
+                          </Button>
+                        )
+                      : onPublishSpace && (
+                          <Button
+                            type="button"
+                            variant="quiet"
+                            size="sm"
+                            disabled={loading || publishingSpaceId === space.id}
+                            onClick={() => void onPublishSpace(space.id)}
+                            className="cursor-pointer text-[11px]"
+                            title="Publicar sala no servidor Lira (mapa e alterações ficam salvos lá)"
+                          >
+                            {publishingSpaceId === space.id ? (
+                              <RefreshCw className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Globe className="w-3 h-3" />
+                            )}
+                            <span>Publicar</span>
+                          </Button>
+                        )}
                     <Button
                       type="button"
                       variant="primary"
                       size="sm"
                       onClick={() => handleEnterSavedSpace(space.id)}
-                      disabled={loading}
+                      disabled={loading || publishingSpaceId === space.id}
                       className="cursor-pointer"
-                      title="Entrar neste Espaço"
+                      title={space.isPublished ? 'Entrar nesta sala publicada no servidor' : 'Entrar neste Espaço privado'}
                     >
                       <span>Entrar</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -260,6 +315,21 @@ export const SavedSpacesTab: React.FC<Props> = ({
           })
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={!!spaceToUnpublish}
+        title="Despublicar Sala do Servidor"
+        message={`Deseja remover "${spaceToUnpublish?.name}" do servidor Lira? A sala deixará de aparecer no Hub público e voltará a ser privada neste dispositivo.`}
+        confirmText="Despublicar"
+        confirmVariant="danger"
+        onConfirm={() => {
+          if (spaceToUnpublish && onUnpublishSpace) {
+            void onUnpublishSpace(spaceToUnpublish.id)
+          }
+          setSpaceToUnpublish(null)
+        }}
+        onCancel={() => setSpaceToUnpublish(null)}
+      />
 
       <ConfirmModal
         isOpen={!!spaceToDelete}

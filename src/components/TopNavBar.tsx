@@ -30,6 +30,9 @@ import { PeerManager } from '../p2p/PeerManager'
 import { LiraLogo } from './LiraLogo'
 import { useUpdateStore, versionBadgeLabel } from '../store/useUpdateStore'
 import { CURRENT_APP_VERSION } from '../services/updateService'
+import { PublishedRoomsService } from '../services/publishedRoomsService'
+import { PublicRoomsService } from '../services/publicRoomsService'
+import { useSavedSpacesStore } from '../store/useSavedSpacesStore'
 import { PlayerAvatar } from './common/PlayerAvatar'
 import { MoonPhaseIcon } from './common/MoonPhaseIcon'
 import { resolveProfile } from '../utils/profileUtils'
@@ -98,8 +101,10 @@ export const TopNavBar: React.FC<Props> = ({
   const currentVersion = rawVersion.startsWith('v') ? rawVersion : `v${rawVersion}`
   const isHost = useGameStore((s) => s.isHost)
   const isRoomPublic = useGameStore((s) => s.isRoomPublic)
+  const isServerPublished = useGameStore((s) => s.isServerPublished)
   const toggleRoomPrivacy = useGameStore((s) => s.toggleRoomPrivacy)
   const publicationServers = useRoomPublication(isRoomPublic ? roomId : null)
+  const [publishFeedback, setPublishFeedback] = useState<string | null>(null)
   const isOnlineUsersOpen = useGameStore((s) => s.isOnlineUsersOpen)
   const toggleOnlineUsers = useGameStore((s) => s.toggleOnlineUsers)
   const setOnlineUsersOpen = useGameStore((s) => s.setOnlineUsersOpen)
@@ -298,6 +303,91 @@ export const TopNavBar: React.FC<Props> = ({
     setIsStatusMenuOpen(false)
   }
 
+  const handleToggleRoomPublication = () => {
+    if (!isHost || !roomId) return
+    const wasPublic = isRoomPublic
+    const wasServerPublished = isServerPublished
+    setPublishFeedback(null)
+    toggleRoomPrivacy()
+
+    const state = useGameStore.getState()
+    const publishedService = PublishedRoomsService.getInstance()
+    const savedState = useSavedSpacesStore.getState()
+    const matchingSpace =
+      (savedState.activeSpaceId ? savedState.getSpaceById(savedState.activeSpaceId) : undefined) ??
+      savedState.savedSpaces.find((s) => s.roomCode.trim().toUpperCase() === roomId.trim().toUpperCase())
+
+    if (!wasPublic) {
+      const hostPeerId = PeerManager.getInstance().getCurrentHostPeerId?.() || state.connectionHostId || state.localPlayer.id
+      const playerCount = Object.keys(state.remotePlayers).length + 1
+      void publishedService
+        .publishRoom({
+          code: roomId,
+          name: state.roomName,
+          description: state.roomDescription,
+          color: state.roomColor,
+          maxPlayers: state.maxPlayers,
+          ownerName: state.localPlayer.name,
+          ownerColor: state.localPlayer.avatar?.shirtColor || state.roomColor,
+          channels: matchingSpace?.channels,
+          mapData: useMapStore.getState().mapData,
+          activeHost: {
+            hostId: hostPeerId,
+            hostName: state.localPlayer.name,
+            hostColor: state.localPlayer.avatar?.shirtColor || state.roomColor,
+            playerCount,
+          },
+        })
+        .then((published) => {
+          useGameStore.getState().setServerPublishedState(true, published.ownerKeyFp ?? null)
+          if (matchingSpace) {
+            useSavedSpacesStore.getState().updateSavedSpace(matchingSpace.id, {
+              roomCode: published.code,
+              isPublished: true,
+              publishedOwnerKeyFp: published.ownerKeyFp,
+              publishedAt: Date.now(),
+              publishedRevision: published.revision,
+            })
+          }
+          PublicRoomsService.getInstance().upsertServerPublishedRoom?.(published)
+          publishedService.startActiveSessionHeartbeat(roomId, hostPeerId, () => {
+            const s = useGameStore.getState()
+            return {
+              hostName: s.localPlayer.name,
+              hostColor: s.localPlayer.avatar?.shirtColor || s.roomColor,
+              playerCount: Object.keys(s.remotePlayers).length + 1,
+            }
+          })
+        })
+        .catch((err: any) => {
+          setPublishFeedback(err?.message || 'Não foi possível salvar a sala no servidor Lira.')
+        })
+    } else if (wasServerPublished) {
+      void publishedService
+        .flushPendingMapSaves()
+        .then(() => {
+          publishedService.stopActiveSessionHeartbeat(true)
+          return publishedService.unpublishRoom(roomId)
+        })
+        .then(() => {
+          useGameStore.getState().setServerPublishedState(false, null)
+          if (matchingSpace) {
+            useSavedSpacesStore.getState().updateSavedSpace(matchingSpace.id, {
+              isPublished: false,
+              publishedOwnerKeyFp: undefined,
+              publishedAt: undefined,
+              publishedRevision: undefined,
+            })
+          }
+          PublicRoomsService.getInstance().removeServerPublishedRoom?.(roomId)
+        })
+        .catch((err: any) => {
+          useGameStore.getState().setIsRoomPublic(true)
+          setPublishFeedback(err?.message || 'Não foi possível despublicar a sala do servidor.')
+        })
+    }
+  }
+
   const roomStatusDotClass = !isRoomPublic
     ? 'bg-lira-muted/70'
     : publicationServers.length > 0
@@ -426,7 +516,7 @@ export const TopNavBar: React.FC<Props> = ({
           <div className="flex flex-col gap-2 pt-2 border-t border-dashed border-lira-rule/60">
             <button
               type="button"
-              onClick={isHost ? toggleRoomPrivacy : undefined}
+              onClick={isHost ? handleToggleRoomPublication : undefined}
               disabled={!isHost}
               className={`flex items-center justify-between gap-2 w-full px-3 py-2 rounded-[8px] border text-xs font-semibold transition-colors text-left ${
                 isRoomPublic
@@ -436,8 +526,8 @@ export const TopNavBar: React.FC<Props> = ({
               title={
                 isHost
                   ? isRoomPublic
-                    ? 'Esta sala está Pública (visível na lista de Salas Disponíveis). Clique para torná-la Privada.'
-                    : 'Esta sala está Privada (somente via código). Clique para torná-la Pública na lista de Salas Disponíveis.'
+                    ? 'Esta sala está Pública (salva e listada no servidor Lira). Clique para despublicar e torná-la Privada.'
+                    : 'Esta sala está Privada (somente via código). Clique para publicar no servidor Lira.'
                   : isRoomPublic
                   ? 'Sala Pública'
                   : 'Sala Privada'
@@ -451,8 +541,24 @@ export const TopNavBar: React.FC<Props> = ({
                 )}
                 <span className="truncate">Sala {isRoomPublic ? 'Pública' : 'Privada'}</span>
               </span>
-              {isHost && <span className="shrink-0 text-[10px] text-lira-accent underline font-bold">Alternar</span>}
+              {isHost && (
+                <span className="shrink-0 text-[10px] text-lira-accent underline font-bold">
+                  {isRoomPublic ? 'Despublicar' : 'Publicar'}
+                </span>
+              )}
             </button>
+
+            {publishFeedback && (
+              <span role="alert" className="text-[10px] text-lira-error px-1">
+                {publishFeedback}
+              </span>
+            )}
+
+            {isRoomPublic && isServerPublished && (
+              <span className="text-[10px] text-lira-online px-1">
+                Mapa e alterações salvos no servidor Lira
+              </span>
+            )}
 
             {isRoomPublic && !isAndroidPlatform && (
               <div

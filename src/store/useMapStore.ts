@@ -27,6 +27,7 @@ import {
 } from '../engine/houseOwnership'
 import { useSavedSpacesStore } from './useSavedSpacesStore'
 import { useGameStore } from './useGameStore'
+import { PublishedRoomsService } from '../services/publishedRoomsService'
 import { useCustomAssetsStore } from './useCustomAssetsStore'
 import { PeerManager } from '../p2p/PeerManager'
 import { hydrateMapData, compressMapDataForStorage } from '../utils/mapSerialization'
@@ -146,12 +147,27 @@ interface MapStore {
 export const autoSaveCurrentSpace = () => {
   try {
     const currentMap = useMapStore.getState().mapData
-    const { roomId, isHost, roomName } = useGameStore.getState()
+    const {
+      roomId,
+      isHost,
+      isServerPublished,
+      roomName,
+      roomDescription,
+      roomColor,
+    } = useGameStore.getState()
     const { activeSpaceId, savedSpaces, saveCurrentMapToSpace, createSavedSpace } = useSavedSpacesStore.getState()
 
     const normalizedRoomId = roomId ? roomId.trim().toUpperCase() : null
     const activeSpace = activeSpaceId ? savedSpaces.find((s) => s.id === activeSpaceId) : undefined
     const activeSpaceCode = activeSpace?.roomCode ? activeSpace.roomCode.trim().toUpperCase() : null
+
+    if (normalizedRoomId && isServerPublished && isHost) {
+      PublishedRoomsService.getInstance().scheduleMapSave(normalizedRoomId, currentMap, {
+        name: roomName || currentMap.name,
+        description: roomDescription,
+        color: roomColor,
+      })
+    }
 
     if (normalizedRoomId && !isHost) {
       if (!activeSpace || activeSpaceCode !== normalizedRoomId) {
@@ -166,7 +182,7 @@ export const autoSaveCurrentSpace = () => {
         return
       }
       saveCurrentMapToSpace(activeSpaceId, currentMap)
-    } else {
+    } else if (!isServerPublished) {
       createSavedSpace(roomName || currentMap.name || 'Meu Espaço', currentMap)
     }
   } catch (err) {
