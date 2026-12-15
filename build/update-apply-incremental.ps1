@@ -15,18 +15,48 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 Set-StrictMode -Version Latest
 
+# Use pure .NET APIs before acquiring the lock so the startup handshake never stalls
+# waiting for Windows PowerShell 5.1 module auto-loading (Microsoft.PowerShell.Utility/Management).
 $installPath = [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
 $userDataPath = [IO.Path]::GetFullPath($UserDataDir).TrimEnd('\')
 $stagePath = [IO.Path]::GetFullPath($StageDir).TrimEnd('\')
-$payloadPath = Join-Path $stagePath 'payload'
+$payloadPath = [IO.Path]::Combine($stagePath, 'payload')
 $parentDir = [IO.Directory]::GetParent($installPath).FullName
-$pendingPath = Join-Path $parentDir 'lira.update-pending.json'
-$lockPath = Join-Path $parentDir 'lira.update-applying.lock'
-$launchFlagPath = Join-Path $parentDir 'lira.launch-after-update.flag'
-$logPath = Join-Path $env:TEMP 'lira_incremental_update.log'
-$recoveryScript = Join-Path $PSScriptRoot 'update-recovery.ps1'
+$pendingPath = [IO.Path]::Combine($parentDir, 'lira.update-pending.json')
+$lockPath = [IO.Path]::Combine($parentDir, 'lira.update-applying.lock')
+$launchFlagPath = [IO.Path]::Combine($parentDir, 'lira.launch-after-update.flag')
+$logPath = [IO.Path]::Combine($env:TEMP, 'lira_incremental_update.log')
+$recoveryScript = [IO.Path]::Combine($PSScriptRoot, 'update-recovery.ps1')
+
+function Format-JsonString([string]$Value) {
+  if ($null -eq $Value) { return '""' }
+  $sb = [Text.StringBuilder]::new($Value.Length + 2)
+  [void]$sb.Append('"')
+  for ($i = 0; $i -lt $Value.Length; $i++) {
+    $ch = $Value[$i]
+    switch ([int]$ch) {
+      34 { [void]$sb.Append('\"') }
+      92 { [void]$sb.Append('\\') }
+      8  { [void]$sb.Append('\b') }
+      12 { [void]$sb.Append('\f') }
+      10 { [void]$sb.Append('\n') }
+      13 { [void]$sb.Append('\r') }
+      9  { [void]$sb.Append('\t') }
+      default {
+        if ([int]$ch -lt 32) {
+          [void]$sb.AppendFormat('\u{0:x4}', [int]$ch)
+        } else {
+          [void]$sb.Append($ch)
+        }
+      }
+    }
+  }
+  [void]$sb.Append('"')
+  return $sb.ToString()
+}
 
 function Write-UpdateLog([string]$Message) {
   try {
@@ -131,19 +161,17 @@ $restoreStarted = $false
 try {
   Write-UpdateLog "Starting incremental apply. InstallDir=$installPath StageDir=$stagePath WaitPid=$WaitPid SilentBoot=$SilentBoot LaunchAfter=$LaunchAfter TargetVersion=$TargetVersion"
 
-  if (-not $RestoreBackup -and -not (Test-Path -LiteralPath $payloadPath -PathType Container)) {
+  if (-not $RestoreBackup -and -not [IO.Directory]::Exists($payloadPath)) {
     throw "Staged payload directory not found: $payloadPath"
   }
   if (-not $RestoreBackup -and $ExpectedManifestHash -notmatch '^[a-fA-F0-9]{64}$') {
     throw 'Missing or invalid expected manifest hash for incremental update.'
   }
 
-  # Publish active applier lock so a concurrent user click can request launch-after-update instead of racing.
-  $lockPayload = [pscustomobject]@{
-    Pid = $PID
-    StartedAt = [DateTime]::UtcNow.ToString('o')
-    TargetVersion = $TargetVersion
-  } | ConvertTo-Json -Compress
+  # Publish active applier lock using pure .NET so handshake completes before any module auto-load.
+  $startedAtJson = Format-JsonString ([DateTime]::UtcNow.ToString('o'))
+  $targetVersionJson = Format-JsonString $TargetVersion
+  $lockPayload = '{{"Pid":{0},"StartedAt":{1},"TargetVersion":{2}}}' -f $PID, $startedAtJson, $targetVersionJson
   $lock = [IO.File]::Open($lockPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
   try {
     $lockCreated = $true

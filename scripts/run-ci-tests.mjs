@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -119,8 +119,40 @@ export function buildVitestArgs(suite, extraArgs = [], vitestBin = resolveVitest
   throw new Error(`Unknown CI test suite: "${suite}". Expected "cross-platform" or "windows-installer".`)
 }
 
+export function warmUpWindowsPowerShell({ platform = process.platform, runSync = execFileSync } = {}) {
+  if (platform !== 'win32') return false
+  const systemRoot = process.env.SystemRoot || 'C:\\Windows'
+  const candidate = path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  const executable = fs.existsSync(candidate) ? candidate : 'powershell.exe'
+  try {
+    runSync(
+      executable,
+      [
+        '-NoLogo',
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-Command',
+        "$ProgressPreference='SilentlyContinue'; ConvertTo-Json @{ok=1} -Compress | Out-Null",
+      ],
+      { windowsHide: true, stdio: 'ignore', timeout: 30_000 },
+    )
+    return true
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    console.warn(`[run-ci-tests] PowerShell warm-up skipped: ${message}`)
+    return false
+  }
+}
+
 export function runCiTests(argv = process.argv.slice(2)) {
   const { suite, extraArgs } = parseCliArgs(argv)
+  if (suite === 'windows-installer') {
+    // Initialize Windows PowerShell 5.1 ModuleAnalysisCache once sequentially so
+    // parallel Vitest workers don't contend on "Preparing modules for first use.".
+    warmUpWindowsPowerShell()
+  }
   const args = buildVitestArgs(suite, extraArgs)
   return new Promise(resolve => {
     const child = spawn(process.execPath, args, {

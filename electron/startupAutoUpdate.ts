@@ -132,15 +132,16 @@ export function buildDetachedPowerShellLauncherScript(options: {
   const escapePsSingleQuoted = (value: string) => value.replace(/'/g, "''")
   const argLine = options.args.map(quoteWindowsCommandLineArg).join(' ')
   return [
-    '$psi = New-Object System.Diagnostics.ProcessStartInfo',
+    "$ProgressPreference = 'SilentlyContinue'",
+    '$psi = [System.Diagnostics.ProcessStartInfo]::new()',
     `$psi.FileName = '${escapePsSingleQuoted(options.executable)}'`,
     `$psi.Arguments = '${escapePsSingleQuoted(argLine)}'`,
     `$psi.WorkingDirectory = '${escapePsSingleQuoted(options.cwd)}'`,
     '$psi.UseShellExecute = $false',
     '$psi.CreateNoWindow = $true',
     '$p = [System.Diagnostics.Process]::Start($psi)',
-    'if ($null -eq $p) { exit 1 }',
-    'Write-Output $p.Id',
+    'if ($null -eq $p) { [Environment]::Exit(1) }',
+    '[Console]::WriteLine($p.Id)',
   ].join('\n')
 }
 
@@ -152,7 +153,7 @@ async function execPowerShellLauncher(
   return await new Promise<number | null>(resolve => {
     execFile(
       executable,
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodedCommand],
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodedCommand],
       { windowsHide: true, cwd, timeout: 15_000 },
       (error, stdout) => {
         if (error) {
@@ -256,6 +257,7 @@ export async function launchIncrementalApplier(options: LaunchIncrementalApplier
 
   const applierScript = path.join(stagedScriptsDir, 'update-apply-incremental.ps1')
   const psArgs = [
+    '-NoLogo',
     '-NoProfile',
     '-NonInteractive',
     '-ExecutionPolicy',
