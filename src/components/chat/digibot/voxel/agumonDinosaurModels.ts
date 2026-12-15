@@ -116,90 +116,376 @@ function createTyrannomonRig(p: DinosaurPalette, colors: readonly [string, strin
 export const createTyrannomonVoxelRig = () => createTyrannomonRig(tyrannomon, ['#FFF5CF', '#FFAD41', '#D44B2E'])
 export const createDarkTyrannomonVoxelRig = () => createTyrannomonRig(darkTyrannomon, ['#FFE4CB', '#F4715D', '#A42E50'])
 
-function fossilRibCage() {
-  const grid = new VoxelGrid()
-    .box(-2, 0, -2, 2, 2, 2, bone)
-    .box(-1, 2, -3, 1, 9, -1, boneShadow)
-    .box(0, 2, -4, 0, 9, -3, ivory)
-    .box(0, 4, 2, 0, 8, 3, bone)
-    .box(-2, 9, -2, 2, 10, 1, bone)
-    .box(-1, 10, -1, 1, 11, 2, ivory)
-  for (let y = 3; y <= 8; y += 2) {
+export function createSkullGreymonVoxelRig() {
+  // Grade fina (voxel 0,038, propScale 2): esqueleto da referência
+  // composta oficial (Reference Book + artbook + New Century + anime):
+  // ossos brancos/cinzentos, crânio longo com chifre único enorme, olhos
+  // verdes, mandíbula escancarada de dentes, caixa torácica vazada com
+  // núcleo orgânico vermelho/laranja, dragãozinho orgânico terracota
+  // (o míssil Ground Zero) nas costas, braços longuíssimos de garras
+  // gigantes, pernas de
+  // três dedos enormes e cauda segmentada curvando para cima.
+  const size = 0.038
+  const boneW = '#F2EFE6'
+  const boneM = '#D8D2C4'
+  const boneD = '#A79E8E'
+  const boneS = '#6E675C'
+  const black = '#14100E'
+  const green = '#18C86B'
+  const red = '#D92B25'
+  const redD = '#8E1618'
+  const orange = '#F06423'
+  const orangeL = '#FF9A3C'
+  const yellow = '#FFC21C'
+  const flesh = '#C94A2E'
+
+  type Pt = [number, number, number]
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+  const tube = (
+    grid: VoxelGrid,
+    points: Pt[],
+    r0: number,
+    r1: number,
+    color: string | ((t: number) => string)
+  ) => {
+    for (let s = 0; s < points.length - 1; s++) {
+      const [x0, y0, z0] = points[s]
+      const [x1, y1, z1] = points[s + 1]
+      const steps = Math.max(2, Math.ceil(3.4 * Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0))))
+      for (let i = 0; i <= steps; i++) {
+        const t = (s + i / steps) / (points.length - 1)
+        const r = lerp(r0, r1, t)
+        ellipsoid(
+          grid,
+          [lerp(x0, x1, i / steps), lerp(y0, y1, i / steps), lerp(z0, z1, i / steps)],
+          [r, r, r],
+          typeof color === 'function' ? color(t) : color
+        )
+      }
+    }
+    return grid
+  }
+  // Osso longo com pontas (côndilos) mais grossas que o meio
+  const longBone = (grid: VoxelGrid, from: Pt, to: Pt, r: number, color = boneW) => {
+    tube(grid, [from, to], r, r, color)
+    ellipsoid(grid, from, [r * 1.55, r * 1.55, r * 1.55], boneM)
+    ellipsoid(grid, to, [r * 1.5, r * 1.5, r * 1.5], boneM)
+    return grid
+  }
+
+  // Tronco: coluna, caixa torácica vazada, núcleo orgânico, pelve,
+  // espinhos dorsais e o míssil orgânico nas costas
+  const torso = new VoxelGrid()
+  // Coluna vertebral segmentada
+  for (let y = -9; y <= 12; y += 2) {
+    ellipsoid(torso, [0, y, -2.6], [2.5, 1.25, 2.1], y % 4 === 0 ? boneM : boneW)
+    tube(torso, [[0, y + 0.6, -4.2], [0, y + 2.6, -6.4]], 0.95, 0.18, boneD)
+  }
+  // Costelas curvando da coluna para a frente, vazadas
+  for (let i = 0; i < 6; i++) {
+    const y = 9.5 - i * 2.7
+    const spread = 8.6 - Math.abs(i - 2) * 0.85
     for (const side of [-1, 1]) {
-      grid.box(side, y, -2, side * 3, y, 0, bone)
-      grid.box(side * 3, y, 0, side * 4, y, 2, ivory)
-      grid.box(side * 2, y, 2, side * 3, y, 3, ivory)
-      grid.set(side, y, 3, boneShadow)
+      tube(
+        torso,
+        [
+          [side * 1.8, y + 1.2, -3.2],
+          [side * spread, y + 0.4, -1.6],
+          [side * (spread + 0.6), y - 1.6, 2.2],
+          [side * 4.6, y - 2.6, 4.8],
+          [side * 1.4, y - 2.9, 5.4],
+        ],
+        1.05,
+        0.8,
+        i % 2 ? boneM : boneW
+      )
     }
   }
-  grid.box(-1, 7, -6, 1, 8, -4, steel)
-    .box(-1, 8, -7, 1, 9, -5, '#546B71')
-    .box(0, 8, -8, 0, 8, -8, '#E86459')
-  return grid
-}
+  // Esterno e clavículas
+  tube(torso, [[0, 8.6, 5.4], [0, -3.4, 5]], 1.15, 0.95, boneW)
+  for (const side of [-1, 1]) {
+    tube(torso, [[side * 1.2, 9.4, 5], [side * 8.8, 10.6, 2.4]], 1, 1.25, boneW)
+    // Escápula e osso curvo enorme saindo do ombro para trás (referência)
+    ellipsoid(torso, [side * 7.6, 8.8, -3.4], [3.2, 4.6, 1.5], boneM)
+    tube(
+      torso,
+      [[side * 8.4, 11.4, -3.4], [side * 15.5, 15.5, -5.4], [side * 20.5, 14.6, -6.4], [side * 22.6, 10.6, -6.8]],
+      1.5,
+      0.35,
+      boneW
+    )
+    tube(
+      torso,
+      [[side * 8.8, 6.4, -3.8], [side * 15.8, 6.8, -6], [side * 20.2, 4.6, -6.6]],
+      1.15,
+      0.3,
+      boneM
+    )
+  }
+  // Núcleo orgânico vermelho/laranja dentro da caixa torácica
+  ellipsoid(torso, [0, 3.4, 2.6], [3.7, 5.4, 3.1], redD)
+  ellipsoid(torso, [0, 4.6, 4.4], [2.8, 3.9, 1.9], red)
+  ellipsoid(torso, [-0.8, 6.2, 5.6], [1.5, 2.1, 1], orange)
+  ellipsoid(torso, [1.1, 2.6, 5.7], [1.25, 1.8, 0.95], orangeL)
+  ellipsoid(torso, [0, 0.4, 5.4], [1.4, 1.6, 0.9], yellow)
+  for (const side of [-1, 1]) {
+    tube(torso, [[side * 2.6, 7.8, 3.4], [side * 4.4, 3.4, 4.2], [side * 3, -1.6, 3.8]], 0.72, 0.55, flesh)
+  }
+  // Pelve: dois ilíacos e sacro
+  for (const side of [-1, 1]) {
+    ellipsoid(torso, [side * 4.8, -8.6, -0.6], [3.9, 3.6, 3.4], boneW)
+    tube(torso, [[side * 6.8, -6.2, 1.6], [side * 7.4, -10.4, 0.4], [side * 4.6, -12, -1.4]], 1.25, 1, boneM)
+  }
+  ellipsoid(torso, [0, -9.4, -2.8], [3, 3.2, 2.2], boneM)
+  // Dragãozinho orgânico nas costas (o míssil Ground Zero da
+  // referência): corpo terracota sóbrio emergindo atrás do ombro
+  // esquerdo, barriga creme segmentada, asinhas dobradas, bracinhos
+  // com garras, cauda enrolada na base e cabeça de dragão com
+  // focinho, olhos, chifres e dentes espiando ao lado do crânio.
+  const hide = '#B46436'
+  const hideD = '#6E3B26'
+  const belly = '#D9C49A'
+  const wing = '#5A4034'
+  // Base fundida nas costas e corpo curvando para cima
+  ellipsoid(torso, [-3.6, 6.2, -7.4], [3.6, 3.2, 2.6], hideD)
+  tube(torso, [[-3.8, 6.5, -7.8], [-4.4, 12.5, -8.2], [-4.6, 18.5, -7.8]], 3.1, 2.35, hide)
+  tube(torso, [[-4.6, 18.5, -7.8], [-5.4, 22.5, -7], [-6, 25.2, -6.2]], 2.35, 1.95, hide)
+  // Barriga creme em placas na frente do corpo/pescoço
+  for (const by of [9.5, 12.5, 15.5, 18.5, 21.5]) {
+    ellipsoid(torso, [-4.55, by, -5.55], [1.65, 1.15, 0.95], belly)
+  }
+  // Escamas discretas em tom mais escuro nas laterais
+  for (const [sx, sy] of [[-7.1, 11], [-1.9, 14], [-7, 16.5], [-2.1, 19.5]] as const) {
+    ellipsoid(torso, [sx, sy, -7.6], [0.65, 1.5, 1.5], hideD)
+  }
+  // Espinhos dorsais de osso ao longo das costas do dragãozinho
+  for (const [sy, sz] of [[10, -10.6], [13.5, -10.9], [17, -10.5], [20.5, -9.8], [23.5, -8.9]] as const) {
+    tube(torso, [[-4.7, sy, sz + 1.6], [-4.7, sy + 3.1, sz - 1.6]], 0.85, 0.14, boneM)
+  }
+  // Asinhas dobradas dos dois lados do corpo
+  for (const side of [-1, 1]) {
+    const cx = -4.6 + side * 3.9
+    ellipsoid(torso, [cx, 16.8, -9.7], [2.5, 3.5, 0.72], wing)
+    ellipsoid(torso, [cx + side * 1.6, 20.4, -10], [1.8, 2.6, 0.65], wing)
+    tube(torso, [[-4.6 + side * 1.8, 19.8, -9.2], [cx + side * 2.9, 23.6, -10.3]], 0.72, 0.2, hideD)
+    tube(torso, [[-4.6 + side * 1.8, 19.8, -9.2], [cx + side * 2.2, 16.4, -10.2]], 0.55, 0.16, hideD)
+    tube(torso, [[-4.6 + side * 1.8, 19.8, -9.2], [cx + side * 1.2, 13.8, -10.1]], 0.5, 0.14, hideD)
+    // Bracinho com três garrinhas agarrando o ombro
+    tube(torso, [[-4.6 + side * 2.4, 15.8, -6.2], [-4.6 + side * 4.4, 13.2, -5.2]], 0.95, 0.72, hide)
+    for (const off of [-1.1, 0, 1.1]) {
+      tube(
+        torso,
+        [[-4.6 + side * 4.4 + off, 13.1, -5.1], [-4.6 + side * 4.7 + off * 1.25, 11.7, -4.2]],
+        0.42,
+        0.1,
+        boneW
+      )
+    }
+  }
+  // Cauda enrolando pela lateral da base, com ponta de lança
+  tube(torso, [[-5.5, 7.2, -8.4], [-9.4, 6.4, -7.4], [-10.8, 9.2, -5.8]], 1.55, 0.75, hide)
+  tube(torso, [[-10.8, 9.2, -5.8], [-11.3, 12.2, -5]], 0.72, 0.14, boneM)
+  // Cabeça de dragão: crânio grande, focinho longo para a
+  // frente/esquerda em perfil, mandíbula, narinas, dentes, olhos
+  // claros com pupila, chifres longos e barbatanas
+  ellipsoid(torso, [-6.2, 27.2, -5.2], [3, 2.6, 3], hide)
+  ellipsoid(torso, [-8, 26.7, -3.6], [2.3, 1.8, 2.2], hide)
+  ellipsoid(torso, [-9.6, 26.4, -2.2], [1.7, 1.35, 1.7], hide)
+  ellipsoid(torso, [-10.8, 26.6, -1.4], [1.1, 1, 1.1], hideD)
+  tube(torso, [[-6, 25.2, -4.6], [-8.6, 24.9, -2.6], [-10.4, 25.1, -1.6]], 1.1, 0.68, belly)
+  torso.set(-11, 27.3, -1, black).set(-10, 27.3, 0, black)
+  for (const [tx, tz] of [[-10.6, -1.6], [-9.2, -2.4], [-10.2, -3.4], [-8.4, -4.2]] as const) {
+    tube(torso, [[tx, 25.5, tz], [tx, 24.3, tz]], 0.4, 0.08, boneW)
+  }
+  for (const side of [-1, 1]) {
+    const ex = -6.2 + side * 2.6
+    // Olho claro com pupila escura, sob sobrancelha óssea
+    ellipsoid(torso, [ex, 28.2, -3.4], [0.72, 0.92, 0.92], '#FFF3D6')
+    torso.set(Math.round(ex + side * 0.45), 28.2, -3, black)
+    tube(torso, [[ex - side * 0.8, 29.3, -4.6], [ex + side * 0.6, 29.1, -2.9]], 0.55, 0.44, hideD)
+    // Chifre longo varrido para trás/cima e barbatana lateral
+    tube(torso, [[-6.2 + side * 1.8, 29.3, -6.4], [-6.2 + side * 3.4, 31.6, -9]], 0.82, 0.14, boneM)
+    ellipsoid(torso, [-6.2 + side * 3.3, 26.6, -6.4], [0.55, 1.8, 2], wing)
+  }
+  // Crista de espinhos no topo da cabeça
+  for (const cz of [-4.2, -5.6, -7]) {
+    tube(torso, [[-6.2, 29.6, cz], [-6.2, 31.1, cz - 0.9]], 0.58, 0.12, boneM)
+  }
+  // Crânio longo: focinho afunilando, chifre único enorme, olhos verdes
+  // em órbitas negras e dentes superiores
+  const head = new VoxelGrid()
+  ellipsoid(head, [0, 2.6, -2.2], [5.6, 5, 5.6], boneW)
+  ellipsoid(head, [0, 5.2, 0.4], [4.7, 3.2, 4.6], boneM)
+  for (let z = 1; z <= 14; z++) {
+    const t = (z - 1) / 13
+    ellipsoid(head, [0, lerp(2.4, 0.9, t), z], [lerp(4.9, 2.35, t), lerp(3.9, 2.1, t), 1.25], z > 10 ? boneM : boneW)
+  }
+  // Interior negro da boca escancarada
+  ellipsoid(head, [0, -1.9, 5.5], [3.7, 2.4, 6.4], black)
+  ellipsoid(head, [0, -2.4, 11.5], [2.4, 1.7, 2.6], black)
+  // Chifre único longo saindo da testa, inclinado para trás
+  tube(head, [[0, 5.4, 3.2], [0, 12.5, 0.6], [0, 19.5, -2.8]], 1.85, 0.22, (t) => (t > 0.55 ? boneW : boneM))
+  tube(head, [[-0.9, 6.4, 3.6], [-0.75, 13.5, 0.4]], 0.42, 0.2, boneD)
+  // Crista e espinhos atrás do crânio
+  for (const side of [-1, 1]) {
+    tube(head, [[side * 3.6, 6.2, -4.6], [side * 5.4, 9.6, -8.6]], 1.25, 0.22, boneM)
+    tube(head, [[side * 4.8, 3.4, -5], [side * 7.6, 4.6, -9]], 1, 0.22, boneD)
+    // Órbita negra com olho verde
+    ellipsoid(head, [side * 4.9, 3.4, 2.4], [1.25, 2.05, 2.35], black)
+    ellipsoid(head, [side * 5.55, 3.5, 3], [0.72, 1.05, 1.05], green)
+    head.set(side * 6.15, 3.9, 3.4, '#C8FFD8')
+    // Sobrancelha óssea e bochecha
+    tube(head, [[side * 4.4, 5.9, 0.6], [side * 4.9, 5.6, 4.4]], 0.95, 0.8, boneW)
+    tube(head, [[side * 4.7, 0.6, -1.4], [side * 4.2, -0.9, 3.4]], 1.05, 0.85, boneM)
+    // Narina
+    head.set(side * 1.35, 2.2, 14.6, black)
+    // Dentes superiores
+    for (const [tz, len] of [[13.6, 2.6], [11.8, 3.8], [10, 2.9], [8.2, 3.5], [6.4, 2.7], [4.6, 3.1], [2.8, 2.3]] as const) {
+      tube(head, [[side * (tz > 9 ? 2.15 : 3.7), -0.9, tz], [side * (tz > 9 ? 2.15 : 3.7), -0.9 - len, tz]], 0.72, 0.14, boneW)
+    }
+  }
+  // Rachaduras do crânio
+  tube(head, [[-2.6, 7.6, -1], [-1.2, 6.4, 1.6], [-2, 5.2, 3.4]], 0.34, 0.3, boneS)
+  tube(head, [[2.8, 6.8, 5.4], [1.9, 5.6, 7.6]], 0.32, 0.28, boneS)
 
-export function createSkullGreymonVoxelRig() {
-  const size = 0.083
-  return createVoxelBipedRig((body, add) => {
-    const torso = add(body, [0, 7.5, 0], fossilRibCage())
-    const skull = new VoxelGrid()
-      .box(-4, 2, -3, 4, 6, 3, bone)
-      .box(-3, 6, -2, 3, 7, 3, ivory)
-      .box(-3, 2, 4, 3, 5, 7, bone)
-      .box(-2, 3, 8, 2, 4, 8, ivory)
-      .box(0, 4, 7, 0, 6, 7, ivory)
-      .set(0, 6, 8, boneShadow)
-    for (const side of [-1, 1]) {
-      skull.clear(side * 4, 6, -3)
-      skull.box(side * 4, 3, 0, side * 4, 5, 2, ink)
-      skull.set(side * 4, 4, 2, '#F15A42')
-      skull.box(side * 3, 5, 1, side * 4, 6, 2, ivory)
-      skull.box(side * 3, 6, -3, side * 4, 7, -2, bone)
-      skull.box(side * 4, 7, -4, side * 4, 8, -3, ivory)
-      skull.set(side, 4, 8, ink)
-      skull.set(side * 2, 1, 5, tooth).set(side * 2, 1, 7, tooth)
+  // Mandíbula inferior longa e fina com dentes para cima
+  const jaw = new VoxelGrid()
+  for (const side of [-1, 1]) {
+    tube(
+      jaw,
+      [[side * 4.3, 0.6, -3.4], [side * 4, -0.8, 2.5], [side * 3, -1.1, 8.5], [side * 1.7, -0.7, 13.2]],
+      1.3,
+      0.95,
+      boneM
+    )
+    for (const tz of [12.2, 10.4, 8.6, 6.8, 5, 3.2]) {
+      tube(jaw, [[side * (tz > 9 ? 2 : 3.3), 0, tz], [side * (tz > 9 ? 2 : 3.3), 2.3, tz]], 0.62, 0.13, boneW)
     }
-    const head = add(torso, [0, 10.6, 1], skull)
-    const jaw = add(head, [0, 0.52, 0.8], new VoxelGrid()
-      .box(-3, -1, 0, 3, 0, 6, boneShadow)
-      .box(-2, -1, 5, 2, 0, 7, bone)
-      .set(-2, 1, 6, tooth).set(2, 1, 6, tooth))
-    const arm = (side: number) => new VoxelGrid()
-      .box(-1, -1, -1, 1, 1, 1, bone)
-      .box(side, -5, 0, side, -1, 1, boneShadow)
-      .box(side, -6, 1, side * 2, -4, 2, bone)
-      .set(side, -6, 3, tooth).set(side * 2, -5, 3, tooth)
-    const leg = () => new VoxelGrid()
-      .box(-1, -4, -1, 1, 0, 1, boneShadow)
-      .box(-2, -3, 0, 2, -2, 1, bone)
-      .box(-1, -6, 0, 1, -4, 1, bone)
-      .box(-2, -7, 0, 2, -6, 3, bone)
-      .set(-2, -7, 4, tooth).set(0, -7, 4, tooth).set(2, -7, 4, tooth)
-    const tailGrid = new VoxelGrid()
-    for (let z = 0; z >= -12; z--) {
-      const y = Math.floor(-z / 4)
-      tailGrid.box(-1, y, z, 1, y + 1, z, z % 2 ? boneShadow : bone)
-      if (z % 2 === 0) tailGrid.set(0, y + 2, z, ivory)
+  }
+  tube(jaw, [[-1.7, -0.7, 13.2], [0, -0.9, 14.2], [1.7, -0.7, 13.2]], 0.95, 0.95, boneW)
+
+  // Braços longuíssimos de ossos finos com mão-garra gigante
+  const arm = (side: number) => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [0, 0.6, 0], [3.1, 3.3, 3.1], boneW)
+    longBone(grid, [side * 0.8, -0.8, 0.4], [side * 4.6, -10.5, 2.6], 1.45)
+    longBone(grid, [side * 4.6, -10.5, 2.6], [side * 6.4, -19.5, 5.2], 1.2)
+    // Ossos do carpo/metacarpo em leque
+    for (const off of [-2.7, 0, 2.7]) {
+      longBone(grid, [side * 6.4, -19.5, 5.2], [side * 6.9 + off, -23.4, 6.8], 0.95, boneM)
     }
-    return {
-      torso, head, jaw,
-      tail: add(torso, [0, 1.2, -2.7], tailGrid),
-      arms: [add(torso, [3.6, 8.3, 0.5], arm(1)), add(torso, [-3.6, 8.3, 0.5], arm(-1))],
-      legs: [add(body, [3.1, 7.5, 0], leg()), add(body, [-3.1, 7.5, 0], leg())],
+    // Três dedos-garra enormes curvando para baixo/frente
+    for (const [off, len] of [[-3.6, 11.5], [0, 13.5], [3.6, 11]] as const) {
+      const fx = side * 6.9 + off
+      tube(
+        grid,
+        [[fx, -23.2, 6.8], [fx + off * 0.3, -27.5, 9.6], [fx + off * 0.42, -23.2 - len, 11.8]],
+        1.55,
+        0.2,
+        (t) => (t > 0.6 ? boneW : boneM)
+      )
     }
-  }, {
-    voxelSize: size, mouth: [0, 0.5, 10.4], chest: [0, 13.8, 12.2], grip: [0, 4.4, 9.7],
-    special: createVoxelBipedProjectile({
-      grid: new VoxelGrid()
-        .box(-1, -1, -3, 1, 1, 2, '#557178')
-        .box(0, -1, 3, 0, 1, 3, '#F49565')
-        .set(0, 0, 4, '#FFEAC4')
-        .box(0, 0, -5, 0, 0, -4, '#E4504B')
-        .set(-2, 0, -3, metal).set(2, 0, -3, metal),
-      size, colors: ['#FFF1BD', '#ED8B56', '#C94850'],
-      joint: 'torso', origins: [[0, 1.12, -0.17]], range: 1.93, arc: 0.4,
-    }),
-  })
+    return grid
+  }
+
+  // Pernas ósseas com joelho, canela dupla e pé de três dedos enormes
+  const leg = (side: number) => {
+    const grid = new VoxelGrid()
+    longBone(grid, [0, 0.4, 0], [side * 0.8, -9.6, 1.2], 1.85)
+    ellipsoid(grid, [side * 0.8, -10.4, 1.6], [2.7, 2.5, 2.7], boneW)
+    longBone(grid, [side * 0.8, -11, 1.2], [side * 0.4, -18.6, 1.8], 1.35)
+    tube(grid, [[side * 2.5, -10.8, 0.2], [side * 2.2, -18.2, 0.6]], 0.72, 0.62, boneD)
+    ellipsoid(grid, [side * 0.4, -19.4, 2], [2.3, 1.9, 2.6], boneM)
+    for (const [off, len] of [[-3.8, 8.6], [0, 10.2], [3.8, 8.6]] as const) {
+      const fx = side * 0.4 + off
+      tube(
+        grid,
+        [[fx, -19.8, 3.6], [fx + off * 0.24, -21.2, 3.6 + len * 0.58], [fx + off * 0.34, -20.2, 3.6 + len]],
+        1.6,
+        0.22,
+        (t) => (t > 0.62 ? boneW : boneM)
+      )
+      ellipsoid(grid, [fx, -19.5, 4.6], [1.65, 1.35, 1.65], boneW)
+    }
+    // Esporão traseiro
+    tube(grid, [[side * 0.4, -19.6, 0.4], [side * 0.4, -20.6, -3.6]], 1.05, 0.2, boneM)
+    return grid
+  }
+
+  // Cauda de vértebras segmentadas curvando pela lateral e para cima
+  const tail = new VoxelGrid()
+  const tailPoints: Pt[] = [
+    [0, 0, 0], [-1.5, -2.6, -7], [-4.5, -4.2, -13.5], [-9.5, -3.8, -18],
+    [-15, -1.2, -19.5], [-19, 3.4, -17], [-20.6, 9, -13],
+  ]
+  for (let s = 0; s < tailPoints.length - 1; s++) {
+    const r = lerp(2.5, 0.95, s / (tailPoints.length - 2))
+    longBone(tail, tailPoints[s], tailPoints[s + 1], r, s % 2 ? boneM : boneW)
+  }
+  tube(tail, [[-20.6, 9, -13], [-21.2, 14.5, -10.5]], 0.95, 0.16, boneW)
+  for (let i = 1; i < tailPoints.length - 1; i++) {
+    const [x, y, z] = tailPoints[i]
+    tube(tail, [[x, y + 1.8, z], [x, y + 4.6 - i * 0.3, z - 1.8]], 0.95 - i * 0.09, 0.16, boneD)
+  }
+
+  return createVoxelBipedRig(
+    (body, add) => {
+      const t = add(body, [0, 24.5, 0], torso)
+      const h = add(t, [0, 12.7, 4.4], head)
+      const jawJoint = add(h, [0, -5.6, 0.2], jaw)
+      return {
+        torso: t,
+        head: h,
+        jaw: jawJoint,
+        arms: [add(t, [9.4, 10.4, 1.6], arm(1)), add(t, [-9.4, 10.4, 1.6], arm(-1))],
+        legs: [add(body, [6.2, 22.5, 0], leg(1)), add(body, [-6.2, 22.5, 0], leg(-1))],
+        tail: add(t, [0, -8.6, -4.2], tail),
+      }
+    },
+    {
+      voxelSize: size,
+      propScale: 2,
+      mouth: [0, -2.5, 14],
+      chest: [0, 28.5, 8.6],
+      grip: [0, 3, 10.5],
+      special: createVoxelBipedProjectile({
+        // Dragãozinho do Ground Zero voando das costas: cabeça com
+        // focinho/chifres/olhos, corpo terracota, barriga creme e
+        // asinhas abertas — mesmo desenho do das costas
+        grid: (() => {
+          const grid = new VoxelGrid()
+          const hide = '#A85A32'
+          const hideD = '#6E3B26'
+          const belly = '#D9C49A'
+          tube(grid, [[0, 0, -7], [0, 0.3, -1], [0, 0.6, 3.5]], 2.5, 1.9, hide)
+          ellipsoid(grid, [0, -1.5, -1.5], [1.55, 1, 3.2], belly)
+          tube(grid, [[0, 0, -7], [0, 0.8, -10.5]], 1.7, 0.35, hide)
+          tube(grid, [[0, 0.8, -10.5], [0, 2.4, -12]], 0.6, 0.12, boneM)
+          ellipsoid(grid, [0, 0.9, 5.2], [2.35, 2.05, 2.4], hide)
+          ellipsoid(grid, [0, 0.55, 7.6], [1.55, 1.3, 1.9], hide)
+          ellipsoid(grid, [0, 0.7, 9.4], [1.02, 0.9, 1.05], hideD)
+          tube(grid, [[0, -0.7, 4.6], [0, -0.9, 8.6]], 0.95, 0.6, belly)
+          grid.set(-1, 1.5, 10, black).set(1, 1.5, 10, black)
+          for (const side of [-1, 1]) {
+            ellipsoid(grid, [side * 2.05, 1.7, 6.6], [0.58, 0.78, 0.78], black)
+            grid.set(side * 2.4, 2.1, 7.1, '#FFF3D6')
+            tube(grid, [[side * 1.4, 2.7, 4.4], [side * 2.4, 4.6, 1.6]], 0.7, 0.13, boneM)
+            tube(grid, [[side * 1.3, 0.9, 8.2], [side * 1.3, -0.2, 8.2]], 0.36, 0.08, boneW)
+            ellipsoid(grid, [side * 4.6, 1.8, -2.6], [2.7, 0.62, 3.1], '#5A4034')
+            tube(grid, [[side * 1.8, 1.6, -0.4], [side * 7.2, 2.2, -4.6]], 0.68, 0.18, hideD)
+            tube(grid, [[side * 2, -0.6, 1.8], [side * 3.8, -2.4, 3.4]], 0.78, 0.5, hide)
+          }
+          return grid
+        })(),
+        size: size * 1.7,
+        colors: ['#D9C49A', '#A85A32', '#6E3B26'],
+        joint: 'torso',
+        origins: [[0, 0.72, -0.3]],
+        range: 1.35,
+        arc: 0.45,
+      }),
+    }
+  )
 }
 
 export function createMachinedramonVoxelRig() {
