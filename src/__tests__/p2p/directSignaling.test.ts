@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { installDirectSignaling, createOfflinePeer } from '../../p2p/directSignaling'
 import { SocketEventType, util } from 'peerjs'
+import { pack as binaryPack, unpack as binaryUnpack } from 'peerjs-js-binarypack'
 
 function peer(id: string) {
   const p: any = { _id: id, _disconnected: false, get id() { return this._id },
@@ -127,5 +128,62 @@ describe('signaling through existing direct links', () => {
     p.destroy()
     expect(p.destroyed).toBe(true)
     util.supports.data = support
+  })
+
+  it('normalizes WebIDL RTCIceCandidate and RTCSessionDescription payloads so BinaryPack data channels carry candidates without falling back to the socket', () => {
+    const a = peer('lira-ROOM-peer-a')
+    const b = peer('lira-ROOM-host')
+    const primarySend = a.socket.send
+    const routerA = installDirectSignaling(a, a.id)
+    const routerB = installDirectSignaling(b, b.id)
+
+    const sendBinary = vi.fn((packet: any) => {
+      const packed = binaryPack(packet)
+      routerB.receive(binaryUnpack(packed), a.id)
+    })
+    routerA.addLink(b.id, sendBinary)
+    routerB.addLink(a.id, () => {})
+
+    // WebIDL RTCIceCandidate has enumerable prototype getters/toJSON method that throw in peerjs-js-binarypack.
+    const candidateProto = {}
+    Object.defineProperties(candidateProto, {
+      candidate: { enumerable: true, get() { return 'candidate:1 1 udp 2122260223 127.0.0.1 50000 typ host' } },
+      sdpMid: { enumerable: true, get() { return '0' } },
+      sdpMLineIndex: { enumerable: true, get() { return 0 } },
+      toJSON: {
+        enumerable: true,
+        value() {
+          return {
+            candidate: 'candidate:1 1 udp 2122260223 127.0.0.1 50000 typ host',
+            sdpMid: '0',
+            sdpMLineIndex: 0,
+          }
+        },
+      },
+    })
+    const webIdlCandidate = Object.create(candidateProto)
+
+    a.socket.send({
+      type: 'CANDIDATE',
+      dst: b.id,
+      payload: { type: 'media', connectionId: 'mc_123', candidate: webIdlCandidate },
+    })
+
+    expect(primarySend).not.toHaveBeenCalled()
+    expect(sendBinary).toHaveBeenCalledOnce()
+    expect(b._handleMessage).toHaveBeenCalledWith({
+      type: 'CANDIDATE',
+      src: a.id,
+      dst: b.id,
+      payload: {
+        type: 'media',
+        connectionId: 'mc_123',
+        candidate: {
+          candidate: 'candidate:1 1 udp 2122260223 127.0.0.1 50000 typ host',
+          sdpMid: '0',
+          sdpMLineIndex: 0,
+        },
+      },
+    })
   })
 })

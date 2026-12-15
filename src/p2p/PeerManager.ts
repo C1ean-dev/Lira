@@ -129,7 +129,7 @@ import {
   notifyRemoteClearManualTransport,
 } from './rtcTransportPriority'
 import { SuperPeerVoiceRelay } from './SuperPeerVoiceRelay'
-import { createOfflinePeer, getDirectSignaling, installDirectSignaling } from './directSignaling'
+import { createOfflinePeer, getDirectSignaling, installDirectSignaling, isValidDirectSignal } from './directSignaling'
 import { ManualConnection } from './manualConnection'
 import { decodeDirectInvite, decodeLanInvite, encodeAllInvite, encodeDirectInvite, encodeLanInvite, isGlobalIpv6InviteAddress, signLanInvitation, verifyLanInvitation, type AllInvite, type LanInvite } from './directInvite'
 import { createLanPeer } from './lanPeer'
@@ -1018,6 +1018,13 @@ export class PeerManager {
     }
 
     restorePeerTransport(this.peer, peerId, prevSnapshot)
+    const currentUpgrade = this.autoTurnUpgradeState.get(peerId)
+    if (currentUpgrade && currentUpgrade.lastAt === now) {
+      this.autoTurnUpgradeState.set(peerId, {
+        count: Math.max(0, currentUpgrade.count - 1),
+        lastAt: now,
+      })
+    }
     qualityStore.setPeerQuality(peerId, {
       route: currentQuality?.route,
       turnProvider: currentQuality?.turnProvider,
@@ -2350,6 +2357,13 @@ export class PeerManager {
     const isActive = () => isCurrentSession() && this.connections.get(conn.peer) === conn
     let openHandled = false
     let removeDirectLink: (() => void) | undefined
+    const bindDirectLink = (router: NonNullable<ReturnType<typeof getDirectSignaling>>) => {
+      removeDirectLink?.()
+      removeDirectLink = router.addLink(conn.peer, packet => {
+        if (this.requiresHostVerification(conn.peer)) throw new Error('Identidade do anfitrião pendente.')
+        conn.send(packet)
+      })
+    }
     const handleOpen = () => {
       if (openHandled) return
       if (!isCurrentSession()) { conn.close(); return }
@@ -2465,14 +2479,17 @@ export class PeerManager {
       this.peerLastSeen.set(conn.peer, Date.now())
       const router = getDirectSignaling(owner)
       if (router && data?.__liraSignalHello === 1) {
-        removeDirectLink?.()
-        removeDirectLink = router.addLink(conn.peer, packet => {
-          if (this.requiresHostVerification(conn.peer)) throw new Error('Identidade do anfitrião pendente.')
-          conn.send(packet)
-        })
+        bindDirectLink(router)
         return
       }
-      if (data?.__liraSignal === 1 && this.isUnauthenticatedHostTransport(conn.peer)) return
+      if (data?.__liraSignal === 1) {
+        if (this.isUnauthenticatedHostTransport(conn.peer)) return
+        if (router && !removeDirectLink && isValidDirectSignal(data.message)) {
+          bindDirectLink(router)
+        }
+        router?.receive(data, conn.peer)
+        return
+      }
       if (router?.receive(data, conn.peer)) return
       this.handleNetworkMessage(data as NetworkMessage, conn.peer)
     })
@@ -4534,6 +4551,10 @@ export class PeerManager {
     this.endLiveVoiceCallsWithPeer(peerId)
     MediaCallHandler.endMediaCall(this.mediaCalls, peerId, reason)
     this.clearCallDtlsForPeer(peerId)
+    const prevUpgrade = this.autoTurnUpgradeState?.get(peerId)
+    if (prevUpgrade) {
+      this.autoTurnUpgradeState.set(peerId, { count: 0, lastAt: prevUpgrade.lastAt })
+    }
   }
 
   public retryZoneCall(peerId: string) {
@@ -4594,6 +4615,7 @@ export class PeerManager {
     })
     this.incomingLiveVoiceCalls?.forEach((call) => call.close())
     this.incomingLiveVoiceCalls?.clear()
+    this.autoTurnUpgradeState?.clear()
     useMediaStore.getState().clearAllPeerStreams()
     MediaCallHandler.endAllMediaCalls(this.mediaCalls)
     useGameStore.getState().setProximityState([])

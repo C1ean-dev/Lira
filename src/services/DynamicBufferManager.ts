@@ -142,6 +142,17 @@ export class DynamicBufferManager {
     this.peerManualTransport.delete(peerId)
   }
 
+  public resetForPeer(peerId: string): void {
+    const prefix = `${peerId}:`
+    for (const key of Array.from(this.lastStats.keys())) {
+      if (key.startsWith(prefix)) {
+        this.lastStats.delete(key)
+      }
+    }
+    this.peerHealthHistory.delete(peerId)
+    this.peerRoutingState.delete(peerId)
+  }
+
   private constructor() {
     this.startMonitoring()
   }

@@ -50,6 +50,7 @@ import {
 } from './videoSendPolicy'
 
 export const MBB_SWITCH_TIMEOUT_MS = 12_000
+export const MBB_BIDIRECTIONAL_RTP_GRACE_MS = 2_500
 
 export interface TransportSwitchCallMetadata {
   kind?: 'main'
@@ -73,9 +74,12 @@ const ICE_POOL_SIZE = 0
 
 export const ICE_CONNECT_TIMEOUT_MS = 1200
 const INCOMING_CALL_NEGOTIATION_GRACE_MS = DIRECT_ATTEMPT_MS + RELAY_ATTEMPT_MS
+const OUTGOING_GLARE_WINDOW_MS = INCOMING_CALL_NEGOTIATION_GRACE_MS
+const OUTGOING_CONNECTED_GLARE_GRACE_MS = 1500
 const TURN_REDIAL_DELAY_MS = 150
 const TURN_ANSWERER_REDIAL_DELAY_MS = 350
 const callStartedAt = new WeakMap<MediaConnection, number>()
+const callConnectedAt = new WeakMap<MediaConnection, number>()
 const callEndReasons = new WeakMap<MediaConnection, string>()
 
 export type CallDirection = 'in' | 'out'
@@ -477,7 +481,11 @@ export class MediaCallHandler {
     }
   }
 
-  static async evaluateAudioRtpReadiness(pc: RTCPeerConnection | null | undefined, isDjBot: boolean = false) {
+  static async evaluateAudioRtpReadiness(
+    pc: RTCPeerConnection | null | undefined,
+    isDjBot: boolean = false,
+    requireBidirectional: boolean = false
+  ) {
     if (!pc || typeof pc.getStats !== 'function') {
       return { available: false, ready: true, outboundAudio: false, inboundAudio: false }
     }
@@ -494,7 +502,7 @@ export class MediaCallHandler {
       })
       return {
         available: true,
-        ready: isDjBot ? true : (outboundAudio || inboundAudio),
+        ready: isDjBot ? true : requireBidirectional ? (outboundAudio && inboundAudio) : (outboundAudio || inboundAudio),
         outboundAudio,
         inboundAudio,
       }
@@ -526,7 +534,12 @@ export class MediaCallHandler {
   public static readonly iceDisconnectTimers = new Map<string, any>()
   private static readonly standbyCalls = new Map<
     string,
-    { call: MediaConnection; source: 'manual' | 'auto'; cancel: (reason: string) => void }
+    {
+      call: MediaConnection
+      source: 'manual' | 'auto'
+      cancel: (reason: string) => void
+      onPreviousCallLost?: () => void
+    }
   >()
 
   static hasStandbyCall(peerId: string): boolean {
@@ -634,7 +647,11 @@ export class MediaCallHandler {
     } catch (e) {}
 
     if (!skipBufferReset) {
-      DynamicBufferManager.getInstance().resetForNewCall()
+      if (mediaCalls.size <= 1) {
+        DynamicBufferManager.getInstance().resetForNewCall()
+      } else {
+        DynamicBufferManager.getInstance().resetForPeer(peerId)
+      }
     }
 
     let isConnected = false
@@ -703,6 +720,7 @@ export class MediaCallHandler {
 
       if (!isConnected) {
         isConnected = true
+        callConnectedAt.set(call, Date.now())
         startQualitySampling()
         console.log(`[Zone Call] Connected (${direction}) with ${remotePlayerName || peerId} (${reason})`)
         diagLog('p2p', direction === 'out' ? 'call.outgoing-connected' : 'call.incoming-connected', {
@@ -809,6 +827,24 @@ export class MediaCallHandler {
       stopQualitySampling()
       MediaCallHandler.clearIceDisconnectTimer(peerId)
       if (mediaCalls.get(peerId) !== call) return
+
+      const activeStandby = MediaCallHandler.standbyCalls.get(peerId)
+      if (activeStandby && activeStandby.call !== call) {
+        isConnected = false
+        callEndReasons.set(call, reason)
+        diagLog('p2p', 'call.previous-closed-during-mbb', {
+          withPeer: peerId,
+          standbyConnectionId: activeStandby.call.connectionId,
+          reason,
+          ...transport(),
+        })
+        mediaCalls.delete(peerId)
+        try {
+          call.close()
+        } catch {}
+        activeStandby.onPreviousCallLost?.()
+        return
+      }
 
       isConnected = false
       callEndReasons.set(call, reason)
@@ -1020,9 +1056,11 @@ export class MediaCallHandler {
 
     let settled = false
     let checkInFlight = false
+    let previousCallLost = false
     let standbyStream: MediaStream | null = (call as any).remoteStream ?? null
     let pollTimer: any = null
     let timeoutTimer: any = null
+    const standbyStartedAt = Date.now()
 
     const onStream = (incoming: MediaStream) => {
       if (settled) return
@@ -1087,6 +1125,35 @@ export class MediaCallHandler {
         call.close()
       } catch {}
       onFailed?.(reason)
+
+      if (previousCallLost && !mediaCalls.has(peerId)) {
+        useMediaStore.getState().removePeerStream(peerId)
+        const localPlayer = useGameStore.getState().localPlayer
+        const remotePlayer = useGameStore.getState().remotePlayers[peerId]
+        const stillInSameZone = Boolean(
+          remotePlayer && arePlayersCallEligible(localPlayer, remotePlayer, true).eligible
+        )
+        if (stillInSameZone && attemptRedialIfEligible) {
+          const retries = (MediaCallHandler.callRetryCounts.get(peerId) || 0) + 1
+          if (retries <= 3) {
+            MediaCallHandler.callRetryCounts.set(peerId, retries)
+            useGameStore.getState().setCallState(peerId, 'reconnecting')
+            const backoff = Math.min(3000, 1000 * Math.pow(1.5, retries - 1))
+            MediaCallHandler.clearCallRetryTimer(peerId)
+            const retryTimer = setTimeout(() => {
+              MediaCallHandler.callRetryTimers.delete(peerId)
+              attemptRedialIfEligible()
+            }, backoff)
+            MediaCallHandler.callRetryTimers.set(peerId, retryTimer)
+          } else {
+            MediaCallHandler.callRetryCounts.delete(peerId)
+            useGameStore.getState().setCallState(peerId, 'failed')
+          }
+        } else {
+          MediaCallHandler.callRetryCounts.delete(peerId)
+          useGameStore.getState().setCallState(peerId, 'idle')
+        }
+      }
     }
 
     const promote = () => {
@@ -1129,14 +1196,22 @@ export class MediaCallHandler {
       if (!readiness.ok) return
       if (pc && typeof pc.getStats === 'function') {
         checkInFlight = true
-        const stats = await MediaCallHandler.evaluateAudioRtpReadiness(pc, false)
+        const requireBidirectional =
+          !previousCallLost && Date.now() - standbyStartedAt < MBB_BIDIRECTIONAL_RTP_GRACE_MS
+        const stats = await MediaCallHandler.evaluateAudioRtpReadiness(pc, false, requireBidirectional)
         checkInFlight = false
         if (settled || !stats.ready) return
       }
       promote()
     }
 
-    MediaCallHandler.standbyCalls.set(peerId, { call, source, cancel: abort })
+    const onPreviousCallLost = () => {
+      if (settled) return
+      previousCallLost = true
+      void tryPromote()
+    }
+
+    MediaCallHandler.standbyCalls.set(peerId, { call, source, cancel: abort, onPreviousCallLost })
     call.on('stream', onStream)
     call.on('close', onClose)
     call.on('error', onError)
@@ -1334,12 +1409,32 @@ export class MediaCallHandler {
         previousAgeMs !== undefined && previousAgeMs < INCOMING_CALL_NEGOTIATION_GRACE_MS &&
         (previousPc?.iceConnectionState === 'new' || previousPc?.iceConnectionState === 'checking') &&
         (previousPc.connectionState === 'new' || previousPc.connectionState === 'connecting')
+      const previousIce = previousPc?.iceConnectionState
+      const previousConn = previousPc?.connectionState
+      const previousDegraded =
+        previousIce === 'disconnected' || previousIce === 'failed' || previousIce === 'closed' ||
+        previousConn === 'disconnected' || previousConn === 'failed' || previousConn === 'closed'
+      const previousConnected =
+        callConnectedAt.has(existing) ||
+        previousConn === 'connected' ||
+        previousIce === 'connected' ||
+        previousIce === 'completed'
+      const outgoingGlareEligible =
+        previousDirection === 'out' &&
+        !previousDegraded &&
+        (previousAgeMs === undefined
+          ? !previousConnected
+          : previousConnected
+            ? previousAgeMs < OUTGOING_CONNECTED_GLARE_GRACE_MS
+            : previousAgeMs < OUTGOING_GLARE_WINDOW_MS)
+      const shouldDropForGlare =
+        outgoingGlareEligible && resolveCallGlare(myId, call.peer, previousDirection) === 'drop-incoming'
       const duplicate = {
         fromPeer: call.peer, connectionId: call.connectionId, previousConnectionId: existing.connectionId,
         previousDirection, previousAgeMs, previousIceState: previousPc?.iceConnectionState,
         previousConnectionState: previousPc?.connectionState,
       }
-      if (!replacingDegradedTurn && !incomingUnprotectedFallback && (stillNegotiating || resolveCallGlare(myId, call.peer, previousDirection) === 'drop-incoming')) {
+      if (!replacingDegradedTurn && !incomingUnprotectedFallback && (stillNegotiating || shouldDropForGlare)) {
         diagLog('p2p', 'call.duplicate-dropped', {
           ...duplicate, reason: stillNegotiating ? 'existing-incoming-negotiating' : 'outgoing-glare',
         }, call.connectionId)
@@ -1348,8 +1443,13 @@ export class MediaCallHandler {
         } catch {}
         return
       }
+      const replaceReason = replacingDegradedTurn
+        ? 'turn-recovery-redial'
+        : previousDirection === 'out' && !outgoingGlareEligible
+          ? 'remote-recovery-redial'
+          : undefined
       diagLog('p2p', 'call.duplicate-replaced', {
-        ...duplicate, ...(replacingDegradedTurn ? { reason: 'turn-recovery-redial' } : {}),
+        ...duplicate, ...(replaceReason ? { reason: replaceReason } : {}),
       }, call.connectionId)
       mediaCalls.delete(call.peer)
       try {
