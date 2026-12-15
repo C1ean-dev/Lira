@@ -440,52 +440,129 @@ export function createSaberLeomonVoxelRig() {
 }
 
 export function createBetamonVoxelRig() {
-  const green = '#52A544'
-  const yellow = '#E5D186'
-  const fin = '#D84536'
-  const hips = ellipsoid(new VoxelGrid(), [0, -0.1, 1.65], [4.55, 3.7, 6.5], green)
-  ellipsoid(hips, [0, -2, 2.5], [3.3, 1.55, 5.6], yellow)
-  const crest = new VoxelGrid()
-  for (let z = -6; z <= 6; z++) {
-    const height = Math.floor(3 + 5 * Math.cos((z - 1) * 0.19))
-    crest.box(0, 2, z, 0, height, z, fin)
-    crest.set(0, height, z, z % 2 === 0 ? '#F8804B' : '#E9573D')
-  }
-  const head = ellipsoid(new VoxelGrid(), [0, 0.6, 0.5], [4.15, 3.65, 3.85], '#6ABD56')
-  ellipsoid(head, [0, -0.3, 3.3], [3.6, 2.2, 3], green)
+  // Grade fina fiel à referência composta (arte oficial do Reference Book
+  // + arte de Digimon Survive + artbook): anfíbio verde compacto de corpo
+  // baixo, uma única crista dorsal laranja enorme em forma de vela com a
+  // ponta afiada inclinada para a frente, listras azuis onduladas na
+  // cabeça e no dorso, barriga e mandíbula brancas, olhos vermelhos,
+  // boca larga com presinhas e uma única garra prateada gigante em cada
+  // pata; nadadeira caudal verde pontuda atrás.
+  const green = '#2FA84F'
+  const greenDark = '#1E7F3E'
+  const greenLight = '#5CC96B'
+  const belly = '#EDF4EE'
+  const blue = '#1D5FA8'
+  const blueDark = '#14457E'
+  const orange = '#F96A1B'
+  const orangeLight = '#FF8F2E'
+  const orangeDark = '#D64A10'
+  const silver = '#E9EFF4'
+  const silverDark = '#98A6B4'
+  const black = '#1C2420'
+
+  // Corpo baixo e largo, peito cheio à frente, barriga branca embaixo.
+  const hips = ellipsoid(new VoxelGrid(), [0, 0, 0.6], [5.2, 4.2, 7.0], green)
+  ellipsoid(hips, [0, 0.5, 5.0], [5.0, 4.4, 3.8], green)
+  ellipsoid(hips, [0, 2.6, -2.6], [4.5, 2.6, 4.8], greenLight)
+  ellipsoid(hips, [0, -2.7, 2.4], [4.1, 2.3, 5.8], belly)
+  ellipsoid(hips, [0, -1.8, 6.2], [3.9, 2.6, 2.6], belly)
   for (const side of [-1, 1]) {
-    const x = side * 3
-    head.box(x, 1, 2, side * 4, 3, 4, '#526344')
-      .box(x, 1, 4, side * 4, 2, 4, '#FFDB66')
-      .set(x, 1, 4, '#263540').set(x, 2, 4, '#FFFFD6')
-      .set(side, 0, 6, '#387151')
-    voxelLine(hips, [side * 3, 2, -2], [side * 3, 2, 2], '#335C93')
+    // Listras azuis onduladas nas laterais do dorso.
+    voxelLine(hips, [side * 4, 3, 3], [side * 5, 2, 0], blue)
+    voxelLine(hips, [side * 5, 2, 0], [side * 4, 3, -3], blueDark)
+    voxelLine(hips, [side * 4, 1, 2], [side * 5, 0, -1], blue)
+    voxelLine(hips, [side * 5, 0, -1], [side * 4, 1, -4], blueDark)
+    // Ombro/coxa marcados em verde escuro.
+    ellipsoid(hips, [side * 4.4, -1.6, 4.6], [1.9, 2.8, 2.6], greenDark)
+    ellipsoid(hips, [side * 4.5, -1.4, -3.6], [2.0, 3.0, 2.9], greenDark)
   }
-  const foot = () => ellipsoid(new VoxelGrid(), [0, -2.3, 0], [1.75, 3.1, 1.8], green)
-    .box(-1, -5, 0, 1, -4, 2, '#8ABD61')
-    .set(-1, -5, 3, yellow).set(0, -5, 4, yellow).set(1, -5, 3, yellow)
+
+  // Crista dorsal: vela única laranja, borda frontal íngreme subindo até
+  // a ponta afiada e borda traseira descendo em curva até o dorso.
+  const crest = new VoxelGrid()
+  const crestTop: Record<number, number> = {
+    6: 8, 5: 11, 4: 13, 3: 14, 2: 14, 1: 13, 0: 12, '-1': 11,
+    '-2': 10, '-3': 9, '-4': 8, '-5': 6, '-6': 5, '-7': 4,
+  }
+  for (let z = -7; z <= 6; z++) {
+    const top = crestTop[z]
+    for (let y = 2; y <= top; y++) {
+      const shade = y > top - 3 ? orangeLight : y < 5 ? orangeDark : orange
+      crest.set(0, y, z, z === -7 || (z % 3 === 0 && y > top - 5) ? orangeDark : shade)
+      if (y < top - 1) {
+        crest.set(-1, y, z, orangeDark)
+        crest.set(1, y, z, orangeDark)
+      }
+    }
+  }
+  crest.set(0, 15, 3, orangeLight)
+
+  // Cabeça fundida ao corpo: focinho achatado, mandíbula branca, boca
+  // larga com presinhas para baixo e olhos vermelhos grandes.
+  const head = ellipsoid(new VoxelGrid(), [0, 0.7, 0], [4.9, 3.9, 4.2], green)
+  ellipsoid(head, [0, 2.2, -0.6], [4.2, 2.4, 3.6], greenLight)
+  ellipsoid(head, [0, -0.4, 3.4], [4.2, 2.5, 2.9], green)
+  ellipsoid(head, [0, -2.3, 3.1], [3.9, 1.8, 3.1], belly)
+  head.box(-3, -1, 6, 3, -1, 6, '#14532D')
+  for (const x of [-2, 2]) head.set(x, -2, 6, '#C7D2D8')
+  head.set(-1, 0, 6, greenDark).set(1, 0, 6, greenDark)
+  for (const side of [-1, 1]) {
+    // Olho vermelho com contorno preto, pupila e brilho.
+    head.box(side * 5, 3, 2, side * 5, 3, 3, black)
+      .box(side * 5, 1, 2, side * 5, 2, 3, '#D92B20')
+      .set(side * 5, 2, 3, black)
+    // Sobrancelha e listras azuis onduladas do topo da cabeça.
+    voxelLine(head, [side * 2, 4, 4], [side * 4, 4, 3], greenDark)
+    voxelLine(head, [side * 3, 4, 2], [side * 4, 4, -1], blue)
+    voxelLine(head, [side * 4, 4, -1], [side * 3, 4, -3], blueDark)
+    voxelLine(head, [side * 4, 3, 1], [side * 5, 2, -2], blue)
+    // Bochecha marcada.
+    voxelLine(head, [side * 5, 0, 3], [side * 5, -1, 1], greenDark)
+  }
+
+  // Patas curtas e abertas, cada uma com uma única garra prateada
+  // gigante apontando para a frente.
+  const foot = (rear: boolean) => {
+    const grid = ellipsoid(new VoxelGrid(), [0, -2.4, 0], [rear ? 2.5 : 2.2, 3.3, 2.6], green)
+    ellipsoid(grid, [0, -4.9, 1.3], [2.1, 1.5, 2.7], greenDark)
+    grid.box(-1, -6, 3, 1, -5, 3, silver)
+      .box(0, -6, 4, 0, -5, 5, silver)
+      .set(0, -6, 6, silverDark)
+      .set(0, -6, 7, silverDark)
+      .set(0, -5, 3, '#FFFFFF')
+    return grid
+  }
+
+  // Nadadeira caudal verde pontuda, erguida atrás do corpo.
+  const tail = new VoxelGrid()
+  for (let z = 0; z >= -3; z--) {
+    const top = 1 + Math.round(3 * Math.sin(((-z + 1) / 5) * Math.PI * 0.62))
+    tail.box(0, 0, z, 0, top, z, z < -2 ? greenDark : green)
+    tail.set(0, top, z, greenLight)
+  }
+  voxelLine(tail, [0, 2, -1], [0, 4, -3], blue)
 
   return createVoxelWolfRig(
-    0.088,
+    0.08,
     ['#FFFFFF', '#FEF08A', '#38BDF8'],
     (body, add) => {
-      const hGrid = add(body, [0, 5.5, -4.0], hips)
+      const hGrid = add(body, [0, 6.5, -3.6], hips)
       named(add(hGrid, [0, 0, 0], crest), 'dorsal-crest')
-      const headGroup = add(hGrid, [0, 3.8, 8.8], head)
-      const jaw = add(headGroup, [0, -0.5, 1.2], new VoxelGrid().box(-1, -1, 0, 1, 0, 4, yellow))
+      const headGroup = add(hGrid, [0, 2.3, 7.8], head)
+      const jaw = add(headGroup, [0, -1.6, 1.4], new VoxelGrid().box(-2, -1, 0, 2, 0, 4, belly))
       return {
         hips: hGrid,
         head: headGroup,
         jaw,
-        frontGrip: [0, -4.0, 3.2],
-        front: [add(hGrid, [2.7, 0, 6.8], foot()), add(hGrid, [-2.7, 0, 6.8], foot())],
-        rear: [add(hGrid, [2.5, 0, -2.5], foot()), add(hGrid, [-2.5, 0, -2.5], foot())],
-        tail: add(hGrid, [0, 1.0, -3.5], new VoxelGrid().box(-1, 0, -4, 1, 1, 0, green).set(0, 2, -4, fin)),
+        frontGrip: [0, -4.2, 4.2],
+        front: [add(hGrid, [4.3, 0, 5.4], foot(false)), add(hGrid, [-4.3, 0, 5.4], foot(false))],
+        rear: [add(hGrid, [4.5, 0, -3.6], foot(true)), add(hGrid, [-4.5, 0, -3.6], foot(true))],
+        tail: add(hGrid, [0, 0.8, -6.4], tail),
       }
     },
     {
       grid: new VoxelGrid().box(-2, -1, -1, 2, 1, 2, '#38BDF8').box(-3, 0, 0, 3, 0, 0, '#FEF08A'),
-      anchor: [0, 4.8, 15.8],
+      anchor: [0, 5.6, 16.4],
       travel: 0.6,
     }
   )
