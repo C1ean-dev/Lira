@@ -5,51 +5,264 @@ import { VoxelGrid } from './voxelBuilder'
 import { ellipsoid, named, sweptWing, voxelLine, voxelRing } from './voxelSculpt'
 
 export function createDemiDevimonVoxelRig() {
-  const size = 0.093
-  const navy = '#4D497E'
-  const dark = '#2D294C'
-  const red = '#AD485E'
-  const pale = '#D2C2BF'
-  const torso = ellipsoid(new VoxelGrid(), [0, 1.6, -0.2], [3.7, 3.25, 3], navy)
-  const head = ellipsoid(new VoxelGrid(), [0, 1.9, 0.15], [4.5, 4.3, 3.9], '#69629B')
-  head.box(-1, 3, 3, 1, 4, 3, pale).set(0, 2, 4, pale).set(0, 5, 3, pale)
-    .set(-1, 3, 4, dark).set(1, 3, 4, dark)
-    .set(0, -1, 4, '#95526E')
-  for (const side of [-1, 1]) {
-    voxelLine(head, [side * 2, 4, -0.6], [side * 3, 7, -1.8], dark, 1)
-    head.box(side * 2, 0, 2, side * 3, 1, 3, dark)
-      .set(side * 2, 1, 4, '#FFDC66').set(side * 3, 0, 3, red)
+  // Grade fina (voxel 0,045, propScale 2): morcego redondo azul-ardósia da
+  // referência composta (Reference Book + New Century + modelos Masters/NC
+  // + arte Toei): corpo esférico único, caveira branca na testa, olhos
+  // amarelos, costura atravessando o rosto, focinho claro com sorriso de
+  // presas, duas antenas onduladas, asas grandes recortadas com flap menor
+  // embaixo, gola de pelo preto e pés claros com duas garras vermelhas.
+  const size = 0.045
+  const blue = '#41598C'
+  const blueLight = '#5872A8'
+  const blueDark = '#2C4069'
+  const navy = '#1E2C4E'
+  const wingMembrane = '#3D5A8F'
+  const wingDark = '#22345C'
+  const pale = '#A7B3C8'
+  const paleLight = '#C2CBDC'
+  const black = '#161A28'
+  const yellow = '#F5C51E'
+  const red = '#D63A35'
+  const redDark = '#8E1F28'
+  const white = '#F4F2EA'
+
+  type Pt = [number, number, number]
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+  // Tubo afunilando por pontos de controle (antenas, pernas, garras, presas)
+  const tube = (grid: VoxelGrid, points: Pt[], r0: number, r1: number, color: string | ((t: number) => string)) => {
+    for (let s = 0; s < points.length - 1; s++) {
+      const [x0, y0, z0] = points[s]
+      const [x1, y1, z1] = points[s + 1]
+      const steps = Math.max(2, Math.ceil(3.4 * Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0))))
+      for (let i = 0; i <= steps; i++) {
+        const t = (s + i / steps) / (points.length - 1)
+        const r = lerp(r0, r1, t)
+        ellipsoid(
+          grid,
+          [lerp(x0, x1, i / steps), lerp(y0, y1, i / steps), lerp(z0, z1, i / steps)],
+          [r, r, r],
+          typeof color === 'function' ? color(t) : color
+        )
+      }
+    }
+    return grid
   }
-  const batWing = (side: number) => sweptWing(side, 10, 5, 7, dark, '#584F86', '#8070A4', 'membrane')
-  const clawFoot = () => voxelLine(new VoxelGrid(), [0, 0, 0], [0, -2, 1], red, 1.2)
-    .set(-1, -3, 2, pale).set(0, -3, 3, pale).set(1, -3, 2, pale)
+  // Preenche um polígono no plano XY com espessura em z (membrana da asa)
+  const membrane = (
+    grid: VoxelGrid,
+    side: number,
+    polygon: Array<[number, number]>,
+    zAt: (x: number) => number,
+    colorAt: (x: number, y: number) => string
+  ) => {
+    const xs = polygon.map((p) => p[0])
+    const ys = polygon.map((p) => p[1])
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.5) {
+      for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.5) {
+        let inside = false
+        for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+          const [xi, yi] = polygon[i]
+          const [xj, yj] = polygon[j]
+          if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+        }
+        if (!inside) continue
+        const z = zAt(x)
+        grid.set(side * x, y, z, colorAt(x, y)).set(side * x, y, z - 1, '#2E4470')
+      }
+    }
+  }
+
+  // Cabeça/corpo: esfera única azul-ardósia, mais clara no topo
+  const head = new VoxelGrid()
+  const headRx = 9
+  const headRy = 8.2
+  const headRz = 7.4
+  for (let x = -9; x <= 9; x++) {
+    for (let y = -8; y <= 8; y++) {
+      for (let z = -7; z <= 7; z++) {
+        if ((x / headRx) ** 2 + (y / headRy) ** 2 + (z / headRz) ** 2 > 1) continue
+        let color = blue
+        if (y > 4.5) color = blueLight
+        if (y < -4.5 || z < -3.5 || Math.abs(x) > 7.6) color = blueDark
+        if (z > 3 && y > 1 && Math.abs(x) < 5) color = blueLight
+        head.set(x, y, z, color)
+      }
+    }
+  }
+  const faceZ = (x: number, y: number) =>
+    headRz * Math.sqrt(Math.max(0.05, 1 - (x / headRx) ** 2 - (y / headRy) ** 2)) + 0.3
+  // Focinho claro na metade inferior do rosto
+  ellipsoid(head, [0, -4.3, 4.6], [5.7, 2.9, 3.2], pale)
+  ellipsoid(head, [0, -4.7, 5.6], [4.4, 2.1, 2.2], paleLight)
+  // Olhos amarelos grandes em padrão de grade inteira (sem aliasing):
+  // contorno preto, íris amarela e pupila vertical
+  const eyePattern = [' BBB ', 'BYYYB', 'BYPYB', 'BYPYB', 'BYYYB', ' BBB ']
+  for (const side of [-1, 1]) {
+    const ex = side * 4
+    eyePattern.forEach((row, ry) => {
+      const y = 3 - ry
+      row.split('').forEach((ch, rx) => {
+        if (ch === ' ') return
+        const x = ex + rx - 2
+        const color = ch === 'Y' ? (ry === 1 ? '#FFE066' : yellow) : black
+        head.set(x, y, faceZ(x, y) + 0.55, color)
+      })
+    })
+    // Antena ondulada escura saindo do topo, com a ponta curvando
+    tube(
+      head,
+      [
+        [side * 2.3, 7.2, -0.6],
+        [side * 3.4, 10.2, -1],
+        [side * 2.1, 12.8, -1.2],
+        [side * 3.8, 15.2, -1.2],
+        [side * 6.4, 15.9, -1],
+        [side * 7.6, 14.6, -0.8],
+      ],
+      0.82,
+      0.38,
+      (t) => (t < 0.25 ? blueDark : navy)
+    )
+  }
+  // Caveira branca na testa em padrão de grade inteira: crânio, órbitas,
+  // nariz e dentes
+  const skullPattern = [' WWW ', 'WWWWW', 'WBWBW', 'WWBWW', ' W W ']
+  skullPattern.forEach((row, ry) => {
+    const y = 7 - ry
+    row.split('').forEach((ch, rx) => {
+      if (ch === ' ') return
+      const x = rx - 2
+      head.set(x, y, faceZ(x, y) + 0.5, ch === 'W' ? white : black)
+    })
+  })
+  // Costura atravessando o rosto entre os olhos, com pontos verticais
+  for (let x = -7.4; x <= 7.4; x += 0.45) {
+    const y = 3.65 - Math.abs(x) * 0.07
+    if (Math.abs(x) < 2.6) continue
+    head.set(x, y, faceZ(x, y) + 0.4, black)
+  }
+  for (let x = -7.2; x <= 7.2; x += 1.6) {
+    if (Math.abs(x) < 2.8) continue
+    const y = 3.65 - Math.abs(x) * 0.07
+    for (let dy = -0.55; dy <= 0.55; dy += 0.45) {
+      head.set(x, y + dy, faceZ(x, y + dy) + 0.42, black)
+    }
+  }
+  // Sorriso largo e fino: boca escura, dentinhos e presas nos cantos
+  for (let x = -4.3; x <= 4.3; x += 0.42) {
+    const k = (Math.abs(x) / 4.3) ** 2
+    const top = -2.7 + k * 0.95
+    const bottom = -4.35 + k * 1.35
+    for (let y = bottom; y <= top; y += 0.42) {
+      head.set(x, y, faceZ(x, y - 1.2) + 1.15, '#2A1420')
+    }
+  }
+  ellipsoid(head, [0, -4.15, faceZ(0, -5.4) + 1.2], [1.7, 0.55, 0.5], redDark)
+  for (const x of [-1.3, 1.3]) {
+    tube(head, [[x, -2.6, faceZ(x, -3.8) + 1.3], [x, -3.3, faceZ(x, -4.5) + 1.3]], 0.32, 0.14, white)
+  }
+  for (const side of [-1, 1]) {
+    const x = side * 3.6
+    tube(head, [[x, -1.85, faceZ(x, -3.1) + 1.35], [x, -3.7, faceZ(x, -4.9) + 1.35]], 0.48, 0.1, white)
+    const lowerX = side * 1.8
+    tube(head, [[lowerX, -4.55, faceZ(lowerX, -5.8) + 1.3], [lowerX, -3.85, faceZ(lowerX, -5.1) + 1.3]], 0.36, 0.1, white)
+  }
+  // Gola de pelo preto espetado na base da esfera
+  for (let i = 0; i < 26; i++) {
+    const angle = (i / 26) * Math.PI * 2
+    const rx = Math.cos(angle) * 6.9
+    const rz = Math.sin(angle) * 5.5
+    tube(head, [[rx * 0.82, -6.4, rz * 0.82], [rx, -8.6 - (i % 3) * 0.5, rz]], 0.72, 0.16, black)
+  }
+
+  // Tronco curto e escuro sob a esfera, quase todo escondido pela gola
+  const torso = ellipsoid(new VoxelGrid(), [0, 0, -0.4], [6.2, 4.2, 5.2], blueDark)
+  ellipsoid(torso, [0, -1.6, 2.6], [4.4, 2.8, 2.8], blue)
+
+  // Asa de morcego grande e recortada, com flap menor embaixo
+  const batWing = (side: number) => {
+    const grid = new VoxelGrid()
+    const zAt = (x: number) => -Math.floor(x * 0.16)
+    membrane(
+      grid,
+      side,
+      [
+        [0, 4.5], [4.5, 8.4], [11, 10.8], [16.5, 11.6], [22.5, 9],
+        [14.5, 3.8], [17.5, 0.2], [11, 1.8], [12, -4.4],
+        [6.5, -1.2], [5.5, -7], [2.5, -2.6], [0, -1.5],
+      ],
+      zAt,
+      (x, y) => (y > 7.6 - x * 0.08 ? blue : x < 4 ? blueDark : wingMembrane)
+    )
+    // Flap secundário menor sob a asa principal
+    membrane(
+      grid,
+      side,
+      [[0.5, -2.8], [5.5, -4.4], [9, -7.6], [4.6, -7.4], [5.6, -10.6], [1.6, -7.2], [0.2, -5]],
+      zAt,
+      () => wingDark
+    )
+    // Nervuras escuras do ombro até as pontas da membrana
+    for (const [tx, ty] of [[20, 9.4], [17.2, 1], [12.2, -3.2], [6.2, -5.8]] as const) {
+      tube(grid, [[side * 0.6, 3.6, 0.6], [side * tx * 0.55, (3.6 + ty) / 2 + 1.2, zAt(tx * 0.55) + 0.6], [side * tx, ty, zAt(tx) + 0.6]], 0.55, 0.3, navy)
+    }
+    tube(grid, [[side * 0.4, 4.6, 0.4], [side * 10, 10.2, zAt(10) + 0.4], [side * 20.2, 9.4, zAt(20) + 0.4]], 0.8, 0.4, blueDark)
+    return grid
+  }
+
+  // Perna clara com pé de dois dedos e garras vermelhas grandes
+  const clawFoot = (side: number) => {
+    const grid = new VoxelGrid()
+    tube(grid, [[0, 0.8, 0], [side * 0.6, -1.9, 0.6], [side * 0.8, -3.9, 1.3]], 1.9, 1.5, pale)
+    ellipsoid(grid, [side * 0.8, -4.3, 2.1], [2.6, 1.35, 2.7], pale)
+    for (const toe of [-1.3, 1.3]) {
+      const tx = side * 0.8 + toe
+      tube(grid, [[tx, -4.4, 3.4], [tx + toe * 0.22, -4.8, 5.7]], 1.1, 0.88, paleLight)
+      tube(
+        grid,
+        [[tx + toe * 0.22, -4.8, 5.3], [tx + toe * 0.34, -5.6, 7.7], [tx + toe * 0.4, -6.7, 9]],
+        0.95,
+        0.14,
+        (t) => (t > 0.82 ? redDark : red)
+      )
+    }
+    return grid
+  }
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 3.5, 0], torso)
-      const h = add(t, [0, 4.4, 0.2], head)
-      const jaw = add(h, [0, 0.2, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, dark))
+      const t = add(body, [0, 9.2, -0.4], torso)
+      const h = add(t, [0, 5.2, 0.6], head)
+      const jaw = add(h, [0, -6.1, 4.4], ellipsoid(new VoxelGrid(), [0, 0, 0], [3.9, 1.15, 2.3], pale))
       return {
         torso: t,
         head: h,
         jaw,
         arms: [new Group(), new Group()],
-        legs: [add(body, [1.8, 3.5, 0], clawFoot()), add(body, [-1.8, 3.5, 0], clawFoot())],
-        wings: [named(add(t, [2.0, 3.8, -2.2], batWing(1)), 'bat-wings'), add(t, [-2.0, 3.8, -2.2], batWing(-1))],
+        legs: [add(body, [4.3, 6.7, 1.2], clawFoot(1)), add(body, [-4.3, 6.7, 1.2], clawFoot(-1))],
+        wings: [named(add(t, [5.2, 6.2, -3.2], batWing(1)), 'bat-wings'), add(t, [-5.2, 6.2, -3.2], batWing(-1))],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.3, 7.4],
-      chest: [0, 6.8, 8.4],
-      grip: [0, 2.4, 7.2],
+      propScale: 2,
+      mouth: [0, -3.4, 8.6],
+      chest: [0, 12.2, 8.6],
+      grip: [0, 0.5, 7.6],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(0, 0, -2, 0, 0, 4, '#67E8F9').set(0, 0, 5, '#FFFFFF'),
-        size,
-        colors: ['#FFFFFF', '#67E8F9', '#7E22CE'],
+        // Seringa do Pico Darts: agulha, corpo claro com líquido vermelho
+        grid: (() => {
+          const syringe = new VoxelGrid()
+          syringe.box(-1, -1, -2, 1, 1, 3, '#E8EDF4').box(0, 0, -1, 0, 0, 3, red)
+            .box(-2, -2, -3, 2, 2, -3, '#9AA7BC').box(-1, -1, -5, 1, 1, -4, '#C7D0DE')
+            .set(0, 0, 4, '#9AA7BC').set(0, 0, 5, '#C7D0DE').set(0, 0, 6, '#E8EDF4').set(0, 0, 7, '#FFFFFF')
+          return syringe
+        })(),
+        size: size * 1.9,
+        colors: ['#FFFFFF', '#D63A35', '#41598C'],
         joint: 'torso',
-        origins: [[0, 0.4, 0.5]],
-        range: 0.9,
+        origins: [[0, 0.45, 0.55]],
+        range: 0.92,
         spin: 0,
       }),
     }
