@@ -2439,76 +2439,380 @@ export function createEtemonVoxelRig() {
   )
 }
 
-function createEtemonFamilyRig(isMetal: boolean) {
-  const size = 0.081
-  const fur = isMetal ? '#A7B9CD' : '#E68244'
-  const shade = isMetal ? '#637993' : '#A94B48'
-  const belly = isMetal ? '#E6EDF3' : '#F4CB91'
-  const shades = '#292736'
-  const torso = ellipsoid(new VoxelGrid(), [0, 3.6, -0.1], [4.3, 4.7, 3.55], fur)
-  ellipsoid(torso, [0, 3.6, 2.45], [3.25, 3.65, 1.5], belly)
-  const head = ellipsoid(new VoxelGrid(), [0, 1.65, 0], [4.15, 3.95, 3.65], fur)
-  ellipsoid(head, [0, 0.35, 2.55], [3.25, 2.0, 2.0], belly)
-  head.box(-3, 2, 3, 3, 3, 3, shades).set(-2, 3, 4, '#757892').set(2, 3, 4, '#757892')
-    .box(-1, 0, 4, 1, 0, 4, shade).set(0, 1, 4, '#56424E')
-  for (const side of [-1, 1]) {
-    ellipsoid(head, [side * 4, 1.85, -0.55], [1.65, 1.85, 1.4], shade)
-    head.set(side * 5, 2, 0, belly)
-    if (isMetal) {
-      voxelLine(torso, [side * 3, 6, 1], [side * 3, 1, 2], shade)
-      head.set(side * 2, 4, 2, '#F4F8F8')
+export function createMetalEtemonVoxelRig() {
+  // Grade fina (voxel 0,038, propScale 2): macaco de Chrome Digizoid da
+  // referência composta oficial (modelo next 0rder + arte oficial +
+  // Digimon Analyzer + estátua Adventure): corpo prateado musculoso,
+  // cabeça em cúpula pontuda, viseira/óculos escuros, sorriso de dentes
+  // amarelos, kanji vermelho "mais forte" no peito, corrente dourada com
+  // plaqueta, faixa preta no pulso, pelúcia preta do Monzaemon na
+  // cintura, rebites nos ombros, banana do especial e cauda fina enrolada.
+  const size = 0.038
+  const chrome = '#B7C3D2'
+  const chromeLight = '#E9EFF6'
+  const chromeMid = '#93A6BB'
+  const chromeDark = '#63788F'
+  const chromeDeep = '#3F5268'
+  const white = '#FFFFFF'
+  const black = '#17151F'
+  const lens = '#211E2C'
+  const lensShine = '#9FB2C8'
+  const red = '#D92323'
+  const redDark = '#9E1518'
+  const gold = '#E8B93C'
+  const goldLight = '#FFD95E'
+  const yellow = '#F2C230'
+  const bananaDark = '#C98F12'
+  const cream = '#F3E7CF'
+  const brown = '#6B4A2A'
+
+  type Pt = [number, number, number]
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+  const tube = (grid: VoxelGrid, points: Pt[], r0: number, r1: number, color: string | ((t: number) => string)) => {
+    for (let s = 0; s < points.length - 1; s++) {
+      const [x0, y0, z0] = points[s]
+      const [x1, y1, z1] = points[s + 1]
+      const steps = Math.max(2, Math.ceil(3.4 * Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0))))
+      for (let i = 0; i <= steps; i++) {
+        const t = (s + i / steps) / (points.length - 1)
+        const r = lerp(r0, r1, t)
+        ellipsoid(
+          grid,
+          [lerp(x0, x1, i / steps), lerp(y0, y1, i / steps), lerp(z0, z1, i / steps)],
+          [r, r, r],
+          typeof color === 'function' ? color(t) : color
+        )
+      }
+    }
+    return grid
+  }
+  const stamp = (grid: VoxelGrid, pattern: string[], cx: number, topY: number, z: number, palette: Record<string, string>) => {
+    pattern.forEach((row, ry) => {
+      row.split('').forEach((ch, rx) => {
+        const color = palette[ch]
+        if (!color) return
+        grid.set(cx + rx - (row.length - 1) / 2, topY - ry, z, color)
+      })
+    })
+  }
+
+  // Tronco cromado musculoso: ombros/peito largos, cintura fina
+  const torso = new VoxelGrid()
+  const torsoProfile: Array<[number, number, number]> = [
+    [-9, 7, 4.3], [-5, 6.2, 4.1], [0, 6.6, 4.4], [5, 7.8, 4.9],
+    [9, 8.9, 5.1], [12, 8.4, 4.8], [14, 6.1, 3.9],
+  ]
+  const profileAt = (y: number): [number, number] => {
+    for (let i = 1; i < torsoProfile.length; i++) {
+      if (y <= torsoProfile[i][0]) {
+        const [y0, rx0, rz0] = torsoProfile[i - 1]
+        const [y1, rx1, rz1] = torsoProfile[i]
+        const t = (y - y0) / (y1 - y0)
+        return [lerp(rx0, rx1, t), lerp(rz0, rz1, t)]
+      }
+    }
+    const last = torsoProfile[torsoProfile.length - 1]
+    return [last[1], last[2]]
+  }
+  for (let y = -9; y <= 14; y++) {
+    const [rx, rz] = profileAt(y)
+    for (let x = -9; x <= 9; x++) {
+      for (let z = -6; z <= 6; z++) {
+        if ((x / rx) ** 2 + (z / rz) ** 2 > 1) continue
+        let color = chrome
+        if (z > 2 && Math.abs(x) < rx - 2) color = chromeLight
+        if (Math.abs(x) > rx - 1.2 || z < -2) color = chromeDark
+        if (z < -3.6) color = chromeDeep
+        torso.set(x, y, z, color)
+      }
     }
   }
-  const arm = () => ellipsoid(new VoxelGrid(), [0, -2.35, 0], [1.95, 4.6, 1.75], fur)
-    .box(-1, -6, 0, 1, -4, 2, shade).set(0, -5, 2, belly)
-  const leg = () => ellipsoid(new VoxelGrid(), [0, -2.8, 0], [1.75, 3.8, 1.65], fur)
-    .box(-1, -7, 0, 1, -5, 2, shade).set(0, -7, 3, belly)
-  const charm = ellipsoid(new VoxelGrid(), [0, -1, 0], [1.65, 1.75, 1], '#C68E58')
-  ellipsoid(charm, [0, 1.25, 0], [1.58, 1.32, 1.12], '#D8A664')
-  charm.set(-1, 2, 0, '#905B57').set(1, 2, 0, '#905B57').set(0, 1, 1, '#5F494F')
-    .set(-1, -2, 0, '#9F6B5E').set(1, -2, 0, '#9F6B5E')
+  // Peitorais, sulco central e abdômen definido
+  for (const side of [-1, 1]) {
+    ellipsoid(torso, [side * 3.5, 9.7, 3.7], [3.4, 2.9, 1.7], chromeLight)
+    tube(torso, [[side * 5.8, 7.3, 4.2], [side * 3.2, 6.5, 5], [side * 0.8, 6.9, 5]], 0.42, 0.42, chromeDark)
+    ellipsoid(torso, [side * 2.1, 1.6, 4.3], [1.9, 2.2, 1.25], chromeLight)
+    ellipsoid(torso, [side * 2, -2.6, 4.15], [1.8, 2, 1.2], chrome)
+    ellipsoid(torso, [side * 1.8, -6.2, 3.8], [1.6, 1.8, 1.1], chromeMid)
+  }
+  for (const ay of [3.9, -0.5, -4.5]) {
+    tube(torso, [[-2.8, ay, 5.15], [2.8, ay, 5.15]], 0.36, 0.36, chromeDark)
+  }
+  tube(torso, [[0, 6.2, 5.45], [0, -7.4, 4.7]], 0.36, 0.32, chromeDark)
+  // Brilho especular do cromo e costuras de placas nas laterais
+  tube(torso, [[-5.9, 12.4, 3.4], [-6.8, 6, 3], [-6.1, -2, 3.2]], 0.5, 0.42, white)
+  tube(torso, [[6.7, 11, 2.8], [7.2, 4, 2.5]], 0.42, 0.38, chromeLight)
+  for (const side of [-1, 1]) {
+    tube(torso, [[side * 7.4, 3.2, 1.8], [side * 6.7, -4.5, 2.2]], 0.34, 0.34, chromeDeep)
+  }
+  ellipsoid(torso, [0, 14.6, 0.2], [2.9, 2.4, 2.6], chromeDark)
+
+  // Kanji vermelho do peito (peça king-etching), seguindo a curva do peito
   const engraving = new VoxelGrid()
-  voxelLine(engraving, [-2, -1, 0], [-2, 1, 0], '#56647F')
-  voxelLine(engraving, [-2, 0, 0], [-1, 1, 0], '#56647F')
-  voxelLine(engraving, [-2, 0, 0], [-1, -1, 0], '#56647F')
-  engraving.box(0, -1, 0, 0, 1, 0, '#56647F').box(2, -1, 0, 2, 1, 0, '#56647F')
-    .set(1, 0, 0, '#56647F')
+  const kanjiLeft = [
+    '#####',
+    '  #  ',
+    '#### ',
+    '#  # ',
+    '#### ',
+    ' # # ',
+    '# # #',
+    '  #  ',
+  ]
+  const kanjiRight = [
+    ' ####',
+    ' #  #',
+    '#####',
+    ' ####',
+    '##  #',
+    ' ####',
+    ' #   ',
+    ' # ##',
+  ]
+  const stampKanji = (pattern: string[], cx: number) => {
+    pattern.forEach((row, ry) => {
+      row.split('').forEach((ch, rx) => {
+        if (ch !== '#') return
+        const x = cx + rx - 2
+        engraving.set(x, 3.5 - ry, -((Math.abs(x) / 6) ** 2) * 1.35, ry < 2 ? red : redDark)
+      })
+    })
+  }
+  stampKanji(kanjiLeft, -3.3)
+  stampKanji(kanjiRight, 3.3)
+
+  // Corrente dourada em V com plaqueta pendurada sobre o peito
+  const chain = new VoxelGrid()
+  const chainPoints: Pt[] = [
+    [-4.6, 5.6, -0.9], [-3.4, 3.2, 0.25], [-1.7, 1.2, 0.75], [0, 0.2, 0.9],
+    [1.7, 1.2, 0.75], [3.4, 3.2, 0.25], [4.6, 5.6, -0.9],
+  ]
+  tube(chain, chainPoints, 0.58, 0.58, gold)
+  chainPoints.forEach(([x, y, z], i) => chain.set(x, y, z + 0.42, i % 2 ? goldLight : gold))
+  ellipsoid(chain, [0, -2.1, 0.9], [1.15, 2.1, 0.55], gold)
+  ellipsoid(chain, [0, -1.9, 1.25], [0.62, 1.45, 0.34], goldLight)
+  chain.set(0, -0.35, 1.45, chromeDeep)
+
+  // Pelúcia preta do Monzaemon na cintura: olhos vermelhos, barriga
+  // clara com costura em X e patinhas
+  const charm = new VoxelGrid()
+  ellipsoid(charm, [0, -1.6, 0], [2.5, 2.9, 1.7], black)
+  ellipsoid(charm, [0, -2.1, 1.15], [1.6, 2, 1], cream)
+  stamp(charm, ['B B', ' B ', 'B B'], 0, -1.1, 2.25, { B: black })
+  ellipsoid(charm, [0, 2.3, 0.2], [2.45, 2.3, 1.85], black)
+  for (const side of [-1, 1]) {
+    ellipsoid(charm, [side * 2.15, 4.25, 0], [1.15, 1.15, 0.85], black)
+    ellipsoid(charm, [side * 2.15, 4.25, 0.65], [0.62, 0.62, 0.5], chromeDeep)
+    ellipsoid(charm, [side * 2.85, -0.6, 0.5], [1.05, 1.9, 1.05], black)
+    ellipsoid(charm, [side * 1.75, -4.7, 0.7], [1.25, 1.05, 1.35], black)
+    ellipsoid(charm, [side * 1.75, -4.9, 1.75], [0.8, 0.68, 0.6], cream)
+    charm.set(side * 1.05, 2.9, 1.95, red)
+  }
+  ellipsoid(charm, [0, 1.55, 1.55], [1.35, 0.95, 0.8], cream)
+  charm.set(0, 2.05, 2.35, black)
+  tube(charm, [[-0.85, 1.15, 2.25], [0, 0.85, 2.4], [0.85, 1.15, 2.25]], 0.3, 0.3, chromeDeep)
+  tube(charm, [[0, 4.6, -0.4], [0.4, 6.6, -1.2]], 0.34, 0.3, chromeDeep)
+
+  // Cabeça em cúpula pontuda de cromo, viseira escura e focinho claro
+  const head = new VoxelGrid()
+  for (let x = -7; x <= 7; x++) {
+    for (let y = -7; y <= 9; y++) {
+      for (let z = -6; z <= 6; z++) {
+        const topTaper = y > 2 ? Math.max(0.18, 1 - (y - 2) * 0.13) : 1
+        const jawTaper = y < -2 ? 1 - (-2 - y) * 0.09 : 1
+        const taper = Math.min(topTaper, jawTaper)
+        if ((x / (6 * taper)) ** 2 + ((y - 1) / 7.2) ** 2 + (z / (5 * taper)) ** 2 > 1) continue
+        let color = chrome
+        if (y > 3 && z > -1) color = chromeLight
+        if (z < -2.4 || Math.abs(x) > 5) color = chromeDark
+        if (z < -3.8) color = chromeDeep
+        head.set(x, y, z, color)
+      }
+    }
+  }
+  // Ponta central da cúpula, varrida levemente para trás
+  tube(head, [[0, 5.2, -0.4], [0, 8.8, -1.2], [0, 12.2, -2.2]], 2.15, 0.3, (t) => (t < 0.4 ? chromeLight : chromeMid))
+  tube(head, [[-1.15, 6.4, 0.8], [-0.7, 9.6, -0.5]], 0.42, 0.3, white)
+  // Bochechas e focinho projetado
+  ellipsoid(head, [0, -3.2, 3.6], [4.5, 2.7, 2.4], chromeLight)
+  ellipsoid(head, [0, -2.5, 4.8], [3.5, 1.9, 1.6], cream)
+  for (const side of [-1, 1]) {
+    ellipsoid(head, [side * 4.6, -1.9, 2.6], [1.9, 2.4, 2.1], chromeMid)
+    ellipsoid(head, [side * 6.1, 1.1, -0.4], [1.55, 2.4, 2.25], chromeDark)
+    ellipsoid(head, [side * 6.8, 1.1, 0.1], [0.95, 1.7, 1.6], chromeMid)
+    ellipsoid(head, [side * 7.1, 1.1, 0.35], [0.55, 1.05, 1], chromeDeep)
+  }
+  // Argola dourada na orelha esquerda
+  for (let i = 0; i < 10; i++) {
+    const angle = (i / 10) * Math.PI * 2
+    head.set(7, -2.3 + Math.sin(angle) * 1.2, 0.5 + Math.cos(angle) * 1.2, i % 3 ? gold : goldLight)
+  }
+  ellipsoid(head, [0, -1.15, 6.05], [0.95, 0.65, 0.6], chromeDeep)
+  // Sorriso largo de dentes amarelos
+  tube(head, [[-3.1, -3.15, 5.65], [-1.4, -3.85, 6.15], [1.4, -3.85, 6.15], [3.1, -3.15, 5.65]], 0.42, 0.42, black)
+  stamp(head, ['Y Y Y Y', 'Y Y Y Y'], 0, -3.55, 6.05, { Y: yellow })
+  stamp(head, ['Y     Y'], 0, -4.55, 5.75, { Y: yellow })
+  // Viseira/óculos escuros envolvendo a frente e as laterais
+  for (const side of [-1, 1]) {
+    for (let x = 0.4; x <= 5.7; x += 0.5) {
+      for (let y = 0.7; y <= 3.5; y += 0.5) {
+        const corner = (x > 5.1 && (y > 3 || y < 1.2)) || (x < 0.9 && y > 3)
+        if (corner) continue
+        head.set(side * x, y, 5.3 - (x - 0.4) * 0.2, lens)
+      }
+    }
+    stamp(head, ['S  ', ' S ', '  S'], side * 3.7, 3.3, 4.85, { S: lensShine })
+    tube(head, [[side * 5.7, 2.9, 4.25], [side * 6.5, 2.7, 0.6], [side * 6.4, 2.5, -1.2]], 0.52, 0.42, black)
+    tube(head, [[side * 0.4, 3.85, 5.35], [side * 5.7, 3.85, 4.35]], 0.46, 0.46, black)
+    tube(head, [[side * 0.4, 0.45, 5.3], [side * 5.5, 0.45, 4.4]], 0.4, 0.4, chromeDeep)
+  }
+  tube(head, [[-0.8, 3.2, 5.45], [0.8, 3.2, 5.45]], 0.46, 0.46, black)
+
+  // Banana curva com cascas abertas (Banana Slip)
+  const banana = () => {
+    const grid = new VoxelGrid()
+    tube(
+      grid,
+      [[-3.6, 2.8, 0], [-2.2, 0.4, 0.4], [0, -0.9, 0.6], [2.4, -0.2, 0.4], [3.9, 2.2, 0]],
+      1.05,
+      0.72,
+      (t) => (t > 0.85 ? bananaDark : yellow)
+    )
+    tube(grid, [[-3.4, 2.2, 0.75], [-1.8, 0.2, 1.25], [0.4, -0.55, 1.45], [2.8, 0.7, 1.1]], 0.36, 0.3, goldLight)
+    tube(grid, [[3.9, 2.2, 0], [4.5, 3.7, -0.2]], 0.55, 0.38, brown)
+    // Cascas abertas para baixo a partir do centro
+    for (const [dx, dz] of [[-2.6, 0.8], [0, 1.5], [2.6, 0.8], [0, -1.4]] as const) {
+      tube(grid, [[0, -0.9, 0.5], [dx * 0.6, -3, 0.5 + dz * 0.6], [dx, -4.7, 0.5 + dz]], 0.72, 0.28, (t) => (t < 0.35 ? cream : yellow))
+    }
+    return grid
+  }
+
+  // Braço cromado musculoso, rebite no ombro e mão enorme com garras;
+  // o direito em punho, o esquerdo leva a faixa preta no pulso
+  const arm = (side: number) => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [side * 1.2, -1, 0], [3.9, 4.4, 3.6], chrome)
+    ellipsoid(grid, [side * 1.5, 0.6, 1.4], [3.2, 2.9, 2.6], chromeLight)
+    // Rebite circular do ombro com fenda em cruz
+    ellipsoid(grid, [side * 2.4, 0.9, 3.15], [1.25, 1.25, 0.65], chromeDeep)
+    tube(grid, [[side * 2.4 - 0.8, 0.9, 3.8], [side * 2.4 + 0.8, 0.9, 3.8]], 0.3, 0.3, black)
+    tube(grid, [[side * 2.4, 0.1, 3.8], [side * 2.4, 1.7, 3.8]], 0.3, 0.3, black)
+    tube(grid, [[side * 1.8, -3.6, 0], [side * 2.9, -10.5, 0.5]], 3.05, 2.45, chrome)
+    tube(grid, [[side * 1.4, -3.6, 2.7], [side * 2.5, -10.5, 3.1]], 0.55, 0.45, white)
+    ellipsoid(grid, [side * 3.1, -12.6, 0.8], [2.9, 3.4, 2.7], chromeMid)
+    tube(grid, [[side * 3.2, -14.5, 0.9], [side * 3.7, -19.5, 1.4]], 2.55, 2.05, chromeDark)
+    if (side > 0) {
+      // Faixa preta larga no antebraço/pulso com filete dourado
+      tube(grid, [[side * 3.45, -16.6, 1.15], [side * 3.65, -19.3, 1.4]], 2.85, 2.6, black)
+      tube(grid, [[side * 3.45, -16.6, 3.75], [side * 3.65, -19.3, 3.95]], 0.4, 0.4, gold)
+    }
+    ellipsoid(grid, [side * 3.9, -22.2, 1.9], [2.9, 3.2, 2], chrome)
+    ellipsoid(grid, [side * 3.9, -22.6, 3.2], [2.35, 2.5, 1.25], chromeLight)
+    if (side < 0) {
+      // Punho fechado do No.1 Punch
+      ellipsoid(grid, [side * 3.9, -25.2, 3.1], [2.75, 2.5, 2.2], chrome)
+      for (const off of [-1.9, -0.65, 0.65, 1.9]) {
+        ellipsoid(grid, [side * 3.9 + off, -26.7, 4.35], [0.78, 0.9, 0.85], chromeLight)
+      }
+      tube(grid, [[side * 1.7, -23.4, 4.4], [side * 2.5, -25.8, 5.2]], 0.95, 0.7, chromeMid)
+    } else {
+      for (const [off, len] of [[-2.2, 5.6], [-0.75, 6.8], [0.75, 6.4], [2.2, 5.2]] as const) {
+        const fx = side * 3.9 + off
+        tube(
+          grid,
+          [
+            [fx, -24.6, 2.6],
+            [fx + off * 0.3, -24.6 - len * 0.55, 3.4],
+            [fx + off * 0.45, -24.6 - len, 3.1],
+          ],
+          0.88,
+          0.58,
+          chrome
+        )
+        tube(
+          grid,
+          [
+            [fx + off * 0.45, -24.6 - len, 3.1],
+            [fx + off * 0.55, -25.6 - len, 3.9],
+          ],
+          0.52,
+          0.16,
+          chromeDeep
+        )
+      }
+      tube(grid, [[side * 1.5, -22.4, 3], [side * 0.2, -25.6, 3.9], [side * 0.9, -28.4, 3.7]], 0.9, 0.55, chromeMid)
+      tube(grid, [[side * 0.9, -28.4, 3.7], [side * 1.4, -29.6, 4.4]], 0.48, 0.16, chromeDeep)
+    }
+    return grid
+  }
+
+  // Perna cromada forte e pé enorme com dedos e unhas claras
+  const leg = (side: number) => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [side * 0.4, -5, 0], [4.7, 6.2, 4.1], chrome)
+    ellipsoid(grid, [side * 0.5, -3.4, 2], [3.4, 4.2, 2.4], chromeLight)
+    tube(grid, [[side * 0.5, -9.5, 0.3], [side * 0.7, -15.5, 0.6]], 3.7, 2.9, chromeMid)
+    ellipsoid(grid, [side * 0.75, -17.4, 0.8], [2.85, 3.1, 2.7], chromeDark)
+    tube(grid, [[side * 0.8, -19.5, 0.9], [side * 0.9, -23.5, 1.2]], 2.45, 2.05, chrome)
+    tube(grid, [[side * 0.2, -8, 3.4], [side * 0.4, -16, 3.5], [side * 0.6, -22, 3.2]], 0.48, 0.4, white)
+    ellipsoid(grid, [side * 0.9, -25.2, 3.4], [4, 2.2, 5.6], chrome)
+    ellipsoid(grid, [side * 0.9, -24.3, 3.8], [3, 1.5, 4.2], chromeLight)
+    for (const [off, len] of [[-2.55, 3.4], [-0.9, 4.3], [0.9, 4.1], [2.55, 3.2]] as const) {
+      const fx = side * 0.9 + off
+      tube(grid, [[fx, -25.6, 7.6], [fx + off * 0.14, -25.9, 7.6 + len]], 1.02, 0.82, chrome)
+      tube(grid, [[fx + off * 0.14, -25.5, 7.6 + len], [fx + off * 0.18, -24.9, 8.7 + len]], 0.62, 0.2, cream)
+    }
+    return grid
+  }
+
+  // Cauda fina de cromo enrolando pela lateral
+  const tail = new VoxelGrid()
+  tube(
+    tail,
+    [
+      [0, 0, 0], [-4.5, -4, -5], [-10.5, -8, -6.5], [-16, -7.5, -5],
+      [-19, -3, -3], [-18.5, 3.5, -2],
+    ],
+    1.35,
+    0.7,
+    (t) => (t > 0.82 ? chromeDeep : t > 0.45 ? chromeMid : chromeDark)
+  )
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 7.5, 0], torso)
-      if (isMetal) named(add(t, [0, 5, 3.95], engraving), 'king-etching')
-      else named(add(t, [3.2, 1.4, 2.85], charm), 'monzaemon-charm')
-      const h = add(t, [0, 7.8, 0.3], head)
-      const jaw = add(h, [0, 0.3, 0.9], new VoxelGrid().box(-2, 0, 0, 2, 0, 3, belly))
+      const t = add(body, [0, 26, 0], torso)
+      named(add(t, [0, 9.2, 5.55], engraving), 'king-etching')
+      add(t, [0, 12.6, 5.05], chain)
+      named(add(t, [-5.4, -8.2, 4.1], charm), 'monzaemon-charm')
+      const h = add(t, [0, 19.2, 0.4], head)
+      const jaw = add(h, [0, -4.9, 2.2], ellipsoid(new VoxelGrid(), [0, 0, 0], [2.6, 0.95, 2.1], chromeLight))
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [add(t, [3.6, 6.4, 0.2], arm()), add(t, [-3.6, 6.4, 0.2], arm())],
-        legs: [add(body, [2.1, 7.5, 0], leg()), add(body, [-2.1, 7.5, 0], leg())],
-        tail: add(t, [0, 1.2, -2.5], voxelLine(new VoxelGrid(), [0, 0, 0], [0, 2, -4], fur, 1)),
+        arms: [add(t, [9.5, 11.6, 0.2], arm(1)), add(t, [-9.5, 11.6, 0.2], arm(-1))],
+        legs: [add(body, [4.7, 26, 0], leg(1)), add(body, [-4.7, 26, 0], leg(-1))],
+        tail: add(t, [0, -6.5, -3.6], tail),
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 8.2],
-      chest: [0, 12.2, 9.6],
-      grip: [0, 3.6, 8.8],
+      propScale: 2,
+      mouth: [0, -3.4, 6.2],
+      chest: [0, 34, 7.4],
+      grip: [0, 3, 8.6],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-2, -2, -2, 2, 2, 2, isMetal ? '#FACC15' : '#9333EA').set(0, 0, 3, '#FFFFFF'),
-        size,
-        colors: isMetal ? ['#FFFFFF', '#FDE047', '#64748B'] : ['#FFFFFF', '#C084FC', '#1E1B4B'],
-        joint: 'torso',
-        origins: [[0, 0.48, 0.56]],
+        grid: banana(),
+        size: size * 1.8,
+        colors: ['#FFFFFF', '#F2C230', '#6B4A2A'],
+        joint: 'hand',
+        origins: [[0, -0.42, 0.5]],
         range: 0.94,
-        spin: 5,
+        spin: 7,
       }),
     }
   )
 }
-
-export const createMetalEtemonVoxelRig = () => createEtemonFamilyRig(true)
 
 export function createPuppetmonVoxelRig() {
   const size = 0.084
