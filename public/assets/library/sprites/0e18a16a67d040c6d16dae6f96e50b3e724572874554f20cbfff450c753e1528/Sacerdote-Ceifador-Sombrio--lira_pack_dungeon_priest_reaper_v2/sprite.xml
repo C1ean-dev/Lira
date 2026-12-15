@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../0e18a16a67d040c6d16dae6f96e50b3e724572874554f20cbfff450c753e1528.png">
+  <SubTexture name="lira_pack_dungeon_priest_reaper_v2_down_0" x="0" y="0" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_priest_reaper_v2_down_1" x="32" y="0" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_priest_reaper_v2_down_2" x="0" y="32" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_priest_reaper_v2_down_3" x="32" y="32" width="32" height="32"/>
+</TextureAtlas>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../afba983cf78bd4fd3e6be431befdadfd95b4ea75065d7a28217174a5ddfea503.png">
+  <SubTexture name="lira_pack_dungeon_priest_sage_v2_down_0" x="0" y="0" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_priest_sage_v2_down_1" x="32" y="0" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_priest_sage_v2_down_2" x="0" y="32" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_priest_sage_v2_down_3" x="32" y="32" width="32" height="32"/>
+</TextureAtlas>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../4843cb1eaf00199a293c135e88dd62f67e8ac701b8cca8c3040918f18c596c7a.png">
+  <SubTexture name="lira_city_hotel-tile_v1_down_0" x="448" y="864" width="64" height="64"/>
+</TextureAtlas>

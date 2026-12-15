@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../5f182405fe843e395fa2a11be37f7ff6ebad94e3381126c63fe95e9ab8e58a14.png">
+  <SubTexture name="furniture_furniture_furniture_sliced_1797238789554_omsm_down_0" x="0" y="0" width="400" height="400"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797238789554_omsm_down_1" x="400" y="0" width="300" height="300"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797238789554_omsm_down_2" x="800" y="0" width="400" height="400"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797238789554_omsm_down_3" x="800" y="0" width="400" height="400"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797238789554_omsm_down_4" x="0" y="400" width="400" height="400"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797238789554_omsm_down_5" x="400" y="400" width="400" height="400"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797238789554_omsm_down_6" x="800" y="400" width="400" height="400"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797238789554_omsm_down_7" x="0" y="800" width="400" height="400"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797238789554_omsm_down_8" x="400" y="800" width="300" height="300"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797238789554_omsm_down_9" x="0" y="0" width="400" height="400"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797238789554_omsm_down_10" x="800" y="800" width="400" height="400"/>
+</TextureAtlas>

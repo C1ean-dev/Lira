@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../a574551313bf784d83cf987d0ef74024aaf44d519ef7fcf64940d749b28aa03a.png">
+  <SubTexture name="lira_pack_dungeon_skeleton_reaper_v1_down_0" x="0" y="0" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_skeleton_reaper_v1_down_1" x="32" y="0" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_skeleton_reaper_v1_down_2" x="0" y="32" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_skeleton_reaper_v1_down_3" x="32" y="32" width="32" height="32"/>
+</TextureAtlas>
