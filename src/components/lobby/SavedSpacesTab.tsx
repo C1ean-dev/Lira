@@ -261,7 +261,7 @@ export const SavedSpacesTab: React.FC<Props> = ({
                       onClick={() => handleEnterSavedSpace(space.id)}
                       disabled={loading || publishingSpaceId === space.id}
                       className="cursor-pointer"
-                      title={space.isPublished ? 'Entrar nesta sala publicada no servidor' : 'Entrar neste Espaço privado'}
+                      title="Entrar neste Espaço"
                     >
                       <span>Entrar</span>
                       <ArrowRight className="w-3.5 h-3.5" />

@@ -224,7 +224,7 @@ export const LobbyModal: React.FC<Props> = ({
 
   useEffect(() => {
     const hub = PublicRoomsService.getInstance()
-    void hub.syncServerPublishedRooms()
+    void hub.syncServerPublishedRooms?.()
   }, [])
 
   useEffect(() => {
@@ -232,11 +232,11 @@ export const LobbyModal: React.FC<Props> = ({
       const hub = PublicRoomsService.getInstance()
       setPublicRooms(hub.getRooms())
       hub.refresh()
-      void hub.syncServerPublishedRooms()
+      void hub.syncServerPublishedRooms?.()
 
       const interval = setInterval(() => {
         hub.refresh()
-        void hub.syncServerPublishedRooms()
+        void hub.syncServerPublishedRooms?.()
       }, 3000)
       return () => clearInterval(interval)
     }
@@ -252,7 +252,7 @@ export const LobbyModal: React.FC<Props> = ({
   const handleManualRefresh = () => {
     const hub = PublicRoomsService.getInstance()
     hub.refresh()
-    void hub.syncServerPublishedRooms()
+    void hub.syncServerPublishedRooms?.()
     setPublicRooms(hub.getRooms())
   }
 

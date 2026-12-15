@@ -497,6 +497,9 @@ export class PublicRoomsService {
           this.rooms.delete(msg.roomId)
           this.saveToStorage()
           this.notifyListeners()
+          if (this.serverPublishedRooms.has(msg.roomId.trim().toUpperCase())) {
+            void this.syncServerPublishedRooms()
+          }
         }
         break
       }
