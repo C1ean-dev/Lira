@@ -12,6 +12,8 @@ import {
   Settings,
   Lock,
   Globe,
+  Cloud,
+  CloudUpload,
   LogOut,
   RefreshCw,
   X,
@@ -105,6 +107,7 @@ export const TopNavBar: React.FC<Props> = ({
   const toggleRoomPrivacy = useGameStore((s) => s.toggleRoomPrivacy)
   const publicationServers = useRoomPublication(isRoomPublic ? roomId : null)
   const [publishFeedback, setPublishFeedback] = useState<string | null>(null)
+  const [isPublishingServer, setIsPublishingServer] = useState(false)
   const isOnlineUsersOpen = useGameStore((s) => s.isOnlineUsersOpen)
   const toggleOnlineUsers = useGameStore((s) => s.toggleOnlineUsers)
   const setOnlineUsersOpen = useGameStore((s) => s.setOnlineUsersOpen)
@@ -303,12 +306,17 @@ export const TopNavBar: React.FC<Props> = ({
     setIsStatusMenuOpen(false)
   }
 
-  const handleToggleRoomPublication = () => {
-    if (!isHost || !roomId) return
-    const wasPublic = isRoomPublic
-    const wasServerPublished = isServerPublished
+  const handleToggleRoomPrivacy = () => {
+    if (!isHost || !roomId || isServerPublished) return
     setPublishFeedback(null)
     toggleRoomPrivacy()
+  }
+
+  const handleToggleServerPublication = async () => {
+    if (!isHost || !roomId || isPublishingServer) return
+    const wasServerPublished = isServerPublished
+    setPublishFeedback(null)
+    setIsPublishingServer(true)
 
     const state = useGameStore.getState()
     const publishedService = PublishedRoomsService.getInstance()
@@ -317,11 +325,11 @@ export const TopNavBar: React.FC<Props> = ({
       (savedState.activeSpaceId ? savedState.getSpaceById(savedState.activeSpaceId) : undefined) ??
       savedState.savedSpaces.find((s) => s.roomCode.trim().toUpperCase() === roomId.trim().toUpperCase())
 
-    if (!wasPublic) {
-      const hostPeerId = PeerManager.getInstance().getCurrentHostPeerId?.() || state.connectionHostId || state.localPlayer.id
-      const playerCount = Object.keys(state.remotePlayers).length + 1
-      void publishedService
-        .publishRoom({
+    try {
+      if (!wasServerPublished) {
+        const hostPeerId = PeerManager.getInstance().getCurrentHostPeerId?.() || state.connectionHostId || state.localPlayer.id
+        const playerCount = Object.keys(state.remotePlayers).length + 1
+        const published = await publishedService.publishRoom({
           code: roomId,
           name: state.roomName,
           description: state.roomDescription,
@@ -338,59 +346,59 @@ export const TopNavBar: React.FC<Props> = ({
             playerCount,
           },
         })
-        .then((published) => {
-          useGameStore.getState().setServerPublishedState(true, published.ownerKeyFp ?? null)
-          if (matchingSpace) {
-            useSavedSpacesStore.getState().updateSavedSpace(matchingSpace.id, {
-              roomCode: published.code,
-              isPublished: true,
-              publishedOwnerKeyFp: published.ownerKeyFp,
-              publishedAt: Date.now(),
-              publishedRevision: published.revision,
-            })
-          }
-          PublicRoomsService.getInstance().upsertServerPublishedRoom?.(published)
-          publishedService.startActiveSessionHeartbeat(roomId, hostPeerId, () => {
-            const s = useGameStore.getState()
-            return {
-              hostName: s.localPlayer.name,
-              hostColor: s.localPlayer.avatar?.shirtColor || s.roomColor,
-              playerCount: Object.keys(s.remotePlayers).length + 1,
-            }
-          })
-        })
-        .catch((err: any) => {
-          setPublishFeedback(err?.message || 'Não foi possível salvar a sala no servidor Lira.')
-        })
-    } else if (wasServerPublished) {
-      void publishedService
-        .flushPendingMapSaves()
-        .then(() => {
-          publishedService.stopActiveSessionHeartbeat(true)
-          return publishedService.unpublishRoom(roomId)
-        })
-        .then(() => {
-          useGameStore.getState().setServerPublishedState(false, null)
-          if (matchingSpace) {
-            useSavedSpacesStore.getState().updateSavedSpace(matchingSpace.id, {
-              isPublished: false,
-              publishedOwnerKeyFp: undefined,
-              publishedAt: undefined,
-              publishedRevision: undefined,
-            })
-          }
-          PublicRoomsService.getInstance().removeServerPublishedRoom?.(roomId)
-        })
-        .catch((err: any) => {
+        useGameStore.getState().setServerPublishedState(true, published.ownerKeyFp ?? null)
+        if (!useGameStore.getState().isRoomPublic) {
           useGameStore.getState().setIsRoomPublic(true)
-          setPublishFeedback(err?.message || 'Não foi possível despublicar a sala do servidor.')
+        }
+        if (matchingSpace) {
+          useSavedSpacesStore.getState().updateSavedSpace(matchingSpace.id, {
+            roomCode: published.code,
+            isPublished: true,
+            publishedOwnerKeyFp: published.ownerKeyFp,
+            publishedAt: Date.now(),
+            publishedRevision: published.revision,
+          })
+        }
+        PublicRoomsService.getInstance().upsertServerPublishedRoom?.(published)
+        publishedService.startActiveSessionHeartbeat(roomId, hostPeerId, () => {
+          const s = useGameStore.getState()
+          return {
+            hostName: s.localPlayer.name,
+            hostColor: s.localPlayer.avatar?.shirtColor || s.roomColor,
+            playerCount: Object.keys(s.remotePlayers).length + 1,
+          }
         })
+      } else {
+        await publishedService.flushPendingMapSaves()
+        await publishedService.unpublishRoom(roomId)
+        publishedService.stopActiveSessionHeartbeat(false)
+        useGameStore.getState().setServerPublishedState(false, null)
+        useGameStore.getState().setIsRoomPublic(false)
+        if (matchingSpace) {
+          useSavedSpacesStore.getState().updateSavedSpace(matchingSpace.id, {
+            isPublished: false,
+            publishedOwnerKeyFp: undefined,
+            publishedAt: undefined,
+            publishedRevision: undefined,
+          })
+        }
+        PublicRoomsService.getInstance().removeServerPublishedRoom?.(roomId)
+      }
+    } catch (err: any) {
+      setPublishFeedback(
+        err?.message ||
+          (wasServerPublished
+            ? 'Não foi possível despublicar a sala do servidor.'
+            : 'Não foi possível salvar a sala no servidor Lira.'),
+      )
+    } finally {
+      setIsPublishingServer(false)
     }
   }
 
-  const roomStatusDotClass = !isRoomPublic
+  const roomStatusDotClass = !isRoomPublic && !isServerPublished
     ? 'bg-lira-muted/70'
-    : publicationServers.length > 0
+    : isServerPublished || publicationServers.length > 0
     ? 'bg-lira-online'
     : 'bg-lira-amber'
 
@@ -516,21 +524,23 @@ export const TopNavBar: React.FC<Props> = ({
           <div className="flex flex-col gap-2 pt-2 border-t border-dashed border-lira-rule/60">
             <button
               type="button"
-              onClick={isHost ? handleToggleRoomPublication : undefined}
-              disabled={!isHost}
+              onClick={isHost && !isServerPublished ? handleToggleRoomPrivacy : undefined}
+              disabled={!isHost || isServerPublished}
               className={`flex items-center justify-between gap-2 w-full px-3 py-2 rounded-[8px] border text-xs font-semibold transition-colors text-left ${
                 isRoomPublic
                   ? 'bg-lira-surface border-lira-rule text-lira-accent hover:border-lira-accent hover:text-lira-ink'
                   : 'bg-lira-ground border-lira-quiet text-lira-muted hover:border-lira-rule hover:text-lira-ink'
-              } ${!isHost ? 'cursor-default opacity-80' : 'cursor-pointer'}`}
+              } ${!isHost || isServerPublished ? 'cursor-default opacity-80' : 'cursor-pointer'}`}
               title={
-                isHost
+                !isHost
                   ? isRoomPublic
-                    ? 'Esta sala está Pública (salva e listada no servidor Lira). Clique para despublicar e torná-la Privada.'
-                    : 'Esta sala está Privada (somente via código). Clique para publicar no servidor Lira.'
+                    ? 'Sala Pública'
+                    : 'Sala Privada'
+                  : isServerPublished
+                  ? 'Sala publicada no servidor Lira. Despublique do servidor para torná-la Privada.'
                   : isRoomPublic
-                  ? 'Sala Pública'
-                  : 'Sala Privada'
+                  ? 'Esta sala está Pública (anunciada no seu computador enquanto estiver aberta). Clique para torná-la Privada.'
+                  : 'Esta sala está Privada (somente via código). Clique para deixar Pública na lista enquanto você estiver online.'
               }
             >
               <span className="flex items-center gap-2 min-w-0">
@@ -541,12 +551,57 @@ export const TopNavBar: React.FC<Props> = ({
                 )}
                 <span className="truncate">Sala {isRoomPublic ? 'Pública' : 'Privada'}</span>
               </span>
-              {isHost && (
+              {isHost && !isServerPublished && (
                 <span className="shrink-0 text-[10px] text-lira-accent underline font-bold">
-                  {isRoomPublic ? 'Despublicar' : 'Publicar'}
+                  Alternar
                 </span>
               )}
             </button>
+
+            {(isHost || isServerPublished) && (
+              <button
+                type="button"
+                onClick={isHost ? () => void handleToggleServerPublication() : undefined}
+                disabled={!isHost || isPublishingServer}
+                aria-busy={isPublishingServer}
+                className={`flex items-center justify-between gap-2 w-full px-3 py-2 rounded-[8px] border text-xs font-semibold transition-colors text-left ${
+                  isServerPublished
+                    ? 'bg-lira-online/10 border-lira-online/40 text-lira-online hover:border-lira-error/50 hover:text-lira-error'
+                    : 'bg-lira-ground border-lira-quiet text-lira-muted hover:border-lira-accent hover:text-lira-ink'
+                } ${!isHost || isPublishingServer ? 'cursor-default opacity-80' : 'cursor-pointer'}`}
+                title={
+                  !isHost
+                    ? 'Esta sala está publicada no servidor Lira (permanece aberta mesmo sem o dono online).'
+                    : isServerPublished
+                    ? 'Mapa e sala salvos no servidor Lira (permanece aberta mesmo com seu computador desligado). Clique para despublicar do servidor.'
+                    : 'Publicar esta sala no servidor Lira para mantê-la aberta e salva mesmo com seu computador desligado.'
+                }
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  {isPublishingServer ? (
+                    <LoaderCircle className="w-4 h-4 shrink-0 animate-spin text-lira-accent" />
+                  ) : isServerPublished ? (
+                    <Cloud className="w-4 h-4 shrink-0 text-lira-online" />
+                  ) : (
+                    <CloudUpload className="w-4 h-4 shrink-0 text-lira-muted" />
+                  )}
+                  <span className="truncate">
+                    {isServerPublished ? 'Publicada no servidor' : 'Publicar no servidor'}
+                  </span>
+                </span>
+                {isHost && (
+                  <span className="shrink-0 text-[10px] underline font-bold">
+                    {isPublishingServer
+                      ? isServerPublished
+                        ? 'Despublicando…'
+                        : 'Publicando…'
+                      : isServerPublished
+                      ? 'Despublicar'
+                      : 'Publicar'}
+                  </span>
+                )}
+              </button>
+            )}
 
             {publishFeedback && (
               <span role="alert" className="text-[10px] text-lira-error px-1">
@@ -554,7 +609,7 @@ export const TopNavBar: React.FC<Props> = ({
               </span>
             )}
 
-            {isRoomPublic && isServerPublished && (
+            {isServerPublished && (
               <span className="text-[10px] text-lira-online px-1">
                 Mapa e alterações salvos no servidor Lira
               </span>
