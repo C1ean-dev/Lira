@@ -1,4 +1,4 @@
-import { furnishRoom, roomHeight, roomPresets, roomWidth } from '../assets/roomPresets'
+import { furnishRoom, roomPresets, roomSize } from '../assets/roomPresets'
 import { DEFAULT_HOUSE_SHELL, type CustomAsset, type HouseDoorCell, type HouseShellConfig } from '../types/customAsset'
 import type { FloorType, HouseInteriorExit, HouseInteriorSpace, MapData, PlacedFurniture, WallType } from '../types/map'
 
@@ -171,7 +171,7 @@ export function createHouseInteriorSpace(params: {
 }): HouseInteriorSpace {
   const shell = params.houseShell
   const room = roomPresets.find(item => item.id === shell?.defaultRoomPreset)
-  const dims = room ? { width: roomWidth, height: roomHeight } : clampHouseInteriorDimensions(
+  const dims = room ? roomSize(room) : clampHouseInteriorDimensions(
     params.width ?? shell?.defaultInteriorWidth ?? DEFAULT_HOUSE_SHELL.defaultInteriorWidth,
     params.height ?? shell?.defaultInteriorHeight ?? DEFAULT_HOUSE_SHELL.defaultInteriorHeight
   )

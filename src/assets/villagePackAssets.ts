@@ -138,7 +138,9 @@ export function createVillagePackAssets(base = import.meta.env.BASE_URL): Custom
       defaultInteriorWidth: interiorWidth,
       defaultInteriorHeight: interiorHeight,
       defaultInteriorFloor: 'wood_parquet',
-      defaultInteriorWall: 'drywall_white',
+      ...(key === 'convenience'
+        ? { defaultInteriorWall: 'drywall_white' as const }
+        : { defaultRoomPreset: key, defaultInteriorWall: null }),
       defaultZoneColor: color,
     },
     color

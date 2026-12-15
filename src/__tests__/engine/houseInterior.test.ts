@@ -1,6 +1,6 @@
 import { readSpriteFrame } from '../../assets/spriteFrame'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createRoomAssets, roomPresets } from '../../assets/roomPresets'
+import { createRoomAssets, roomPresets, upgradeRoomAssets } from '../../assets/roomPresets'
 import { createVillagePackAssets } from '../../assets/villagePackAssets'
 import {
   buildHouseCollisionGrid,
@@ -49,6 +49,28 @@ describe('Portal house interiors system', () => {
     useMapStore.getState().setMapData(originalMap)
     useCustomAssetsStore.setState(originalAssets)
     useGameStore.getState().setLocalPlayer(originalLocalPlayer)
+  })
+
+  it.each(['diner', 'church', 'hotel', 'convenience'])('sets only approved defaults for %s', key => {
+    const asset = createVillagePackAssets('./').find(a => a.id === `lira_house_${key}_v1`)!
+    const original = { ...asset, houseShell: {
+      ...asset.houseShell!, defaultRoomPreset: undefined, defaultInteriorWall: 'drywall_white' as const,
+    } }
+    const [updated] = upgradeRoomAssets([original])
+    expect(updated.houseShell).toEqual(asset.houseShell)
+    const custom = { ...original, houseShell: { ...original.houseShell, defaultInteriorWidth: 20 } }
+    expect(upgradeRoomAssets([custom])[0]).toBe(custom)
+    const room = createHouseInteriorSpace({
+      houseId: 'new', defId: asset.id, name: asset.name, houseShell: updated.houseShell,
+    })
+    expect(room.width).toBe(asset.houseShell!.defaultInteriorWidth)
+    expect(room.height).toBe(asset.houseShell!.defaultInteriorHeight)
+    if (key === 'convenience') {
+      expect(room.furniture).toHaveLength(0)
+      expect(updated).toBe(original)
+    } else {
+      expect(room.furniture.some(f => f.defId === `lira_city_${key}-wall_v1`)).toBe(true)
+    }
   })
 
   it.each(roomPresets)('applies and saves the editable $name sprites with a clear entrance', room => {
