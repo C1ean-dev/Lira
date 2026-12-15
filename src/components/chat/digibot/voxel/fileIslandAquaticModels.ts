@@ -7,7 +7,7 @@ type Serpent = 'sea' | 'mega' | 'metal' | 'air'
 
 const serpents = {
   sea: { skin: '#0F7E94', light: '#35A9BC', dark: '#0A4F66', belly: '#F2F5F4', shell: '#F5C518', trim: '#FF9E1B', fin: '#0B5E73' },
-  mega: { skin: '#C42947', light: '#F05E64', dark: '#8A2443', belly: '#F4E5CC', shell: '#765A9D', trim: '#C2C7E4', fin: '#BA6F95' },
+  mega: { skin: '#D92332', light: '#F04A4A', dark: '#5B4B9E', belly: '#F4F7F7', shell: '#D9A83C', trim: '#D7DEE8', fin: '#C81E2E' },
   metal: { skin: '#D29A36', light: '#F9D773', dark: '#8F612C', belly: '#6A5D91', shell: '#DFA33C', trim: '#FFEB9B', fin: '#9874BA' },
   air: { skin: '#526FAF', light: '#8199D2', dark: '#49507E', belly: '#AAB5D0', shell: '#DDD4BB', trim: '#FFF6DA', fin: '#D55343' },
 }
@@ -24,18 +24,34 @@ function serpentBody(kind: Serpent) {
     const radius = 1.55 + 1.7 * t
     const band = Math.floor(step / 4)
     const redBand = kind === 'sea' && [10, 11, 32, 33, 54, 55].includes(step)
+    const purpleBand = kind === 'mega' && [14, 15, 34, 35, 52, 53].includes(step)
     const color = redBand ? '#D92B1F'
+      : purpleBand ? p.dark
       : kind === 'sea' ? (step % 16 === 0 ? p.light : p.skin)
+      : kind === 'mega' ? (step % 16 === 0 ? p.light : p.skin)
       : kind === 'metal' && step % 4 === 0 ? p.dark : band % 3 === 1 ? p.light : p.skin
     ellipsoid(grid, [x, y, z], [radius, Math.min(y + 0.15, radius), radius], color)
-    const bellyColor = kind === 'sea' && step % 4 === 0 ? '#C9D4D6' : p.belly
-    ellipsoid(grid, [x, y - 1, z + 0.5], [radius * 0.69, radius * 0.8, radius * 0.91], bellyColor)
+    const bellyColor = kind === 'sea' && step % 4 === 0 ? '#C9D4D6'
+      : kind === 'mega' && step % 4 === 0 ? '#D8E4E6' : p.belly
+    if (kind === 'mega') {
+      // Official MegaSeadramon is mostly white in front, red along the back.
+      ellipsoid(grid, [x, y - 0.7, z + 0.65], [radius * 0.78, radius * 0.88, radius * 0.92], bellyColor)
+    } else {
+      ellipsoid(grid, [x, y - 1, z + 0.5], [radius * 0.69, radius * 0.8, radius * 0.91], bellyColor)
+    }
     if (kind === 'sea' && step % 8 === 4 && step > 8 && step < 56) {
       grid.set(x, y + radius, z, p.dark)
       grid.set(x, y + radius + 1, z - 1, p.dark)
       grid.set(x, y + radius + 2, z - 2, p.dark)
     }
-    if ((kind === 'mega' || kind === 'air') && step % 4 === 0) {
+    if (kind === 'mega' && step % 6 === 0 && step > 5 && step < 62) {
+      // Tall red dorsal blade fins, tallest near the neck.
+      const height = step > 42 ? 3 : 2
+      for (let h = 0; h <= height; h++) {
+        grid.set(x, y + radius + h, z - Math.floor(h / 2), p.fin)
+      }
+    }
+    if (kind === 'air' && step % 4 === 0) {
       grid.set(x, y + radius, z, p.dark)
       grid.set(x, y + radius + 1, z - 1, p.fin)
     }
@@ -66,6 +82,35 @@ function serpentSkull(kind: Serpent) {
     }
     return skull
   }
+  if (kind === 'mega') {
+    // Golden armored head: long beak-like snout, green hair, blue eyes.
+    const gold = p.shell
+    const goldDark = '#A97A24'
+    const skull = ellipsoid(new VoxelGrid(), [0, 1.2, 0], [3.9, 3.4, 4.4], gold)
+    ellipsoid(skull, [0, 0.6, 4.6], [2.7, 2, 4.6], gold)
+    ellipsoid(skull, [0, 0.1, 8.4], [1.8, 1.4, 2.4], '#E8BE5A')
+    ellipsoid(skull, [0, 3.6, 1], [2.2, 1.4, 3.6], goldDark)
+    skull.box(-2, 3, 6, 2, 3, 7, goldDark)
+    for (const side of [-1, 1]) {
+      // Backward gold horns beside the green hair.
+      voxelLine(skull, [side * 2, 4, -1], [side * 3, 5, -4], gold, 1)
+      voxelLine(skull, [side * 3, 2, -2], [side * 5, 3, -6], goldDark, 1)
+      // Green hair strands flowing back.
+      for (let s = 0; s < 4; s++) {
+        voxelLine(skull, [side * (2 + (s % 2)), 4 - s * 2, -3], [side * (4 + (s % 2)), 3 - s * 2, -9 - (s % 2)], s % 2 ? '#2E7D32' : '#43A047', 1)
+      }
+      // Eye: blue iris in a red-rimmed socket.
+      skull.box(side * 3, 2, 3, side * 4, 3, 4, '#8E1420')
+        .set(side * 4, 2, 4, '#2E7FD9')
+        .set(side * 4, 3, 4, '#BFE3FF')
+        .set(side * 3, 2, 4, '#2E7FD9')
+      for (let t = 0; t < 4; t++) skull.set(side * 2, -2, 4 + t * 2, '#FFFFFF')
+    }
+    voxelLine(skull, [0, 4, -2], [0, 3, -9], '#2E7D32', 1)
+    voxelLine(skull, [-1, 4, -2], [-2, 2, -9], '#43A047', 1)
+    voxelLine(skull, [1, 4, -2], [2, 2, -9], '#43A047', 1)
+    return skull
+  }
   const skull = ellipsoid(new VoxelGrid(), [0, 1, 0], [4.6, 4, 4.5], p.shell)
   ellipsoid(skull, [0, 0.1, 4], [3.6, 2.6, 4.3], p.skin)
   ellipsoid(skull, [0, 2.3, 2.1], [3.7, 2.2, 4], p.shell)
@@ -82,14 +127,14 @@ function serpentSkull(kind: Serpent) {
 function seaWing(side: number, kind: Serpent) {
   const p = serpents[kind]
   const wing = new VoxelGrid()
-  const span = kind === 'air' ? 13 : 5
+  const span = kind === 'air' ? 13 : kind === 'mega' ? 7 : 5
   for (let x = 0; x <= span; x++) {
     const progress = x / span
     const top = Math.floor(x * 0.48)
-    const depth = Math.round((kind === 'air' ? 8 : 4) * Math.sin(progress * Math.PI * 0.92)) + 1
+    const depth = Math.round((kind === 'air' ? 8 : kind === 'mega' ? 5 : 4) * Math.sin(progress * Math.PI * 0.92)) + 1
     const front = -Math.floor(x * 0.45)
     wing.box(side * x, top - 1, front - depth, side * x, top, front, p.fin)
-      .set(side * x, top, front, kind === 'sea' ? p.dark : p.trim)
+      .set(side * x, top, front, kind === 'sea' ? p.dark : kind === 'mega' ? '#F4F7F7' : p.trim)
       .set(side * x, top, front - depth, p.dark)
     if (kind === 'air' && x % 2 === 0) {
       voxelLine(wing, [side * x, top, front - 1], [side * (x + 1), top - 2, front - depth - 2], p.light)
@@ -114,14 +159,27 @@ function createSeaSerpentRig(kind: Serpent) {
   const size = kind === 'air' ? 0.079 : 0.077
   const colors: readonly [string, string, string] = kind === 'mega'
     ? ['#FFFFFF', '#F3D463', '#6C8FED'] : ['#FFFFFF', '#76D9F0', p.fin]
-  const tailColor = kind === 'sea' ? '#D92B1F' : p.fin
-  const tailTrim = kind === 'sea' ? '#8F1D14' : p.trim
+  const tailColor = kind === 'sea' ? '#D92B1F' : kind === 'mega' ? '#43A047' : p.fin
+  const tailTrim = kind === 'sea' ? '#8F1D14' : kind === 'mega' ? '#2E7D32' : p.trim
   const tail = tailFin(1, tailColor, tailTrim)
   for (const cell of tailFin(-1, tailColor, tailTrim).toCells()) tail.set(cell.x, cell.y, cell.z, cell.color)
   const javelin = new VoxelGrid()
-  voxelLine(javelin, [0, 1, 1], [0, 5, 4], p.trim, 1)
-  voxelLine(javelin, [0, 5, 4], [0, 4, 6], p.shell, 1)
-  voxelLine(javelin, [0, 4, 6], [0, 8, 10], p.trim)
+  if (kind === 'mega') {
+    // Flat wavy silver blade jutting forward from the forehead.
+    let prevY = 3
+    for (let z = 0; z <= 11; z++) {
+      const wave = 3 + Math.round(Math.sin(z * 0.7) * 0.9)
+      const color = z % 3 === 0 ? '#AEB9C6' : p.trim
+      voxelLine(javelin, [0, prevY, Math.max(0, z - 1)], [0, wave, z], color)
+      if (z < 7) voxelLine(javelin, [0, prevY - 1, Math.max(0, z - 1)], [0, wave - 1, z], color)
+      prevY = wave
+    }
+    javelin.box(-1, 2, 0, 1, 3, 1, p.shell)
+  } else {
+    voxelLine(javelin, [0, 1, 1], [0, 5, 4], p.trim, 1)
+    voxelLine(javelin, [0, 5, 4], [0, 4, 6], p.shell, 1)
+    voxelLine(javelin, [0, 4, 6], [0, 8, 10], p.trim)
+  }
   const muzzle = new VoxelGrid()
     .box(-2, -1, -2, 2, 2, 1, p.dark)
     .box(-2, -1, 2, 2, 2, 2, p.trim)
@@ -132,7 +190,7 @@ function createSeaSerpentRig(kind: Serpent) {
     const hips = named(add(body, [0, 0.5, 0], serpentBody(kind)), 'aquatic-body')
     if (kind === 'sea') hips.children[0].name = 'coiled-body'
     const head = named(add(hips, [2.35, 16, -5.5], serpentSkull(kind)), 'aquatic-head')
-    if (kind === 'mega') named(add(head, [0, 2, 0.4], javelin), 'lightning-javelin')
+    if (kind === 'mega') named(add(head, [0, 0.4, 2.4], javelin), 'lightning-javelin')
     if (kind === 'metal') named(add(head, [0, 1.2, 6.3], muzzle), 'nose-cannon')
     const left = add(hips, [4.2, kind === 'air' ? 10.5 : 9.5, -5.6], seaWing(1, kind))
     const right = add(hips, [-0.7, kind === 'air' ? 10.5 : 9.5, -5.6], seaWing(-1, kind))
@@ -147,7 +205,12 @@ function createSeaSerpentRig(kind: Serpent) {
             .box(-1, 1, 3, 1, 1, 7, '#6C3FA0')
             .set(-2, 1, 6, '#FFFFFF').set(2, 1, 6, '#FFFFFF')
             .set(-2, 1, 4, '#FFFFFF').set(2, 1, 4, '#FFFFFF')
-        : ellipsoid(new VoxelGrid(), [0, 0, 2.4], [3.4, 1.25, 4.6], p.belly)),
+        : kind === 'mega'
+          ? ellipsoid(new VoxelGrid(), [0, -0.4, 3.4], [2.5, 1.1, 5.4], '#C81E2E')
+              .box(-1, 1, 3, 1, 1, 8, '#8E44AD')
+              .set(-2, 1, 7, '#FFFFFF').set(2, 1, 7, '#FFFFFF')
+              .set(-2, 1, 5, '#FFFFFF').set(2, 1, 5, '#FFFFFF')
+          : ellipsoid(new VoxelGrid(), [0, 0, 2.4], [3.4, 1.25, 4.6], p.belly)),
       front: [barAnchor, new Group()],
       frontGrip: [0, 0, 0],
       rear: [new Group(), new Group()],
