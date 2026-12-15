@@ -51,92 +51,288 @@
   }
 }
 
-/* --- Abertura de booster Pokémon --- */
+/* --- Abertura de booster Pokémon ---
+   Coreografia (~2,3s até as cartas aguardando clique):
+   entrada do pack (520ms) → antecipação com wiggle crescente
+   (830ms) → rasgo com clarão/anel/partículas e cartas em leque
+   (950ms) → cartas assentam na grade com overshoot leve.
+   Só transform/opacity/filter: nada de animar layout. */
 
+/* Palco: vinheta escurece e a cor da raridade máxima acende. */
+@keyframes pokemon-stage-vignette {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-pokemon-stage-vignette {
+  animation: pokemon-stage-vignette 0.7s ease-out both;
+}
+
+/* Tremor bem sutil do palco no instante do rasgo (Épica+). */
+@keyframes pokemon-stage-shake {
+  0%, 100% { transform: translate(0, 0); }
+  18% { transform: translate(-3px, 1px); }
+  38% { transform: translate(3px, -1px); }
+  58% { transform: translate(-2px, -1px); }
+  78% { transform: translate(1px, 1px); }
+}
+
+.animate-pokemon-stage-shake {
+  animation: pokemon-stage-shake 0.34s ease-out both;
+}
+
+/* Aura: acende na entrada e pulsa mais forte na antecipação. */
+@keyframes pokemon-pack-aura-ignite {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.55); }
+  55% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  100% { opacity: 0.9; transform: translate(-50%, -50%) scale(1); }
+}
+
+.animate-pokemon-pack-aura-ignite {
+  animation: pokemon-pack-aura-ignite 0.85s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@keyframes pokemon-pack-aura-charge {
+  0% { opacity: 0.75; transform: translate(-50%, -50%) scale(0.96); }
+  55% { opacity: 1; transform: translate(-50%, -50%) scale(1.07); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1.14); }
+}
+
+.animate-pokemon-pack-aura-charge {
+  animation: pokemon-pack-aura-charge 0.83s ease-in both;
+}
+
+/* Entrada do pack: surge de baixo com rotação e assenta com
+   overshoot elástico sutil. */
+@keyframes pokemon-pack-enter {
+  0% { opacity: 0; transform: translateY(54px) rotate(-8deg) scale(0.7); }
+  55% { opacity: 1; transform: translateY(-10px) rotate(2.5deg) scale(1.05); }
+  78% { transform: translateY(3px) rotate(-1deg) scale(0.99); }
+  100% { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
+}
+
+.animate-pokemon-pack-enter {
+  animation: pokemon-pack-enter 0.52s cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  transform-origin: 50% 85%;
+  will-change: transform, opacity;
+}
+
+/* Sombra elíptica sob o pack acompanhando a entrada. */
+@keyframes pokemon-pack-shadow {
+  0% { opacity: 0; transform: translateX(-50%) scaleX(0.5); }
+  55% { opacity: 0.55; transform: translateX(-50%) scaleX(1.08); }
+  100% { opacity: 0.45; transform: translateX(-50%) scaleX(1); }
+}
+
+.animate-pokemon-pack-shadow {
+  animation: pokemon-pack-shadow 0.52s ease-out both;
+}
+
+/* Antecipação: wiggle de amplitude crescente com squash/stretch,
+   terminando "carregado" para o rasgo. Roda uma vez (830ms). */
 @keyframes pokemon-pack-wiggle {
-  0%, 100% { transform: rotate(-2deg) translateY(0) scale(1); filter: brightness(1); }
-  25% { transform: rotate(2.5deg) translateY(-5px) scale(1.03); filter: brightness(1.12); }
-  55% { transform: rotate(-3deg) translateY(1px) scale(1.05); filter: brightness(1.2); }
-  80% { transform: rotate(1.5deg) translateY(-3px) scale(1.04); filter: brightness(1.15); }
+  0% { transform: rotate(0deg) translateY(0) scale(1, 1); filter: brightness(1); }
+  14% { transform: rotate(-1.6deg) translateY(-2px) scale(1.01, 0.99); filter: brightness(1.06); }
+  30% { transform: rotate(2deg) translateY(-4px) scale(0.99, 1.02); filter: brightness(1.12); }
+  47% { transform: rotate(-3deg) translateY(1px) scale(1.03, 0.97); filter: brightness(1.18); }
+  64% { transform: rotate(3.6deg) translateY(-6px) scale(0.98, 1.04); filter: brightness(1.26); }
+  82% { transform: rotate(-4.4deg) translateY(2px) scale(1.05, 0.95); filter: brightness(1.34); }
+  100% { transform: rotate(1.5deg) translateY(-3px) scale(1.03, 1.01); filter: brightness(1.4); }
 }
 
 .animate-pokemon-pack-wiggle {
-  animation: pokemon-pack-wiggle 0.65s ease-in-out infinite;
+  animation: pokemon-pack-wiggle 0.83s cubic-bezier(0.45, 0, 0.55, 1) both;
   transform-origin: 50% 85%;
+  will-change: transform, filter;
 }
 
+/* Brilho varrendo a capa durante a antecipação. */
+@keyframes pokemon-pack-shine-sweep {
+  0% { opacity: 0; transform: translateX(-160%) skewX(-18deg); }
+  25% { opacity: 0.9; }
+  100% { opacity: 0; transform: translateX(260%) skewX(-18deg); }
+}
+
+.animate-pokemon-pack-shine-sweep {
+  animation: pokemon-pack-shine-sweep 0.7s ease-in-out 0.12s both;
+}
+
+/* Rasgo: topo voa girando em arco; corpo abre, afunda e some. */
 @keyframes pokemon-pack-tear-top {
   0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
-  35% { transform: translate(6px, -16px) rotate(7deg); opacity: 1; }
-  100% { transform: translate(46px, -72px) rotate(24deg); opacity: 0; }
+  30% { transform: translate(10px, -30px) rotate(12deg); opacity: 1; }
+  62% { transform: translate(44px, -64px) rotate(30deg); opacity: 0.95; }
+  100% { transform: translate(88px, -58px) rotate(52deg); opacity: 0; }
 }
 
 .animate-pokemon-pack-tear-top {
-  animation: pokemon-pack-tear-top 0.62s ease-in both;
+  animation: pokemon-pack-tear-top 0.72s cubic-bezier(0.25, 0.7, 0.35, 1) both;
+  will-change: transform, opacity;
 }
 
 @keyframes pokemon-pack-tear-bottom {
-  0% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
-  45% { transform: translate(-3px, 8px) rotate(-2deg) scale(1.02); opacity: 1; }
-  100% { transform: translate(-14px, 34px) rotate(-6deg) scale(0.94); opacity: 0; }
+  0% { transform: translate(0, 0) rotate(0deg) scale(1, 1); opacity: 1; }
+  32% { transform: translate(-2px, 6px) rotate(-2deg) scale(1.04, 0.94); opacity: 1; }
+  68% { transform: translate(-9px, 26px) rotate(-5deg) scale(0.98, 0.96); opacity: 0.75; }
+  100% { transform: translate(-18px, 52px) rotate(-8deg) scale(0.9, 0.92); opacity: 0; }
 }
 
 .animate-pokemon-pack-tear-bottom {
-  animation: pokemon-pack-tear-bottom 0.62s ease-in both;
+  animation: pokemon-pack-tear-bottom 0.8s cubic-bezier(0.4, 0, 0.7, 0.4) both;
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
 }
 
+/* Clarão radial + anel de luz expandindo na cor da raridade máxima. */
 @keyframes pokemon-pack-flash {
-  0% { opacity: 0; transform: scale(0.55); }
-  35% { opacity: 0.95; }
-  100% { opacity: 0; transform: scale(1.65); }
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  22% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.9); }
 }
 
 .animate-pokemon-pack-flash {
-  animation: pokemon-pack-flash 0.62s ease-out both;
+  animation: pokemon-pack-flash 0.66s cubic-bezier(0.2, 0.8, 0.3, 1) both;
 }
 
+@keyframes pokemon-pack-ring {
+  0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.25); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(2.6); }
+}
+
+.animate-pokemon-pack-ring {
+  animation: pokemon-pack-ring 0.78s cubic-bezier(0.15, 0.7, 0.3, 1) both;
+}
+
+/* Partículas em arco com gravidade: sobem rápido, caem no fim. */
 @keyframes pokemon-pack-particle {
-  0% { opacity: 0; transform: translate(0, 0) scale(0.5) rotate(0deg); }
-  25% { opacity: 1; }
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4) rotate(0deg); }
+  18% { opacity: 1; }
+  52% {
+    opacity: 1;
+    transform:
+      translate(calc(var(--particle-x, 0px) * 0.68), calc(var(--particle-y, -90px) * 1.08))
+      scale(1.1) rotate(120deg);
+  }
   100% {
     opacity: 0;
-    transform: translate(var(--particle-x, 0px), var(--particle-y, -70px)) scale(1.15) rotate(160deg);
+    transform:
+      translate(var(--particle-x, 0px), calc(var(--particle-y, -90px) + 64px))
+      scale(0.85) rotate(230deg);
   }
 }
 
 .animate-pokemon-pack-particle {
-  animation: pokemon-pack-particle 0.72s ease-out both;
+  animation: pokemon-pack-particle 0.85s cubic-bezier(0.2, 0.75, 0.35, 1) both;
+  will-change: transform, opacity;
 }
 
+/* Faísca em estrela para Lendária/Exótica no rasgo e na revelação. */
+.pokemon-spark-star {
+  clip-path: polygon(
+    50% 0%, 62% 38%, 100% 50%, 62% 62%,
+    50% 100%, 38% 62%, 0% 50%, 38% 38%
+  );
+}
+
+/* Cartas emergem de dentro do pack em leque: cada uma com destino
+   (--emerge-x) e rotação próprios, overshoot ao abrir o leque. */
 @keyframes pokemon-card-emerge {
-  0% { opacity: 0; transform: translateY(58px) rotate(var(--emerge-rotate, 0deg)) scale(0.82); }
-  45% { opacity: 1; }
-  100% { opacity: 1; transform: translateY(-46px) rotate(var(--emerge-rotate, 0deg)) scale(1); }
+  0% {
+    opacity: 0;
+    transform: translate(0, 66px) rotate(0deg) scale(0.55);
+  }
+  38% { opacity: 1; }
+  72% {
+    opacity: 1;
+    transform:
+      translate(calc(var(--emerge-x, 0px) * 1.06), -58px)
+      rotate(calc(var(--emerge-rotate, 0deg) * 1.25)) scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(var(--emerge-x, 0px), -42px) rotate(var(--emerge-rotate, 0deg)) scale(1);
+  }
 }
 
 .animate-pokemon-card-emerge {
-  animation: pokemon-card-emerge 0.58s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+  animation: pokemon-card-emerge 0.72s cubic-bezier(0.22, 1.15, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+/* Transição palco → grade: cada carta assenta na posição final
+   vindo de cima, ainda com um resto da rotação do leque. */
+@keyframes pokemon-card-settle {
+  0% {
+    opacity: 0;
+    transform: translateY(-34px) rotate(var(--settle-rotate, 0deg)) scale(0.9);
+  }
+  62% {
+    opacity: 1;
+    transform: translateY(4px) rotate(calc(var(--settle-rotate, 0deg) * -0.25)) scale(1.02);
+  }
+  100% { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
+}
+
+.animate-pokemon-card-settle {
+  animation: pokemon-card-settle 0.52s cubic-bezier(0.22, 1.15, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes pokemon-stage-caption {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-pokemon-stage-caption {
+  animation: pokemon-stage-caption 0.34s ease-out both;
+}
+
+/* --- Revelação por clique --- */
+
+/* Hover/foco na carta virada: levanta e inclina de leve. */
+.pokemon-card-hover-lift {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pokemon-card-hover-lift:hover,
+.pokemon-card-hover-lift:focus-visible {
+  transform: translateY(-5px) rotate(-0.7deg) scale(1.02);
 }
 
 .pokemon-flip-card {
-  perspective: 700px;
+  perspective: 760px;
 }
 
 .pokemon-flip-inner {
   position: relative;
   transform-style: preserve-3d;
   /* Flip controlado pelo clique: virada (180deg) → revelada (0deg). */
-  transition: transform 0.62s cubic-bezier(0.25, 0.8, 0.35, 1.1);
+  transition: transform 0.68s cubic-bezier(0.3, 0.75, 0.3, 1.12);
+  will-change: transform;
 }
 
 .animate-pokemon-card-flip {
-  animation: pokemon-card-flip 0.62s cubic-bezier(0.25, 0.8, 0.35, 1.1) both;
+  animation: pokemon-card-flip 0.68s cubic-bezier(0.3, 0.75, 0.3, 1.12) both;
 }
 
 @keyframes pokemon-card-flip {
   0% { transform: rotateY(180deg) translateY(20px) scale(0.92); }
   55% { transform: rotateY(88deg) translateY(-7px) scale(1.04); }
   100% { transform: rotateY(0deg) translateY(0) scale(1); }
+}
+
+/* A carta levantada durante o flip: sobe, cresce no meio do giro e
+   pousa com um respiro elástico. */
+@keyframes pokemon-reveal-lift {
+  0% { transform: translateY(0) scale(1); }
+  42% { transform: translateY(-12px) scale(1.07); }
+  74% { transform: translateY(2px) scale(0.995); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+.animate-pokemon-reveal-lift {
+  animation: pokemon-reveal-lift 0.68s cubic-bezier(0.3, 0.75, 0.3, 1.1) both;
+  will-change: transform;
 }
 
 .pokemon-flip-face {
@@ -151,12 +347,49 @@
 }
 
 @keyframes pokemon-reveal-caption {
-  from { opacity: 0; transform: translateY(5px); }
+  from { opacity: 0; transform: translateY(7px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 .animate-pokemon-reveal-caption {
-  animation: pokemon-reveal-caption 0.32s ease-out both;
+  animation: pokemon-reveal-caption 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Badge NOVA/Duplicada entra com pop elástico. */
+@keyframes pokemon-badge-pop {
+  0% { opacity: 0; transform: scale(0.4); }
+  62% { opacity: 1; transform: scale(1.22); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.animate-pokemon-badge-pop {
+  animation: pokemon-badge-pop 0.42s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+/* Burst de faíscas ao revelar Lendária/Exótica. */
+@keyframes pokemon-reveal-burst {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(0deg); }
+  22% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform:
+      translate(calc(-50% + var(--burst-x, 0px)), calc(-50% + var(--burst-y, -40px)))
+      scale(1) rotate(160deg);
+  }
+}
+
+.animate-pokemon-reveal-burst {
+  animation: pokemon-reveal-burst 0.72s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes pokemon-reveal-ring {
+  0% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.35); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.75); }
+}
+
+.animate-pokemon-reveal-ring {
+  animation: pokemon-reveal-ring 0.66s cubic-bezier(0.15, 0.7, 0.3, 1) both;
 }
 
 @keyframes pokemon-rank-shine {
@@ -167,6 +400,11 @@
 
 .animate-pokemon-rank-shine {
   animation: pokemon-rank-shine 0.85s ease-out both;
+}
+
+/* Exótica: o brilho varre a face duas vezes ao revelar. */
+.animate-pokemon-rank-shine-twice {
+  animation: pokemon-rank-shine 0.9s ease-out 2 both;
 }
 
 /* Brilho do rank na carta virada e na aura do pack: cor/intensidade
@@ -200,20 +438,41 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animate-pokemon-stage-vignette,
+  .animate-pokemon-stage-shake,
+  .animate-pokemon-pack-aura-ignite,
+  .animate-pokemon-pack-aura-charge,
+  .animate-pokemon-pack-enter,
+  .animate-pokemon-pack-shadow,
   .animate-pokemon-pack-wiggle,
+  .animate-pokemon-pack-shine-sweep,
   .animate-pokemon-pack-tear-top,
   .animate-pokemon-pack-tear-bottom,
   .animate-pokemon-pack-flash,
+  .animate-pokemon-pack-ring,
   .animate-pokemon-pack-particle,
   .animate-pokemon-card-emerge,
+  .animate-pokemon-card-settle,
+  .animate-pokemon-stage-caption,
   .animate-pokemon-card-flip,
+  .animate-pokemon-reveal-lift,
   .animate-pokemon-reveal-caption,
+  .animate-pokemon-badge-pop,
+  .animate-pokemon-reveal-burst,
+  .animate-pokemon-reveal-ring,
   .animate-pokemon-rank-shine,
+  .animate-pokemon-rank-shine-twice,
   .animate-pokemon-rank-glow-pulse {
     animation: none;
   }
 
-  .pokemon-flip-inner {
+  .pokemon-flip-inner,
+  .pokemon-card-hover-lift {
     transition: none;
+  }
+
+  .pokemon-card-hover-lift:hover,
+  .pokemon-card-hover-lift:focus-visible {
+    transform: none;
   }
 }

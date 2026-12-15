@@ -211,6 +211,8 @@ describe('PokemonCardsModal', () => {
     // novo durante a animação não debita outra vez.
     const stage = await screen.findByRole('status', { name: /Abrindo booster Prismatic Evolutions, capa / })
     expect(stage).toBeTruthy()
+    // Coreografia nova começa na entrada do pack no palco.
+    expect(stage.getAttribute('data-opening-phase')).toBe('enter')
     expect((openButton as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(openButton)
     fireEvent.click(screen.getByRole('button', { name: 'Pular animação de abertura' }))

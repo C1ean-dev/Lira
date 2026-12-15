@@ -152,6 +152,17 @@ function PackCoverFan({ pack, cover }: { pack: PokemonPack; cover: PokemonPackCo
   )
 }
 
+const REVEAL_BURST = [
+  { x: -52, y: -58 },
+  { x: -26, y: -76 },
+  { x: 4, y: -84 },
+  { x: 34, y: -70 },
+  { x: 56, y: -44 },
+  { x: -62, y: -16 },
+  { x: 64, y: -10 },
+  { x: 0, y: -96 },
+]
+
 const OPENING_PARTICLES = [
   { x: -92, y: -86, delay: 0 },
   { x: -58, y: -118, delay: 45 },
@@ -166,10 +177,11 @@ const OPENING_PARTICLES = [
 ]
 
 /**
- * Fases da abertura: pack balançando → rasgando → cartas viradas
+ * Fases da abertura (~2,3s): pack entra no palco → antecipação
+ * balançando → rasgo com as cartas saindo em leque → cartas viradas
  * aguardando o clique do usuário para revelar uma a uma.
  */
-type OpeningPhase = 'pack' | 'tear' | 'awaiting'
+type OpeningPhase = 'enter' | 'pack' | 'tear' | 'awaiting'
 
 interface OpeningAnimation {
   pack: PokemonPack
@@ -177,6 +189,12 @@ interface OpeningAnimation {
   phase: OpeningPhase
   /** Maior rank do booster: cor/intensidade do brilho do pack. */
   maxRank: PokemonCardRank
+  /**
+   * A abertura foi animada (não pulada nem reduced-motion): as cartas
+   * assentam na grade com a transição do leque. Pular/reduced-motion
+   * caem direto no estado final, sem assentamento.
+   */
+  animated: boolean
 }
 
 function prefersReducedMotion(): boolean {
@@ -253,7 +271,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
   const skipOpeningAnimation = useCallback(() => {
     skipAnimationRef.current = true
     clearAnimationTimers()
-    setOpeningAnimation((current) => (current ? { ...current, phase: 'awaiting' } : current))
+    setOpeningAnimation((current) => (current ? { ...current, phase: 'awaiting', animated: false } : current))
   }, [clearAnimationTimers])
 
   const revealCard = useCallback((index: number) => {
@@ -374,9 +392,9 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
       const maxRank = maxRankOf(result.cards)
       if (skipAnimationRef.current || prefersReducedMotion()) {
         // Sem animação: direto para as cartas viradas aguardando clique.
-        setOpeningAnimation({ pack: result.pack, cover, phase: 'awaiting', maxRank })
+        setOpeningAnimation({ pack: result.pack, cover, phase: 'awaiting', maxRank, animated: false })
       } else {
-        setOpeningAnimation({ pack: result.pack, cover, phase: 'pack', maxRank })
+        setOpeningAnimation({ pack: result.pack, cover, phase: 'enter', maxRank, animated: true })
         const advance = (phase: OpeningPhase, delayMs: number) => {
           animationTimersRef.current.push(
             window.setTimeout(() => {
@@ -386,8 +404,9 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
             }, delayMs),
           )
         }
-        advance('tear', 750)
-        advance('awaiting', 1500)
+        advance('pack', 520)
+        advance('tear', 1350)
+        advance('awaiting', 2300)
       }
     } catch (error) {
       setOpeningAnimation(null)
@@ -670,53 +689,113 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                 // O pack brilha com a raridade máxima do booster: aura,
                 // clarão e partículas na cor/intensidade do maior rank.
                 const maxGlow = RANK_GLOW[openingAnimation.maxRank]
+                const phase = openingAnimation.phase
+                const highMaxRank =
+                  openingAnimation.maxRank === 'epic' ||
+                  openingAnimation.maxRank === 'legendary' ||
+                  openingAnimation.maxRank === 'exotic'
+                const starSparks =
+                  openingAnimation.maxRank === 'legendary' || openingAnimation.maxRank === 'exotic'
                 return (
                 <div
                   role="status"
                   data-max-rank={openingAnimation.maxRank}
+                  data-opening-phase={phase}
                   aria-label={`Abrindo booster ${openingAnimation.pack.name}, capa ${openingAnimation.cover.name}`}
                   onClick={skipOpeningAnimation}
-                  className="relative mt-4 flex min-h-[360px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[12px] border px-4 py-5"
+                  className={`relative mt-4 flex min-h-[360px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[12px] border px-4 py-5 ${
+                    phase === 'tear' && highMaxRank ? 'animate-pokemon-stage-shake' : ''
+                  }`}
                   style={{
                     borderColor: `rgba(${maxGlow.rgb}, ${Math.min(1, maxGlow.alpha + 0.2)})`,
                     background: `radial-gradient(circle at 50% 38%, rgba(${maxGlow.rgb}, ${maxGlow.alpha * 0.42}) 0%, transparent 62%)`,
                     boxShadow: `inset 0 0 ${maxGlow.blurPx * 2}px rgba(${maxGlow.rgb}, ${maxGlow.alpha * 0.35})`,
                   }}
                 >
+                  {/* Vinheta: palco escurece nas bordas e foca no pack. */}
+                  <span
+                    aria-hidden="true"
+                    className="animate-pokemon-stage-vignette pointer-events-none absolute inset-0"
+                    style={{
+                      background:
+                        'radial-gradient(ellipse at 50% 42%, transparent 42%, rgba(2, 6, 23, 0.55) 100%)',
+                    }}
+                  />
                   <div className="relative flex h-[292px] w-[210px] items-center justify-center">
                     <span
                       aria-hidden="true"
                       data-pack-aura={openingAnimation.maxRank}
-                      className={`absolute left-1/2 top-1/2 h-[300px] w-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full ${maxGlow.pulse ? 'animate-pokemon-rank-glow-pulse' : ''}`}
+                      className={`absolute left-1/2 top-1/2 h-[300px] w-[300px] rounded-full ${
+                        phase === 'enter'
+                          ? 'animate-pokemon-pack-aura-ignite'
+                          : phase === 'pack'
+                            ? 'animate-pokemon-pack-aura-charge'
+                            : ''
+                      }`}
                       style={{
                         ...rankGlowStyle(openingAnimation.maxRank),
+                        transform: 'translate(-50%, -50%)',
                         background: `radial-gradient(circle, rgba(${maxGlow.rgb}, ${maxGlow.alpha * 0.5}) 0%, transparent 68%)`,
                       }}
                     />
-                    {openingAnimation.phase === 'pack' ? (
-                      <PackCoverImage
-                        key={openingAnimation.cover.imageUrl}
-                        pack={openingAnimation.pack}
-                        cover={openingAnimation.cover}
-                        className="animate-pokemon-pack-wiggle relative h-[292px] w-auto max-w-full"
-                        style={{
-                          filter: `drop-shadow(0 0 ${maxGlow.blurPx}px rgba(${maxGlow.rgb}, ${maxGlow.alpha}))`,
-                        }}
-                      />
+                    {phase !== 'tear' ? (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="animate-pokemon-pack-shadow absolute bottom-1 left-1/2 h-5 w-36 rounded-[50%] bg-black/70 blur-md"
+                        />
+                        <span
+                          className={`relative block h-[292px] w-[210px] ${
+                            phase === 'enter' ? 'animate-pokemon-pack-enter' : ''
+                          }`}
+                          style={{
+                            filter: `drop-shadow(0 0 ${maxGlow.blurPx}px rgba(${maxGlow.rgb}, ${maxGlow.alpha}))`,
+                          }}
+                        >
+                          <span
+                            className={`relative block h-full overflow-hidden rounded-[10px] ${
+                              phase === 'pack' ? 'animate-pokemon-pack-wiggle' : ''
+                            }`}
+                          >
+                            <PackCoverImage
+                              key={openingAnimation.cover.imageUrl}
+                              pack={openingAnimation.pack}
+                              cover={openingAnimation.cover}
+                              className="relative h-[292px] w-full"
+                            />
+                            {phase === 'pack' && (
+                              <span
+                                aria-hidden="true"
+                                className="animate-pokemon-pack-shine-sweep pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/75 to-transparent"
+                              />
+                            )}
+                          </span>
+                        </span>
+                      </>
                     ) : (
                       <>
                         <span
                           aria-hidden="true"
-                          className="animate-pokemon-pack-flash absolute left-1/2 top-[22%] h-44 w-44 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                          className="animate-pokemon-pack-flash absolute left-1/2 top-[22%] h-44 w-44 rounded-full"
                           style={{
                             background: `radial-gradient(circle, rgba(255,255,255,0.95), rgba(${maxGlow.rgb}, ${maxGlow.alpha}) 42%, transparent 70%)`,
+                          }}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="animate-pokemon-pack-ring absolute left-1/2 top-[22%] h-40 w-40 rounded-full border-2"
+                          style={{
+                            borderColor: `rgba(${maxGlow.rgb}, ${Math.min(1, maxGlow.alpha + 0.15)})`,
+                            boxShadow: `0 0 ${maxGlow.blurPx}px rgba(${maxGlow.rgb}, ${maxGlow.alpha})`,
                           }}
                         />
                         {OPENING_PARTICLES.map((particle, index) => (
                           <span
                             key={index}
                             aria-hidden="true"
-                            className="animate-pokemon-pack-particle absolute left-1/2 top-[24%] h-2 w-2 rounded-[2px]"
+                            className={`animate-pokemon-pack-particle absolute left-1/2 top-[24%] ${
+                              starSparks ? 'pokemon-spark-star h-3.5 w-3.5' : 'h-2 w-2 rounded-[2px]'
+                            }`}
                             style={{
                               ['--particle-x' as string]: `${particle.x}px`,
                               ['--particle-y' as string]: `${particle.y}px`,
@@ -730,11 +809,12 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                           <PokemonCardBack
                             key={index}
                             rank={result.card.rank}
-                            className="animate-pokemon-card-emerge absolute bottom-8 left-1/2 h-[104px] w-[74px]"
+                            className="animate-pokemon-card-emerge absolute bottom-6 left-1/2 h-[118px] w-[84px]"
                             style={{
-                              ['--emerge-rotate' as string]: `${(index - 2) * 9}deg`,
-                              marginLeft: `${(index - 2) * 34 - 37}px`,
-                              animationDelay: `${index * 55}ms`,
+                              ['--emerge-x' as string]: `${(index - 2) * 56}px`,
+                              ['--emerge-rotate' as string]: `${(index - 2) * 11}deg`,
+                              marginLeft: '-42px',
+                              animationDelay: `${90 + index * 70}ms`,
                               zIndex: index,
                             }}
                           />
@@ -758,12 +838,15 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                       </>
                     )}
                   </div>
-                  <p className="mt-2 text-center text-sm font-bold text-lira-ink">
-                    {openingAnimation.phase === 'pack'
-                      ? `Abrindo ${openingAnimation.pack.name}…`
-                      : 'Rasgando o pack…'}
+                  <p
+                    key={phase}
+                    className="animate-pokemon-stage-caption relative mt-2 text-center text-sm font-bold text-lira-ink"
+                  >
+                    {phase === 'tear'
+                      ? 'Rasgando o pack…'
+                      : `Abrindo ${openingAnimation.pack.name}…`}
                   </p>
-                  <p className="mt-0.5 text-center text-[11px] text-lira-muted">
+                  <p className="relative mt-0.5 text-center text-[11px] text-lira-muted">
                     Capa {openingAnimation.cover.name}
                   </p>
                   <Button
@@ -816,7 +899,39 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                       const flipDelay = flipDelayByIndex[index] ?? 0
                       const content = (
                         <>
-                          <div className="pokemon-flip-card">
+                          <div
+                            className={`pokemon-flip-card relative ${
+                              revealed ? 'animate-pokemon-reveal-lift' : ''
+                            }`}
+                            style={revealed ? { animationDelay: `${flipDelay}ms` } : undefined}
+                          >
+                            {revealed && highRank && (
+                              <>
+                                <span
+                                  aria-hidden="true"
+                                  className="animate-pokemon-reveal-ring pointer-events-none absolute left-1/2 top-1/2 z-20 h-24 w-24 rounded-full border-2"
+                                  style={{
+                                    borderColor: `rgba(${glow.rgb}, ${Math.min(1, glow.alpha + 0.1)})`,
+                                    boxShadow: `0 0 ${glow.blurPx}px rgba(${glow.rgb}, ${glow.alpha})`,
+                                    animationDelay: `${flipDelay + 300}ms`,
+                                  }}
+                                />
+                                {REVEAL_BURST.map((spark, sparkIndex) => (
+                                  <span
+                                    key={sparkIndex}
+                                    aria-hidden="true"
+                                    className="animate-pokemon-reveal-burst pokemon-spark-star pointer-events-none absolute left-1/2 top-1/2 z-20 h-3 w-3"
+                                    style={{
+                                      ['--burst-x' as string]: `${spark.x}px`,
+                                      ['--burst-y' as string]: `${spark.y}px`,
+                                      animationDelay: `${flipDelay + 300 + sparkIndex * 24}ms`,
+                                      backgroundColor: `rgb(${glow.rgb})`,
+                                      boxShadow: `0 0 ${glow.blurPx / 2}px rgba(${glow.rgb}, ${glow.alpha})`,
+                                    }}
+                                  />
+                                ))}
+                              </>
+                            )}
                             <div
                               className="pokemon-flip-inner"
                               style={{
@@ -829,8 +944,12 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                                 {revealed && highRank && (
                                   <span
                                     aria-hidden="true"
-                                    className="animate-pokemon-rank-shine pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/70 to-transparent"
-                                    style={{ animationDelay: `${flipDelay + 330}ms` }}
+                                    className={`pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/70 to-transparent ${
+                                      result.card.rank === 'exotic'
+                                        ? 'animate-pokemon-rank-shine-twice'
+                                        : 'animate-pokemon-rank-shine'
+                                    }`}
+                                    style={{ animationDelay: `${flipDelay + 360}ms` }}
                                   />
                                 )}
                               </div>
@@ -843,7 +962,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                           {revealed ? (
                             <span
                               className="animate-pokemon-reveal-caption mt-1.5 block space-y-0.5 text-center"
-                              style={{ animationDelay: `${flipDelay + 280}ms` }}
+                              style={{ animationDelay: `${flipDelay + 340}ms` }}
                             >
                               <span className="block truncate text-[11px] font-bold text-lira-ink" title={result.card.name}>
                                 {result.card.name}
@@ -852,11 +971,17 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                                 {POKEMON_RANK_LABELS[result.card.rank]}
                               </span>
                               {result.isNew ? (
-                                <span className="inline-block rounded-full bg-lira-accent px-2 py-0.5 text-[10px] font-bold text-lira-ground">
+                                <span
+                                  className="animate-pokemon-badge-pop inline-block rounded-full bg-lira-accent px-2 py-0.5 text-[10px] font-bold text-lira-ground"
+                                  style={{ animationDelay: `${flipDelay + 460}ms` }}
+                                >
                                   NOVA
                                 </span>
                               ) : (
-                                <span className="inline-block rounded-full border border-lira-amber/60 px-2 py-0.5 text-[10px] font-bold text-lira-amber">
+                                <span
+                                  className="animate-pokemon-badge-pop inline-block rounded-full border border-lira-amber/60 px-2 py-0.5 text-[10px] font-bold text-lira-amber"
+                                  style={{ animationDelay: `${flipDelay + 460}ms` }}
+                                >
                                   Duplicada +{result.refundBits} Bits
                                 </span>
                               )}
@@ -883,9 +1008,17 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                         <figure
                           key={`${result.card.id}-${index}`}
                           data-revealed={revealed}
-                          className={`relative rounded-[10px] border-2 bg-lira-panel p-1.5 ${RANK_RING[result.card.rank]}`}
+                          className={`relative rounded-[10px] border-2 bg-lira-panel p-1.5 ${RANK_RING[result.card.rank]} ${
+                            openingAnimation.animated ? 'animate-pokemon-card-settle' : ''
+                          }`}
                           style={{
                             zIndex: POKEMON_RANK_ORDER.indexOf(result.card.rank),
+                            ...(openingAnimation.animated
+                              ? {
+                                  ['--settle-rotate' as string]: `${(index - 2) * 7}deg`,
+                                  animationDelay: `${index * 70}ms`,
+                                }
+                              : null),
                             ...(revealed
                               ? null
                               : {
@@ -901,7 +1034,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                               type="button"
                               onClick={() => revealCard(index)}
                               aria-label={`Carta virada com brilho ${POKEMON_RANK_LABELS[result.card.rank]}. Clique para revelar`}
-                              className="block w-full cursor-pointer rounded-[8px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                              className="pokemon-card-hover-lift block w-full cursor-pointer rounded-[8px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                               style={{ outlineColor: `rgb(${glow.rgb})` }}
                             >
                               {content}
