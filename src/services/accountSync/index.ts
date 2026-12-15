@@ -27,7 +27,7 @@ import {
   watchAccountData,
   type DeviceSaveBinding,
 } from './localData'
-import { reconcileAccount, type AccountItem, type AccountRepository, type Checkpoints } from './reconcile'
+import { accountItemDigest, reconcileAccount, type AccountItem, type AccountRepository, type Checkpoints } from './reconcile'
 
 export {
   DEFAULT_ACCOUNT_SYNC_URL,
@@ -48,6 +48,26 @@ const refreshInterval = 45_000
 const accountConfig = resolveAccountSyncConfig(import.meta.env)
 export const accountSyncAvailable = !!accountConfig
 
+export type MarketListingRow = {
+  id: string
+  seller_id: string
+  seller_name: string
+  card_id: string
+  set_id: string
+  card_name: string
+  rarity: string
+  rank: string
+  local_id: string
+  image: string | null
+  price: number
+  status: string
+  buyer_id: string | null
+  created_at: string
+  expires_at: string
+  sold_at: string | null
+  first_obtained_at: number
+}
+
 type Database = {
   public: {
     Tables: {
@@ -57,12 +77,34 @@ type Database = {
         Update: { revision?: string; payload?: AccountItem }
         Relationships: []
       }
+      lira_market_listings: {
+        Row: MarketListingRow
+        Insert: MarketListingRow
+        Update: Partial<MarketListingRow>
+        Relationships: []
+      }
     }
     Views: Record<never, never>
     Functions: {
       lira_write_account_item: {
         Args: { p_owner: string; p_key: string; p_revision: string | null; p_payload: AccountItem }
         Returns: string | null
+      }
+      lira_market_publish: {
+        Args: { p_card_id: string; p_price: number; p_seller_name: string }
+        Returns: MarketListingRow
+      }
+      lira_market_cancel: {
+        Args: { p_listing_id: string }
+        Returns: MarketListingRow
+      }
+      lira_market_buy: {
+        Args: { p_listing_id: string }
+        Returns: MarketListingRow
+      }
+      lira_market_claim_expired: {
+        Args: Record<string, never>
+        Returns: number
       }
     }
   }
@@ -205,6 +247,7 @@ let queued = false
 let localChanges = 0
 let sessionGeneration = 0
 let restoringPreferencesDepth = 0
+let syncPauseDepth = 0
 let lastMetaRevisionsSignature: string | null = null
 
 export function configureAccountSyncForTests(options: AccountSyncRuntimeOptions & {
@@ -219,6 +262,7 @@ export function configureAccountSyncForTests(options: AccountSyncRuntimeOptions 
     queued = false
     localChanges = 0
     restoringPreferencesDepth = 0
+    syncPauseDepth = 0
     lastMetaRevisionsSignature = null
     activeOwner = undefined
     sessionGeneration++
@@ -253,7 +297,7 @@ export function configureAccountSyncForTests(options: AccountSyncRuntimeOptions 
 }
 
 function scheduleSync(delay = 1_200) {
-  if (!activeOwner) return
+  if (!activeOwner || syncPauseDepth > 0) return
   const status = useAccountSync.getState().status
   if (status === 'other-account' || status === 'choose-device-save') return
   clearTimeout(timer)
@@ -532,7 +576,7 @@ async function sync(owner: string, initialRemoteRevisions?: Map<string, string>)
 
 export async function syncAccountNow(): Promise<void> {
   const owner = activeOwner
-  if (!owner || useAccountSync.getState().recoveringPassword) return
+  if (!owner || syncPauseDepth > 0 || useAccountSync.getState().recoveringPassword) return
   if (inFlight) {
     queued = true
     return inFlight
@@ -764,5 +808,92 @@ export async function refreshDeviceSaves(): Promise<void> {
     } catch {
       if (isCurrent()) useAccountSync.setState({ loadingDeviceSaves: false })
     }
+  })
+}
+
+/** Id da conta logada (auth.uid), ou null sem login. */
+export function getAccountOwnerId(): string | null {
+  return activeOwner ?? null
+}
+
+/**
+ * Pausa o sync automático até a função retornada ser chamada. Usado
+ * pelo mercado: entre o flush, a RPC (que mexe nos itens no servidor)
+ * e o pull, nenhum sync pode rodar — senão o reconcile enxergaria
+ * mudança local e remota e sobrescreveria o servidor com o estado
+ * velho, desfazendo a compra/venda.
+ */
+export function pauseAccountSync(): () => void {
+  syncPauseDepth += 1
+  clearTimeout(timer)
+  let resumed = false
+  return () => {
+    if (resumed) return
+    resumed = true
+    syncPauseDepth = Math.max(0, syncPauseDepth - 1)
+    if (syncPauseDepth === 0) scheduleSync()
+  }
+}
+
+/**
+ * Sincroniza agora e espera o estado local estar todo na conta
+ * (status 'synced'). Retorna false sem login, offline ou em erro —
+ * quem chama (mercado) não deve seguir para a RPC nesse caso.
+ */
+export async function flushAccountSync(maxAttempts = 6): Promise<boolean> {
+  if (!activeOwner || syncPauseDepth > 0) return false
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    await syncAccountNow()
+    const status = useAccountSync.getState().status
+    if (status === 'synced') return true
+    if (status !== 'pending' && status !== 'syncing' && status !== 'starting') return false
+  }
+  return useAccountSync.getState().status === 'synced'
+}
+
+/**
+ * Baixa itens específicos da conta e restaura por cima do local,
+ * atualizando os checkpoints — o servidor é a verdade depois de uma
+ * RPC do mercado ter debitado/creditado Bits ou movido uma carta.
+ * Roda mesmo com o sync pausado (é o passo final da operação).
+ */
+export async function pullAccountItems(keys: string[]): Promise<boolean> {
+  const owner = activeOwner
+  if (!owner) return false
+  const generation = sessionGeneration
+  const isCurrent = () => activeOwner === owner && sessionGeneration === generation
+
+  return runExclusive(async () => {
+    if (!isCurrent()) return false
+    const metadata = getMetadata()
+    if (!metadata || metadata.owner !== owner || !metadata.deviceSave) return false
+    const remote = repositoryFactory(owner)
+    const revisions = await remote.list()
+    if (!isCurrent()) return false
+
+    const binding: DeviceSaveBinding = {
+      readMeta: () => metadata.deviceSave!,
+      restoreMeta: (next) => {
+        if (next === null) return false
+        metadata.deviceSave = next
+        writeMetadata(metadata)
+        return true
+      },
+    }
+    const localData = createLocalAccountData(binding)
+
+    for (const key of keys) {
+      const revision = revisions.get(key)
+      if (!revision) continue
+      const entry = await remote.read(key, revision)
+      if (!isCurrent()) return false
+      if (!entry) return false
+      const restored = await localData.restore(key, entry.payload, isCurrent)
+      if (!restored || !isCurrent()) return false
+      const digest = await accountItemDigest(await localData.read(key))
+      metadata.checkpoints[key] = { digest, revision }
+      writeMetadata(metadata)
+    }
+    return true
   })
 }

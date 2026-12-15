@@ -19,6 +19,11 @@ export interface AccountRepository {
 const deletedDigest = 'deleted'
 const fingerprints = new WeakMap<NonNullable<AccountItem>, Promise<string>>()
 
+/** Digest estável de um item da conta (mesmo usado nos checkpoints). */
+export async function accountItemDigest(item: AccountItem): Promise<string> {
+  return fingerprint(item)
+}
+
 async function fingerprint(item: AccountItem): Promise<string> {
   if (item === null) return deletedDigest
   const existing = fingerprints.get(item)
