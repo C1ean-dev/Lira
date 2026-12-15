@@ -5,14 +5,24 @@ type Packet = { __liraSignal: 1; message: Signal }
 type Send = (packet: Packet) => void
 const installed = new WeakMap<Peer, DirectSignaling>()
 
-function valid(message: any): message is Signal {
+function normalizeSignal(message: any): Signal | null {
   if (!message || !['OFFER', 'ANSWER', 'CANDIDATE'].includes(message.type)
     || typeof message.src !== 'string' || typeof message.dst !== 'string'
     || !/^[a-zA-Z0-9_-]{1,180}$/.test(message.src) || !/^[a-zA-Z0-9_-]{1,180}$/.test(message.dst)
-    || typeof message.payload?.connectionId !== 'string' || message.payload.connectionId.length > 180) return false
+    || typeof message.payload?.connectionId !== 'string' || message.payload.connectionId.length > 180) return null
   if (message.type === 'OFFER' && (!['data', 'media'].includes(message.payload.type)
-    || (message.payload.type === 'data' && !['binary', 'binary-utf8', 'json', 'raw', 'default'].includes(message.payload.serialization)))) return false
-  try { return JSON.stringify(message).length <= 120000 } catch { return false }
+    || (message.payload.type === 'data' && !['binary', 'binary-utf8', 'json', 'raw', 'default'].includes(message.payload.serialization)))) return null
+  try {
+    const json = JSON.stringify(message)
+    if (!json || json.length > 120000) return null
+    return JSON.parse(json) as Signal
+  } catch {
+    return null
+  }
+}
+
+export function isValidDirectSignal(message: any): message is Signal {
+  return normalizeSignal(message) !== null
 }
 
 export class DirectSignaling {
@@ -26,8 +36,9 @@ export class DirectSignaling {
     const socket = peer.socket
     const send = socket.send.bind(socket)
     socket.send = (message: any) => {
-      const packet: Packet = { __liraSignal: 1, message: { ...message, src: this.id } }
-      if (valid(packet.message)) {
+      const normalized = normalizeSignal({ ...message, src: this.id })
+      if (normalized) {
+        const packet: Packet = { __liraSignal: 1, message: normalized }
         if (this.route(packet)) return
         if (this.buffering && this.pending.length < 256) { this.pending.push(packet); return }
       }
@@ -75,7 +86,7 @@ export class DirectSignaling {
         ;(lanPeer as any)._handleMessage({ type: 'OPEN' })
         return
       }
-      if (!valid(message) || message.dst !== lanPeer.id || !message.src.startsWith(guestPrefix)) return
+      if (!isValidDirectSignal(message) || message.dst !== lanPeer.id || !message.src.startsWith(guestPrefix)) return
       const now = Date.now()
       for (const [id, expiresAt] of this.lanRoutes) if (expiresAt <= now) this.lanRoutes.delete(id)
       if (!this.lanRoutes.has(message.src) && (message.type !== 'OFFER' || message.payload.type !== 'data')) return
@@ -114,7 +125,7 @@ export class DirectSignaling {
   receive(data: any, remote: string): boolean {
     if (data?.__liraSignal !== 1) return false
     const message = data.message
-    if (!this.links.has(remote) || !valid(message)) return true
+    if (!this.links.has(remote) || !isValidDirectSignal(message)) return true
     // Only the room host may forward another participant's negotiation.
     if (message.src !== remote && remote !== this.host) return true
     if (message.dst === this.id) {

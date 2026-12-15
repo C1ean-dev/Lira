@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PeerManager } from '../../p2p/PeerManager'
+import { installDirectSignaling } from '../../p2p/directSignaling'
 import { useGameStore } from '../../store/useGameStore'
 import { useMapStore } from '../../store/useMapStore'
 vi.mock('peerjs', () => ({ default: class { on() {}; destroy() {} } }))
@@ -126,5 +127,104 @@ describe('current connection cleanup', () => {
     pm.peer.destroy = vi.fn(() => host.emit('close'))
     void pm[method]('NEW-ROOM', useGameStore.getState().localPlayer).catch(() => {})
     expect(pm.handleHostDisconnected).not.toHaveBeenCalled()
+  })
+})
+
+describe('direct signaling link recovery on authenticated data connections', () => {
+  it('delivers direct ANSWER signaling and binds the link even if __liraSignalHello was missed', () => {
+    const localId = 'lira-ROOM-peer-guest'
+    const hostId = 'lira-ROOM-host'
+    const socketSend = vi.fn()
+    const handleMessage = vi.fn()
+    pm.peer = {
+      id: localId,
+      _id: localId,
+      _disconnected: false,
+      destroyed: false,
+      socket: { send: socketSend },
+      _handleMessage: handleMessage,
+      connect: vi.fn(),
+      call: vi.fn(),
+      disconnect: vi.fn(),
+      destroy: vi.fn(),
+    }
+    pm.isHost = false
+    pm.roomHostId = hostId
+    const router = installDirectSignaling(pm.peer, localId)
+    router.setHost(hostId)
+
+    const conn = connection(hostId)
+    open(conn)
+    // Simulate completed DTLS-bound host verification on this connection
+    pm.roomControlChannels.set(conn, { session: { dtlsBound: true, remoteFingerprint: 'fp-host' }, pending: [], outbound: Promise.resolve() })
+    conn.send.mockClear()
+
+    // Host sends ANSWER over the DataChannel without the guest having received __liraSignalHello first
+    const answerPacket = {
+      __liraSignal: 1,
+      message: {
+        type: 'ANSWER',
+        src: hostId,
+        dst: localId,
+        payload: { type: 'media', connectionId: 'mc_call1', sdp: { type: 'answer', sdp: 'v=0' } },
+      },
+    }
+    conn.emit('data', answerPacket)
+
+    expect(handleMessage).toHaveBeenCalledWith(answerPacket.message)
+
+    // Subsequent outbound OFFER from guest now routes over the bound DataChannel too
+    pm.peer.socket.send({
+      type: 'OFFER',
+      dst: hostId,
+      payload: { type: 'media', connectionId: 'mc_call2', sdp: { type: 'offer', sdp: 'v=0' } },
+    })
+    expect(conn.send).toHaveBeenCalledWith(expect.objectContaining({
+      __liraSignal: 1,
+      message: expect.objectContaining({ type: 'OFFER', src: localId, dst: hostId }),
+    }))
+    expect(socketSend).not.toHaveBeenCalled()
+  })
+
+  it('rejects direct signaling and does not bind the link on an unauthenticated host transport', () => {
+    const localId = 'lira-ROOM-peer-guest'
+    const hostId = 'lira-ROOM-host'
+    const socketSend = vi.fn()
+    const handleMessage = vi.fn()
+    pm.peer = {
+      id: localId,
+      _id: localId,
+      _disconnected: false,
+      destroyed: false,
+      socket: { send: socketSend },
+      _handleMessage: handleMessage,
+      connect: vi.fn(),
+      call: vi.fn(),
+      disconnect: vi.fn(),
+      destroy: vi.fn(),
+    }
+    pm.isHost = false
+    pm.roomHostId = hostId
+    pm.expectedHostFingerprint = 'expected-fp'
+    pm.requireFreshHostProof = true
+    const router = installDirectSignaling(pm.peer, localId)
+    router.setHost(hostId)
+
+    const conn = connection(hostId)
+    open(conn)
+    conn.send.mockClear()
+
+    conn.emit('data', {
+      __liraSignal: 1,
+      message: {
+        type: 'ANSWER',
+        src: hostId,
+        dst: localId,
+        payload: { type: 'media', connectionId: 'mc_spoof', sdp: { type: 'answer', sdp: 'v=0' } },
+      },
+    })
+
+    expect(handleMessage).not.toHaveBeenCalled()
+    expect(router.hasLinks()).toBe(false)
   })
 })
