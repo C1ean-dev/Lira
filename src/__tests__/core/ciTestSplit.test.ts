@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_EXCLUDES,
   WINDOWS_ONLY_TEST_FILES,
@@ -8,6 +8,7 @@ import {
   discoverAllTestFiles,
   parseCliArgs,
   selectSuiteFiles,
+  warmUpWindowsPowerShell,
 } from '../../../scripts/run-ci-tests.mjs'
 
 describe('CI parallel test split', () => {
@@ -63,5 +64,29 @@ describe('CI parallel test split', () => {
       extraArgs: ['--reporter=dot'],
     })
     expect(() => parseCliArgs([])).toThrow(/Missing required --suite flag/)
+  })
+
+  it('pre-warms Windows PowerShell once on win32 and skips on non-Windows platforms', () => {
+    const runSync = vi.fn()
+    expect(warmUpWindowsPowerShell({ platform: 'linux', runSync })).toBe(false)
+    expect(runSync).not.toHaveBeenCalled()
+
+    expect(warmUpWindowsPowerShell({ platform: 'win32', runSync })).toBe(true)
+    expect(runSync).toHaveBeenCalledTimes(1)
+    const [exe, args] = runSync.mock.calls[0]
+    expect(String(exe).toLowerCase()).toContain('powershell.exe')
+    expect(args).toContain('-NoLogo')
+    expect(args).toContain('-NoProfile')
+    expect(args).toContain('-NonInteractive')
+
+    const failingRunSync = vi.fn(() => {
+      throw new Error('spawn failed')
+    })
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(warmUpWindowsPowerShell({ platform: 'win32', runSync: failingRunSync })).toBe(false)
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

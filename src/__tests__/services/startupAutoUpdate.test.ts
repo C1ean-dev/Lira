@@ -314,11 +314,30 @@ describe('launchIncrementalApplier detached launch & handshake', () => {
       cwd: "C:\\Users\\O'Connor\\Programs",
     })
 
+    expect(script).toContain('$psi = [System.Diagnostics.ProcessStartInfo]::new()')
     expect(script).toContain('$psi.UseShellExecute = $false')
     expect(script).toContain('$psi.CreateNoWindow = $true')
     expect(script).toContain("O''Connor")
     expect(script).toContain('"C:\\Program Files\\Lira Ação"')
-    expect(script).toContain('Write-Output $p.Id')
+    expect(script).toContain('[Console]::WriteLine($p.Id)')
+    expect(script).not.toContain('New-Object')
+    expect(script).not.toContain('Write-Output')
+  })
+
+  it('keeps the applier script free of PowerShell module cmdlets before acquiring the lock', () => {
+    const applierSource = fs.readFileSync(path.resolve('build', 'update-apply-incremental.ps1'), 'utf8')
+    const firstFnIndex = applierSource.indexOf('\nfunction ')
+    const topLevelInit = applierSource.slice(0, firstFnIndex)
+    const tryStartIndex = applierSource.lastIndexOf('\ntry {', applierSource.indexOf('[IO.File]::Open($lockPath'))
+    const lockOpenIndex = applierSource.indexOf('[IO.File]::Open($lockPath')
+    expect(firstFnIndex).toBeGreaterThan(0)
+    expect(tryStartIndex).toBeGreaterThan(firstFnIndex)
+    expect(lockOpenIndex).toBeGreaterThan(tryStartIndex)
+    const preLockCode = `${topLevelInit}\n${applierSource.slice(tryStartIndex, lockOpenIndex)}`
+    expect(preLockCode).not.toContain('ConvertTo-Json')
+    expect(preLockCode).not.toContain('New-Object')
+    expect(preLockCode).not.toContain('Join-Path')
+    expect(preLockCode).not.toContain('Test-Path')
   })
 
   it('returns true and writes launch-after flag when an active applier lock already exists', async () => {
