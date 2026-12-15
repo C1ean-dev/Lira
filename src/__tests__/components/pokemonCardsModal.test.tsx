@@ -198,7 +198,7 @@ describe('PokemonCardsModal', () => {
     expect(screen.queryByLabelText(/ainda não obtida/)).toBeNull()
   })
 
-  it('seleciona outro pack, anima a abertura e pular cai nas cartas viradas sem revelar nem debitar duas vezes', async () => {
+  it('seleciona outro pack, pack aguarda clique e pular cai na pilha sem revelar nem debitar duas vezes', async () => {
     seed(120)
     render(<PokemonCardsModal onClose={() => {}} />)
 
@@ -217,28 +217,30 @@ describe('PokemonCardsModal', () => {
     fireEvent.click(openButton)
     fireEvent.click(screen.getByRole('button', { name: 'Pular animação de abertura' }))
 
-    // Pular não revela: as 5 ficam viradas aguardando clique, e o
-    // próximo booster só libera depois de revelar todas.
-    const reveal = await screen.findByLabelText('Cartas do booster Prismatic Evolutions')
-    expect(reveal.querySelectorAll('figure')).toHaveLength(5)
-    expect(reveal.querySelectorAll('figure[data-revealed="true"]')).toHaveLength(0)
-    const faceDown = screen.getAllByRole('button', { name: /Carta virada com brilho .* Clique para revelar/ })
-    expect(faceDown).toHaveLength(5)
-    expect(screen.getByText(/Clique numa carta para revelar/)).toBeTruthy()
-    expect(reveal.textContent).not.toMatch(/NOVA|Duplicada/)
+    // Pular não revela: cai na pilha ordenada, só a carta do topo
+    // clicável, e o próximo booster só libera no fim.
+    const stack = await screen.findByLabelText('Pilha de cartas do booster Prismatic Evolutions')
+    expect(stack.querySelectorAll('[data-stack-card]')).toHaveLength(5)
+    expect(screen.getByText(/Carta 1 de 5 — da menor para a maior raridade/)).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /Carta 1 de 5 virada com brilho .* Clique para revelar/ })).toHaveLength(1)
+    expect(stack.textContent).not.toMatch(/NOVA|Duplicada/)
     expect((screen.getByRole('button', { name: /Abrir booster Prismatic Evolutions/ }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.queryByRole('status', { name: /Abrindo booster/ })).toBeNull()
 
-    // Clique revela só a carta clicada.
-    fireEvent.click(faceDown[0])
-    expect(reveal.querySelectorAll('figure[data-revealed="true"]')).toHaveLength(1)
-    expect(screen.getAllByRole('button', { name: /Carta virada com brilho/ })).toHaveLength(4)
+    // Clique revela a do topo, ela sai e a próxima assume.
+    fireEvent.click(screen.getByRole('button', { name: /Carta 1 de 5 virada com brilho/ }))
+    expect(stack.querySelector('[data-stack-card="0"]')?.getAttribute('data-revealed')).toBe('true')
+    await screen.findByRole('button', { name: /Carta 2 de 5 virada com brilho/ }, { timeout: 4000 })
+    expect(screen.getByText(/Carta 2 de 5/)).toBeTruthy()
 
-    // Revelar todas vira as restantes e libera o próximo booster.
+    // Revelar todas segue a sequência rápida até a grade final com as 5.
     fireEvent.click(screen.getByRole('button', { name: 'Revelar todas as cartas do booster' }))
+    const reveal = await screen.findByLabelText('Cartas do booster Prismatic Evolutions', {}, { timeout: 6000 })
+    expect(reveal.querySelectorAll('figure')).toHaveLength(5)
     expect(reveal.querySelectorAll('figure[data-revealed="true"]')).toHaveLength(5)
     expect(reveal.textContent).toMatch(/NOVA|Duplicada \+\d+ Bits/)
     expect(reveal.textContent).toMatch(/Comum|Incomum|Rara|Épica|Lendária|Exótica/)
+    expect(screen.getByText('Booster revelado!')).toBeTruthy()
     await waitFor(() =>
       expect((screen.getByRole('button', { name: /Abrir booster Prismatic Evolutions/ }) as HTMLButtonElement).disabled).toBe(false),
     )
@@ -246,7 +248,7 @@ describe('PokemonCardsModal', () => {
     expect(loadPokemonCollection(USER_ID).boostersOpened).toBe(1)
   })
 
-  it('com prefers-reduced-motion, abre direto nas cartas viradas sem animação', async () => {
+  it('com prefers-reduced-motion, pack aguarda clique e a pilha revela uma a uma sem animação', async () => {
     seed(120)
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
     render(<PokemonCardsModal onClose={() => {}} />)
@@ -255,18 +257,23 @@ describe('PokemonCardsModal', () => {
     await waitFor(() => expect((openButton as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(openButton)
 
-    const reveal = await screen.findByLabelText('Cartas do booster 151')
-    expect(reveal.querySelectorAll('figure')).toHaveLength(5)
-    expect(reveal.querySelectorAll('figure[data-revealed="true"]')).toHaveLength(0)
+    // Sem animação, mas o pack fica em evidência aguardando o clique.
+    const packButton = await screen.findByRole('button', { name: /Clique para abrir o booster 151/ })
+    expect(screen.getByText('Clique para abrir')).toBeTruthy()
+    fireEvent.click(packButton)
+
+    const stack = await screen.findByLabelText('Pilha de cartas do booster 151')
+    expect(stack.querySelectorAll('[data-stack-card]')).toHaveLength(5)
     expect(screen.queryByRole('button', { name: 'Pular animação de abertura' })).toBeNull()
 
-    // O clique continua revelando, sem flip animado.
-    fireEvent.click(screen.getAllByRole('button', { name: /Carta virada com brilho/ })[0])
-    expect(reveal.querySelectorAll('figure[data-revealed="true"]')).toHaveLength(1)
+    // O clique revela a do topo e avança para a próxima, sem flip animado.
+    fireEvent.click(screen.getByRole('button', { name: /Carta 1 de 5 virada com brilho/ }))
+    expect(stack.querySelector('[data-stack-card="0"]')?.getAttribute('data-revealed')).toBe('true')
+    await screen.findByRole('button', { name: /Carta 2 de 5 virada com brilho/ }, { timeout: 4000 })
     expect(loadPokemonCollection(USER_ID).boostersOpened).toBe(1)
   })
 
-  it('carta virada brilha na cor do rank e o pack brilha com a raridade máxima (Exótica)', async () => {
+  it('topo do pack brilha Exótica e a pilha revela da menor para a maior raridade', async () => {
     seed(120)
     render(<PokemonCardsModal onClose={() => {}} />)
     const openButton = await screen.findByRole('button', { name: 'Abrir booster 151 por 60 Bits' })
@@ -279,35 +286,38 @@ describe('PokemonCardsModal', () => {
     vi.spyOn(Math, 'random').mockImplementation(() => rolls[rollIndex++] ?? 0.5)
     fireEvent.click(openButton)
 
-    // Pack abrindo brilha rosa de Exótica, o maior rank do booster.
+    // Pack em evidência: aura atrás E topo brilhando rosa de
+    // Exótica, o maior rank do booster, aguardando o clique.
     const stage = await screen.findByRole('status', { name: /Abrindo booster 151, capa / })
     expect(stage.getAttribute('data-max-rank')).toBe('exotic')
     expect(stage.querySelector('[data-pack-aura="exotic"]')).toBeTruthy()
+    expect(stage.querySelector('[data-pack-top-glow="exotic"]')).toBeTruthy()
     expect((stage as HTMLElement).style.boxShadow).toContain('251, 113, 133')
+    const packButton = await screen.findByRole('button', { name: /Clique para abrir o booster 151\. O topo brilha Exótica/ }, { timeout: 3000 })
+    expect(screen.getByText('Clique para abrir')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Pular animação de abertura' }))
-    const reveal = await screen.findByLabelText('Cartas do booster 151')
-    const faceDown = screen.getAllByRole('button', { name: /Carta virada com brilho/ })
-    expect(faceDown.map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Carta virada com brilho Comum. Clique para revelar',
-      'Carta virada com brilho Incomum. Clique para revelar',
-      'Carta virada com brilho Rara. Clique para revelar',
-      'Carta virada com brilho Épica. Clique para revelar',
-      'Carta virada com brilho Exótica. Clique para revelar',
-    ])
-    // Verso de cada carta carrega o brilho do próprio rank, com
-    // intensidade crescente de Comum para Exótica.
-    const glows = [...reveal.querySelectorAll('[data-rank-glow]')]
+    // Clique rasga e a pilha nasce ordenada: topo Comum, fundo Exótica,
+    // efeitos em volta na cor da carta atual.
+    fireEvent.click(packButton)
+    const stack = await screen.findByLabelText('Pilha de cartas do booster 151', {}, { timeout: 4000 })
+    expect(stack.getAttribute('data-current-rank')).toBe('common')
+    expect(stack.querySelector('[data-stack-aura="common"]')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Carta 1 de 5 virada com brilho Comum. Clique para revelar' })).toBeTruthy()
+    const glows = [...stack.querySelectorAll('[data-rank-glow]')]
     expect(glows.map((el) => el.getAttribute('data-rank-glow'))).toEqual([
       'common', 'uncommon', 'rare', 'epic', 'exotic',
     ])
-    const figures = [...reveal.querySelectorAll('figure')]
-    expect((figures[0] as HTMLElement).style.boxShadow).toContain('148, 163, 184')
-    expect((figures[0] as HTMLElement).style.boxShadow).toContain('6px')
-    expect((figures[4] as HTMLElement).style.boxShadow).toContain('251, 113, 133')
-    expect((figures[4] as HTMLElement).style.boxShadow).toContain('34px')
     expect(glows[4].className).toContain('animate-pokemon-rank-glow-pulse')
     expect(glows[0].className).not.toContain('animate-pokemon-rank-glow-pulse')
+
+    // Revelar todas segue a ordem e termina na grade com as 5.
+    fireEvent.click(screen.getByRole('button', { name: 'Revelar todas as cartas do booster' }))
+    const reveal = await screen.findByLabelText('Cartas do booster 151', {}, { timeout: 8000 })
+    const figures = [...reveal.querySelectorAll('figure')]
+    expect(figures).toHaveLength(5)
+    expect(figures.map((figure) => figure.querySelector('[data-rank-glow]')?.getAttribute('data-rank-glow'))).toEqual([
+      'common', 'uncommon', 'rare', 'epic', 'exotic',
+    ])
   })
 
   it('carta virada usa o verso real da carta Pokémon, com fallback se a imagem falhar', async () => {
@@ -318,7 +328,7 @@ describe('PokemonCardsModal', () => {
     fireEvent.click(openButton)
     fireEvent.click(await screen.findByRole('button', { name: 'Pular animação de abertura' }))
 
-    const reveal = await screen.findByLabelText('Cartas do booster 151')
+    const reveal = await screen.findByLabelText('Pilha de cartas do booster 151')
     const backs = [...reveal.querySelectorAll('img[data-pokemon-card-back="true"]')]
     expect(backs).toHaveLength(5)
     for (const back of backs) {
@@ -337,11 +347,11 @@ describe('PokemonCardsModal', () => {
     expect(fallbackBacks[0].getAttribute('src')).toBe(POKEMON_CARD_BACK_FALLBACK_IMAGE_URL)
     fireEvent.error(fallbackBacks[0])
     expect(reveal.querySelectorAll('img[data-pokemon-card-back="true"]')).toHaveLength(4)
-    const figures = [...reveal.querySelectorAll('figure')]
-    expect(figures[0].querySelector('svg')).toBeTruthy()
-    expect(figures[0].querySelector('[data-rank-glow]')).toBeTruthy()
-    fireEvent.click(screen.getAllByRole('button', { name: /Carta virada com brilho/ })[0])
-    expect(reveal.querySelectorAll('figure[data-revealed="true"]')).toHaveLength(1)
+    const stackCards = [...reveal.querySelectorAll('[data-stack-card]')]
+    expect(stackCards[0].querySelector('svg')).toBeTruthy()
+    expect(stackCards[0].querySelector('[data-rank-glow]')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Carta 1 de 5 virada com brilho/ }))
+    expect(reveal.querySelector('[data-stack-card="0"]')?.getAttribute('data-revealed')).toBe('true')
   })
 
   it('pack brilha contido quando a melhor carta é só Rara', async () => {
@@ -359,6 +369,7 @@ describe('PokemonCardsModal', () => {
     const stage = await screen.findByRole('status', { name: /Abrindo booster 151, capa / })
     expect(stage.getAttribute('data-max-rank')).toBe('rare')
     expect(stage.querySelector('[data-pack-aura="rare"]')).toBeTruthy()
+    expect(stage.querySelector('[data-pack-top-glow="rare"]')).toBeTruthy()
     expect((stage as HTMLElement).style.boxShadow).toContain('56, 189, 248')
     expect((stage as HTMLElement).style.boxShadow).not.toContain('251, 113, 133')
   })

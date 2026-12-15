@@ -177,11 +177,12 @@ const OPENING_PARTICLES = [
 ]
 
 /**
- * Fases da abertura (~2,3s): pack entra no palco → antecipação
- * balançando → rasgo com as cartas saindo em leque → cartas viradas
- * aguardando o clique do usuário para revelar uma a uma.
+ * Fases da abertura: pack entra no palco → fica em evidência
+ * aguardando o clique (topo brilhando na cor da carta mais rara) →
+ * clique rasga → pilha ordenada da menor para a maior raridade,
+ * revelando uma a uma pelo clique → grade final com as 5.
  */
-type OpeningPhase = 'enter' | 'pack' | 'tear' | 'awaiting'
+type OpeningPhase = 'enter' | 'ready' | 'tear' | 'stack' | 'done'
 
 interface OpeningAnimation {
   pack: PokemonPack
@@ -190,9 +191,9 @@ interface OpeningAnimation {
   /** Maior rank do booster: cor/intensidade do brilho do pack. */
   maxRank: PokemonCardRank
   /**
-   * A abertura foi animada (não pulada nem reduced-motion): as cartas
-   * assentam na grade com a transição do leque. Pular/reduced-motion
-   * caem direto no estado final, sem assentamento.
+   * A abertura foi animada (não pulada nem reduced-motion): a grade
+   * final assenta com transição. Pular/reduced-motion caem direto
+   * no estado final, sem assentamento.
    */
   animated: boolean
 }
@@ -244,14 +245,18 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
   // flip de cada uma (escalonado no "Revelar todas").
   const [revealedIndexes, setRevealedIndexes] = useState<number[]>([])
   const [flipDelayByIndex, setFlipDelayByIndex] = useState<Record<number, number>>({})
+  // Pilha ordenada: índice da carta do topo (menor raridade primeiro)
+  // e estágio dela. O clique revela, ela sai e a próxima assume.
+  const [stackIndex, setStackIndex] = useState(0)
+  const [stackStage, setStackStage] = useState<'faceDown' | 'revealed' | 'leaving'>('faceDown')
+  const [stackFast, setStackFast] = useState(false)
   const animationTimersRef = useRef<number[]>([])
   const skipAnimationRef = useRef(false)
+  const autoRevealRef = useRef(false)
 
-  const animating = !!openingAnimation && openingAnimation.phase !== 'awaiting'
-  const pendingReveal =
-    !!reveal &&
-    openingAnimation?.phase === 'awaiting' &&
-    revealedIndexes.length < reveal.cards.length
+  const animating =
+    openingAnimation?.phase === 'enter' || openingAnimation?.phase === 'tear'
+  const pendingReveal = !!reveal && !!openingAnimation && openingAnimation.phase !== 'done'
 
   const clearAnimationTimers = useCallback(() => {
     for (const timer of animationTimersRef.current) window.clearTimeout(timer)
@@ -267,27 +272,79 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
     preload.src = POKEMON_CARD_BACK_IMAGE_URL
   }, [])
 
-  // Pular pula só a animação do pack: cai nas cartas viradas, sem revelar.
+  const resetStack = useCallback(() => {
+    autoRevealRef.current = false
+    setStackIndex(0)
+    setStackStage('faceDown')
+    setStackFast(false)
+  }, [])
+
+  // Pular pula a animação do pack/rasgo: cai na pilha aguardando
+  // clique, sem revelar nenhuma carta.
   const skipOpeningAnimation = useCallback(() => {
     skipAnimationRef.current = true
     clearAnimationTimers()
-    setOpeningAnimation((current) => (current ? { ...current, phase: 'awaiting', animated: false } : current))
-  }, [clearAnimationTimers])
+    resetStack()
+    setOpeningAnimation((current) => (current ? { ...current, phase: 'stack', animated: false } : current))
+  }, [clearAnimationTimers, resetStack])
 
-  const revealCard = useCallback((index: number) => {
-    setFlipDelayByIndex((prev) => ({ ...prev, [index]: 0 }))
-    setRevealedIndexes((prev) => (prev.includes(index) ? prev : [...prev, index]))
-  }, [])
+  // Clique no pack em evidência: rasga (ou vai direto à pilha com
+  // reduced-motion, mantendo o fluxo clique a clique).
+  const openPackStage = useCallback(() => {
+    if (openingAnimation?.phase !== 'ready') return
+    clearAnimationTimers()
+    resetStack()
+    if (prefersReducedMotion()) {
+      setOpeningAnimation((current) => (current ? { ...current, phase: 'stack', animated: false } : current))
+      return
+    }
+    setOpeningAnimation((current) => (current ? { ...current, phase: 'tear', animated: true } : current))
+    animationTimersRef.current.push(
+      window.setTimeout(() => {
+        setOpeningAnimation((current) => (current?.phase === 'tear' ? { ...current, phase: 'stack' } : current))
+      }, 950),
+    )
+  }, [openingAnimation?.phase, clearAnimationTimers, resetStack])
 
+  // Clique na carta do topo da pilha: vira, mostra nome/rank/badge,
+  // sai da pilha e a próxima assume. Travado durante flip/saída
+  // para clique duplo não pular carta.
+  const revealStackCard = useCallback((fast = false) => {
+    if (!reveal || openingAnimation?.phase !== 'stack' || stackStage !== 'faceDown') return
+    const reduced = prefersReducedMotion()
+    setStackFast(fast)
+    setStackStage('revealed')
+    const leaveAt = reduced ? (fast ? 320 : 750) : fast ? 480 : 1250
+    const advanceAt = reduced ? (fast ? 380 : 820) : fast ? 720 : 1650
+    animationTimersRef.current.push(
+      window.setTimeout(() => setStackStage('leaving'), leaveAt),
+      window.setTimeout(() => {
+        if (stackIndex >= reveal.cards.length - 1) {
+          autoRevealRef.current = false
+          setRevealedIndexes(reveal.cards.map((_, index) => index))
+          setFlipDelayByIndex({})
+          setStackStage('faceDown')
+          setOpeningAnimation((current) => (current ? { ...current, phase: 'done' } : current))
+        } else {
+          setStackIndex(stackIndex + 1)
+          setStackStage('faceDown')
+          if (autoRevealRef.current) {
+            animationTimersRef.current.push(window.setTimeout(() => revealStackCardRef.current(true), 70))
+          }
+        }
+      }, advanceAt),
+    )
+  }, [reveal, openingAnimation?.phase, stackStage, stackIndex])
+
+  const revealStackCardRef = useRef(revealStackCard)
+  revealStackCardRef.current = revealStackCard
+
+  // Revelar todas: sequência rápida ordenada até a grade final.
   const revealAllCards = useCallback(() => {
-    if (!reveal) return
-    const delays: Record<number, number> = {}
-    reveal.cards.forEach((_, index) => {
-      if (!revealedIndexes.includes(index)) delays[index] = index * 170
-    })
-    setFlipDelayByIndex((prev) => ({ ...prev, ...delays }))
-    setRevealedIndexes(reveal.cards.map((_, index) => index))
-  }, [reveal, revealedIndexes])
+    if (openingAnimation?.phase !== 'stack') return
+    autoRevealRef.current = true
+    if (stackStage === 'faceDown') revealStackCard(true)
+  }, [openingAnimation?.phase, stackStage, revealStackCard])
 
   const [catalogPackId, setCatalogPackId] = useState<string>(POKEMON_PACKS[0].setId)
   const [filter, setFilter] = useState<CatalogFilter>('all')
@@ -337,9 +394,10 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
     setCollection(loadPokemonCollection(userId))
     setReveal(null)
     setRevealedIndexes([])
+    resetStack()
     setOpeningAnimation(null)
     clearAnimationTimers()
-  }, [userId, clearAnimationTimers])
+  }, [userId, clearAnimationTimers, resetStack])
 
   const selectedCatalog = catalogs[selectedPackId]
   const missingBits = Math.max(0, selectedPack.priceBits - balance)
@@ -353,6 +411,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
     setSelectedPackId(setId)
     setReveal(null)
     setRevealedIndexes([])
+    resetStack()
     setOpeningAnimation(null)
     setOpenError(null)
   }
@@ -368,6 +427,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
     setCoverByPack((prev) => ({ ...prev, [selectedPack.setId]: cover }))
     setReveal(null)
     setRevealedIndexes([])
+    resetStack()
     setFlipDelayByIndex({})
     setOpeningAnimation(null)
     setOpening(true)
@@ -380,7 +440,12 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
         catalogCards: selectedCatalog.cards,
       })
       setCollection(result.collection)
-      setReveal({ pack: result.pack, cover, cards: result.cards })
+      // Pilha da menor para a maior raridade (empate mantém a ordem
+      // sorteada): a mais rara é a última, o clímax da abertura.
+      const sortedCards = [...result.cards].sort(
+        (a, b) => POKEMON_RANK_ORDER.indexOf(a.card.rank) - POKEMON_RANK_ORDER.indexOf(b.card.rank),
+      )
+      setReveal({ pack: result.pack, cover, cards: sortedCards })
       // Pré-carrega as artes durante o rasgo para o flip não mostrar carta vazia.
       for (const { card } of result.cards) {
         const url = pokemonCardImageUrl(card, 'low')
@@ -390,23 +455,22 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
         }
       }
       const maxRank = maxRankOf(result.cards)
-      if (skipAnimationRef.current || prefersReducedMotion()) {
-        // Sem animação: direto para as cartas viradas aguardando clique.
-        setOpeningAnimation({ pack: result.pack, cover, phase: 'awaiting', maxRank, animated: false })
+      if (skipAnimationRef.current) {
+        setOpeningAnimation({ pack: result.pack, cover, phase: 'stack', maxRank, animated: false })
+      } else if (prefersReducedMotion()) {
+        // Sem animação, mas o pack espera o clique para abrir.
+        setOpeningAnimation({ pack: result.pack, cover, phase: 'ready', maxRank, animated: false })
       } else {
         setOpeningAnimation({ pack: result.pack, cover, phase: 'enter', maxRank, animated: true })
-        const advance = (phase: OpeningPhase, delayMs: number) => {
-          animationTimersRef.current.push(
-            window.setTimeout(() => {
-              setOpeningAnimation((current) =>
-                current && current.cover.imageUrl === cover.imageUrl ? { ...current, phase } : current,
-              )
-            }, delayMs),
-          )
-        }
-        advance('pack', 520)
-        advance('tear', 1350)
-        advance('awaiting', 2300)
+        animationTimersRef.current.push(
+          window.setTimeout(() => {
+            setOpeningAnimation((current) =>
+              current && current.phase === 'enter' && current.cover.imageUrl === cover.imageUrl
+                ? { ...current, phase: 'ready' }
+                : current,
+            )
+          }, 520),
+        )
       }
     } catch (error) {
       setOpeningAnimation(null)
@@ -685,7 +749,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                 <p className="mt-3 text-xs text-lira-error" role="alert">{openError}</p>
               )}
 
-              {openingAnimation && openingAnimation.phase !== 'awaiting' && (() => {
+              {openingAnimation && openingAnimation.phase !== 'stack' && openingAnimation.phase !== 'done' && (() => {
                 // O pack brilha com a raridade máxima do booster: aura,
                 // clarão e partículas na cor/intensidade do maior rank.
                 const maxGlow = RANK_GLOW[openingAnimation.maxRank]
@@ -701,9 +765,10 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                   role="status"
                   data-max-rank={openingAnimation.maxRank}
                   data-opening-phase={phase}
-                  aria-label={`Abrindo booster ${openingAnimation.pack.name}, capa ${openingAnimation.cover.name}`}
-                  onClick={skipOpeningAnimation}
-                  className={`relative mt-4 flex min-h-[360px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[12px] border px-4 py-5 ${
+                  aria-label={phase === 'ready'
+                    ? `Booster ${openingAnimation.pack.name} pronto, capa ${openingAnimation.cover.name}. Clique no pacote para abrir`
+                    : `Abrindo booster ${openingAnimation.pack.name}, capa ${openingAnimation.cover.name}`}
+                  className={`relative mt-4 flex min-h-[360px] flex-col items-center justify-center overflow-hidden rounded-[12px] border px-4 py-5 ${
                     phase === 'tear' && highMaxRank ? 'animate-pokemon-stage-shake' : ''
                   }`}
                   style={{
@@ -728,8 +793,8 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                       className={`absolute left-1/2 top-1/2 h-[300px] w-[300px] rounded-full ${
                         phase === 'enter'
                           ? 'animate-pokemon-pack-aura-ignite'
-                          : phase === 'pack'
-                            ? 'animate-pokemon-pack-aura-charge'
+                          : phase === 'ready'
+                            ? 'animate-pokemon-stack-aura'
                             : ''
                       }`}
                       style={{
@@ -744,33 +809,84 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                           aria-hidden="true"
                           className="animate-pokemon-pack-shadow absolute bottom-1 left-1/2 h-5 w-36 rounded-[50%] bg-black/70 blur-md"
                         />
-                        <span
-                          className={`relative block h-[292px] w-[210px] ${
-                            phase === 'enter' ? 'animate-pokemon-pack-enter' : ''
-                          }`}
-                          style={{
-                            filter: `drop-shadow(0 0 ${maxGlow.blurPx}px rgba(${maxGlow.rgb}, ${maxGlow.alpha}))`,
-                          }}
-                        >
-                          <span
-                            className={`relative block h-full overflow-hidden rounded-[10px] ${
-                              phase === 'pack' ? 'animate-pokemon-pack-wiggle' : ''
-                            }`}
-                          >
-                            <PackCoverImage
-                              key={openingAnimation.cover.imageUrl}
-                              pack={openingAnimation.pack}
-                              cover={openingAnimation.cover}
-                              className="relative h-[292px] w-full"
-                            />
-                            {phase === 'pack' && (
+                        {(() => {
+                          const packArt = (
+                            <span
+                              className={`relative block h-full overflow-hidden rounded-[10px] ${
+                                phase === 'ready' ? 'animate-pokemon-pack-float' : ''
+                              }`}
+                            >
+                              <PackCoverImage
+                                key={openingAnimation.cover.imageUrl}
+                                pack={openingAnimation.pack}
+                                cover={openingAnimation.cover}
+                                decorative={phase === 'ready'}
+                                className="relative h-[292px] w-full"
+                              />
+                              {/* Teaser: o TOPO do pacote brilha na cor da
+                                  carta mais rara, onde vai rasgar. */}
                               <span
                                 aria-hidden="true"
-                                className="animate-pokemon-pack-shine-sweep pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/75 to-transparent"
+                                data-pack-top-glow={openingAnimation.maxRank}
+                                className="animate-pokemon-pack-top-glow pointer-events-none absolute inset-x-0 top-0 z-10 h-[15%]"
+                                style={{
+                                  background: `linear-gradient(180deg, rgba(${maxGlow.rgb}, ${Math.min(1, maxGlow.alpha + 0.45)}) 0%, rgba(${maxGlow.rgb}, ${maxGlow.alpha * 0.75}) 55%, transparent 100%)`,
+                                  boxShadow: `0 6px ${maxGlow.blurPx}px rgba(${maxGlow.rgb}, ${maxGlow.alpha})`,
+                                }}
                               />
-                            )}
-                          </span>
-                        </span>
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-x-1 top-[13.5%] z-10 h-[3px] rounded-full"
+                                style={{
+                                  backgroundColor: `rgb(${maxGlow.rgb})`,
+                                  boxShadow: `0 0 ${maxGlow.blurPx}px rgba(${maxGlow.rgb}, ${Math.min(1, maxGlow.alpha + 0.2)})`,
+                                }}
+                              />
+                              {OPENING_PARTICLES.slice(0, 6).map((particle, index) => (
+                                <span
+                                  key={index}
+                                  aria-hidden="true"
+                                  className={`animate-pokemon-pack-top-particle pointer-events-none absolute top-[12%] z-10 ${
+                                    starSparks ? 'pokemon-spark-star h-3 w-3' : 'h-1.5 w-1.5 rounded-full'
+                                  }`}
+                                  style={{
+                                    left: `${18 + index * 13}%`,
+                                    animationDelay: `${index * 260}ms`,
+                                    backgroundColor: `rgb(${maxGlow.rgb})`,
+                                    boxShadow: `0 0 ${maxGlow.blurPx / 2}px rgba(${maxGlow.rgb}, ${maxGlow.alpha})`,
+                                  }}
+                                />
+                              ))}
+                              {phase === 'ready' && (
+                                <span
+                                  aria-hidden="true"
+                                  className="animate-pokemon-pack-shine-loop pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/60 to-transparent"
+                                />
+                              )}
+                            </span>
+                          )
+                          const packStyle: React.CSSProperties = {
+                            filter: `drop-shadow(0 0 ${maxGlow.blurPx}px rgba(${maxGlow.rgb}, ${maxGlow.alpha}))`,
+                          }
+                          return phase === 'ready' ? (
+                            <button
+                              type="button"
+                              onClick={openPackStage}
+                              aria-label={`Clique para abrir o booster ${openingAnimation.pack.name}. O topo brilha ${POKEMON_RANK_LABELS[openingAnimation.maxRank]}`}
+                              className="pokemon-card-hover-lift relative block h-[292px] w-[152px] cursor-pointer rounded-[10px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4"
+                              style={{ ...packStyle, outlineColor: `rgb(${maxGlow.rgb})` }}
+                            >
+                              {packArt}
+                            </button>
+                          ) : (
+                            <span
+                              className="animate-pokemon-pack-enter relative block h-[292px] w-[152px]"
+                              style={packStyle}
+                            >
+                              {packArt}
+                            </span>
+                          )
+                        })()}
                       </>
                     ) : (
                       <>
@@ -809,13 +925,14 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                           <PokemonCardBack
                             key={index}
                             rank={result.card.rank}
-                            className="animate-pokemon-card-emerge absolute bottom-6 left-1/2 h-[118px] w-[84px]"
+                            className="animate-pokemon-card-emerge absolute left-1/2 h-[160px] w-[114px]"
                             style={{
-                              ['--emerge-x' as string]: `${(index - 2) * 56}px`,
-                              ['--emerge-rotate' as string]: `${(index - 2) * 11}deg`,
-                              marginLeft: '-42px',
-                              animationDelay: `${90 + index * 70}ms`,
-                              zIndex: index,
+                              ['--emerge-x' as string]: `${index * 8}px`,
+                              ['--emerge-rotate' as string]: `${index * 2.2}deg`,
+                              bottom: `${34 + index * 6}px`,
+                              marginLeft: '-57px',
+                              animationDelay: `${90 + ((reveal?.cards.length ?? 5) - index) * 70}ms`,
+                              zIndex: 20 - index,
                             }}
                           />
                         ))}
@@ -844,7 +961,9 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                   >
                     {phase === 'tear'
                       ? 'Rasgando o pack…'
-                      : `Abrindo ${openingAnimation.pack.name}…`}
+                      : phase === 'ready'
+                        ? 'Clique para abrir'
+                        : `Abrindo ${openingAnimation.pack.name}…`}
                   </p>
                   <p className="relative mt-0.5 text-center text-[11px] text-lira-muted">
                     Capa {openingAnimation.cover.name}
@@ -867,13 +986,246 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                 )
               })()}
 
-              {reveal && openingAnimation?.phase === 'awaiting' && (
+                            {reveal && openingAnimation?.phase === 'stack' && (() => {
+                const current = reveal.cards[Math.min(stackIndex, reveal.cards.length - 1)]
+                const glow = RANK_GLOW[current.card.rank]
+                const highRank = current.card.rank === 'legendary' || current.card.rank === 'exotic'
+                const revealedNow = stackStage !== 'faceDown'
+                return (
+                <div
+                  data-card-stack="true"
+                  data-current-rank={current.card.rank}
+                  data-stack-index={stackIndex}
+                  aria-label={`Pilha de cartas do booster ${reveal.pack.name}`}
+                  className="relative mt-4 overflow-hidden rounded-[12px] border px-4 py-4"
+                  style={{
+                    borderColor: `rgba(${glow.rgb}, ${Math.min(1, glow.alpha + 0.2)})`,
+                    background: `radial-gradient(circle at 50% 42%, rgba(${glow.rgb}, ${glow.alpha * 0.4}) 0%, transparent 64%)`,
+                    boxShadow: `inset 0 0 ${glow.blurPx * 2}px rgba(${glow.rgb}, ${glow.alpha * 0.35})`,
+                    transition: 'border-color 0.5s ease, box-shadow 0.5s ease',
+                  }}
+                >
+                  <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-lira-muted" role="status">
+                      Carta {Math.min(stackIndex + 1, reveal.cards.length)} de {reveal.cards.length} — da menor para a maior raridade. Clique para revelar.
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="quiet"
+                      onClick={revealAllCards}
+                      aria-label="Revelar todas as cartas do booster"
+                    >
+                      <Sparkles className="h-4 w-4" aria-hidden="true" />
+                      Revelar todas
+                    </Button>
+                  </div>
+                  <div className="relative z-10 mt-2 flex items-center justify-center gap-1.5" aria-hidden="true">
+                    {reveal.cards.map((result, index) => (
+                      <span
+                        key={index}
+                        className="h-2.5 w-2.5 rounded-full border border-white/25 transition-all duration-300"
+                        style={{
+                          backgroundColor: index < stackIndex ? `rgb(${RANK_GLOW[result.card.rank].rgb})` : index === stackIndex ? `rgb(${glow.rgb})` : 'rgba(226,232,240,0.55)',
+                          boxShadow: index === stackIndex ? `0 0 10px rgba(${glow.rgb}, ${glow.alpha})` : undefined,
+                          transform: index === stackIndex ? 'scale(1.35)' : undefined,
+                        }}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="relative mx-auto mt-1 h-[362px] w-[300px] max-w-full">
+                    {/* Efeitos em volta na cor da raridade da carta atual. */}
+                    <span
+                      aria-hidden="true"
+                      data-stack-aura={current.card.rank}
+                      className="animate-pokemon-stack-aura absolute left-1/2 top-1/2 h-[320px] w-[320px] rounded-full"
+                      style={{
+                        ...rankGlowStyle(current.card.rank),
+                        transform: 'translate(-50%, -50%)',
+                        background: `radial-gradient(circle, rgba(${glow.rgb}, ${glow.alpha * 0.5}) 0%, transparent 68%)`,
+                        transition: 'background 0.5s ease',
+                      }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="animate-pokemon-stack-ring absolute left-1/2 top-1/2 h-[250px] w-[250px] rounded-full border-2"
+                      style={{
+                        borderColor: `rgba(${glow.rgb}, ${Math.min(1, glow.alpha + 0.1)})`,
+                        boxShadow: `0 0 ${glow.blurPx}px rgba(${glow.rgb}, ${glow.alpha})`,
+                        transition: 'border-color 0.5s ease',
+                      }}
+                    />
+                    {OPENING_PARTICLES.map((particle, index) => (
+                      <span
+                        key={`${current.card.rank}-${index}`}
+                        aria-hidden="true"
+                        className={`animate-pokemon-stack-particle absolute ${highRank ? 'pokemon-spark-star h-3 w-3' : 'h-1.5 w-1.5 rounded-full'}`}
+                        style={{
+                          left: `${8 + ((index * 37) % 84)}%`,
+                          bottom: '12%',
+                          animationDelay: `${index * 300}ms`,
+                          backgroundColor: `rgb(${glow.rgb})`,
+                          boxShadow: `0 0 ${glow.blurPx / 2}px rgba(${glow.rgb}, ${glow.alpha})`,
+                        }}
+                      />
+                    ))}
+
+                    {reveal.cards.slice(stackIndex).map((result, depth) => {
+                      const index = stackIndex + depth
+                      const isTop = depth === 0
+                      const cardGlow = RANK_GLOW[result.card.rank]
+                      const wrapperStyle: React.CSSProperties = {
+                        transform: `translate(calc(-50% + ${depth * 9}px), ${-depth * 7}px) rotate(${depth * 2.4}deg) scale(${1 - depth * 0.018})`,
+                        zIndex: 30 - depth,
+                        transition: 'transform 0.5s cubic-bezier(0.22, 1.1, 0.36, 1)',
+                      }
+                      if (!isTop) {
+                        return (
+                          <div
+                            key={`${result.card.id}-${index}`}
+                            data-stack-card={index}
+                            aria-hidden="true"
+                            className="absolute left-1/2 top-3 w-[196px]"
+                            style={wrapperStyle}
+                          >
+                            <PokemonCardBack rank={result.card.rank} className="aspect-[63/88] w-full rounded-[10px]" />
+                          </div>
+                        )
+                      }
+                      const topContent = (
+                        <>
+                          <div className={`pokemon-flip-card relative ${revealedNow ? 'animate-pokemon-reveal-lift' : ''}`}>
+                            {revealedNow && highRank && (
+                              <>
+                                <span
+                                  aria-hidden="true"
+                                  className="animate-pokemon-reveal-ring pointer-events-none absolute left-1/2 top-1/2 z-20 h-32 w-32 rounded-full border-2"
+                                  style={{
+                                    borderColor: `rgba(${glow.rgb}, ${Math.min(1, glow.alpha + 0.1)})`,
+                                    boxShadow: `0 0 ${glow.blurPx}px rgba(${glow.rgb}, ${glow.alpha})`,
+                                    animationDelay: '300ms',
+                                  }}
+                                />
+                                {REVEAL_BURST.map((spark, sparkIndex) => (
+                                  <span
+                                    key={sparkIndex}
+                                    aria-hidden="true"
+                                    className="animate-pokemon-reveal-burst pokemon-spark-star pointer-events-none absolute left-1/2 top-1/2 z-20 h-3.5 w-3.5"
+                                    style={{
+                                      ['--burst-x' as string]: `${spark.x * 1.5}px`,
+                                      ['--burst-y' as string]: `${spark.y * 1.5}px`,
+                                      animationDelay: `${300 + sparkIndex * 24}ms`,
+                                      backgroundColor: `rgb(${glow.rgb})`,
+                                      boxShadow: `0 0 ${glow.blurPx / 2}px rgba(${glow.rgb}, ${glow.alpha})`,
+                                    }}
+                                  />
+                                ))}
+                              </>
+                            )}
+                            <div
+                              className="pokemon-flip-inner"
+                              style={{
+                                transform: revealedNow ? 'rotateY(0deg)' : 'rotateY(180deg)',
+                                transitionDuration: stackFast ? '0.42s' : undefined,
+                              }}
+                            >
+                              <div className="pokemon-flip-face relative overflow-hidden rounded-[10px]">
+                                <CardImage card={result.card} quality="low" />
+                                {revealedNow && highRank && (
+                                  <span
+                                    aria-hidden="true"
+                                    className={`pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/70 to-transparent ${
+                                      result.card.rank === 'exotic'
+                                        ? 'animate-pokemon-rank-shine-twice'
+                                        : 'animate-pokemon-rank-shine'
+                                    }`}
+                                    style={{ animationDelay: '360ms' }}
+                                  />
+                                )}
+                              </div>
+                              <PokemonCardBack
+                                rank={result.card.rank}
+                                className="pokemon-flip-face pokemon-flip-back-face h-full w-full"
+                              />
+                            </div>
+                          </div>
+                          <span className="mt-2 block min-h-[52px] space-y-0.5 text-center">
+                            {revealedNow ? (
+                              <span className="animate-pokemon-reveal-caption block space-y-0.5" style={{ animationDelay: '340ms' }}>
+                                <span className="block truncate text-sm font-bold text-lira-ink" title={result.card.name}>
+                                  {result.card.name}
+                                </span>
+                                <span className={`block text-[11px] font-bold ${RANK_TEXT[result.card.rank]}`}>
+                                  {POKEMON_RANK_LABELS[result.card.rank]}
+                                </span>
+                                {result.isNew ? (
+                                  <span className="animate-pokemon-badge-pop inline-block rounded-full bg-lira-accent px-2 py-0.5 text-[10px] font-bold text-lira-ground" style={{ animationDelay: '460ms' }}>
+                                    NOVA
+                                  </span>
+                                ) : (
+                                  <span className="animate-pokemon-badge-pop inline-block rounded-full border border-lira-amber/60 px-2 py-0.5 text-[10px] font-bold text-lira-amber" style={{ animationDelay: '460ms' }}>
+                                    Duplicada +{result.refundBits} Bits
+                                  </span>
+                                )}
+                              </span>
+                            ) : (
+                              <>
+                                <span className={`block text-[11px] font-bold ${RANK_TEXT[result.card.rank]}`}>
+                                  {POKEMON_RANK_LABELS[result.card.rank]}
+                                </span>
+                                <span
+                                  className="inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold text-lira-ink"
+                                  style={{
+                                    borderColor: `rgba(${cardGlow.rgb}, ${Math.min(1, cardGlow.alpha + 0.3)})`,
+                                    boxShadow: `0 0 ${cardGlow.blurPx / 2}px rgba(${cardGlow.rgb}, ${cardGlow.alpha})`,
+                                  }}
+                                >
+                                  Clique para revelar
+                                </span>
+                              </>
+                            )}
+                          </span>
+                        </>
+                      )
+                      return (
+                        <div
+                          key={`${result.card.id}-${index}`}
+                          data-stack-card={index}
+                          data-revealed={revealedNow}
+                          className="absolute left-1/2 top-3 w-[196px]"
+                          style={wrapperStyle}
+                        >
+                          <div className={stackStage === 'leaving' ? 'animate-pokemon-stack-leave' : ''}>
+                            {revealedNow ? (
+                              <div aria-live="polite" aria-label={`${result.card.name}, ${POKEMON_RANK_LABELS[result.card.rank]}`}>
+                                {topContent}
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => revealStackCard(false)}
+                                aria-label={`Carta ${index + 1} de ${reveal.cards.length} virada com brilho ${POKEMON_RANK_LABELS[result.card.rank]}. Clique para revelar`}
+                                className="pokemon-card-hover-lift block w-full cursor-pointer rounded-[10px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4"
+                                style={{ outlineColor: `rgb(${glow.rgb})` }}
+                              >
+                                {topContent}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+                )
+              })()}
+
+              {reveal && openingAnimation?.phase === 'done' && (
                 <div className="mt-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-lira-muted" role="status">
-                      {pendingReveal
-                        ? 'Clique numa carta para revelar — o brilho entrega a raridade dela.'
-                        : 'Booster revelado!'}
+Booster revelado!
                     </p>
                     {pendingReveal && (
                       <Button
@@ -1027,19 +1379,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                                 }),
                           }}
                         >
-                          {revealed ? (
-                            content
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => revealCard(index)}
-                              aria-label={`Carta virada com brilho ${POKEMON_RANK_LABELS[result.card.rank]}. Clique para revelar`}
-                              className="pokemon-card-hover-lift block w-full cursor-pointer rounded-[8px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                              style={{ outlineColor: `rgb(${glow.rgb})` }}
-                            >
-                              {content}
-                            </button>
-                          )}
+                          {content}
                         </figure>
                       )
                     })}

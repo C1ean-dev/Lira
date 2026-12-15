@@ -437,6 +437,95 @@
   animation: pokemon-rank-glow-pulse 1.15s ease-in-out infinite;
 }
 
+/* --- Pack em evidência aguardando clique --- */
+
+/* Flutuação leve do pack pronto para abrir. */
+@keyframes pokemon-pack-float {
+  0%, 100% { transform: translateY(0) rotate(-0.6deg); }
+  50% { transform: translateY(-7px) rotate(0.6deg); }
+}
+
+.animate-pokemon-pack-float {
+  animation: pokemon-pack-float 2.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Brilho no TOPO do pacote na cor da carta mais rara: faixa de luz
+   pulsante onde o pack vai rasgar (o teaser antes do clique). */
+@keyframes pokemon-pack-top-glow {
+  0%, 100% { opacity: 0.55; filter: brightness(1); }
+  50% { opacity: 1; filter: brightness(1.45); }
+}
+
+.animate-pokemon-pack-top-glow {
+  animation: pokemon-pack-top-glow 1.3s ease-in-out infinite;
+  will-change: opacity, filter;
+}
+
+/* Partículas subindo da abertura do topo do pack. */
+@keyframes pokemon-pack-top-particle {
+  0% { opacity: 0; transform: translateY(6px) scale(0.5); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-52px) scale(1.05) rotate(90deg); }
+}
+
+.animate-pokemon-pack-top-particle {
+  animation: pokemon-pack-top-particle 1.9s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Shine varrendo a capa em loop sutil enquanto aguarda o clique. */
+.animate-pokemon-pack-shine-loop {
+  animation: pokemon-pack-shine-sweep 2.8s ease-in-out infinite;
+}
+
+/* --- Pilha ordenada da menor para a maior raridade --- */
+
+/* Aura em volta da pilha pulsando na cor da carta atual. */
+@keyframes pokemon-stack-aura {
+  0%, 100% { opacity: 0.72; transform: translate(-50%, -50%) scale(0.97); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+}
+
+.animate-pokemon-stack-aura {
+  animation: pokemon-stack-aura 1.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Anel respirando em volta da pilha. */
+@keyframes pokemon-stack-ring {
+  0%, 100% { opacity: 0.5; transform: translate(-50%, -50%) scale(0.96) rotate(0deg); }
+  50% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.04) rotate(4deg); }
+}
+
+.animate-pokemon-stack-ring {
+  animation: pokemon-stack-ring 2.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Partículas subindo em volta da pilha na cor da carta atual. */
+@keyframes pokemon-stack-particle {
+  0% { opacity: 0; transform: translateY(0) scale(0.5); }
+  22% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-230px) scale(1) rotate(140deg); }
+}
+
+.animate-pokemon-stack-particle {
+  animation: pokemon-stack-particle 3s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Carta revelada sai da pilha deslizando e encolhendo. */
+@keyframes pokemon-stack-leave {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+  100% { opacity: 0; transform: translate(-118px, 26px) rotate(-11deg) scale(0.78); }
+}
+
+.animate-pokemon-stack-leave {
+  animation: pokemon-stack-leave 0.42s cubic-bezier(0.45, 0, 0.7, 0.4) both;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pokemon-stage-vignette,
   .animate-pokemon-stage-shake,
@@ -462,8 +551,25 @@
   .animate-pokemon-reveal-ring,
   .animate-pokemon-rank-shine,
   .animate-pokemon-rank-shine-twice,
-  .animate-pokemon-rank-glow-pulse {
+  .animate-pokemon-rank-glow-pulse,
+  .animate-pokemon-pack-float,
+  .animate-pokemon-pack-top-glow,
+  .animate-pokemon-pack-top-particle,
+  .animate-pokemon-pack-shine-loop,
+  .animate-pokemon-stack-aura,
+  .animate-pokemon-stack-ring,
+  .animate-pokemon-stack-particle,
+  .animate-pokemon-stack-leave {
     animation: none;
+  }
+
+  .animate-pokemon-pack-top-glow {
+    opacity: 0.85;
+  }
+
+  .animate-pokemon-stack-aura,
+  .animate-pokemon-stack-ring {
+    transform: translate(-50%, -50%);
   }
 
   .pokemon-flip-inner,
