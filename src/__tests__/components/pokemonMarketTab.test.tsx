@@ -235,6 +235,49 @@ describe('aba Mercado', () => {
     await waitFor(() => expect(api.cancel).toHaveBeenCalledWith('listing-mine'))
   })
 
+  it('anúncios têm rolamento infinito de 15 em 15 e busca reseta', async () => {
+    account.email = 'clean@example.com'
+    account.status = 'synced'
+    account.ownerId = 'meu-owner'
+    const collection = seed(1000)
+    const many = Array.from({ length: 40 }, (_, index) => {
+      const n = String(index + 1).padStart(2, '0')
+      return listing({
+        id: `listing-${n}`,
+        cardId: `sv03.5-${n}`,
+        setId: 'sv03.5',
+        cardName: `Carta ${n}`,
+        localId: n,
+        rank: 'common',
+        rarity: 'Common',
+        price: 25,
+        createdAt: new Date(Date.now() - index * 60_000).toISOString(),
+      })
+    })
+    const api: PokemonMarketApi = {
+      listListings: vi.fn(async () => many),
+      publish: vi.fn(),
+      cancel: vi.fn(),
+      buy: vi.fn(),
+      claimExpired: vi.fn(async () => 0),
+    }
+    renderTab(collection, api)
+
+    const grid = await screen.findByRole('list', { name: 'Anúncios ativos' })
+    await waitFor(() => expect(grid.querySelectorAll(':scope > li')).toHaveLength(15))
+    expect(screen.getAllByText(/Mostrando 15 de 40 anúncios · role para carregar mais/)).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /Página anterior|Próxima página/ })).toBeNull()
+
+    // Botão de fallback revela o próximo lote de 15.
+    fireEvent.click(screen.getByRole('button', { name: /Mostrar mais anúncios do mercado/ }))
+    expect(grid.querySelectorAll(':scope > li')).toHaveLength(30)
+
+    // Buscar reseta para o primeiro lote do recorte (Carta 10–19).
+    fireEvent.change(screen.getByPlaceholderText('Buscar carta…'), { target: { value: 'Carta 1' } })
+    expect(grid.querySelectorAll(':scope > li')).toHaveLength(10)
+    expect(screen.getAllByText(/Mostrando 10 de 10 anúncios/)).toHaveLength(2)
+  })
+
   it('mercado indisponível (migration não aplicada) não quebra a vitrine', async () => {
     account.email = 'clean@example.com'
     account.status = 'synced'

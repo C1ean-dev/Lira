@@ -38,7 +38,7 @@ import {
   type PokemonMarketSort,
 } from '../../services/pokemon/pokemonMarket'
 import { CardImage, RANK_GLOW, RANK_RING, RANK_TEXT } from './PokemonCardVisuals'
-import { POKEMON_PAGE_SIZE, PokemonPagination } from './PokemonPagination'
+import { PokemonInfiniteFooter, usePokemonInfiniteReveal } from './PokemonInfiniteScroll'
 
 export interface PokemonMarketTabProps {
   userId: string
@@ -114,10 +114,6 @@ export function PokemonMarketTab({
   const [rankFilter, setRankFilter] = useState<PokemonCardRank | 'all'>('all')
   const [sort, setSort] = useState<PokemonMarketSort>('recent')
 
-  const [listingsPage, setListingsPage] = useState(1)
-  // Grade de vender: revela de 50 em 50 em vez de montar a coleção
-  // inteira (até 631 cartas) de uma vez.
-  const [sellVisibleCount, setSellVisibleCount] = useState(50)
 
   const [sellCardId, setSellCardId] = useState<string | null>(null)
   const [sellPrice, setSellPrice] = useState('')
@@ -218,13 +214,14 @@ export function PokemonMarketTab({
     activeListings.filter((listing) => listing.sellerId !== ownerId),
     { query, packId: packFilter, rank: rankFilter, sort },
   )
-  // Anúncios paginados como o catálogo: só a página atual no DOM.
-  const listingsTotalPages = Math.max(1, Math.ceil(otherListings.length / POKEMON_PAGE_SIZE))
-  const listingsCurrentPage = Math.min(listingsPage, listingsTotalPages)
-  const listingsPageItems = otherListings.slice(
-    (listingsCurrentPage - 1) * POKEMON_PAGE_SIZE,
-    listingsCurrentPage * POKEMON_PAGE_SIZE,
+  // Anúncios com rolamento infinito como o catálogo: 15 por vez,
+  // mais 15 ao rolar até perto do fim da grade. Busca, filtros ou
+  // ordenação voltam para os primeiros 15.
+  const listingsReveal = usePokemonInfiniteReveal(
+    otherListings.length,
+    `${query}|${packFilter}|${rankFilter}|${sort}`,
   )
+  const listingsVisibleItems = otherListings.slice(0, listingsReveal.visibleCount)
 
   const myListings = listings
     .filter((listing) => listing.sellerId === ownerId && listing.status === 'active')
@@ -243,6 +240,9 @@ export function PokemonMarketTab({
     [collection],
   )
   const sellCard = sellableCards.find((card) => card.id === sellCardId) ?? null
+  // Grade de vender: mesmo rolamento infinito, em lotes de 50, em
+  // vez de montar a coleção inteira (até 631 cartas) de uma vez.
+  const sellReveal = usePokemonInfiniteReveal(sellableCards.length, 'sell', 50)
 
   const handleBuyShowcase = async (card: PokemonCard) => {
     if (buyingShowcaseId) return
@@ -497,7 +497,7 @@ export function PokemonMarketTab({
                 <input
                   type="search"
                   value={query}
-                  onChange={(event) => { setQuery(event.target.value); setListingsPage(1) }}
+                  onChange={(event) => setQuery(event.target.value)}
                   placeholder="Buscar carta…"
                   className="w-full rounded-[8px] border border-lira-rule bg-lira-surface py-1.5 pl-7 pr-2 text-xs text-lira-ink placeholder:text-lira-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-lira-accent"
                 />
@@ -511,7 +511,7 @@ export function PokemonMarketTab({
                       size="xs"
                       variant={packFilter === option.id ? 'primary' : 'quiet'}
                       aria-pressed={packFilter === option.id}
-                      onClick={() => { setPackFilter(option.id); setListingsPage(1) }}
+                      onClick={() => setPackFilter(option.id)}
                     >
                       {option.label}
                     </Button>
@@ -522,7 +522,7 @@ export function PokemonMarketTab({
                 Rank
                 <select
                   value={rankFilter}
-                  onChange={(event) => { setRankFilter(event.target.value as PokemonCardRank | 'all'); setListingsPage(1) }}
+                  onChange={(event) => setRankFilter(event.target.value as PokemonCardRank | 'all')}
                   className="rounded-[8px] border border-lira-rule bg-lira-surface px-1.5 py-1.5 text-xs text-lira-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-lira-accent"
                 >
                   <option value="all">Todos</option>
@@ -537,7 +537,7 @@ export function PokemonMarketTab({
                 Ordenar
                 <select
                   value={sort}
-                  onChange={(event) => { setSort(event.target.value as PokemonMarketSort); setListingsPage(1) }}
+                  onChange={(event) => setSort(event.target.value as PokemonMarketSort)}
                   className="rounded-[8px] border border-lira-rule bg-lira-surface px-1.5 py-1.5 text-xs text-lira-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-lira-accent"
                 >
                   <option value="recent">Mais recentes</option>
@@ -571,16 +571,12 @@ export function PokemonMarketTab({
             )}
             {otherListings.length > 0 && (
               <>
-              <PokemonPagination
-                page={listingsCurrentPage}
-                totalPages={listingsTotalPages}
-                totalItems={otherListings.length}
-                onPageChange={setListingsPage}
-                label="anúncios"
-                itemLabel="anúncios"
-              />
-              <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5" aria-label="Anúncios ativos">
-                {listingsPageItems.map((listing) => {
+              <p className="mt-3 text-[11px] font-semibold text-lira-muted" aria-live="polite">
+                Mostrando {listingsReveal.visibleCount} de {otherListings.length} anúncios
+                {listingsReveal.hasMore ? ' · role para carregar mais' : ''}
+              </p>
+              <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5" aria-label="Anúncios ativos">
+                {listingsVisibleItems.map((listing) => {
                   const glow = RANK_GLOW[listing.rank]
                   const owned = !!collection.cards[listing.cardId]
                   return (
@@ -619,13 +615,15 @@ export function PokemonMarketTab({
                   )
                 })}
               </ul>
-              <PokemonPagination
-                page={listingsCurrentPage}
-                totalPages={listingsTotalPages}
+              <PokemonInfiniteFooter
+                visibleCount={listingsReveal.visibleCount}
                 totalItems={otherListings.length}
-                onPageChange={setListingsPage}
-                label="anúncios (rodapé)"
+                hasMore={listingsReveal.hasMore}
+                onShowMore={listingsReveal.showMore}
+                sentinelRef={listingsReveal.sentinelRef}
+                label="mercado"
                 itemLabel="anúncios"
+                endLabel="Fim dos anúncios"
               />
               </>
             )}
@@ -679,8 +677,9 @@ export function PokemonMarketTab({
                 </p>
               ) : (
                 <>
-                  <ul className="mt-2 grid max-h-64 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-5" aria-label="Suas cartas para vender">
-                    {sellableCards.slice(0, sellVisibleCount).map((card) => (
+                  <div className="mt-2 max-h-64 overflow-y-auto pr-1">
+                  <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5" aria-label="Suas cartas para vender">
+                    {sellableCards.slice(0, sellReveal.visibleCount).map((card) => (
                       <li key={card.id}>
                         <button
                           type="button"
@@ -722,18 +721,16 @@ export function PokemonMarketTab({
                       </li>
                     ))}
                   </ul>
-                  {sellableCards.length > sellVisibleCount && (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="quiet"
-                      className="mt-2"
-                      onClick={() => setSellVisibleCount((count) => count + 50)}
-                      aria-label={`Mostrar mais cartas para vender (${sellVisibleCount} de ${sellableCards.length} exibidas)`}
-                    >
-                      Mostrar mais cartas ({sellVisibleCount} de {sellableCards.length})
-                    </Button>
-                  )}
+                  <PokemonInfiniteFooter
+                    visibleCount={sellReveal.visibleCount}
+                    totalItems={sellableCards.length}
+                    hasMore={sellReveal.hasMore}
+                    onShowMore={sellReveal.showMore}
+                    sentinelRef={sellReveal.sentinelRef}
+                    label="mercado"
+                    endLabel="Fim das suas cartas"
+                  />
+                  </div>
                   {sellCard && (
                     <div className="mt-3 flex flex-wrap items-end gap-2 rounded-[10px] border border-lira-rule bg-lira-surface/60 px-3 py-3">
                       <label className="text-[11px] font-semibold text-lira-muted">
