@@ -321,7 +321,7 @@ flowchart TD
     F -->|"Fluxo normal"| H["Envia ou recupera a versão adequada"]
 ```
 
-Fontes · [Conta e sincronização](conta-e-sincronizacao.md) · [Reconciliação de itens](../src/services/accountSync/reconcile.ts) · [Migração SQL](../supabase/migrations/20261207120932_account_sync.sql)
+Fontes · [Conta e sincronização](conta-e-sincronizacao.md) · [Reconciliação de itens](../src/services/accountSync/reconcile.ts) · [Migração SQL](https://github.com/C1ean-dev/lira-signaling/blob/main/supabase/migrations/20261207120932_account_sync.sql)
 
 ## 12. Digibot, interações e manutenção do aplicativo
 
