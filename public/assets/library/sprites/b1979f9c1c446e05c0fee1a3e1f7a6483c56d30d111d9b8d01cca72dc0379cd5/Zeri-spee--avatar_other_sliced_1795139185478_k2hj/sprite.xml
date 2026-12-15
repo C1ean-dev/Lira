@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../b1979f9c1c446e05c0fee1a3e1f7a6483c56d30d111d9b8d01cca72dc0379cd5.png">
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_down_0" x="0" y="0" width="80" height="112"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_down_1" x="320" y="0" width="80" height="112"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_down_2" x="400" y="0" width="80" height="112"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_down_3" x="0" y="112" width="80" height="112"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_down_4" x="80" y="112" width="80" height="112"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_down_5" x="160" y="112" width="80" height="112"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_down_6" x="240" y="112" width="80" height="112"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_up_0" x="80" y="0" width="80" height="104"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_up_1" x="320" y="112" width="80" height="104"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_up_2" x="400" y="112" width="80" height="104"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_up_3" x="0" y="224" width="80" height="104"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_up_4" x="80" y="224" width="80" height="104"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_up_5" x="160" y="224" width="80" height="104"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_up_6" x="240" y="224" width="80" height="104"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_left_0" x="160" y="0" width="80" height="96"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_left_1" x="320" y="224" width="80" height="96"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_left_2" x="400" y="224" width="80" height="96"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_left_3" x="0" y="336" width="80" height="96"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_left_4" x="80" y="336" width="80" height="96"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_left_5" x="160" y="336" width="80" height="96"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_left_6" x="240" y="336" width="80" height="96"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_right_0" x="240" y="0" width="80" height="96"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_right_1" x="320" y="336" width="80" height="96"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_right_2" x="400" y="336" width="80" height="96"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_right_3" x="0" y="448" width="80" height="96"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_right_4" x="80" y="448" width="80" height="96"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_right_5" x="160" y="448" width="80" height="96"/>
+  <SubTexture name="other_avatar_other_sliced_1795139185478_k2hj_right_6" x="240" y="448" width="80" height="96"/>
+</TextureAtlas>

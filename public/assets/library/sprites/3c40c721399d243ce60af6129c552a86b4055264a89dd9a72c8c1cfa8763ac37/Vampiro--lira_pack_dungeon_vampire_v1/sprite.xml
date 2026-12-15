@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../3c40c721399d243ce60af6129c552a86b4055264a89dd9a72c8c1cfa8763ac37.png">
+  <SubTexture name="lira_pack_dungeon_vampire_v1_down_0" x="0" y="0" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_vampire_v1_down_1" x="32" y="0" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_vampire_v1_down_2" x="0" y="32" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_vampire_v1_down_3" x="32" y="32" width="32" height="32"/>
+</TextureAtlas>

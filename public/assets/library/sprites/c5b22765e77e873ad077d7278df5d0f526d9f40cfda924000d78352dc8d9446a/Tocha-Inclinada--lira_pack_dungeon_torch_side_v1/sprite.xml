@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../c5b22765e77e873ad077d7278df5d0f526d9f40cfda924000d78352dc8d9446a.png">
+  <SubTexture name="lira_pack_dungeon_torch_side_v1_down_0" x="0" y="0" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_torch_side_v1_down_1" x="32" y="0" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_torch_side_v1_down_2" x="0" y="32" width="32" height="32"/>
+  <SubTexture name="lira_pack_dungeon_torch_side_v1_down_3" x="32" y="32" width="32" height="32"/>
+</TextureAtlas>

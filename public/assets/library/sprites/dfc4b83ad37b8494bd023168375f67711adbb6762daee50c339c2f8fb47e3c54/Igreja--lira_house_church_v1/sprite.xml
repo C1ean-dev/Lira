@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../dfc4b83ad37b8494bd023168375f67711adbb6762daee50c339c2f8fb47e3c54.png">
+  <SubTexture name="lira_house_church_v1_down_0" x="151" y="4" width="112" height="165"/>
+</TextureAtlas>

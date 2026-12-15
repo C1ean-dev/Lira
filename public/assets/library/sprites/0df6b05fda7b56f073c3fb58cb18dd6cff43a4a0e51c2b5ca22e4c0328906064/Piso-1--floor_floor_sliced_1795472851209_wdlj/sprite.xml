@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../0df6b05fda7b56f073c3fb58cb18dd6cff43a4a0e51c2b5ca22e4c0328906064.png">
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_0" x="0" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_1" x="164" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_2" x="164" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_3" x="328" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_4" x="0" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_5" x="164" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_6" x="164" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_7" x="164" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_8" x="164" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_9" x="164" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_10" x="164" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_11" x="164" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_12" x="164" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_13" x="164" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_14" x="164" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_15" x="164" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_16" x="164" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_17" x="164" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_18" x="164" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_19" x="164" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_20" x="164" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_21" x="164" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_22" x="164" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_23" x="164" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_24" x="328" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_25" x="0" y="87" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_26" x="164" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_27" x="164" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_28" x="164" y="0" width="164" height="87"/>
+  <SubTexture name="floor_floor_sliced_1795472851209_wdlj_down_29" x="164" y="0" width="164" height="87"/>
+</TextureAtlas>

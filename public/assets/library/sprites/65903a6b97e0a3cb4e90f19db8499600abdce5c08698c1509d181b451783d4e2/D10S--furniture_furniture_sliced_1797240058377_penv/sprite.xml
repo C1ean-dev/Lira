@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../65903a6b97e0a3cb4e90f19db8499600abdce5c08698c1509d181b451783d4e2.png">
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_0" x="0" y="0" width="250" height="250"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_1" x="300" y="0" width="300" height="300"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_2" x="600" y="0" width="300" height="300"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_3" x="900" y="0" width="300" height="300"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_4" x="0" y="300" width="300" height="300"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_5" x="300" y="300" width="300" height="300"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_6" x="600" y="300" width="300" height="300"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_7" x="900" y="300" width="250" height="250"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_8" x="0" y="600" width="300" height="300"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_9" x="300" y="600" width="200" height="200"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_10" x="600" y="600" width="250" height="250"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_11" x="900" y="600" width="250" height="250"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_12" x="0" y="900" width="250" height="250"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_13" x="300" y="900" width="250" height="250"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_14" x="600" y="900" width="250" height="250"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_15" x="900" y="900" width="250" height="250"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_16" x="0" y="0" width="250" height="250"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797240058377_penv_down_17" x="0" y="0" width="250" height="250"/>
+</TextureAtlas>

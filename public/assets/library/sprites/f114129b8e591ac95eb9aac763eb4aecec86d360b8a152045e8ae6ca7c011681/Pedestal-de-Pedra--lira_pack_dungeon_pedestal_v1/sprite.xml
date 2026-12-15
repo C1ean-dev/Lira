@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../f114129b8e591ac95eb9aac763eb4aecec86d360b8a152045e8ae6ca7c011681.png">
+  <SubTexture name="lira_pack_dungeon_pedestal_v1_down_0" x="128" y="288" width="32" height="32"/>
+</TextureAtlas>

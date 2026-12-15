@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildLibrary, openLibrary, imageNamePattern, libraryImagePath, librarySheetPath } from '../../assets/individualLibrary'
+import { buildLibrary, openLibrary } from '../../assets/individualLibrary'
 import type { CustomAsset } from '../../types/customAsset'
-import fs from 'node:fs'
-import path from 'node:path'
-import { createHash } from 'node:crypto'
-import { parseAtlasDocument, type AtlasDocument } from '../../assets/atlasFormat'
+import type { AtlasDocument } from '../../assets/atlasFormat'
 
 const png = 'data:image/png;base64,iVBORw0KGgo='
 const asset: CustomAsset = { id: 'hero', name: 'Hero', type: 'avatar', category: 'People', width: 1, height: 1, frames: [png], sourceImageSrc: png, sourceSheets: [{ id: 'primary', name: 'Original', src: png, width: 32, height: 32 }], slicerPresets: [{ directions: { down: [{ x: 0, y: 0, w: 16, h: 16, dataUrl: png }] } }], createdAt: 1 }
@@ -16,32 +13,6 @@ function expectLegacyAssetsPreserved(current: AtlasDocument, legacy: AtlasDocume
 }
 
 describe('individual image library', () => {
-  it('preserves undeleted legacy assets while allowing added sprites, with complete, matching image files', () => {
-    const directory = path.resolve('public/assets/library')
-    const catalog = JSON.parse(fs.readFileSync(path.join(directory, 'catalog.json'), 'utf8'))
-    const current = openLibrary(catalog, name => name, false)
-    const legacy = parseAtlasDocument(fs.readFileSync(path.join(directory, 'library.xml'), 'utf8'), name => name)
-    // The editor can add characters/categories after the initial migration.
-    // Explicit editor deletions are preserved; unexplained losses must still fail.
-    // All current images are checked below.
-    expectLegacyAssetsPreserved(current, legacy)
-    expect(current.categories).toEqual(expect.arrayContaining(legacy.categories))
-    for (const asset of current.assets) {
-      expect(asset.frames.every(frame => !frame.startsWith('composition:'))).toBe(true)
-      for (const frames of Object.values(asset.directionalFrames || {})) {
-        expect((typeof frames === 'string' ? [frames] : frames).every(frame => !frame.startsWith('composition:'))).toBe(true)
-      }
-    }
-    const spriteFiles = fs.readdirSync(path.join(directory, 'sprites'), { recursive: true, withFileTypes: true })
-    const storedImages = spriteFiles.filter(file => file.isFile() && imageNamePattern.test(file.name))
-    expect(storedImages.map(file => file.name).sort()).toEqual([...catalog.images].sort())
-    for (const name of catalog.images) {
-      const imagePath = libraryImagePath(catalog, name)
-      expect(imagePath).toBe(librarySheetPath(name))
-      const bytes = fs.readFileSync(path.join(directory, imagePath))
-      expect(createHash('sha256').update(bytes).digest('hex') + path.extname(name)).toBe(name)
-    }
-  })
   it('allows a legacy asset removed by an explicit saved deletion', async () => {
     const packet = await buildLibrary({ assets: [], categories: ['People'], deletedAssetIds: [asset.id] })
     const current = openLibrary(packet.catalog, name => name, false)

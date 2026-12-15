@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../d663dccbe387b26b47745b2bf88e06e7230aa78463360adf984fede090a5310d.png">
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_down_0" x="0" y="0" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_down_1" x="896" y="0" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_down_2" x="0" y="190" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_up_0" x="224" y="0" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_up_1" x="224" y="190" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_up_2" x="448" y="190" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_up_3" x="672" y="190" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_left_0" x="448" y="0" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_left_1" x="896" y="190" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_left_2" x="0" y="380" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_left_3" x="224" y="380" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_right_0" x="672" y="0" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_right_1" x="448" y="380" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_right_2" x="672" y="380" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_right_3" x="896" y="380" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_yawn_0" x="0" y="570" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_yawn_1" x="224" y="570" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_yawn_2" x="448" y="570" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_yawn_3" x="672" y="570" width="224" height="190"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_sleep_0" x="896" y="570" width="224" height="161"/>
+  <SubTexture name="pet_avatar_pet_sliced_1797204662866_wv5q_sleep_1" x="0" y="760" width="224" height="161"/>
+</TextureAtlas>

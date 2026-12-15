@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../5eb019002535ac6532240fab637ffaf04e8378b342520668d17ff841169d8849.png">
+  <SubTexture name="lira_axulart_tree_v1_down_0" x="448" y="256" width="64" height="128"/>
+</TextureAtlas>

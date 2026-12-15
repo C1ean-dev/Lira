@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../fd7d8062d06901b41366b5058c0b047d414d8d4fcb6f636387be887b4941a9a2.png">
+  <SubTexture name="furniture_furniture_furniture_sliced_1797244393941_nkky_down_0" x="0" y="0" width="450" height="450"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797244393941_nkky_down_1" x="450" y="0" width="450" height="450"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797244393941_nkky_down_2" x="0" y="450" width="450" height="450"/>
+  <SubTexture name="furniture_furniture_furniture_sliced_1797244393941_nkky_down_3" x="450" y="450" width="450" height="450"/>
+</TextureAtlas>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="../ef903d1b3e3311d8ce74aea137250ad86637fccb54ba8e73369367ff96fe65be.png">
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_0" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_1" x="1000" y="0" width="93" height="117"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_2" x="1000" y="0" width="93" height="117"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_3" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_4" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_5" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_6" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_7" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_8" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_9" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_10" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_11" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_12" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_13" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_14" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_15" x="0" y="0" width="1000" height="1000"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_16" x="1000" y="0" width="93" height="117"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_17" x="1000" y="0" width="93" height="117"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_18" x="1000" y="0" width="93" height="117"/>
+  <SubTexture name="furniture_custom_1795465526491_eb2g9_down_19" x="1000" y="0" width="93" height="117"/>
+</TextureAtlas>
