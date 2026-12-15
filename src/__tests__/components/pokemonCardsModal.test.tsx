@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PokemonCardsModal } from '../../components/pokemon/PokemonCardsModal'
-import { pokemonPageWindow } from '../../components/pokemon/PokemonPagination'
 import { useGameStore } from '../../store/useGameStore'
 import {
   getDigibotProfileState,
@@ -119,6 +118,30 @@ function seed(bits: number) {
   savePokemonCollection(USER_ID, collection)
 }
 
+/** IntersectionObserver controlável: o teste decide quando o sentinel "entra" na tela. */
+class MockIntersectionObserver {
+  static instances: MockIntersectionObserver[] = []
+  callback: IntersectionObserverCallback
+  constructor(callback: IntersectionObserverCallback) {
+    this.callback = callback
+    MockIntersectionObserver.instances.push(this)
+  }
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  trigger(isIntersecting = true) {
+    act(() => {
+      this.callback(
+        [{ isIntersecting } as IntersectionObserverEntry],
+        this as unknown as IntersectionObserver,
+      )
+    })
+  }
+  static latest() {
+    return MockIntersectionObserver.instances[MockIntersectionObserver.instances.length - 1]
+  }
+}
+
 beforeAll(() => {
   if (typeof globalThis.ResizeObserver === 'undefined') {
     globalThis.ResizeObserver = class ResizeObserver {
@@ -131,6 +154,8 @@ beforeAll(() => {
 
 describe('PokemonCardsModal', () => {
   beforeEach(() => {
+    MockIntersectionObserver.instances = []
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
     localStorage.clear()
     resetDigibotProfileState(USER_ID)
     useGameStore.setState({
@@ -387,6 +412,11 @@ describe('PokemonCardsModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Faltantes' }))
     expect(screen.queryByRole('button', { name: /Ampliar carta Umbreon ex/ })).toBeNull()
     expect(screen.getByLabelText('Carta 001 do pack Prismatic Evolutions ainda não obtida')).toBeTruthy()
+
+    // Filtro de obtidas (ao lado de Faltantes) mostra só o que já tem.
+    fireEvent.click(screen.getByRole('button', { name: 'Obtidas' }))
+    expect(screen.getByRole('button', { name: /Ampliar carta Umbreon ex/ })).toBeTruthy()
+    expect(screen.queryByLabelText(/ainda não obtida/)).toBeNull()
   })
 
   it('catálogo "Todos" soma os packs e mostra o progresso geral', async () => {
@@ -399,7 +429,7 @@ describe('PokemonCardsModal', () => {
     expect(screen.getByRole('button', { name: /Ampliar carta Bulbasaur, rank Comum, pack 151/ })).toBeTruthy()
   })
 
-  it('catálogo pagina de 15 em 15 (3 linhas de 5): só a página atual monta, navega e filtro reseta', async () => {
+  it('catálogo tem rolamento infinito de 15 em 15: começa com 15, rolar revela mais, filtro reseta', async () => {
     seed(0)
     const cards = Array.from({ length: 60 }, (_, index) => {
       const localId = String(index + 1).padStart(3, '0')
@@ -425,36 +455,39 @@ describe('PokemonCardsModal', () => {
     render(<PokemonCardsModal onClose={() => {}} />)
     fireEvent.click(await screen.findByRole('tab', { name: /Catálogo/ }))
 
-    // Página 1: 15 de 60 no DOM, carta 016 ainda não montou.
+    // Começa com 15 de 60 no DOM; carta 016 ainda não montou e não
+    // há botões de avançar/retornar.
     const grid = await screen.findByLabelText('Cartas do catálogo')
     await waitFor(() => expect(grid.querySelectorAll(':scope > li')).toHaveLength(15))
-    expect(screen.getAllByText(/1–15 de 60 cartas · Página 1 de 4/)).toHaveLength(2)
+    expect(screen.getAllByText(/Mostrando 15 de 60 cartas · role para carregar mais/)).toHaveLength(2)
     expect(screen.queryByLabelText('Carta 016 do pack 151 ainda não obtida')).toBeNull()
-    expect((screen.getByRole('button', { name: 'Página anterior do catálogo' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: /Página anterior|Próxima página/ })).toBeNull()
 
-    // Próxima: página 2 com as cartas 016–030.
-    fireEvent.click(screen.getByRole('button', { name: 'Próxima página do catálogo' }))
-    expect(screen.getAllByText(/16–30 de 60 cartas · Página 2 de 4/)).toHaveLength(2)
-    expect(grid.querySelectorAll(':scope > li')).toHaveLength(15)
+    // Rolar até o sentinel revela mais 15 (30 no DOM, 031 fora).
+    MockIntersectionObserver.latest().trigger()
+    expect(grid.querySelectorAll(':scope > li')).toHaveLength(30)
     expect(screen.getByLabelText('Carta 016 do pack 151 ainda não obtida')).toBeTruthy()
-    expect(screen.queryByLabelText('Carta 001 do pack 151 ainda não obtida')).toBeNull()
+    expect(screen.queryByLabelText('Carta 031 do pack 151 ainda não obtida')).toBeNull()
 
-    // Número de página: última página (46–60) e Próxima desabilita.
-    fireEvent.click(screen.getByRole('button', { name: 'Ir para a página 4 do catálogo' }))
-    expect(screen.getAllByText(/46–60 de 60 cartas · Página 4 de 4/)).toHaveLength(2)
-    expect(grid.querySelectorAll(':scope > li')).toHaveLength(15)
-    expect((screen.getByRole('button', { name: 'Próxima página do catálogo' }) as HTMLButtonElement).disabled).toBe(true)
+    // Botão de fallback (teclado/sem observer) revela o próximo lote.
+    fireEvent.click(screen.getByRole('button', { name: /Mostrar mais cartas do catálogo/ }))
+    expect(grid.querySelectorAll(':scope > li')).toHaveLength(45)
 
-    // Trocar o filtro volta para a página 1 (59 faltantes: 1 obtida).
+    // Último lote esgota a lista: 60 no DOM, fim do catálogo, sem botão.
+    MockIntersectionObserver.latest().trigger()
+    expect(grid.querySelectorAll(':scope > li')).toHaveLength(60)
+    expect(screen.getByText('Fim do catálogo')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Mostrar mais cartas do catálogo/ })).toBeNull()
+
+    // Trocar o filtro volta para os primeiros 15 (59 faltantes: 1 obtida).
     fireEvent.click(screen.getByRole('button', { name: 'Faltantes' }))
-    expect(screen.getAllByText(/1–15 de 59 cartas · Página 1 de 4/)).toHaveLength(2)
     expect(grid.querySelectorAll(':scope > li')).toHaveLength(15)
-  })
+    expect(screen.getAllByText(/Mostrando 15 de 59 cartas/)).toHaveLength(2)
 
-  it('janela de números de página tem reticências nas pontas', () => {
-    expect(pokemonPageWindow(1, 43)).toEqual([1, 2, '…', 43])
-    expect(pokemonPageWindow(22, 43)).toEqual([1, '…', 21, 22, 23, '…', 43])
-    expect(pokemonPageWindow(43, 43)).toEqual([1, '…', 42, 43])
-    expect(pokemonPageWindow(2, 3)).toEqual([1, 2, 3])
+    // Obtidas mostra só a carta que já tem (a 001 do seed).
+    fireEvent.click(screen.getByRole('button', { name: 'Obtidas' }))
+    expect(grid.querySelectorAll(':scope > li')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: /Ampliar carta Carta 001/ })).toBeTruthy()
+    expect(screen.queryByLabelText(/ainda não obtida/)).toBeNull()
   })
 })

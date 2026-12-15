@@ -39,7 +39,7 @@ import {
 } from '../../services/pokemon/pokemonCollection'
 import { PokemonCardIcon } from './PokemonCardIcon'
 import { PokemonMarketTab } from './PokemonMarketTab'
-import { POKEMON_PAGE_SIZE, PokemonPagination } from './PokemonPagination'
+import { PokemonInfiniteFooter, usePokemonInfiniteReveal } from './PokemonInfiniteScroll'
 import {
   CardImage,
   PokemonCardBack,
@@ -67,7 +67,7 @@ const PACK_GRADIENT: Record<string, string> = {
 }
 
 type CardsTab = 'boosters' | 'catalog' | 'market'
-type CatalogFilter = 'all' | 'missing' | PokemonCardRank
+type CatalogFilter = 'all' | 'owned' | 'missing' | PokemonCardRank
 
 interface CatalogEntry {
   card: PokemonCard
@@ -273,7 +273,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
 
   const [catalogPackId, setCatalogPackId] = useState<string>(POKEMON_PACKS[0].setId)
   const [filter, setFilter] = useState<CatalogFilter>('all')
-  const [catalogPage, setCatalogPage] = useState(1)
+  const catalogPanelRef = useRef<HTMLDivElement | null>(null)
   const [selected, setSelected] = useState<CatalogEntry | null>(null)
 
   const selectedPack = getPokemonPack(selectedPackId) ?? POKEMON_PACKS[0]
@@ -438,19 +438,25 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
 
   const visibleEntries = catalogEntries.filter((entry) => {
     if (filter === 'all') return true
+    if (filter === 'owned') return entry.count > 0
     if (filter === 'missing') return entry.count === 0
     return entry.card.rank === filter
   })
 
-  // Paginação do catálogo: só a página atual monta no DOM (a grade
-  // inteira são até 631 cartas). Progresso continua sobre a lista
-  // completa; se a lista encolher, a página é clampada para a última.
-  const catalogTotalPages = Math.max(1, Math.ceil(visibleEntries.length / POKEMON_PAGE_SIZE))
-  const catalogCurrentPage = Math.min(catalogPage, catalogTotalPages)
-  const catalogPageEntries = visibleEntries.slice(
-    (catalogCurrentPage - 1) * POKEMON_PAGE_SIZE,
-    catalogCurrentPage * POKEMON_PAGE_SIZE,
+  // Rolamento infinito do catálogo: começa com 15 cartas e revela
+  // mais 15 ao rolar até perto do fim da grade (a lista inteira são
+  // até 631 cartas; só as reveladas montam no DOM). Trocar pack ou
+  // filtro volta para os primeiros 15. Progresso continua sobre a
+  // lista completa.
+  const catalogReveal = usePokemonInfiniteReveal(
+    visibleEntries.length,
+    `${catalogPackId}|${filter}`,
   )
+  const catalogVisibleEntries = visibleEntries.slice(0, catalogReveal.visibleCount)
+  const resetCatalogScroll = () => {
+    const panel = catalogPanelRef.current
+    if (panel && typeof panel.scrollTo === 'function') panel.scrollTo({ top: 0 })
+  }
 
   const catalogOwned = catalogPacks.reduce((sum, pack) => sum + (ownedByPack[pack.setId] ?? 0), 0)
   const catalogTotal = catalogPacks.reduce((sum, pack) => sum + pack.totalCards, 0)
@@ -911,6 +917,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
           </div>
         ) : (
           <div
+            ref={catalogPanelRef}
             role="tabpanel"
             id="pokemon-panel-catalog"
             aria-labelledby="pokemon-tab-catalog"
@@ -934,7 +941,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                     size="xs"
                     variant={catalogPackId === option.id ? 'primary' : 'quiet'}
                     aria-pressed={catalogPackId === option.id}
-                    onClick={() => { setCatalogPackId(option.id); setCatalogPage(1) }}
+                    onClick={() => { setCatalogPackId(option.id); resetCatalogScroll() }}
                   >
                     {option.label}
                   </Button>
@@ -956,9 +963,10 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
               />
             </div>
 
-            <div role="group" aria-label="Filtrar catálogo por rank" className="mt-3 flex flex-wrap gap-1">
+            <div role="group" aria-label="Filtrar catálogo" className="mt-3 flex flex-wrap gap-1">
               {([
                 { id: 'all', label: 'Todas' },
+                { id: 'owned', label: 'Obtidas' },
                 { id: 'missing', label: 'Faltantes' },
                 ...POKEMON_RANK_ORDER.map((rank) => ({ id: rank as CatalogFilter, label: POKEMON_RANK_LABELS[rank] })),
               ] as { id: CatalogFilter; label: string }[]).map((option) => (
@@ -968,7 +976,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                   size="xs"
                   variant={filter === option.id ? 'primary' : 'quiet'}
                   aria-pressed={filter === option.id}
-                  onClick={() => { setFilter(option.id); setCatalogPage(1) }}
+                  onClick={() => { setFilter(option.id); resetCatalogScroll() }}
                 >
                   {option.label}
                 </Button>
@@ -1000,19 +1008,18 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
               <p className="mt-4 text-center text-xs text-lira-muted">
                 {filter === 'missing'
                   ? 'Nada faltando aqui. Coleção completa neste filtro!'
-                  : 'Nenhuma carta aqui ainda. Abra boosters na aba Boosters para começar a coleção.'}
+                  : filter === 'owned'
+                    ? 'Nenhuma carta obtida neste filtro ainda. Abra boosters na aba Boosters para começar a coleção.'
+                    : 'Nenhuma carta aqui ainda. Abra boosters na aba Boosters para começar a coleção.'}
               </p>
             ) : (
               <>
-              <PokemonPagination
-                page={catalogCurrentPage}
-                totalPages={catalogTotalPages}
-                totalItems={visibleEntries.length}
-                onPageChange={setCatalogPage}
-                label="catálogo"
-              />
-              <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5" aria-label="Cartas do catálogo">
-                {catalogPageEntries.map(({ card, count, pack }) => (
+              <p className="mt-3 text-[11px] font-semibold text-lira-muted" aria-live="polite">
+                Mostrando {catalogReveal.visibleCount} de {visibleEntries.length} cartas
+                {catalogReveal.hasMore ? ' · role para carregar mais' : ''}
+              </p>
+              <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5" aria-label="Cartas do catálogo">
+                {catalogVisibleEntries.map(({ card, count, pack }) => (
                   <li key={card.id}>
                     {count > 0 ? (
                       <button
@@ -1057,12 +1064,14 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                   </li>
                 ))}
               </ul>
-              <PokemonPagination
-                page={catalogCurrentPage}
-                totalPages={catalogTotalPages}
+              <PokemonInfiniteFooter
+                visibleCount={catalogReveal.visibleCount}
                 totalItems={visibleEntries.length}
-                onPageChange={setCatalogPage}
-                label="catálogo (rodapé)"
+                hasMore={catalogReveal.hasMore}
+                onShowMore={catalogReveal.showMore}
+                sentinelRef={catalogReveal.sentinelRef}
+                label="catálogo"
+                endLabel="Fim do catálogo"
               />
               </>
             )}
