@@ -6,7 +6,7 @@ import { createVoxelWolfRig } from './voxelWolfRig'
 type Serpent = 'sea' | 'mega' | 'metal' | 'air'
 
 const serpents = {
-  sea: { skin: '#368BC4', light: '#6DD2E7', dark: '#205D9D', belly: '#EDD183', shell: '#EDBE45', trim: '#FFF1AB', fin: '#E9844B' },
+  sea: { skin: '#0F7E94', light: '#35A9BC', dark: '#0A4F66', belly: '#F2F5F4', shell: '#F5C518', trim: '#FF9E1B', fin: '#0B5E73' },
   mega: { skin: '#C42947', light: '#F05E64', dark: '#8A2443', belly: '#F4E5CC', shell: '#765A9D', trim: '#C2C7E4', fin: '#BA6F95' },
   metal: { skin: '#D29A36', light: '#F9D773', dark: '#8F612C', belly: '#6A5D91', shell: '#DFA33C', trim: '#FFEB9B', fin: '#9874BA' },
   air: { skin: '#526FAF', light: '#8199D2', dark: '#49507E', belly: '#AAB5D0', shell: '#DDD4BB', trim: '#FFF6DA', fin: '#D55343' },
@@ -23,9 +23,18 @@ function serpentBody(kind: Serpent) {
     const z = Math.round(Math.sin(angle) * 7.4)
     const radius = 1.55 + 1.7 * t
     const band = Math.floor(step / 4)
-    const color = kind === 'metal' && step % 4 === 0 ? p.dark : band % 3 === 1 ? p.light : p.skin
+    const redBand = kind === 'sea' && [10, 11, 32, 33, 54, 55].includes(step)
+    const color = redBand ? '#D92B1F'
+      : kind === 'sea' ? (step % 16 === 0 ? p.light : p.skin)
+      : kind === 'metal' && step % 4 === 0 ? p.dark : band % 3 === 1 ? p.light : p.skin
     ellipsoid(grid, [x, y, z], [radius, Math.min(y + 0.15, radius), radius], color)
-    ellipsoid(grid, [x, y - 1, z + 0.5], [radius * 0.69, radius * 0.8, radius * 0.91], p.belly)
+    const bellyColor = kind === 'sea' && step % 4 === 0 ? '#C9D4D6' : p.belly
+    ellipsoid(grid, [x, y - 1, z + 0.5], [radius * 0.69, radius * 0.8, radius * 0.91], bellyColor)
+    if (kind === 'sea' && step % 8 === 4 && step > 8 && step < 56) {
+      grid.set(x, y + radius, z, p.dark)
+      grid.set(x, y + radius + 1, z - 1, p.dark)
+      grid.set(x, y + radius + 2, z - 2, p.dark)
+    }
     if ((kind === 'mega' || kind === 'air') && step % 4 === 0) {
       grid.set(x, y + radius, z, p.dark)
       grid.set(x, y + radius + 1, z - 1, p.fin)
@@ -36,6 +45,27 @@ function serpentBody(kind: Serpent) {
 
 function serpentSkull(kind: Serpent) {
   const p = serpents[kind]
+  if (kind === 'sea') {
+    const skull = ellipsoid(new VoxelGrid(), [0, 1, 0], [3.8, 3.4, 4.2], p.shell)
+    ellipsoid(skull, [0, 0.2, 4.5], [2.6, 2, 4.8], p.shell)
+    ellipsoid(skull, [0, -0.3, 8.2], [1.7, 1.3, 2.2], p.trim)
+    ellipsoid(skull, [0, 4, 0.5], [1.6, 1.2, 3.5], '#1A1A22')
+    voxelLine(skull, [0, 4, -1], [0, 8, -4], p.shell, 1)
+    voxelLine(skull, [0, 4, 1.5], [0, 7, -1.5], p.shell, 1)
+    skull.set(-1, 0, 9.5, '#1A1A22').set(1, 0, 9.5, '#1A1A22')
+    for (const side of [-1, 1]) {
+      for (let i = 0; i <= 4; i++) {
+        skull.box(side * (3 + i), 0, -2, side * (3 + i), 4 - Math.abs(i - 1), -1, p.shell)
+      }
+      voxelLine(skull, [side * 3, 4, -2], [side * 7, 6, -3], p.shell, 1)
+      skull.box(side * 3, 1, 3, side * 4, 3, 4, '#1A1A22')
+        .set(side * 4, 2, 4, '#2E7FD9')
+        .set(side * 4, 3, 4, '#BFE3FF')
+        .set(side * 3, 2, 4, '#2E7FD9')
+      for (let t = 0; t < 3; t++) skull.set(side * 2, -2, 5 + t * 2, '#FFFFFF')
+    }
+    return skull
+  }
   const skull = ellipsoid(new VoxelGrid(), [0, 1, 0], [4.6, 4, 4.5], p.shell)
   ellipsoid(skull, [0, 0.1, 4], [3.6, 2.6, 4.3], p.skin)
   ellipsoid(skull, [0, 2.3, 2.1], [3.7, 2.2, 4], p.shell)
@@ -59,7 +89,7 @@ function seaWing(side: number, kind: Serpent) {
     const depth = Math.round((kind === 'air' ? 8 : 4) * Math.sin(progress * Math.PI * 0.92)) + 1
     const front = -Math.floor(x * 0.45)
     wing.box(side * x, top - 1, front - depth, side * x, top, front, p.fin)
-      .set(side * x, top, front, p.trim)
+      .set(side * x, top, front, kind === 'sea' ? p.dark : p.trim)
       .set(side * x, top, front - depth, p.dark)
     if (kind === 'air' && x % 2 === 0) {
       voxelLine(wing, [side * x, top, front - 1], [side * (x + 1), top - 2, front - depth - 2], p.light)
@@ -84,8 +114,10 @@ function createSeaSerpentRig(kind: Serpent) {
   const size = kind === 'air' ? 0.079 : 0.077
   const colors: readonly [string, string, string] = kind === 'mega'
     ? ['#FFFFFF', '#F3D463', '#6C8FED'] : ['#FFFFFF', '#76D9F0', p.fin]
-  const tail = tailFin(1, p.fin, p.trim)
-  for (const cell of tailFin(-1, p.fin, p.trim).toCells()) tail.set(cell.x, cell.y, cell.z, cell.color)
+  const tailColor = kind === 'sea' ? '#D92B1F' : p.fin
+  const tailTrim = kind === 'sea' ? '#8F1D14' : p.trim
+  const tail = tailFin(1, tailColor, tailTrim)
+  for (const cell of tailFin(-1, tailColor, tailTrim).toCells()) tail.set(cell.x, cell.y, cell.z, cell.color)
   const javelin = new VoxelGrid()
   voxelLine(javelin, [0, 1, 1], [0, 5, 4], p.trim, 1)
   voxelLine(javelin, [0, 5, 4], [0, 4, 6], p.shell, 1)
@@ -110,7 +142,12 @@ function createSeaSerpentRig(kind: Serpent) {
     hips.add(barAnchor)
     return {
       hips, head,
-      jaw: add(head, [0, -1.6, 1.6], ellipsoid(new VoxelGrid(), [0, 0, 2.4], [3.4, 1.25, 4.6], p.belly)),
+      jaw: add(head, [0, -1.6, 1.6], kind === 'sea'
+        ? ellipsoid(new VoxelGrid(), [0, -0.4, 3.2], [2.4, 1.1, 5.2], p.belly)
+            .box(-1, 1, 3, 1, 1, 7, '#6C3FA0')
+            .set(-2, 1, 6, '#FFFFFF').set(2, 1, 6, '#FFFFFF')
+            .set(-2, 1, 4, '#FFFFFF').set(2, 1, 4, '#FFFFFF')
+        : ellipsoid(new VoxelGrid(), [0, 0, 2.4], [3.4, 1.25, 4.6], p.belly)),
       front: [barAnchor, new Group()],
       frontGrip: [0, 0, 0],
       rear: [new Group(), new Group()],
