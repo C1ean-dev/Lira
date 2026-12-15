@@ -2,6 +2,7 @@ import mqtt, { type MqttClient } from 'mqtt'
 import { hubMessageSchema } from '../validation/schemas'
 import { PublicRoomInfo } from '../types/game'
 import { publicRoomMetadata, signRoomAnnouncement, verifyRoomAnnouncement, type RoomAnnouncementSignature } from './publicRoomMetadata'
+import { PublishedRoomsService } from './publishedRoomsService'
 import { getLocalIdentity } from '../crypto/identityStore'
 
 const STORAGE_KEY = 'lira_public_hub_cache'
@@ -50,6 +51,7 @@ interface BrokerRelay {
 export class PublicRoomsService {
   private static instance: PublicRoomsService | null = null
   private rooms: Map<string, PublicRoomInfo> = new Map()
+  private serverPublishedRooms: Map<string, PublicRoomInfo> = new Map()
   private roomSources = new Map<string, Map<string, number>>()
   private roomSigners = new Map<string, { fingerprint: string; timestamp: number; closed: boolean }>()
   private lastPublication = 0
@@ -171,7 +173,10 @@ export class PublicRoomsService {
   public getRoomPublicationServers(roomId: string): BrokerServerStatus[] {
     const sources = this.roomSources.get(roomId)
     const now = Date.now()
+    const normalized = roomId.trim().toUpperCase()
+    const isServerPublished = this.serverPublishedRooms.has(normalized)
     return this.getBrokerServers().filter(server => {
+      if (isServerPublished && server.name === 'Lira') return true
       const lastPublished = sources?.get(server.host)
       return server.status === 'connected' && lastPublished !== undefined &&
         now - lastPublished < STALE_ROOM_THRESHOLD_MS
@@ -492,6 +497,9 @@ export class PublicRoomsService {
           this.rooms.delete(msg.roomId)
           this.saveToStorage()
           this.notifyListeners()
+          if (this.serverPublishedRooms.has(msg.roomId.trim().toUpperCase())) {
+            void this.syncServerPublishedRooms()
+          }
         }
         break
       }
@@ -667,12 +675,74 @@ export class PublicRoomsService {
     }, 5000)
   }
 
+  public async syncServerPublishedRooms(): Promise<PublicRoomInfo[]> {
+    try {
+      const listed = await PublishedRoomsService.getInstance().listPublishedRooms()
+      const next = new Map<string, PublicRoomInfo>()
+      for (const room of listed) {
+        next.set(room.code.trim().toUpperCase(), { ...room, isServerPublished: true })
+      }
+      this.serverPublishedRooms = next
+      this.notifyListeners()
+      return listed
+    } catch {
+      return Array.from(this.serverPublishedRooms.values())
+    }
+  }
+
+  public upsertServerPublishedRoom(room: PublicRoomInfo) {
+    const code = room.code.trim().toUpperCase()
+    this.serverPublishedRooms.set(code, { ...room, code, isServerPublished: true })
+    this.notifyListeners()
+  }
+
+  public removeServerPublishedRoom(code: string) {
+    const normalized = code.trim().toUpperCase()
+    if (this.serverPublishedRooms.delete(normalized)) {
+      this.notifyListeners()
+    }
+  }
+
   public getRooms(): PublicRoomInfo[] {
-    const list = Array.from(this.rooms.values())
     const now = Date.now()
-    return list
-      .filter((r) => now - r.lastHeartbeat < STALE_ROOM_THRESHOLD_MS)
-      .sort((a, b) => b.playerCount - a.playerCount || b.createdAt - a.createdAt)
+    const merged = new Map<string, PublicRoomInfo>()
+
+    for (const [code, published] of this.serverPublishedRooms.entries()) {
+      merged.set(code, { ...published, isServerPublished: true })
+    }
+
+    for (const room of this.rooms.values()) {
+      if (now - room.lastHeartbeat >= STALE_ROOM_THRESHOLD_MS) continue
+      const key = room.code.trim().toUpperCase()
+      const serverEntry = merged.get(key)
+      if (serverEntry) {
+        const useLiveHost = serverEntry.playerCount === 0 && room.playerCount > 0
+        merged.set(key, {
+          ...serverEntry,
+          hostAvatar: room.hostAvatar ?? serverEntry.hostAvatar,
+          ...(useLiveHost
+            ? {
+                hostId: room.hostId,
+                hostName: room.hostName,
+                hostColor: room.hostColor ?? serverEntry.hostColor,
+                hostKeyFp: room.hostKeyFp ?? serverEntry.hostKeyFp,
+                playerCount: room.playerCount,
+                lastHeartbeat: room.lastHeartbeat,
+              }
+            : {}),
+          isServerPublished: true,
+        })
+      } else {
+        merged.set(key, room)
+      }
+    }
+
+    return Array.from(merged.values()).sort(
+      (a, b) =>
+        b.playerCount - a.playerCount ||
+        Number(Boolean(b.isServerPublished)) - Number(Boolean(a.isServerPublished)) ||
+        b.createdAt - a.createdAt,
+    )
   }
 
   public subscribe(listener: (rooms: PublicRoomInfo[]) => void): () => void {

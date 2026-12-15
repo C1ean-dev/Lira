@@ -250,6 +250,16 @@ export function createIndexedDbSpacesAdapter(): SpacesStorageAdapter | null {
             zonesCount: Array.isArray(mapData.zones) ? mapData.zones.length : 0,
             furnitureCount: Array.isArray(mapData.furniture) ? mapData.furniture.length : 0,
             ...(Array.isArray(raw.channels) ? { channels: raw.channels } : {}),
+            ...(typeof raw.isPublished === 'boolean' ? { isPublished: raw.isPublished } : {}),
+            ...(typeof raw.publishedOwnerKeyFp === 'string' && raw.publishedOwnerKeyFp.trim()
+              ? { publishedOwnerKeyFp: raw.publishedOwnerKeyFp.trim() }
+              : {}),
+            ...(typeof raw.publishedAt === 'number' && Number.isFinite(raw.publishedAt)
+              ? { publishedAt: raw.publishedAt }
+              : {}),
+            ...(typeof raw.publishedRevision === 'number' && Number.isFinite(raw.publishedRevision)
+              ? { publishedRevision: raw.publishedRevision }
+              : {}),
           }
           summaries.push(summary)
           encodedMaps.push({ id, record: await encodeMapForIdb(id, mapData) })

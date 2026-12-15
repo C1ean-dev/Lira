@@ -640,9 +640,11 @@ test('dois usuários percorrem knock, moderação, amigos, mapa, atalhos, live e
     await step('reentrar: Ana pelo espaço salvo e Bruno pelo card do Hub', async () => {
       await ana.getByRole('tab', { name: /^Salas Salvas/ }).click()
       await ana.getByText('Telas Duo E2E', { exact: true }).first().waitFor()
-      await ana.getByText('Telas Duo E2E', { exact: true }).first()
+      const savedCard = ana.getByText('Telas Duo E2E', { exact: true }).first()
         .locator('xpath=ancestor::*[.//button[@title="Entrar neste Espaço"]][1]')
-        .getByTitle('Entrar neste Espaço', { exact: true }).click()
+      await savedCard.getByRole('button', { name: 'Publicar', exact: true }).click()
+      await savedCard.getByRole('button', { name: 'Despublicar', exact: true }).waitFor()
+      await savedCard.getByTitle('Entrar neste Espaço', { exact: true }).click()
       await ana.getByRole('button', { name: 'Mapa 2D', exact: true }).waitFor({ timeout: 60000 })
       await bruno.getByRole('tab', { name: /Salas Disponíveis/ }).click()
       await bruno.getByText('Telas Duo E2E', { exact: true }).first().waitFor({ timeout: 60000 })

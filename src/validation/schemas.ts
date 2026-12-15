@@ -227,7 +227,7 @@ export const storedMapSchema = domain<StoredMapData>(mapWireSchema.partial().ext
   zones: z.array(storedZoneSchema).optional(),
   houseInteriors: z.record(id, storedHouseInteriorSchema).optional(),
 }))
-export const savedSpaceSchema = z.object({ id: text.optional(), roomCode: text.optional(), name: text.optional(), description: text.optional(), color: text.optional(), createdAt: optionalFinite, updatedAt: optionalFinite, mapData: storedMapSchema.optional(), channels: z.array(z.object({ id, name: text, description: text.optional(), botId: text.max(64).optional() })).optional() }).passthrough()
+export const savedSpaceSchema = z.object({ id: text.optional(), roomCode: text.optional(), name: text.optional(), description: text.optional(), color: text.optional(), createdAt: optionalFinite, updatedAt: optionalFinite, mapData: storedMapSchema.optional(), channels: z.array(z.object({ id, name: text, description: text.optional(), botId: text.max(64).optional() })).optional(), isPublished: z.boolean().optional(), publishedOwnerKeyFp: text.optional(), publishedAt: optionalFinite, publishedRevision: optionalFinite }).passthrough()
 const channel = domain<RoomChannel>(z.object({ id, name: text, description: text.optional(), botId: text.max(64).optional() }))
 const optionalHouseId = { houseId: id.nullable().optional() }
 const mapEdit = z.discriminatedUnion('action', [

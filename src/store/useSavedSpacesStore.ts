@@ -32,6 +32,10 @@ export interface SavedSpace {
   zonesCount?: number
   furnitureCount?: number
   mapLoaded?: boolean
+  isPublished?: boolean
+  publishedOwnerKeyFp?: string
+  publishedAt?: number
+  publishedRevision?: number
 }
 
 const STORAGE_KEY = 'lira_saved_spaces'
@@ -89,6 +93,10 @@ const toSpaceSummary = (space: SavedSpace): SpaceSummary => ({
     ? space.mapData?.furniture?.length ?? space.furnitureCount ?? 0
     : space.furnitureCount ?? space.mapData?.furniture?.length ?? 0,
   ...(Array.isArray(space.channels) ? { channels: space.channels } : {}),
+  ...(space.isPublished !== undefined ? { isPublished: space.isPublished } : {}),
+  ...(space.publishedOwnerKeyFp ? { publishedOwnerKeyFp: space.publishedOwnerKeyFp } : {}),
+  ...(space.publishedAt !== undefined ? { publishedAt: space.publishedAt } : {}),
+  ...(space.publishedRevision !== undefined ? { publishedRevision: space.publishedRevision } : {}),
 })
 
 const summaryToLazySpace = (summary: SpaceSummary): SavedSpace => ({
@@ -102,6 +110,10 @@ const summaryToLazySpace = (summary: SpaceSummary): SavedSpace => ({
   channels: summary.channels,
   zonesCount: summary.zonesCount,
   furnitureCount: summary.furnitureCount,
+  isPublished: summary.isPublished,
+  publishedOwnerKeyFp: summary.publishedOwnerKeyFp,
+  publishedAt: summary.publishedAt,
+  publishedRevision: summary.publishedRevision,
   mapData: createEmptyWorkspace(),
   mapLoaded: false,
 })
@@ -174,6 +186,10 @@ const parseSpaceRecords = (records: unknown[], reportErrors: boolean, useStoredR
         channels: space.channels,
         zonesCount: hydrated.zones?.length ?? 0,
         furnitureCount: hydrated.furniture?.length ?? 0,
+        isPublished: useStoredRoomCode ? Boolean(space.isPublished) : false,
+        publishedOwnerKeyFp: useStoredRoomCode ? space.publishedOwnerKeyFp : undefined,
+        publishedAt: useStoredRoomCode ? space.publishedAt : undefined,
+        publishedRevision: useStoredRoomCode ? space.publishedRevision : undefined,
         mapLoaded: true,
       })
     } catch (error) {
@@ -521,6 +537,10 @@ export const useSavedSpacesStore = create<SavedSpacesState>((set, get) => {
         name: `${original.name} (Cópia)`,
         createdAt: now,
         updatedAt: now,
+        isPublished: false,
+        publishedOwnerKeyFp: undefined,
+        publishedAt: undefined,
+        publishedRevision: undefined,
       }
 
       const updated = [duplicated, ...get().savedSpaces]
@@ -611,6 +631,10 @@ export const useSavedSpacesStore = create<SavedSpacesState>((set, get) => {
         ...candidate,
         id: `space-${generateUUID()}`,
         roomCode: generateRoomCode(),
+        isPublished: false,
+        publishedOwnerKeyFp: undefined,
+        publishedAt: undefined,
+        publishedRevision: undefined,
       }))
       const adapter = activeAdapter
       let imported: SavedSpace[] = copies

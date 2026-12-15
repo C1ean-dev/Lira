@@ -365,9 +365,15 @@ export interface PublicRoomInfo {
   createdAt: number
   lastHeartbeat: number
   zonesCount?: number
+  furnitureCount?: number
   isOfficial?: boolean
   announcementId?: string
   hostKeyFp?: string
+  isServerPublished?: boolean
+  ownerKeyFp?: string
+  ownerName?: string
+  revision?: number
+  mapUpdatedAt?: number
 }
 
 export interface RoomKnockRequest {

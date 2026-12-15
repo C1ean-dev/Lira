@@ -129,6 +129,16 @@ function normalizeSummary(raw: any, mapFile?: string, mapDigest?: string): Space
     mapFile: mapFile || (typeof raw.mapFile === 'string' ? raw.mapFile : `${id}.json.gz`),
     ...(mapDigest || raw.mapDigest ? { mapDigest: mapDigest || raw.mapDigest } : {}),
     ...(Array.isArray(raw.channels) ? { channels: raw.channels } : {}),
+    ...(typeof raw.isPublished === 'boolean' ? { isPublished: raw.isPublished } : {}),
+    ...(typeof raw.publishedOwnerKeyFp === 'string' && raw.publishedOwnerKeyFp.trim()
+      ? { publishedOwnerKeyFp: raw.publishedOwnerKeyFp.trim() }
+      : {}),
+    ...(typeof raw.publishedAt === 'number' && Number.isFinite(raw.publishedAt)
+      ? { publishedAt: raw.publishedAt }
+      : {}),
+    ...(typeof raw.publishedRevision === 'number' && Number.isFinite(raw.publishedRevision)
+      ? { publishedRevision: raw.publishedRevision }
+      : {}),
   }
   return summary
 }

@@ -14,6 +14,10 @@ export interface SpaceSummary {
   furnitureCount: number
   mapFile?: string
   mapDigest?: string
+  isPublished?: boolean
+  publishedOwnerKeyFp?: string
+  publishedAt?: number
+  publishedRevision?: number
 }
 
 export interface SpacesIndexDocument {
