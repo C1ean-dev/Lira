@@ -1011,7 +1011,7 @@ export function PokemonCardsModal({ onClose }: { onClose: () => void }) {
                 onPageChange={setCatalogPage}
                 label="catálogo"
               />
-              <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8" aria-label="Cartas do catálogo">
+              <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5" aria-label="Cartas do catálogo">
                 {catalogPageEntries.map(({ card, count, pack }) => (
                   <li key={card.id}>
                     {count > 0 ? (

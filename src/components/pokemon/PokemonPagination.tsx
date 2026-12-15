@@ -3,14 +3,15 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '../ui'
 
 /**
- * Cartas por página nas grades do modal (catálogo e anúncios).
- * 24 fecha linhas inteiras em todos os breakpoints da grade do
- * catálogo (3/4/6/8 colunas) e mantém o DOM leve: só a página atual
- * monta, então imagens fora dela nem são buscadas.
+ * Cartas por página nas grades do modal (catálogo e anúncios):
+ * 15 = 3 linhas de 5 no desktop (pedido do Clean). Em telas
+ * estreitas a grade cai para 3 colunas, mas a página continua com
+ * 15 itens. Só a página atual monta, então imagens fora dela nem
+ * são buscadas.
  */
-export const POKEMON_PAGE_SIZE = 24
+export const POKEMON_PAGE_SIZE = 15
 
-/** Janela de números: 1 … 4 5 6 … 27. */
+/** Janela de números: 1 … 4 5 6 … 43. */
 export function pokemonPageWindow(page: number, totalPages: number): (number | '…')[] {
   if (totalPages <= 7) {
     return Array.from({ length: totalPages }, (_, index) => index + 1)

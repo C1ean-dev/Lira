@@ -115,9 +115,9 @@ export function PokemonMarketTab({
   const [sort, setSort] = useState<PokemonMarketSort>('recent')
 
   const [listingsPage, setListingsPage] = useState(1)
-  // Grade de vender: revela de 48 em 48 em vez de montar a coleção
+  // Grade de vender: revela de 50 em 50 em vez de montar a coleção
   // inteira (até 631 cartas) de uma vez.
-  const [sellVisibleCount, setSellVisibleCount] = useState(48)
+  const [sellVisibleCount, setSellVisibleCount] = useState(50)
 
   const [sellCardId, setSellCardId] = useState<string | null>(null)
   const [sellPrice, setSellPrice] = useState('')
@@ -579,7 +579,7 @@ export function PokemonMarketTab({
                 label="anúncios"
                 itemLabel="anúncios"
               />
-              <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6" aria-label="Anúncios ativos">
+              <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5" aria-label="Anúncios ativos">
                 {listingsPageItems.map((listing) => {
                   const glow = RANK_GLOW[listing.rank]
                   const owned = !!collection.cards[listing.cardId]
@@ -679,7 +679,7 @@ export function PokemonMarketTab({
                 </p>
               ) : (
                 <>
-                  <ul className="mt-2 grid max-h-64 grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-6 md:grid-cols-8" aria-label="Suas cartas para vender">
+                  <ul className="mt-2 grid max-h-64 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-5" aria-label="Suas cartas para vender">
                     {sellableCards.slice(0, sellVisibleCount).map((card) => (
                       <li key={card.id}>
                         <button
@@ -728,7 +728,7 @@ export function PokemonMarketTab({
                       size="xs"
                       variant="quiet"
                       className="mt-2"
-                      onClick={() => setSellVisibleCount((count) => count + 48)}
+                      onClick={() => setSellVisibleCount((count) => count + 50)}
                       aria-label={`Mostrar mais cartas para vender (${sellVisibleCount} de ${sellableCards.length} exibidas)`}
                     >
                       Mostrar mais cartas ({sellVisibleCount} de {sellableCards.length})
