@@ -287,7 +287,7 @@ A conta usa **Supabase Auth** para cadastro, login e recuperação. O cliente ma
 
 <p align="center"><em>Fluxograma desenhado no quadro branco do Lira · <a href="docs/assets/mapa-do-sistema/15-conta-sincronizacao.excalidraw">arquivo editável (.excalidraw)</a></em></p>
 
-Fontes · [Conta e sincronização](docs/conta-e-sincronizacao.md) · [Reconciliação de itens](src/services/accountSync/reconcile.ts) · [Migração SQL](supabase/migrations/20261207120932_account_sync.sql)
+Fontes · [Conta e sincronização](docs/conta-e-sincronizacao.md) · [Reconciliação de itens](src/services/accountSync/reconcile.ts) · [Migração SQL](https://github.com/C1ean-dev/lira-signaling/blob/main/supabase/migrations/20261207120932_account_sync.sql)
 
 ### 12. Digibot, interações e manutenção do aplicativo
 
