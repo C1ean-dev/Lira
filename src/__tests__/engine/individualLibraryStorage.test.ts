@@ -33,7 +33,9 @@ describe('individual library renderer storage', () => {
     expect(document?.categories).toContain('Quarto')
     expect(document?.categories).toContain('Comidas')
     expect(document?.categories).toContain('Bebidas')
-    expect(document?.assets.filter(asset => asset.isTabletopDecoration)).toHaveLength(30)
+    const tabletop = document?.assets.filter(asset => asset.isTabletopDecoration)
+    expect(tabletop?.filter(asset => !asset.id.startsWith('lira_city_'))).toHaveLength(30)
+    expect(tabletop?.filter(asset => asset.id.startsWith('lira_city_'))).toHaveLength(8)
   })
   it('uses native file URLs and saves only new bytes through the desktop bridge', async () => {
     const packet = await buildLibrary({ assets: [hero], categories: [] })

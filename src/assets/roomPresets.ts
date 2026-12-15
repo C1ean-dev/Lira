@@ -1,3 +1,4 @@
+import { cityPieces, cityRooms, type CityRoom } from './cityRooms'
 import type { CustomAsset } from '../types/customAsset'
 import type { FloorType, HouseInteriorSpace } from '../types/map'
 import { readSpriteFrame, spriteFrame } from './spriteFrame'
@@ -59,7 +60,8 @@ const pieces = {
 
 type Piece = keyof typeof pieces
 type Placement = [Piece, number, number]
-interface RoomPreset {
+type RoomPreset = AxulRoom | CityRoom
+interface AxulRoom {
   id: string
   name: string
   floor: Piece
@@ -67,7 +69,7 @@ interface RoomPreset {
   items: Placement[]
 }
 
-export const roomPresets: RoomPreset[] = [
+const axulRooms: AxulRoom[] = [
   { id: 'kitchen', name: 'Cozinha', floor: 'parquet', panel: 'limePanel', items: [
     ['window', 0, 1], ['door', 2, 1], ['sink', 4, 1], ['stove', 6, 1],
     ['counter', 0, 4], ['side', 2, 5], ['stool', 0, 7], ['plant', 6, 7],
@@ -94,14 +96,46 @@ export const roomPresets: RoomPreset[] = [
   ] },
 ]
 
+export const roomPresets: RoomPreset[] = [...axulRooms, ...cityRooms]
 export const roomWidth = 8
 export const roomHeight = 12
 const assetId = (key: Piece) => `lira_axulart_${key}_v1`
-export const roomSheet = (base = import.meta.env.BASE_URL) =>
-  (base === '/' && typeof window !== 'undefined' && window.location?.protocol === 'file:' ? './' : base) + 'assets/packs/axulart.png'
+const packBase = (base: string) =>
+  (base === '/' && typeof window !== 'undefined' && window.location?.protocol === 'file:' ? './' : base) + 'assets/packs/'
+const citySheet = (base: string) => packBase(base) + 'city-rooms.png'
+export const roomSheet = (base = import.meta.env.BASE_URL) => packBase(base) + 'axulart.png'
+
+export function roomSize(room: RoomPreset) {
+  return 'panel' in room ? { width: roomWidth, height: roomHeight } : { width: room.width, height: room.height }
+}
+
+export function presetSheet(room: RoomPreset, base = import.meta.env.BASE_URL) {
+  return 'panel' in room ? roomSheet(base) : citySheet(base)
+}
+
+const cityId = (key: string) => `lira_city_${key}_v1`
+
+function cityAssets(base: string): CustomAsset[] {
+  const sheet = citySheet(base)
+  return Object.entries(cityPieces).map(([key, [name, x, y, width, height, kind]]) => {
+    const frame = spriteFrame(sheet, x, y, width * 32, height * 32)
+    return {
+      id: cityId(key), name, width, height, category: 'pokemon',
+      pixelWidth: width * 32, pixelHeight: height * 32,
+      type: kind === 'floor' ? 'floor' : 'furniture',
+      isObstacle: kind === 'solid' || kind === 'seat',
+      ...(kind === 'seat' && {
+        seatGrid: Array.from({ length: height }, (_, y) => Array<boolean>(width).fill(y === height - 1)),
+      }),
+      ...(kind === 'rug' && { isFloorRug: true }),
+      ...(kind === 'prop' && { isTabletopDecoration: true }),
+      frames: [frame], thumbnail: frame, createdAt: 1793000000000,
+    }
+  })
+}
 
 export function createRoomAssets(base = import.meta.env.BASE_URL): CustomAsset[] {
-  return (Object.keys(pieces) as Piece[]).map(key => {
+  const axul = (Object.keys(pieces) as Piece[]).map((key): CustomAsset => {
     const [name, x, y, width, height, kind] = pieces[key]
     const frame = spriteFrame(roomSheet(base), x * scale, y * scale, width * 32, height * 32)
     return {
@@ -118,18 +152,29 @@ export function createRoomAssets(base = import.meta.env.BASE_URL): CustomAsset[]
       frames: [frame], thumbnail: frame, createdAt: 1793000000000,
     }
   })
+  return [...axul, ...cityAssets(base)]
 }
 
-function placements(room: RoomPreset): Placement[] {
+function placements(room: AxulRoom): Placement[] {
   return [[room.panel, 0, 1], [room.panel, 2, 1], [room.panel, 4, 1], [room.panel, 6, 1], ...room.items]
 }
 
-function floorAt(room: RoomPreset, y: number): Piece {
+function floorAt(room: AxulRoom, y: number): Piece {
   if (room.id === 'dining' && (y === 7 || y === 8)) return 'white'
   return y === 0 ? 'trim' : y === roomHeight - 1 ? 'edge' : room.floor
 }
 
 export function furnishRoom(interior: HouseInteriorSpace, room: RoomPreset): HouseInteriorSpace {
+  if (!('panel' in room)) {
+    const defaultFloor = cityId(room.id + '-tile') as FloorType
+    return {
+      ...interior, defaultFloor,
+      floors: Array.from({ length: room.height }, () => Array<FloorType>(room.width).fill(defaultFloor)),
+      furniture: room.items.map(([key, x, y], index) => ({
+        id: `${interior.houseId}-${room.id}-${index}`, defId: cityId(key), x: x / 32, y: y / 32,
+      })),
+    }
+  }
   const floors = Array.from({ length: roomHeight }, (_, y) =>
     Array<FloorType>(roomWidth).fill(assetId(floorAt(room, y)) as FloorType))
   return {
@@ -141,6 +186,17 @@ export function furnishRoom(interior: HouseInteriorSpace, room: RoomPreset): Hou
 }
 
 export function roomPreview(room: RoomPreset) {
+  if (!('panel' in room)) {
+    const layers: CityRoom['items'] = []
+    const floor = (room.id + '-tile') as keyof typeof cityPieces
+    for (let y = 0; y < room.height; y += 2) {
+      for (let x = 0; x < room.width; x += 2) layers.push([floor, x * 32, y * 32])
+    }
+    return [...layers, ...room.items].map(([key, left, top]) => {
+      const [, x, y, width, height] = cityPieces[key]
+      return { x, y, width: width * 32, height: height * 32, left, top }
+    })
+  }
   const layers: Placement[] = []
   for (let y = 0; y < roomHeight; y += pieces[floorAt(room, y)][4]) {
     for (let x = 0; x < roomWidth; x += 2) layers.push([floorAt(room, y), x, y])
@@ -159,6 +215,16 @@ export function upgradeRoomAssets(assets: CustomAsset[], base = import.meta.env.
   const defaults = new Map(createRoomAssets(base).map(asset => [asset.id, asset]))
   let changed = false
   const result = assets.map(asset => {
+    const shell = asset.houseShell
+    if (shell && !shell.defaultRoomPreset && shell.defaultInteriorWall === 'drywall_white' &&
+        shell.defaultInteriorFloor === 'wood_parquet') {
+      const room = cityRooms.find(r => asset.id === `lira_house_${r.id}_v1` &&
+        r.width === shell.defaultInteriorWidth && r.height === shell.defaultInteriorHeight)
+      if (room) {
+        changed = true
+        return { ...asset, houseShell: { ...shell, defaultRoomPreset: room.id, defaultInteriorWall: null } }
+      }
+    }
     const current = defaults.get(asset.id)
     if (!current || asset.type !== current.type) return asset
     const category = asset.category === oldRoomCategory ? current.category : asset.category
