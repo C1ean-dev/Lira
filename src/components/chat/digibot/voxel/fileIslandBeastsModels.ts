@@ -249,93 +249,186 @@ export function createLeomonVoxelRig() {
 }
 
 export function createSaberLeomonVoxelRig() {
-  const gold = '#EAC035'
-  const cream = '#F8E383'
-  const flame = '#DF6334'
-  const stripes = '#AE393E'
-  const steel = '#4C535E'
-  const glint = '#8D9CAE'
-  const hips = ellipsoid(new VoxelGrid(), [0, 0.5, 1.0], [4.05, 4.2, 7.4], gold)
-  ellipsoid(hips, [0, 1.8, 5], [4.7, 4.25, 4.6], gold)
-  ellipsoid(hips, [0, -1.7, 2.1], [3.3, 2.0, 6.7], cream)
-  const head = ellipsoid(new VoxelGrid(), [0, 1.5, 0.1], [3.85, 3.8, 4.0], gold)
-  ellipsoid(head, [0, 0.6, 3.75], [3.2, 2.0, 3.05], cream)
-  head.box(-1, 1, 6, 1, 2, 7, '#43414C').set(0, 2, 7, glint)
-    .box(-2, -1, 5, 2, 0, 5, '#713940')
-    .set(-1, 0, 6, '#F7EEE1').set(1, 0, 6, '#F7EEE1')
+  // Grade fina fiel à referência composta (arte oficial + settei colorido
+  // de Adventure + lineart + modelo DMO): leão dente-de-sabre quadrúpede
+  // amarelo vivo com listras-chama vermelho-laranja, juba em sol de lâminas
+  // pontudas amarelas de ponta laranja ao redor da cabeça, quatro fitas
+  // longas laranja listradas de marrom saindo da juba, presas enormes
+  // cinza-escuras com padrão de circuito, espinhos pretos nos ombros e nas
+  // patas traseiras, patas dianteiras blindadas enormes cinza-escuras de
+  // garras segmentadas e cauda fina listrada com tufo em chama.
+  const yellow = '#F2C41C'
+  const yellowLight = '#F8D94E'
+  const cream = '#F7E7B0'
+  const flame = '#E4571E'
+  const flameDark = '#B93A17'
+  const brown = '#9A5A1E'
+  const armor = '#33373F'
+  const armorLight = '#565E6B'
+  const fang = '#3E444E'
+  const circuit = '#7E8896'
+  const black = '#1E1A20'
+
+  // Corpo: peito largo à frente, dorso musculoso, barriga creme.
+  const hips = ellipsoid(new VoxelGrid(), [0, 0.8, 0.2], [4.2, 4.0, 7.8], yellow)
+  ellipsoid(hips, [0, 1.7, 5.0], [4.8, 4.4, 4.3], yellow)
+  ellipsoid(hips, [0, -1.8, 1.6], [3.3, 2.0, 6.6], cream)
+  ellipsoid(hips, [0, 3.4, -3.5], [3.9, 2.4, 4.6], yellowLight)
+  for (const side of [-1, 1]) {
+    // Listras-chama vermelho-laranja nas laterais do tronco e das coxas.
+    for (const z of [3, 0, -3]) {
+      voxelLine(hips, [side * 4, 3, z], [side * 4, 0, z + 1], flame, 0.7)
+      voxelLine(hips, [side * 4, 0, z + 1], [side * 3, -2, z - 1], flameDark)
+    }
+    voxelLine(hips, [side * 3, 4, 6], [side * 4, 1, 7], flame, 1)
+    // Espinhos pretos dos ombros apontando para trás/baixo.
+    voxelLine(hips, [side * 4, 2, 5], [side * 6, -1, 3], black, 1)
+    voxelLine(hips, [side * 4, 0, 6], [side * 6, -3, 4], black, 0.8)
+    // Espinhos pretos nas coxas traseiras.
+    voxelLine(hips, [side * 4, 1, -5], [side * 6, -2, -7], black, 0.9)
+    voxelLine(hips, [side * 4, -1, -4], [side * 6, -4, -6], black, 0.8)
+  }
+
+  // Cabeça pequena no centro da juba: focinho creme, nariz preto, olhos
+  // azuis, listras vermelhas nas bochechas, orelhas pequenas pontudas.
+  const head = ellipsoid(new VoxelGrid(), [0, 1.2, 0.2], [3.5, 3.5, 3.7], yellow)
+  ellipsoid(head, [0, 0.2, 3.4], [2.9, 1.9, 2.6], cream)
+  ellipsoid(head, [0, 2.6, 2.2], [2.6, 1.6, 2.2], yellowLight)
+  head.box(0, 1, 5, 0, 1, 6, black).set(-1, 1, 5, '#3A3A44').set(1, 1, 5, '#3A3A44')
+  head.box(-2, -1, 4, 2, 0, 5, '#7A2E2E')
+  for (const x of [-2, -1, 1, 2]) head.set(x, 0, 6, '#FFFFFF')
+  for (const side of [-1, 1]) {
+    head.box(side * 2, 2, 3, side * 3, 3, 4, black)
+      .set(side * 3, 2, 4, '#2E9BD6').set(side * 2, 3, 4, '#D8F4FF')
+    voxelLine(head, [side * 3, 1, 3], [side * 4, 0, 2], flame, 0.8)
+    voxelLine(head, [side * 3, -1, 3], [side * 4, -2, 1], flame)
+    // Orelha pequena triangular com interior rosado.
+    voxelLine(head, [side * 2, 4, 0], [side * 4, 6, -1], yellow, 1.1)
+    head.set(side * 3, 5, 0, '#E8A0A0')
+  }
+
+  // Presas dente-de-sabre: longas, cinza-escuras, com circuito claro.
   const fangs = new VoxelGrid()
   for (const side of [-1, 1]) {
-    for (const z of [-4, -1, 2]) {
-      voxelLine(hips, [side * 4, 2, z], [side * 4, 0, z + 1], stripes, 1)
-      voxelLine(hips, [side * 4, 0, z + 1], [side * 3, -2, z - 1], stripes)
+    voxelLine(fangs, [side * 2, 0, 5], [side * 2, -5, 6], fang, 1.15)
+    voxelLine(fangs, [side * 2, -5, 6], [side * 2, -9, 6], fang, 0.85)
+    fangs.set(side * 2, -10, 6, fang)
+    for (const y of [-1, -3, -5, -7]) {
+      fangs.set(side * 2, y, 7, circuit)
+      fangs.set(side * 2 + side, y - 1, 6, circuit)
     }
-    voxelLine(head, [side * 2, 3, -0.5], [side * 4, 6, -2], gold, 1.3)
-    voxelLine(head, [side * 3, 4, 0.2], [side * 4, 5, -1], '#F3BFA1')
-    head.box(side * 2, 2, 3, side * 3, 3, 4, '#463047')
-      .set(side * 3, 2, 4, '#3AA5E1').set(side * 2, 3, 4, '#CBF2FC')
-    voxelLine(head, [side * 2, 4, 3], [side * 4, 3, 2], cream)
-    voxelLine(head, [side * 3, 1, 3], [side * 4, 0, 2], stripes)
-    voxelLine(fangs, [side * 2, 0, 5], [side * 2, -5, 6], steel, 1.22)
-    voxelLine(fangs, [side * 2, -5, 6], [side * 3, -8, 5], steel)
-    for (const y of [-1, -3, -5]) fangs.set(side * 2, y, 7, glint)
+    fangs.set(side * 2, -2, 7, circuit).set(side * 2, -6, 7, circuit)
   }
+
+  // Patas: dianteiras blindadas enormes, traseiras menores; garras
+  // segmentadas cinza-escuras com brilho entre os dedos.
   const paw = (front: boolean) => {
-    const grid = ellipsoid(new VoxelGrid(), [0, -2.1, 0], [front ? 2.75 : 2.1, 3.5, 2.3], gold)
-    voxelLine(grid, [-1, -2, 2], [1, -3, 2], stripes)
-    ellipsoid(grid, [0, -6, 1.4], [2.75, 1.65, 2.85], steel)
+    const grid = ellipsoid(new VoxelGrid(), [0, -2.0, 0], [front ? 2.9 : 2.3, 3.6, 2.5], yellow)
+    voxelLine(grid, [-2, -1, 2], [2, -2, 2], flame, 0.9)
+    voxelLine(grid, [-2, -3, 2], [1, -4, 2], flameDark)
+    ellipsoid(grid, [0, -6.1, 1.5], [front ? 3.1 : 2.6, 1.8, 3.2], armor)
     for (const x of [-2, 0, 2]) {
-      grid.box(x, -7, 2, x, -6, 3, glint).set(x, -7, 4 + Number(front), steel)
+      grid.box(x, -7, 2, x, -6, 4, armorLight)
+      grid.set(x, -7, 5, armor).set(x, -6, 5, armorLight)
+      if (front) grid.set(x, -7, 6, black)
     }
+    grid.box(-2, -5, 3, 2, -5, 3, armorLight)
     return grid
   }
-  const plumes = [
-    { root: [2, 3, 0], bend: [5, 5, -2], tip: [9, 6, -4] },
-    { root: [3, 2, 0], bend: [6, 2, -3], tip: [10, 4, -5] },
-    { root: [3, 0, 0], bend: [6, -1, -2], tip: [9, -1, -6] },
-    { root: [2, -2, 0], bend: [4, -4, -2], tip: [7, -6, -5] },
-    { root: [1, -1, -1], bend: [2, -4, -2], tip: [3, -7, -3] },
-  ] as const
-  const tail = voxelLine(new VoxelGrid(), [0, 0, 0], [0, -1, -5], gold, 1)
-  voxelLine(tail, [0, -1, -5], [1, 2, -9], gold, 1)
-  voxelLine(tail, [1, 2, -9], [2, 5, -11], gold)
-  voxelLine(tail, [2, 5, -11], [0, 6, -13], flame, 1.2)
+
+  // Cauda fina listrada subindo em curva, tufo em chama na ponta.
+  const tail = voxelLine(new VoxelGrid(), [0, 0, 0], [0, 1, -5], yellow, 0.8)
+  voxelLine(tail, [0, 1, -5], [1, 4, -9], yellow, 0.8)
+  voxelLine(tail, [1, 4, -9], [1, 8, -11], yellow, 0.7)
+  for (const [x, y, z] of [[0, 1, -4], [1, 3, -7], [1, 6, -10]] as const) tail.set(x, y, z, flame)
+  ellipsoid(tail, [1, 9.5, -11], [1.6, 2.4, 1.4], flame)
+  voxelLine(tail, [1, 10, -11], [0, 13, -12], flameDark, 0.9)
+  voxelLine(tail, [1, 10, -11], [3, 12, -11], flame, 0.8)
 
   return createVoxelWolfRig(
-    0.078,
+    0.075,
     ['#FFFFFF', '#FDE047', '#EA580C'],
     (body, add) => {
-      const hGrid = add(body, [0, 7.5, -4.6], hips)
-      const headGroup = add(hGrid, [0, 5.2, 10.6], head)
+      const hGrid = add(body, [0, 7.6, -4.6], hips)
+      const headGroup = add(hGrid, [0, 5.0, 10.4], head)
       const mane = named(new Group(), 'mane-plumes')
       headGroup.add(mane)
+      // Juba em sol: lâminas pontudas radiando ao redor da cabeça,
+      // amarelas com ponta laranja; as de baixo, mais longas no peito.
       const occupied = new Set(head.toCells().map(({ x, y, z }) => `${x},${y},${z}`))
-      for (const side of [-1, 1]) {
-        for (const { root, bend, tip } of plumes) {
-          const from = [side * root[0], root[1], root[2]] as const
-          const mid = [side * bend[0], bend[1], bend[2]] as const
-          const end = [side * tip[0], tip[1], tip[2]] as const
-          const plume = voxelLine(new VoxelGrid(), from, mid, gold, 1.58)
-          voxelLine(plume, mid, end, flame, 1)
-          voxelLine(plume, from, [mid[0], mid[1] + 1, mid[2]], cream)
-          plume.set(end[0] + side, end[1], end[2], stripes)
-          for (const { x, y, z } of plume.toCells()) {
-            const key = `${x},${y},${z}`
-            if (occupied.has(key)) plume.clear(x, y, z)
-            else occupied.add(key)
+      for (let i = 0; i < 14; i++) {
+        const angle = (i / 14) * Math.PI * 2 + 0.18
+        const dx = Math.cos(angle)
+        const dy = Math.sin(angle)
+        const lower = dy < -0.35
+        const rootR = 3.3
+        const midR = lower ? 6.8 : 6.3
+        const tipR = (lower ? 10.0 : 9.2) + (i % 2 === 0 ? 0.9 : 0)
+        const zRoot = -1.2
+        const zTip = lower ? 0.6 : -2.6
+        const plume = new VoxelGrid()
+        const steps = 14
+        for (let step = 0; step <= steps; step++) {
+          const ratio = step / steps
+          const r = rootR + (tipR - rootR) * ratio
+          const cx = dx * r
+          const cy = 1.2 + dy * r
+          const cz = zRoot + (zTip - zRoot) * ratio
+          const halfWidth = Math.max(0, Math.round(1.7 * (1 - ratio)))
+          const color = ratio < 0.62 ? yellow : flame
+          for (let w = -halfWidth; w <= halfWidth; w++) {
+            plume.set(cx - dy * w, cy + dx * w, cz, color)
+            if (ratio < 0.4) plume.set(cx - dy * w, cy + dx * w, cz - 1, color)
           }
-          add(mane, [0, 0, 0], plume)
+        }
+        plume.set(dx * (tipR + 1), 1.2 + dy * (tipR + 1), zTip, flameDark)
+        for (const { x, y, z } of plume.toCells()) {
+          const key = `${x},${y},${z}`
+          if (occupied.has(key)) plume.clear(x, y, z)
+          else occupied.add(key)
+        }
+        add(mane, [0, 0, 0], plume)
+      }
+      // Quatro fitas longas laranja listradas de marrom saindo do topo
+      // da juba para cima e para trás, pontas afiadas.
+      for (const side of [-1, 1]) {
+        for (const lift of [0, 1]) {
+          const ribbon = new VoxelGrid()
+          const pts: ReadonlyArray<readonly [number, number, number]> = [
+            [side * 2, 4, -2],
+            [side * (5 + lift), 7 + lift * 2, -5],
+            [side * (7 + lift * 2), 10 + lift * 2, -8],
+            [side * (9 + lift * 2), 12 + lift * 3, -10],
+          ]
+          for (let seg = 0; seg < pts.length - 1; seg++) {
+            const [ax, ay, az] = pts[seg]
+            const [bx, by, bz] = pts[seg + 1]
+            const steps = 14
+            for (let t = 0; t <= steps; t++) {
+              const band = Math.floor((seg * steps + t) / 3) % 2 === 0
+              ellipsoid(
+                ribbon,
+                [ax + (bx - ax) * t / steps, ay + (by - ay) * t / steps, az + (bz - az) * t / steps],
+                [0.85, 0.85, 0.85],
+                band ? flame : brown
+              )
+            }
+          }
+          const tip = pts[pts.length - 1]
+          ribbon.set(tip[0] + side, tip[1] + 1, tip[2] - 1, flameDark)
+          add(mane, [0, 0, 0], ribbon)
         }
       }
       named(add(headGroup, [0, -0.25, 0.3], fangs), 'saber-fangs')
-      const jaw = add(headGroup, [0, -0.6, 1.3], new VoxelGrid().box(-2, -1, 0, 2, 0, 5, cream))
+      const jaw = add(headGroup, [0, -0.7, 1.3], new VoxelGrid().box(-2, -1, 0, 2, 0, 5, cream))
       return {
         hips: hGrid,
         head: headGroup,
         jaw,
         frontGrip: [0, -5.0, 3.8],
-        front: [add(hGrid, [3.35, 0, 8.2], paw(true)), add(hGrid, [-3.35, 0, 8.2], paw(true))],
-        rear: [add(hGrid, [2.85, 0, -2.8], paw(false)), add(hGrid, [-2.85, 0, -2.8], paw(false))],
-        tail: add(hGrid, [0, 1.5, -4.0], tail),
+        front: [add(hGrid, [3.4, 0, 8.2], paw(true)), add(hGrid, [-3.4, 0, 8.2], paw(true))],
+        rear: [add(hGrid, [2.9, 0, -2.8], paw(false)), add(hGrid, [-2.9, 0, -2.8], paw(false))],
+        tail: add(hGrid, [0, 1.8, -4.2], tail),
       }
     },
     {
