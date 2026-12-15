@@ -34,7 +34,8 @@ import {
  *   Bits sem precisar de login. Renova à meia-noite local.
  * - Anúncios entre usuários: exige conta; publicar/comprar/cancelar
  *   são RPCs no Supabase com escrow e transferência atômica de
- *   Bits/carta (ver supabase/migrations/*_pokemon_market.sql).
+ *   Bits/carta (migration no repo lira-signaling:
+ *   supabase/migrations/*_pokemon_market.sql).
  *
  * Como Bits e coleção nascem locais e sincronizam, um cliente
  * modificado ainda pode inflar o próprio saldo antes de sincronizar —
