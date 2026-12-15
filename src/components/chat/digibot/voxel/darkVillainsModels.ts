@@ -270,57 +270,407 @@ export function createDemiDevimonVoxelRig() {
 }
 
 export function createDevimonVoxelRig() {
-  const size = 0.076
-  const black = '#211E2E'
-  const slate = '#484356'
-  const crimson = '#BD3849'
-  const purple = '#493950'
-  const torso = ellipsoid(new VoxelGrid(), [0, 5.8, 0], [4, 4.25, 2.8], black)
-    .box(-1, 0, -1, 1, 4, 1, slate).box(-3, 8, -1, 3, 8, 1, slate)
-  voxelLine(torso, [-2, 7, 3], [1, 4, 3], crimson)
-  voxelLine(torso, [2, 7, 3], [-1, 4, 3], crimson)
-  torso.set(0, 6, 3, '#E26062')
-  const head = ellipsoid(new VoxelGrid(), [0, 2.15, 0], [3.25, 3.55, 2.85], black)
-  ellipsoid(head, [0, -0.45, 2.25], [1.95, 1.65, 1.55], '#AFA3AB')
-  for (const side of [-1, 1]) {
-    voxelLine(head, [side * 2, 3, -0.5], [side * 3, 8, -1.75], black, 1.2)
-    voxelLine(head, [side * 2, 2, 2], [side, 1, 3], '#DA4A59')
+  // Grade fina (voxel 0,038, propScale 2): demônio alto e magro da
+  // referência composta (arte oficial de corpo inteiro + New Century +
+  // carta): roupa preto-azulada justa, marca do mal laranja/amarela no
+  // peito, máscara preta com chifres longos horizontais, olhos vermelhos,
+  // parte inferior do rosto pálida com sorriso de dentes, asas enormes
+  // rasgadas e furadas com borda azul-petróleo, braços longuíssimos com
+  // garras (antebraço direito enrolado em faixa marrom e uma garra
+  // vermelha), caveiras no ombro e no joelho esquerdos, cintos com fivelas
+  // prateadas e sapatos pontudos com chama laranja.
+  const size = 0.038
+  const suit = '#1B3049'
+  const suitDark = '#101E30'
+  const suitLight = '#2A4E73'
+  const teal = '#1E6E8C'
+  const wingDark = '#0D1A29'
+  const skin = '#63788F'
+  const skinLight = '#8496AC'
+  const pale = '#D5DCE6'
+  const black = '#0B1018'
+  const red = '#D63A35'
+  const redDark = '#8E1F28'
+  const orange = '#F07B1D'
+  const yellow = '#FFC93C'
+  const brown = '#7A4A2B'
+  const brownDark = '#57331D'
+  const silver = '#B9C4D2'
+  const white = '#EFF2F6'
+
+  type Pt = [number, number, number]
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+  // Tubo afunilando por pontos de controle (membros, chifres, dedos, garras)
+  const tube = (grid: VoxelGrid, points: Pt[], r0: number, r1: number, color: string | ((t: number) => string)) => {
+    for (let s = 0; s < points.length - 1; s++) {
+      const [x0, y0, z0] = points[s]
+      const [x1, y1, z1] = points[s + 1]
+      const steps = Math.max(2, Math.ceil(3.4 * Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0))))
+      for (let i = 0; i <= steps; i++) {
+        const t = (s + i / steps) / (points.length - 1)
+        const r = lerp(r0, r1, t)
+        ellipsoid(
+          grid,
+          [lerp(x0, x1, i / steps), lerp(y0, y1, i / steps), lerp(z0, z1, i / steps)],
+          [r, r, r],
+          typeof color === 'function' ? color(t) : color
+        )
+      }
+    }
+    return grid
   }
-  const longArm = () => ellipsoid(new VoxelGrid(), [0, -2, 0], [1.85, 3.35, 1.7], black)
-    .box(-1, -7, 0, 1, -3, 1, slate).box(-2, -10, 0, 2, -8, 2, purple)
-    .box(-2, -12, 2, -2, -10, 3, black).box(0, -13, 3, 0, -10, 3, black)
-    .box(2, -12, 2, 2, -10, 3, black).set(0, -13, 4, '#77677E')
-  const leg = () => ellipsoid(new VoxelGrid(), [0, -3.7, 0], [1.65, 4.5, 1.6], black)
-    .box(-1, -8, 0, 1, -6, 2, slate).set(0, -8, 3, purple)
-  const batWing = (side: number) => sweptWing(side, 12, 8, 10, black, purple, slate, 'membrane')
+  // Carimba um padrão de grade inteira num plano z constante
+  const stamp = (grid: VoxelGrid, pattern: string[], cx: number, topY: number, z: number, palette: Record<string, string>) => {
+    pattern.forEach((row, ry) => {
+      row.split('').forEach((ch, rx) => {
+        const color = palette[ch]
+        if (!color) return
+        grid.set(cx + rx - (row.length - 1) / 2, topY - ry, z, color)
+      })
+    })
+  }
+  // Caveira clara (ombro e joelho)
+  const skull = (grid: VoxelGrid, cx: number, topY: number, z: number) =>
+    stamp(
+      grid,
+      [' WWW ', 'WWWWW', 'WBWBW', 'WWBWW', ' W W '],
+      cx,
+      topY,
+      z,
+      { W: pale, B: black }
+    )
+
+  // Tronco magro e musculoso: cintura fina, peito largo, abdômen marcado
+  const torso = new VoxelGrid()
+  const torsoProfile: Array<[number, number, number]> = [
+    // [y, raioX, raioZ]
+    [-2, 3.9, 2.7], [1, 3.6, 2.6], [4, 3.9, 2.8], [7, 4.6, 3.1],
+    [10, 5.3, 3.4], [13, 5.9, 3.4], [15.5, 5.4, 3.1],
+  ]
+  const profileAt = (y: number): [number, number] => {
+    for (let i = 1; i < torsoProfile.length; i++) {
+      if (y <= torsoProfile[i][0]) {
+        const [y0, rx0, rz0] = torsoProfile[i - 1]
+        const [y1, rx1, rz1] = torsoProfile[i]
+        const t = (y - y0) / (y1 - y0)
+        return [lerp(rx0, rx1, t), lerp(rz0, rz1, t)]
+      }
+    }
+    const last = torsoProfile[torsoProfile.length - 1]
+    return [last[1], last[2]]
+  }
+  for (let y = -2; y <= 15; y++) {
+    const [rx, rz] = profileAt(y)
+    for (let x = -6; x <= 6; x++) {
+      for (let z = -4; z <= 4; z++) {
+        if ((x / rx) ** 2 + (z / rz) ** 2 > 1) continue
+        let color = suit
+        if (z > 1.4 && Math.abs(x) < rx - 1.6) color = suitLight
+        if (Math.abs(x) > rx - 1 || z < -1.6) color = suitDark
+        // Sulcos do abdômen e linha central do peito
+        if (z > rz - 1.1 && y >= 3 && y <= 8 && (x === 0 || y % 2 === 0)) color = suitDark
+        torso.set(x, y, z, color)
+      }
+    }
+  }
+  // Peitorais salientes
+  ellipsoid(torso, [2.6, 12.2, 2.2], [2.7, 2.3, 1.7], suitLight)
+  ellipsoid(torso, [-2.6, 12.2, 2.2], [2.7, 2.3, 1.7], suitLight)
+  // Marca do mal no peito: caveira-morcego laranja com núcleo amarelo
+  stamp(
+    torso,
+    [
+      'OO     OO',
+      'OYOOOOOYO',
+      ' OOYYYOO ',
+      '   OYO   ',
+      '    O    ',
+    ],
+    0,
+    14.8,
+    4.1,
+    { O: orange, Y: yellow, B: redDark }
+  )
+  // Cinto largo preto com fivela prateada dupla
+  for (let y = 0; y <= 2; y++) {
+    const [rx, rz] = profileAt(y)
+    for (let x = -6; x <= 6; x++) {
+      for (let z = -4; z <= 4; z++) {
+        const d = (x / (rx + 0.45)) ** 2 + (z / (rz + 0.45)) ** 2
+        if (d > 1 || d < 0.55) continue
+        torso.set(x, y, z, black)
+      }
+    }
+  }
+  stamp(torso, ['SSSS', 'S  S', 'SSSS'], 0, 2, 3.6, { S: silver })
+  torso.set(0, 1, 3.7, silver)
+  // Pescoço curto e gola alta
+  ellipsoid(torso, [0, 16.4, 0], [2, 2.6, 1.9], suitDark)
+
+  // Cabeça: máscara preta, chifres horizontais longos, rosto pálido embaixo
+  const head = new VoxelGrid()
+  const headRx = 4.3
+  const headRy = 5.4
+  const headRz = 3.9
+  for (let x = -5; x <= 5; x++) {
+    for (let y = -5; y <= 6; y++) {
+      for (let z = -4; z <= 4; z++) {
+        // Crânio alongado afinando no queixo pontudo
+        const taper = y < -1 ? 1 - (-1 - y) * 0.16 : 1
+        if ((x / (headRx * taper)) ** 2 + (y / headRy) ** 2 + (z / (headRz * taper)) ** 2 > 1) continue
+        let color = suitDark
+        if (y > 2.4 && z > 0) color = suit
+        if (y < 0.2 && z > 0.2) color = pale
+        if (y < -2.6 && z > 0) color = skinLight
+        head.set(x, y, z, color)
+      }
+    }
+  }
+  const faceZ = (x: number, y: number) =>
+    headRz * Math.sqrt(Math.max(0.05, 1 - (x / headRx) ** 2 - (y / headRy) ** 2)) + 0.35
+  for (const side of [-1, 1]) {
+    // Chifre longo saindo para o lado, levemente para cima e para trás
+    tube(
+      head,
+      [
+        [side * 3, 4.2, 0.6],
+        [side * 7.5, 5, 0.2],
+        [side * 12, 6, -0.4],
+        [side * 15.4, 7.2, -0.8],
+      ],
+      1.45,
+      0.2,
+      (t) => (t < 0.6 ? suitLight : suit)
+    )
+    // Orelha pontuda sob o chifre
+    tube(head, [[side * 3.1, 0.6, -0.4], [side * 5.2, 1.7, -1]], 0.95, 0.14, suitDark)
+    // Olho vermelho inclinado sob a máscara
+    stamp(head, ['RR', ' R'], side * 1.8, 1.5, faceZ(side * 1.8, 1.2) + 0.3, { R: red })
+    head.set(side * 1.8, 1.3, faceZ(side * 1.8, 1.3) + 0.55, '#FF7A6B')
+    // Sobrancelha angular da máscara
+    tube(head, [[side * 0.7, 2.9, faceZ(side * 0.7, 2.9)], [side * 3.1, 2.2, faceZ(side * 3.1, 2.2)]], 0.5, 0.42, black)
+  }
+  // Sorriso largo de dentes na parte pálida
+  for (let x = -2.5; x <= 2.5; x += 0.45) {
+    const k = (Math.abs(x) / 2.5) ** 2
+    const top = -1.5 + k * 0.8
+    const bottom = -2.6 + k * 1.2
+    for (let y = bottom; y <= top; y += 0.45) {
+      head.set(x, y, faceZ(x, y) + 0.35, '#2A1420')
+    }
+  }
+  // Faixa de dentes brancos atravessando o sorriso
+  stamp(head, ['W W W W', ' WWWWW '], 0, -1.7, faceZ(0, -2.1) + 0.85, { W: white })
+  for (const x of [-1.7, -0.6, 0.6, 1.7]) {
+    tube(head, [[x, -1.35, faceZ(x, -1.7) + 0.55], [x, -2.45, faceZ(x, -2.6) + 0.55]], 0.4, 0.1, white)
+  }
+  for (const side of [-1, 1]) {
+    const x = side * 2.45
+    tube(head, [[x, -0.55, faceZ(x, -0.9) + 0.45], [x, -1.95, faceZ(x, -2.2) + 0.45]], 0.42, 0.08, white)
+  }
+  // Nariz pequeno e queixo pontudo
+  ellipsoid(head, [0, -0.6, 3.5], [0.65, 0.8, 0.7], skinLight)
+  tube(head, [[0, -3.6, 1.6], [0, -5.3, 1.1]], 1.05, 0.18, skinLight)
+
+  // Braço longuíssimo e fino; o direito (side -1) tem o antebraço enrolado
+  // em faixa marrom e uma garra vermelha, como na referência
+  const longArm = (side: number) => {
+    const grid = new VoxelGrid()
+    const bandaged = side < 0
+    // Ombro e braço superior justo
+    ellipsoid(grid, [side * 0.8, -0.6, 0], [2.5, 2.9, 2.5], suit)
+    tube(grid, [[side * 1.2, -1.5, 0], [side * 2.2, -8, 0.4], [side * 2.7, -14, 0.9]], 1.95, 1.45, suit)
+    tube(grid, [[side * 1.2, -1.5, 1.6], [side * 2.2, -8, 2], [side * 2.7, -14, 2.4]], 0.55, 0.42, suitLight)
+    if (side > 0) stamp(grid, [' WW ', 'WBWW', 'WWBW', ' W  '], side * 1.8, -1.2, 2.5, { W: pale, B: black })
+    // Antebraço: faixa marrom enrolada ou roupa com tiras no pulso
+    tube(
+      grid,
+      [[side * 2.7, -14, 0.9], [side * 3.2, -20, 1.5], [side * 3.5, -25.5, 2.1]],
+      1.5,
+      1.25,
+      bandaged ? brown : suit
+    )
+    if (bandaged) {
+      for (let i = 0; i < 6; i++) {
+        const y = -15.2 - i * 1.75
+        const x = side * (2.78 + i * 0.13)
+        const z = 0.98 + i * 0.19
+        for (let a = 0; a < 10; a++) {
+          const angle = (a / 10) * Math.PI * 2
+          grid.set(x + Math.cos(angle) * 1.62, y + Math.sin(angle) * 0.35, z + Math.sin(angle) * 1.62, i % 2 ? brownDark : brown)
+        }
+      }
+    } else {
+      for (const y of [-22.6, -24.4]) {
+        for (let a = 0; a < 10; a++) {
+          const angle = (a / 10) * Math.PI * 2
+          grid.set(side * 3.42 + Math.cos(angle) * 1.55, y, 1.95 + Math.sin(angle) * 1.55, brown)
+        }
+      }
+      grid.set(side * 3.42, -23.5, 3.6, silver)
+    }
+    // Mão grande cinza-azulada com dedos longos de garra
+    ellipsoid(grid, [side * 3.6, -27.6, 2.4], [2.5, 2.9, 1.7], bandaged ? brownDark : skin)
+    ellipsoid(grid, [side * 3.6, -28.6, 3.1], [2.2, 2.1, 1.3], skin)
+    for (const [off, len] of [[-1.9, 6.4], [-0.65, 7.6], [0.65, 7.2], [1.9, 5.8]] as const) {
+      const fx = side * 3.6 + off
+      const isRedClaw = bandaged && off === 0.65
+      tube(
+        grid,
+        [
+          [fx, -29.6, 3.2],
+          [fx + off * 0.34, -29.6 - len * 0.55, 3.9],
+          [fx + off * 0.5, -29.6 - len, 3.4],
+        ],
+        0.72,
+        0.13,
+        (t) => (isRedClaw && t > 0.42 ? red : t > 0.72 ? suitDark : skin)
+      )
+    }
+    // Polegar interno
+    tube(
+      grid,
+      [
+        [side * 1.6, -27.8, 3.2],
+        [side * 0.4, -30.6, 4],
+        [side * 0.9, -33.6, 3.7],
+      ],
+      0.7,
+      0.14,
+      (t) => (t > 0.72 ? suitDark : skin)
+    )
+    return grid
+  }
+
+  // Perna longa e fina com tiras marrons na canela e sapato pontudo
+  const leg = (side: number) => {
+    const grid = new VoxelGrid()
+    tube(grid, [[0, 0.5, 0], [side * 0.5, -7, 0.3], [side * 0.7, -13.5, 0.6]], 2.35, 1.75, suit)
+    tube(grid, [[0, 0.5, 1.9], [side * 0.5, -7, 2.1], [side * 0.7, -13.5, 2.3]], 0.6, 0.45, suitLight)
+    // Joelho com caveira na perna esquerda
+    ellipsoid(grid, [side * 0.7, -14.2, 0.9], [1.95, 2.1, 1.95], suit)
+    if (side > 0) skull(grid, side * 0.7, -12.4, 2.9)
+    // Canela fina
+    tube(grid, [[side * 0.7, -14.5, 0.6], [side * 0.8, -21, 0.7], [side * 0.8, -26.5, 0.9]], 1.55, 1.2, suit)
+    // Tiras marrons com fivelas na canela e coxa
+    for (const [y, cx, r] of [[-6.5, side * 0.45, 2.2], [-19.5, side * 0.78, 1.62], [-23.5, side * 0.8, 1.48]] as const) {
+      for (let a = 0; a < 12; a++) {
+        const angle = (a / 12) * Math.PI * 2
+        grid.set(cx + Math.cos(angle) * r, y, 0.65 + Math.sin(angle) * r, brown)
+        grid.set(cx + Math.cos(angle) * r, y - 0.9, 0.65 + Math.sin(angle) * r, brownDark)
+      }
+      grid.set(cx, y - 0.45, 0.65 + r + 0.25, silver)
+    }
+    // Sapato longo e pontudo com chama laranja no peito do pé
+    ellipsoid(grid, [side * 0.8, -28.6, 2.6], [1.85, 1.55, 4.4], suitDark)
+    tube(grid, [[side * 0.8, -29, 5.6], [side * 0.8, -29.7, 9.2]], 1.45, 0.35, suitDark)
+    ellipsoid(grid, [side * 0.8, -27.9, 4.6], [1.5, 1.05, 2.3], suit)
+    stamp(
+      grid,
+      [' O ', 'OYO', 'OYO', ' O '],
+      side * 0.8,
+      -26.9,
+      6.1,
+      { O: orange, Y: yellow }
+    )
+    for (const z of [1.6, 3.4]) {
+      for (let x = -1.7; x <= 1.7; x += 0.55) {
+        grid.set(side * 0.8 + x, -27.5 - Math.abs(x) * 0.22, z, silver)
+      }
+    }
+    return grid
+  }
+
+  // Asa enorme rasgada: membrana escura furada, borda azul-petróleo e
+  // pontas irregulares embaixo, como na referência
+  const batWing = (side: number) => {
+    const grid = new VoxelGrid()
+    const polygon: Array<[number, number]> = [
+      [0, 6], [5, 15], [11, 22.5], [17, 26.5], [21.5, 24], [20, 15],
+      [23, 7], [19.5, 1], [22, -8], [17, -5], [18.5, -15], [13.5, -9.5],
+      [13, -19], [8.5, -11], [7, -20.5], [3.5, -12], [1.5, -17], [0, -8],
+    ]
+    // Furos da membrana (centro x/y e raios)
+    const holes: Array<[number, number, number, number]> = [
+      [9, 13, 2.1, 4.6], [14.5, 17.5, 1.8, 3.8], [17.5, 8, 1.7, 3.4],
+      [11, 2, 2, 4.2], [15, -6, 1.6, 3.2], [7.5, -6.5, 1.5, 3.4],
+      [12.5, -13, 1.3, 2.6], [5.5, 5, 1.3, 2.8],
+    ]
+    const xs = polygon.map((p) => p[0])
+    const ys = polygon.map((p) => p[1])
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.5) {
+      for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.5) {
+        let inside = false
+        for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+          const [xi, yi] = polygon[i]
+          const [xj, yj] = polygon[j]
+          if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+        }
+        if (!inside) continue
+        if (holes.some(([hx, hy, hrx, hry]) => ((x - hx) / hrx) ** 2 + ((y - hy) / hry) ** 2 < 1)) continue
+        const z = -Math.floor(x * 0.22)
+        // Borda superior e veios em azul-petróleo, membrana quase preta
+        const topEdge = y > 21 - Math.abs(x - 16) * 0.55
+        const vein = Math.abs(y - (6 + x * 0.95)) < 1.1 || Math.abs(y - (2 + x * 0.35)) < 0.9
+        const color = topEdge ? suit : vein ? suitDark : x < 4 ? suitDark : wingDark
+        grid.set(side * x, y, z, color).set(side * x, y, z - 1, wingDark)
+      }
+    }
+    // Braço da asa do ombro até a ponta superior
+    tube(
+      grid,
+      [
+        [0, 5.5, 0.6],
+        [side * 8, 17.5, -1.2],
+        [side * 16.5, 25.6, -3],
+        [side * 20.8, 23.4, -3.8],
+      ],
+      1.35,
+      0.55,
+      (t) => (t > 0.7 ? teal : suitLight)
+    )
+    // Garra na articulação superior da asa
+    tube(grid, [[side * 16.5, 25.8, -2.6], [side * 18.6, 28.6, -2.2]], 0.62, 0.12, suitDark)
+    return grid
+  }
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 8.5, 0], torso)
-      const h = add(t, [0, 8.8, 0.3], head)
-      const jaw = add(h, [0, 0.3, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, black))
+      const t = add(body, [0, 30, 0], torso)
+      const h = add(t, [0, 19.4, 0.4], head)
+      const jaw = add(h, [0, -4.2, 1.2], ellipsoid(new VoxelGrid(), [0, 0, 0], [1.9, 0.8, 1.5], skinLight))
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [named(add(t, [3.2, 7.6, 0.2], longArm()), 'death-claws'), add(t, [-3.2, 7.6, 0.2], longArm())],
-        legs: [add(body, [2.1, 8.5, 0], leg()), add(body, [-2.1, 8.5, 0], leg())],
-        wings: [add(t, [2.4, 7.4, -2.5], batWing(1)), add(t, [-2.4, 7.4, -2.5], batWing(-1))],
+        arms: [named(add(t, [5.6, 14.2, 0.2], longArm(1)), 'death-claws'), add(t, [-5.6, 14.2, 0.2], longArm(-1))],
+        legs: [add(body, [3.1, 30, 0], leg(1)), add(body, [-3.1, 30, 0], leg(-1))],
+        wings: [add(t, [3.4, 13.5, -2.8], batWing(1)), add(t, [-3.4, 13.5, -2.8], batWing(-1))],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 8.0],
-      chest: [0, 13.4, 9.6],
-      grip: [0, 4.0, 8.8],
+      propScale: 2,
+      mouth: [0, -1.6, 5.2],
+      chest: [0, 42, 6.5],
+      grip: [0, 6, 7.5],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-2, -2, -2, 2, 2, 2, '#9333EA').box(-1, -1, 2, 1, 1, 4, crimson),
-        size,
-        colors: ['#FFFFFF', '#C084FC', '#DC2626'],
+        // Garra de energia sombria do Death Claw
+        grid: (() => {
+          const claw = new VoxelGrid()
+          ellipsoid(claw, [0, 0, 0], [2.6, 2.6, 2.2], '#3B1D5E')
+          ellipsoid(claw, [0, 0, 1.4], [1.7, 1.7, 1.4], '#6D28A8')
+          for (const off of [-1.7, 0, 1.7]) {
+            tube(claw, [[off, 0.6, 1.8], [off * 1.25, 0.9, 5.2]], 0.62, 0.12, red)
+          }
+          return claw
+        })(),
+        size: size * 1.9,
+        colors: ['#FFFFFF', '#A855F7', '#DC2626'],
         joint: 'hand',
-        origins: [[0, -0.45, 0.5]],
+        origins: [[0, -0.5, 0.5]],
         range: 0.96,
-        spin: 5,
+        spin: 4,
       }),
     }
   )
