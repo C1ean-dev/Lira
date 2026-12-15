@@ -67,62 +67,174 @@ export function createElecmonVoxelRig() {
 }
 
 export function createLeomonVoxelRig() {
+  // Grade fina fiel à referência composta (Reference Book + settei de
+  // Adventure): leão humanoide musculoso de pelo laranja, juba e barba
+  // amarelas espetadas fluindo para trás, orelhas de ponta preta (brinco
+  // dourado na esquerda), colar de dentes vermelhos com gema azul, calça
+  // preta com cinto, cintos pretos no antebraço esquerdo, Shishioumaru na
+  // cintura (bainha índigo, cabo enrolado em vermelho), tornozeleiras de
+  // pelo amarelo, pés enormes de garras pretas e cauda fina de tufo amarelo.
   const size = 0.078
-  const gold = '#D09839'
-  const fur = '#E6B66A'
-  const mane = '#DC783E'
-  const pants = '#36445F'
-  const ivory = '#F5DFBB'
-  const leather = '#633832'
-  const torso = ellipsoid(new VoxelGrid(), [0, 4.2, 0], [4.6, 4.7, 2.9], fur)
-    .box(-3, 0, -2, 3, 1, 2, pants)
-    .box(-2, 1, 2, 2, 1, 3, leather)
-    .set(0, 1, 3, '#E1AB66')
-  const head = ellipsoid(new VoxelGrid(), [0, 2, -0.7], [4.5, 5.1, 3.9], '#AB4938')
-  ellipsoid(head, [0, 2, 1.75], [3.1, 3.75, 2.45], fur)
-  ellipsoid(head, [0, 1, 4], [2.5, 1.6, 2], ivory)
-  head.set(0, 2, 6, '#493241')
+  const fur = '#C97C3E'
+  const furLight = '#E0A35C'
+  const muzzle = '#EBC491'
+  const mane = '#F0BE2E'
+  const maneDark = '#D99A1F'
+  const pants = '#33353F'
+  const belt = '#17181D'
+  const silver = '#B9C0CC'
+  const red = '#BE2A30'
+  const indigo = '#3D4196'
+  const gold = '#D9A441'
+  const black = '#1E1A20'
+
+  // Torso: peitoral largo, abdômen estreito, cintura da calça com cinto.
+  const torso = ellipsoid(new VoxelGrid(), [0, 5.8, 0], [5.0, 3.8, 3.0], fur)
+  ellipsoid(torso, [0, 2.6, 0.2], [3.7, 3.0, 2.6], fur)
   for (const side of [-1, 1]) {
-    ellipsoid(torso, [side * 2, 6, 2], [2.05, 2.05, 1.35], '#F1C681')
-    voxelLine(head, [side * 2, 6, 0], [side * 4, 7, -2], mane, 1)
-    voxelLine(head, [side * 3, 5, 1], [side * 5, 1, -1], mane, 1.4)
-    voxelLine(head, [side * 3, 2, 0], [side * 4, -2, -1], '#BB5740', 1)
-    head.set(side * 2, 3, 4, '#25344E').set(side * 2, 3, 5, '#80D6EC')
-      .set(side, 0, 5, ivory)
+    ellipsoid(torso, [side * 2.4, 6.6, 2.4], [2.5, 2.0, 1.6], furLight)
+    ellipsoid(torso, [side * 4.6, 8.2, 0], [2.0, 1.9, 2.1], fur)
   }
-  const arm = () => ellipsoid(new VoxelGrid(), [0, -2.5, 0], [2, 4.45, 2], fur)
-    .box(-1, -5, -1, 1, -4, 1, leather)
-    .box(-1, -7, 0, 1, -6, 2, gold)
-    .set(0, -6, 2, ivory)
-  const leg = () => ellipsoid(new VoxelGrid(), [0, -2.6, 0], [2, 3.4, 1.8], pants)
-    .box(-1, -8, -1, 1, -5, 2, fur)
-    .box(-1, -8, 2, 1, -8, 3, '#EACFA4')
+  // Linha do abdômen e cicatriz no peito.
+  voxelLine(torso, [0, 4.6, 3], [0, 2.2, 3], '#A8642F')
+  voxelLine(torso, [-2, 3.6, 3], [2, 3.6, 3], '#A8642F')
+  voxelLine(torso, [3, 7.6, 3], [4, 6.4, 3], '#9C5A2B')
+  // Calça (cintura) + cinto preto com fivela prateada.
+  torso.box(-4, -1, -2, 4, 0, 2, pants)
+  ellipsoid(torso, [0, 0.2, 0], [4.3, 1.6, 2.8], pants)
+  torso.box(-4, 1, -3, 4, 2, 3, belt)
+  torso.box(-1, 1, 3, 1, 1, 3, silver)
+  // Colar de dentes vermelhos com gema azul no centro do peito.
+  for (const i of [-4, -3, -2, 2, 3, 4]) {
+    const y = 6.4 + Math.abs(i) * 0.45
+    torso.set(i, Math.round(y), 3, red)
+    torso.set(i, Math.round(y) - 1, 3, red)
+  }
+  torso.set(0, 4.6, 4, red).set(0, 4.6, 5, '#35A7D9')
+
+  // Cabeça: juba amarela atrás/ao redor, rosto laranja, focinho claro.
+  const head = ellipsoid(new VoxelGrid(), [0, 3.2, -1.6], [5.0, 5.6, 3.6], mane)
+  ellipsoid(head, [0, 0.5, -2.2], [4.8, 4.2, 3.0], maneDark)
+  // Plumas da juba fluindo para trás e para os lados.
+  const plumes: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+    [0, 8, -2, 0, 11, -6],
+    [2, 8, -2, 4, 10, -6],
+    [4, 7, -1, 7, 8, -5],
+    [5, 5, -1, 7, 5, -4],
+    [5, 3, -1, 7, 2, -4],
+    [5, 1, -1, 7, -1, -4],
+    [4, -1, -1, 6, -5, -3],
+    [2, -2, -1, 3, -6, -3],
+  ]
+  for (const side of [-1, 1]) {
+    for (const [x0, y0, z0, x1, y1, z1] of plumes) {
+      voxelLine(head, [side * x0, y0, z0], [side * x1, y1, z1], mane, 1.15)
+      voxelLine(head, [side * x0, y0 - 1, z0], [side * x1, y1 - 1, z1], maneDark)
+    }
+  }
+  voxelLine(head, [0, 8, -2], [0, 11, -6], mane, 1.3)
+  // Rosto e focinho.
+  ellipsoid(head, [0, 3.0, 1.2], [3.1, 3.5, 2.7], fur)
+  ellipsoid(head, [0, 1.4, 3.4], [2.3, 1.6, 1.9], muzzle)
+  head.box(-1, 3, 5, 1, 3, 5, black).set(0, 2, 5, black)
+  head.set(-2, 0, 4, '#FFF6E6').set(2, 0, 4, '#FFF6E6')
+  // Olhos azuis sob sobrancelha preta inclinada (expressão severa).
+  for (const side of [-1, 1]) {
+    voxelLine(head, [side * 1, 6, 4], [side * 3, 6, 3], black)
+    head.set(side * 2, 5, 4, '#2E7FC4')
+      .set(side * 2, 4, 4, '#1D5C96')
+      .set(side * 3, 5, 4, '#DFF3FF')
+      .set(side * 3, 4, 4, black)
+      .set(side * 3, 5, 3, black)
+    // Orelha laranja de ponta preta saindo da juba.
+    voxelLine(head, [side * 3, 6, -1], [side * 4, 9, -2], fur, 0.85)
+    head.set(side * 4, 9, -2, black).set(side * 4, 10, -2, black)
+    head.set(side * 3, 7, 0, '#8A4E26')
+  }
+  // Brinco dourado na orelha esquerda (+x).
+  head.set(5, 7, -1, gold).set(5, 6, -1, gold)
+  // Barba amarela pontuda sobre o peito.
+  ellipsoid(head, [0, -0.6, 2.4], [2.6, 2.2, 1.9], mane)
+  voxelLine(head, [0, -2, 3], [0, -3.6, 3], mane, 1.1)
+  voxelLine(head, [-2, -2, 2], [-3, -3.2, 2], maneDark)
+  voxelLine(head, [2, -2, 2], [3, -3.2, 2], maneDark)
+
+  // Braços musculosos; cintos pretos com tachas só no esquerdo (+x).
+  const arm = (belted: boolean) => {
+    const grid = ellipsoid(new VoxelGrid(), [0, -1.6, 0], [2.3, 3.2, 2.3], fur)
+    ellipsoid(grid, [0, -4.6, 0.2], [2.2, 2.6, 2.2], fur)
+    ellipsoid(grid, [0, -7.2, 0.6], [2.4, 2.0, 2.4], fur)
+    // Sulcos dos dedos e garras pretas do punho.
+    for (const x of [-1, 1]) voxelLine(grid, [x, -8, 3], [x, -6.5, 3], '#9C5A2B')
+    for (const x of [-2, 0, 2]) grid.set(x, -8.6, 2, black)
+    if (belted) {
+      grid.box(-2, -3.6, -2, 2, -3, 2, belt)
+      grid.box(-2, -5.6, -2, 2, -5, 2, belt)
+      grid.set(0, -3, 3, silver).set(0, -5, 3, silver)
+      grid.set(2, -3, 1, silver).set(2, -5, 1, silver)
+      // Correia atravessada no dorso da mão.
+      grid.box(-2, -7, 3, 2, -7, 3, belt)
+      grid.set(0, -7, 3, silver)
+    } else {
+      voxelLine(grid, [2, -2, 2], [2, -4, 2], '#9C5A2B')
+    }
+    return grid
+  }
+
+  // Pernas: calça preta até abaixo do joelho, pelo amarelo no tornozelo
+  // e pé enorme laranja de garras pretas.
+  const leg = () => {
+    const grid = ellipsoid(new VoxelGrid(), [0, -1.8, 0], [2.2, 3.0, 2.4], pants)
+    ellipsoid(grid, [0, -4.4, 0], [2.1, 2.2, 2.0], pants)
+    grid.box(-2, -6, -2, 2, -5, 2, belt)
+    ellipsoid(grid, [0, -6.5, 0.4], [2.3, 1.6, 2.3], mane)
+    for (const x of [-2, 0, 2]) grid.set(x, -7.6, 2, maneDark)
+    ellipsoid(grid, [0, -7.5, 2.2], [2.1, 1.2, 3.8], fur)
+    for (const x of [-2, 0, 2]) {
+      grid.box(x, -8, 3, x, -8, 5, black)
+    }
+    return grid
+  }
+
+  // Shishioumaru na cintura, atrás: bainha índigo para um lado, cabo
+  // enrolado em vermelho com guarda dourada e argola prateada para o outro.
   const sword = new VoxelGrid()
-    .box(0, 2, 0, 0, 5, 0, leather)
-    .box(-1, 2, 0, 1, 2, 0, gold)
-  voxelLine(sword, [0, 2, 0], [-2, -6, 0], '#72829C', 1)
-  voxelLine(sword, [1, 1, 0], [-2, -7, 0], '#E6EAF0')
+  sword.box(-9, 0, 0, 0, 1, 1, indigo)
+  sword.box(-9, 0, 0, -9, 1, 1, belt)
+  sword.box(-2, 0, 0, -2, 1, 1, belt).box(-5, 0, 0, -5, 1, 1, belt)
+  sword.box(1, -1, 0, 1, 2, 1, gold)
+  sword.box(2, 0, 0, 6, 1, 1, red)
+  sword.set(3, 1, 1, '#7E1B20').set(4, 0, 1, '#7E1B20')
+  sword.box(7, 0, 0, 7, 1, 1, silver)
+  sword.set(8, 0, 0, silver).set(8, 1, 0, silver)
+
+  // Cauda fina curvando para trás com tufo amarelo na ponta.
+  const tail = new VoxelGrid()
+  voxelLine(tail, [0, 0, 0], [1, -2.5, -4], fur)
+  voxelLine(tail, [1, -2.5, -4], [2, -4.5, -6], fur)
+  ellipsoid(tail, [2, -6.4, -6], [1.4, 2.2, 1.4], mane)
+  voxelLine(tail, [2, -7.5, -6], [2, -8.6, -6], maneDark)
 
   return createVoxelBipedRig(
     (body, add) => {
       const t = add(body, [0, 8.5, 0], torso)
       const h = add(t, [0, 8.8, 0.4], head)
-      named(add(t, [-3.0, 1.7, 1.1], sword), 'beast-sword')
-      const jaw = add(h, [0, 0.4, 1.0], new VoxelGrid().box(-1, 0, 0, 1, 0, 3, '#FEF3C7'))
+      named(add(t, [0, 1.6, -3.4], sword), 'beast-sword')
+      const jaw = add(h, [0, 0.2, 1.2], new VoxelGrid().box(-2, -1, 0, 2, -1, 3, muzzle))
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [add(t, [4.2, 7.6, 0.2], arm()), add(t, [-4.2, 7.6, 0.2], arm())],
-        legs: [add(body, [2.2, 8.5, 0], leg()), add(body, [-2.2, 8.5, 0], leg())],
-        tail: add(t, [0, 1.2, -2.5], new VoxelGrid().box(0, 0, -5, 0, 1, 0, gold).set(0, 1, -6, mane)),
+        arms: [add(t, [6.3, 7.8, 0.6], arm(true)), add(t, [-6.3, 7.8, 0.6], arm(false))],
+        legs: [add(body, [2.8, 8.5, 0], leg()), add(body, [-2.8, 8.5, 0], leg())],
+        tail: add(t, [0, 0.6, -2.6], tail),
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 8.2],
-      chest: [0, 13.4, 9.8],
-      grip: [0, 4.0, 9.2],
+      mouth: [0, 0.2, 8.4],
+      chest: [0, 13.6, 10.2],
+      grip: [0, 4.0, 9.6],
       special: createVoxelBipedProjectile({
         grid: new VoxelGrid().box(-2, -2, -2, 2, 2, 2, '#F59E0B').box(-1, -1, 2, 1, 1, 4, '#FEF08A'),
         size,
