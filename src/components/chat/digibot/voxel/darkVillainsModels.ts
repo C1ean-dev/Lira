@@ -2815,85 +2815,330 @@ export function createMetalEtemonVoxelRig() {
 }
 
 export function createPuppetmonVoxelRig() {
-  const size = 0.084
-  const steel = '#989C9C'
-  const silver = '#C4C8C4'
-  const red = '#B43A3D'
-  const blue = '#327C9F'
-  const dark = '#4A4849'
-  const gold = '#E0AF62'
-  const torso = ellipsoid(new VoxelGrid(), [0, 3.4, 0], [3.35, 3.8, 2.3], steel)
-    .box(-2, -1, -2, 2, 2, 2, blue)
-    .box(-2, 2, 2, 2, 2, 3, dark).set(0, 2, 3, silver)
-  const head = ellipsoid(new VoxelGrid(), [0, 1.5, 0], [3.55, 3.5, 3.15], steel)
-  ellipsoid(head, [0, 3.65, -0.2], [4.2, 1.15, 3.4], '#853735')
-  ellipsoid(head, [0.25, 5.15, -0.55], [3.95, 2.75, 2.95], red)
-  voxelLine(head, [2, 6, -1], [4, 5, -2.7], red, 1.2)
-  voxelLine(head, [4, 5, -2.7], [5, 8, -3.6], red)
-  ellipsoid(head, [5, 8, -3.6], [1.35, 1.2, 1.25], gold)
-  voxelLine(head, [0, 1, 2], [0, 0, 6], silver, 1)
-  voxelLine(head, [0, 0, 6], [0, 0, 8], '#D5D8D3')
-  head.set(0, 5, 3, gold).set(0, 6, 3, gold).set(-1, 5, 3, '#F3C85E').set(1, 5, 3, '#F3C85E')
-    .set(0, 5, 4, dark)
-  const frame = new VoxelGrid()
+  // Grade fina (voxel 0,038, propScale 2): marionete de madeira da
+  // referência composta oficial (settei de Adventure frente/lado/costas +
+  // modelo e arte de New Century): cabeça de madeira cinzenta com chapéu
+  // vermelho de caveira amarela e antena com bola, nariz metálico longo,
+  // boca costurada em zigue-zague, suspensórios azuis com balas douradas,
+  // shorts azuis rasgados, luvas brancas, botas de madeira com faixas de
+  // metal, cruz de tábuas nas costas com fios vermelhos até pulsos e
+  // tornozelos e o martelo gigante de tambor de revólver.
+  const size = 0.038
+  const wood = '#8A7A63'
+  const woodLight = '#A89477'
+  const woodDark = '#66573F'
+  const woodDeep = '#4A3E2C'
+  const plank = '#9C6B47'
+  const plankDark = '#7A4F31'
+  const red = '#D93A2E'
+  const redDark = '#A32420'
+  const stringRed = '#C1272D'
+  const blue = '#1E9BD8'
+  const blueDark = '#14719E'
+  const gold = '#F2B01E'
+  const goldLight = '#FFD95E'
+  const metal = '#B9C0C7'
+  const metalDark = '#6E767F'
+  const metalDeep = '#454B53'
+  const white = '#F6F3EA'
+  const black = '#211D1A'
+
+  type Pt = [number, number, number]
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+  const tube = (grid: VoxelGrid, points: Pt[], r0: number, r1: number, color: string | ((t: number) => string)) => {
+    for (let s = 0; s < points.length - 1; s++) {
+      const [x0, y0, z0] = points[s]
+      const [x1, y1, z1] = points[s + 1]
+      const steps = Math.max(2, Math.ceil(3.4 * Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0))))
+      for (let i = 0; i <= steps; i++) {
+        const t = (s + i / steps) / (points.length - 1)
+        const r = lerp(r0, r1, t)
+        ellipsoid(
+          grid,
+          [lerp(x0, x1, i / steps), lerp(y0, y1, i / steps), lerp(z0, z1, i / steps)],
+          [r, r, r],
+          typeof color === 'function' ? color(t) : color
+        )
+      }
+    }
+    return grid
+  }
+  const stamp = (grid: VoxelGrid, pattern: string[], cx: number, topY: number, z: number, palette: Record<string, string>) => {
+    pattern.forEach((row, ry) => {
+      row.split('').forEach((ch, rx) => {
+        const color = palette[ch]
+        if (!color) return
+        grid.set(cx + rx - (row.length - 1) / 2, topY - ry, z, color)
+      })
+    })
+  }
+
+  // Tronco de madeira com suspensórios, balas, cinto e shorts rasgados
+  const torso = new VoxelGrid()
+  for (let y = 0; y <= 13; y++) {
+    const rx = y > 10 ? 6.4 : y > 4 ? 5.9 : 5.5
+    const rz = y > 10 ? 4.1 : 3.8
+    for (let x = -7; x <= 7; x++) {
+      for (let z = -5; z <= 5; z++) {
+        if ((x / rx) ** 2 + (z / rz) ** 2 > 1) continue
+        let color = wood
+        if (z > 2.4) color = woodLight
+        if (z < -2.4 || Math.abs(x) > 5.2) color = woodDark
+        torso.set(x, y, z, color)
+      }
+    }
+  }
+  // Rachaduras e engrenagem no peito
+  for (const [x, y] of [[-1, 11], [0, 10], [1, 9], [0, 8], [-2, 7], [2, 6], [0, 5]] as const) {
+    torso.set(x, y, 4, woodDeep)
+  }
+  ellipsoid(torso, [0, 8.5, 3.6], [1.7, 1.7, 0.9], metalDark)
+  torso.set(0, 9, 5, metalDeep).set(0, 8, 5, metalDeep)
   for (const side of [-1, 1]) {
-    head.box(side, 1, 3, side * 2, 2, 3, dark)
-      .set(side * 2, 2, 3, '#AF4A4D').set(side, 2, 4, '#FCF1DA')
-      .set(side * 3, 0, 1, silver).set(side * 3, 1, 1, dark)
-    torso.box(side * 2, 3, 2, side * 2, 6, 2, blue)
-    for (let y = 3; y <= 5; y++) torso.set(side * 2, y, 3, gold)
-    const z = side === 1 ? 0 : -1
-    voxelLine(frame, [-side * 5, -5, z], [side * 6, 7, z], '#676A64', 1.6)
-    voxelLine(frame, [-side * 5, -5, z - 1], [side * 6, 7, z - 1], '#A1A297', 1)
-    voxelLine(frame, [side * 5, 6, z - 2], [side * 6, 2, -2], red)
-    voxelLine(frame, [side * 6, 2, -2], [side * 6, -6, -2], red)
-    voxelLine(frame, [side * 6, -6, -2], [side * 4, -7, -1], '#78393F')
-    frame.set(side * 6, 7, z, dark).set(side * 5, 5, z - 2, silver)
+    // Suspensório azul com três balas douradas horizontais
+    torso.box(side * 3.4, 2, 3.4, side * 4.6, 13, 4.2, blue)
+    torso.box(side * 3.4, 2, -4.2, side * 4.6, 13, -3.4, blueDark)
+    for (let i = 0; i < 3; i++) {
+      const y = 10.6 - i * 1.9
+      torso.box(side * 2.9, y, 4.4, side * 5.1, y + 0.9, 5, gold)
+      torso.box(side * 2.9, y + 0.9, 5, side * 5.1, y + 0.9, 5, goldLight)
+    }
+    // Shorts azul: perna bufante com barra rasgada em pontas
+    for (let y = -8; y <= 1; y++) {
+      const rx = y > -3 ? 4.6 : 4.1
+      for (let x = -5; x <= 5; x++) {
+        for (let z = -5; z <= 5; z++) {
+          const cx = side * 3.1
+          if (((x + cx - cx) / 1) ** 2 > 999) continue
+          if (((x) / rx) ** 2 + (z / 3.9) ** 2 > 1) continue
+          const ragged = y === -8 && ((x + z) % 3 === 0)
+          if (ragged) continue
+          torso.set(cx + x * 0.82, y, z, z > 2 ? blue : z < -2 ? blueDark : '#1B8CC4')
+        }
+      }
+    }
   }
-  const arm = () => ellipsoid(new VoxelGrid(), [0, -1.85, 0], [1.5, 3.5, 1.5], steel)
-    .box(-1, -3, -1, 1, -2, 1, dark).set(0, -3, 2, silver)
-    .box(-1, -4, 0, 1, -4, 2, '#BCC2B1')
-    .box(-1, -6, 0, 1, -5, 2, '#E2E4D4').set(-1, -7, 2, '#C4CBBE').set(1, -7, 2, '#C4CBBE')
-  const leg = () => ellipsoid(new VoxelGrid(), [0, -1.95, 0], [1.6, 3.4, 1.6], steel)
-    .box(-1, -1, -1, 1, 0, 1, blue).box(-1, -4, -1, 1, -3, 1, silver)
-    .box(-1, -6, -1, 1, -4, 2, steel).box(-1, -6, 2, 1, -6, 3, dark)
-  const hammer = voxelLine(new VoxelGrid(), [0, -4, 0], [0, 5, 0], '#765049', 1)
+  torso.box(-5.6, 0.6, -4, 5.6, 2.2, 4.2, black)
+  torso.box(-1.6, 0.6, 4.3, 1.6, 2.2, 4.9, metal)
+  torso.box(-0.8, 1.1, 5, 0.8, 1.8, 5, black)
+  // Pescoço de madeira
+  tube(torso, [[0, 12.5, 0], [0, 15.5, 0]], 2.1, 1.9, woodDark)
+
+  // Cabeça de madeira com chapéu vermelho
+  const head = new VoxelGrid()
+  for (let x = -8; x <= 8; x++) {
+    for (let y = -7; y <= 7; y++) {
+      for (let z = -7; z <= 7; z++) {
+        const jawTaper = y < -2 ? 1 - (-2 - y) * 0.07 : 1
+        if ((x / (7.2 * jawTaper)) ** 2 + (y / 6.6) ** 2 + (z / 6.2) ** 2 > 1) continue
+        let color = wood
+        if (z > 3.4 && y > -3) color = woodLight
+        if (z < -3.4 || Math.abs(x) > 6.2 || y < -5) color = woodDark
+        head.set(x, y, z, color)
+      }
+    }
+  }
+  // Chapéu: cúpula vermelha cobrindo topo e laterais, ponta atrás
+  for (let x = -8; x <= 8; x++) {
+    for (let y = 1; y <= 10; y++) {
+      for (let z = -8; z <= 7; z++) {
+        const dome = (x / 7.7) ** 2 + ((y - 2.6) / 6.4) ** 2 + ((z + 0.6) / 6.9) ** 2
+        if (dome > 1) continue
+        if (y < 3.4 && z > 2.5) continue
+        head.set(x, y, z, y > 7.4 ? '#E8503F' : z < -4.5 || Math.abs(x) > 6.6 ? redDark : red)
+      }
+    }
+  }
+  tube(head, [[0, 6.5, -6], [0, 5, -10.5], [0, 3, -13]], 2.6, 0.7, red)
+  // Antena com bola amarela
+  tube(head, [[2.6, 8.6, -1.5], [3.6, 12.5, -2], [4.1, 15, -2.2]], 0.55, 0.45, redDark)
+  ellipsoid(head, [4.2, 16.4, -2.2], [1.9, 1.9, 1.9], gold)
+  ellipsoid(head, [3.7, 17.1, -1.2], [0.9, 0.9, 0.9], goldLight)
+  // Caveira amarela do chapéu
+  stamp(head, ['.YYY.'], 0, 6.9, 4.9, { Y: gold })
+  stamp(head, ['YKYKY'], 0, 5.9, 5.9, { Y: gold, K: black })
+  stamp(head, ['YYYYY'], 0, 4.9, 6.5, { Y: gold })
+  stamp(head, ['.Y.Y.'], 0, 3.9, 6.8, { Y: gold })
+  // Olhos semicerrados sob a aba, pupila escura com brilho
+  for (const side of [-1, 1]) {
+    stamp(
+      head,
+      ['KKKKK', 'WWWWW', 'WWKWW', '.KKK.'],
+      side * 3.4,
+      2.4,
+      6.15,
+      { K: black, W: white }
+    )
+    head.set(side * 3.4, 0.4, 6.3, black)
+    // Parafuso na lateral da cabeça
+    ellipsoid(head, [side * 7.1, -0.5, 0.5], [0.8, 1.5, 1.5], metalDark)
+    head.set(side * 7.8, -0.5, 0.5, metal)
+  }
+  // Nariz metálico longo de Pinóquio, com anéis
+  tube(head, [[0, -0.6, 5.4], [0, -0.9, 10], [0, -1.1, 14.5]], 1.55, 0.42, metal)
+  ellipsoid(head, [0, -0.75, 8.2], [1.35, 1.35, 0.8], metalDark)
+  ellipsoid(head, [0, -0.95, 11.4], [0.95, 0.95, 0.65], metalDark)
+  head.set(0, -1.1, 15.2, metalDeep)
+  // Boca costurada em zigue-zague
+  const mouth: Array<[number, number]> = [
+    [-3.6, -4.2], [-2.7, -3.4], [-1.8, -4.3], [-0.9, -3.4], [0, -4.3],
+    [0.9, -3.4], [1.8, -4.3], [2.7, -3.4], [3.6, -4.2],
+  ]
+  for (let i = 0; i < mouth.length - 1; i++) {
+    voxelLine(head, [mouth[i][0], mouth[i][1], 5.9], [mouth[i + 1][0], mouth[i + 1][1], 5.9], black, 0.3)
+  }
+  for (const [x, y] of [[-4.6, -1.8], [4.7, -2.2], [-2.2, -5.8], [2.4, -5.9]] as const) {
+    head.set(x, y, 5.6, woodDeep)
+  }
+
+  // Cruz de tábuas nas costas + fios vermelhos
+  const frame = new VoxelGrid()
+  const plankLine = (from: [number, number], to: [number, number]) => {
+    const steps = 44
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const cx = lerp(from[0], to[0], t)
+      const cy = lerp(from[1], to[1], t)
+      const dx = to[0] - from[0]
+      const dy = to[1] - from[1]
+      const len = Math.hypot(dx, dy)
+      const px = -dy / len
+      const py = dx / len
+      for (let w = -2.3; w <= 2.3; w += 0.55) {
+        const edge = Math.abs(w) > 1.9
+        frame.set(cx + px * w, cy + py * w, -6.2, edge ? plankDark : plank)
+        frame.set(cx + px * w, cy + py * w, -7.3, plankDark)
+      }
+      if (i % 9 === 0) frame.set(cx, cy, -5.6, woodDeep)
+    }
+  }
+  plankLine([-13.5, -11], [13.5, 17])
+  plankLine([13.5, -11], [-13.5, 17])
+  ellipsoid(frame, [0, 3, -6.4], [2.2, 2.2, 1.1], metalDark)
+  frame.set(0, 3, -5.4, metal)
+  // Fios: das pontas das tábuas aos pulsos e tornozelos, com folga
+  const string = (points: Pt[]) => {
+    for (let i = 0; i < points.length - 1; i++) voxelLine(frame, points[i], points[i + 1], stringRed, 0.55)
+  }
+  for (const side of [-1, 1]) {
+    string([[side * 13, 16.5, -6], [side * 14.5, 4, -4.5], [side * 11.5, -7, -2], [side * 8.6, -10.5, 0.5]])
+    string([[side * 13, -10.5, -6], [side * 13.5, -19, -4], [side * 8, -25.5, -2], [side * 4.6, -27.5, 0]])
+    ellipsoid(frame, [side * 13.2, 16.8, -5.8], [0.9, 0.9, 0.9], gold)
+    ellipsoid(frame, [side * 13.2, -10.8, -5.8], [0.9, 0.9, 0.9], gold)
+  }
+  string([[0, 17.5, -6], [1.5, 22, -4.5], [2.8, 25.5, -3]])
+
+  // Braços de madeira com luvas brancas grandes
+  const arm = (side: number) => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [side * 0.6, 0.5, 0], [2.7, 2.9, 2.7], metalDark)
+    grid.set(side * 3, 0.5, 0, metal)
+    tube(grid, [[side * 0.8, -1, 0], [side * 1.6, -7.5, 0.4]], 1.95, 1.6, wood)
+    ellipsoid(grid, [side * 1.7, -8.6, 0.5], [1.9, 1.7, 1.9], metalDark)
+    tube(grid, [[side * 1.8, -9.5, 0.6], [side * 2.2, -14, 1]], 1.6, 1.45, woodLight)
+    // Punho de metal e luva branca com dedos
+    ellipsoid(grid, [side * 2.3, -14.8, 1.1], [2, 1.5, 2], metal)
+    ellipsoid(grid, [side * 2.5, -17.6, 1.4], [2.7, 3.3, 2.5], white)
+    for (const off of [-1.7, -0.6, 0.6, 1.7]) {
+      tube(grid, [[side * 2.5 + off, -19.8, 1.8], [side * 2.5 + off * 1.12, -22.4, 2.3]], 0.78, 0.62, white)
+    }
+    tube(grid, [[side * 0.4, -17.8, 2.2], [side * -0.6, -20, 3]], 0.85, 0.65, white)
+    return grid
+  }
+
+  // Pernas: joelho de metal, bota de madeira e pé em bloco
+  const leg = (side: number) => {
+    const grid = new VoxelGrid()
+    tube(grid, [[0, -6, 0], [side * 0.3, -10.5, 0.2]], 2.3, 2, wood)
+    ellipsoid(grid, [side * 0.35, -11.8, 0.3], [2.5, 2.1, 2.5], metalDark)
+    grid.set(side * 0.35, -11.8, 2.9, metal)
+    // Bota trapezoidal de madeira
+    for (let y = -21; y <= -13; y++) {
+      const t = (-13 - y) / 8
+      const rx = lerp(2.5, 3.4, t)
+      const rz = lerp(2.4, 3.1, t)
+      for (let x = -4; x <= 4; x++) {
+        for (let z = -4; z <= 4; z++) {
+          if ((x / rx) ** 2 + ((z - 0.3) / rz) ** 2 > 1) continue
+          grid.set(side * 0.4 + x, y, z, z > 1.8 ? woodLight : z < -1.8 ? woodDark : wood)
+        }
+      }
+    }
+    // Faixa de metal com rebites no topo da bota
+    for (let x = -3; x <= 3; x++) {
+      for (let z = -3; z <= 3; z++) {
+        if ((x / 3) ** 2 + ((z - 0.3) / 2.9) ** 2 > 1) continue
+        if ((x / 2.2) ** 2 + ((z - 0.3) / 2.1) ** 2 < 1) continue
+        grid.set(side * 0.4 + x, -13.6, z, metal)
+        grid.set(side * 0.4 + x, -14.6, z, metalDark)
+      }
+    }
+    for (const x of [-2.4, 0, 2.4]) grid.set(side * 0.4 + x, -14, 3.2, metalDeep)
+    // Pé em bloco de madeira
+    grid.box(side * 0.4 - 3.2, -24.4, -2.6, side * 0.4 + 3.2, -21.4, 5.2, woodDark)
+    grid.box(side * 0.4 - 3.2, -21.4, -2.6, side * 0.4 + 3.2, -20.8, 5.2, wood)
+    grid.box(side * 0.4 - 3.2, -24.4, 4.4, side * 0.4 + 3.2, -22.4, 5.2, woodDeep)
+    return grid
+  }
+
+  // Martelo gigante: cabo longo e tambor de revólver com balas
+  const hammer = new VoxelGrid()
+  tube(hammer, [[-9, -7, 0], [0, 2, 0], [9.5, 13.5, 0]], 1.05, 0.95, metal)
+  tube(hammer, [[-9, -7, 0], [-11, -9.5, 0]], 1.2, 1, metalDark)
   const drum = new VoxelGrid()
-  for (let z = -3; z <= 3; z++) {
-    ellipsoid(drum, [0, 0, z], [3.45, 3.45, 0.6], Math.abs(z) > 2 ? silver : '#606572')
+  for (let z = -4.4; z <= 4.4; z += 0.55) {
+    const face = Math.abs(z) > 3.6
+    for (let x = -7; x <= 7; x++) {
+      for (let y = -7; y <= 7; y++) {
+        const r2 = (x / 6.8) ** 2 + (y / 6.8) ** 2
+        if (r2 > 1) continue
+        drum.set(x, y, z, face ? metal : r2 > 0.78 ? metalDark : '#8B949E')
+      }
+    }
   }
-  for (const [x, y] of [[-2, 0], [-1, 2], [1, 2], [2, 0], [1, -2], [-1, -2]]) {
-    drum.set(x, y, 4, dark).set(x, y, 5, gold)
-      .set(x, y, -4, '#777E88')
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6
+    const bx = Math.cos(a) * 4.1
+    const by = Math.sin(a) * 4.1
+    ellipsoid(drum, [bx, by, 4.6], [1.75, 1.75, 0.8], gold)
+    ellipsoid(drum, [bx, by, 5.1], [1.1, 1.1, 0.6], goldLight)
+    ellipsoid(drum, [bx, by, -4.6], [1.6, 1.6, 0.7], metalDeep)
   }
-  drum.set(0, 0, 4, '#DDE0DD').set(0, 0, -4, dark)
+  ellipsoid(drum, [0, 0, 4.7], [1.5, 1.5, 0.9], metalDeep)
+  drum.set(0, 0, 5.6, black)
+  // Projétil do especial: bala dourada
+  const bullet = new VoxelGrid()
+  tube(bullet, [[0, 0, -3.4], [0, 0, 1.6]], 1.5, 1.5, gold)
+  tube(bullet, [[0, 0, 1.6], [0, 0, 4.6]], 1.45, 0.35, goldLight)
+  ellipsoid(bullet, [0, 0, -3.8], [1.7, 1.7, 0.7], metalDark)
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 6.5, 0], torso)
-      const h = add(t, [0, 6.8, 0.2], head)
-      named(add(t, [0, 3.8, -3.75], frame), 'cross-frame')
-      const left = add(t, [3.0, 5.4, 0.2], arm())
-      const weapon = named(add(left, [2.2, -5.55, 2.2], hammer), 'bullet-hammer')
-      named(add(weapon, [0, 4.9, 0.45], drum), 'revolver-cylinder')
-      const jaw = add(h, [0, -0.25, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, steel))
+      const t = add(body, [0, 24.6, 0], torso)
+      named(add(t, [0, 3, -2.4], frame), 'cross-frame')
+      const h = add(t, [0, 17.4, 0.2], head)
+      const right = add(t, [6.6, 11.4, 0.2], arm(1))
+      const weapon = named(add(right, [2.6, -18.6, 3.4], hammer), 'bullet-hammer')
+      named(add(weapon, [12.5, 17.5, 0], drum), 'revolver-cylinder')
+      const jaw = add(h, [0, -5.6, 2.4], ellipsoid(new VoxelGrid(), [0, 0, 0], [2.9, 1.1, 2.4], woodDark))
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [left, add(t, [-3.0, 5.4, 0.2], arm())],
-        legs: [add(body, [1.9, 6.5, 0], leg()), add(body, [-1.9, 6.5, 0], leg())],
+        arms: [right, add(t, [-6.6, 11.4, 0.2], arm(-1))],
+        legs: [add(body, [3.6, 24.6, 0], leg(1)), add(body, [-3.6, 24.6, 0], leg(-1))],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 7.8],
-      chest: [0, 11.2, 9.2],
+      propScale: 2,
+      mouth: [0, -3.8, 7.2],
+      chest: [0, 33, 6.4],
       grip: [0, 3.4, 8.4],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-2, -2, -2, 2, 2, 2, '#F97316').box(-1, -1, 2, 1, 1, 4, '#FFFFFF'),
-        size,
-        colors: ['#FFFBEB', '#FB923C', '#DC2626'],
+        grid: bullet,
+        size: size * 1.7,
+        colors: ['#FFD95E', '#F2B01E', '#C1272D'],
         joint: 'hand',
         origins: [[0, -0.35, 0.46]],
         range: 0.94,
