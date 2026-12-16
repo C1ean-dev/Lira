@@ -197,52 +197,186 @@ export function createKuwagamonVoxelRig() {
 }
 
 export function createSukamonVoxelRig() {
-  const size = 0.09
-  const gold = '#E5A51C'
-  const light = '#FFD657'
-  const shade = '#A96820'
-  const torso = new VoxelGrid()
-  for (let step = 0; step <= 45; step++) {
-    const t = step / 45
-    const angle = t * Math.PI * 4.1
-    const radius = 3.9 * (1 - t)
-    ellipsoid(torso, [Math.cos(angle) * radius, -0.2 + t * 8.3, Math.sin(angle) * radius],
-      [2.35 - t * 1.15, 2.2 - t * 0.95, 2.35 - t * 1.15], step % 11 < 7 ? gold : light)
+  // Grade fina (voxel 0,038): monte dourado de cocô com ponta em espiral
+  // inclinada, bocão de dentes quadrados, língua vermelha enorme
+  // pendurada, braços finos com algemas pretas duplas e mãos gigantes
+  // de dedos longos enfaixados (Reference Book/carta BT3-063/anime).
+  // O parceiro Chuumon não entra: é outro Digimon.
+  const size = 0.038
+  const gold = '#F5B301'
+  const light = '#FFCE2E'
+  const pale = '#FFE873'
+  const shade = '#D98E04'
+  const deep = '#B96F06'
+  const mouthDark = '#5C0A14'
+  const gum = '#A31621'
+  const tongue = '#E01E37'
+  const tongueDark = '#B30F2B'
+  const tongueLight = '#FF7A8A'
+  const tooth = '#FFFFFF'
+  const eyeWhite = '#FFFDF4'
+  const iris = '#D21F2E'
+  const pupil = '#1A0508'
+  const cuff = '#1C1C22'
+  const metal = '#C9CDD4'
+  const bandage = '#E8E4DA'
+  const bandageShade = '#B9B2A4'
+
+  const mound = new VoxelGrid()
+  // Monte empilhado: base larga, bochechas, testa e a ponta em espiral
+  // subindo e inclinando para o lado, como uma chama.
+  ellipsoid(mound, [0, 6.5, -0.5], [17.5, 6.5, 14.5], gold)
+  ellipsoid(mound, [0, 13, -1], [15.5, 8.5, 13], gold)
+  ellipsoid(mound, [0, 20, -0.5], [13, 8, 11], gold)
+  ellipsoid(mound, [0, 26.5, -1], [10.5, 7, 9.5], light)
+  ellipsoid(mound, [0, 23, 5], [9.5, 6.5, 6.5], light)
+  ellipsoid(mound, [0, 29, 3], [8, 5.5, 6], light)
+  ellipsoid(mound, [0.5, 33, -1], [7.4, 5, 6.8], light)
+  ellipsoid(mound, [2.2, 37.5, -1.5], [5.8, 4.8, 5.4], light)
+  ellipsoid(mound, [4.2, 41.5, -2], [4.2, 4.2, 4], pale)
+  ellipsoid(mound, [5.6, 45, -2.2], [2.9, 3.6, 3], pale)
+  ellipsoid(mound, [6.4, 48.2, -2.4], [1.9, 2.8, 2.1], pale)
+  voxelLine(mound, [6.6, 49.8, -2.5], [5.6, 52.4, -2.9], pale, 0.85)
+  // Sombra da base e brilho dourado na testa/bochecha.
+  ellipsoid(mound, [0, 1.6, -0.5], [17, 1.8, 14], shade)
+  ellipsoid(mound, [-4.5, 28.5, 6.5], [3.5, 2.6, 2], pale)
+  ellipsoid(mound, [-9, 15, 8.5], [3, 4, 2.4], light)
+  // Sulcos da espiral enrolando o monte em três voltas inclinadas.
+  for (const [cy, rx, rz] of [[10.5, 17, 14.2], [18.5, 14.4, 12.2], [26, 11.2, 10]] as const) {
+    let prev: [number, number, number] | null = null
+    for (let i = 0; i <= 40; i++) {
+      const a = i / 40 * Math.PI * 2
+      const point: [number, number, number] = [
+        Math.cos(a) * rx, cy + Math.sin(a) * 1.6, -0.7 + Math.sin(a) * rz,
+      ]
+      if (prev) voxelLine(mound, prev, point, shade, 1.0)
+      prev = point
+    }
   }
-  torso.box(-2, 2, 3, 2, 3, 4, shade)
-  const head = new VoxelGrid()
-    .box(-2, -2, 3, 2, -1, 3, '#6E3A35')
-    .box(-1, -2, 4, 1, -2, 4, '#DD6772')
+
+  // Bocão escancarado escavado na frente: interior vermelho escuro,
+  // gengiva e fileira de dentes quadrados grandes em cima.
+  for (let x = -13; x <= 13; x++) {
+    for (let y = 11; y <= 23; y++) {
+      if ((x / 12.5) ** 2 + ((y - 17) / 5.4) ** 2 > 1) continue
+      for (let z = 4; z <= 16; z++) mound.clear(x, y, z)
+    }
+  }
+  ellipsoid(mound, [0, 17, 3], [11.5, 4.6, 3], mouthDark)
+  ellipsoid(mound, [0, 20.6, 5], [11, 1.9, 3], gum)
+  ellipsoid(mound, [0, 13.4, 5], [10.5, 1.7, 3], gum)
+  for (let i = -4; i <= 4; i++) {
+    const cx = Math.round(i * 2.9)
+    const arc = (cx / 12.5) ** 2
+    const z = Math.round(10.6 - arc * 3.6)
+    const bottom = 18.7 + arc * 1.6
+    mound.box(cx - 1, bottom, z - 1, cx, 21.9 - arc * 1.2, z + 1, tooth)
+  }
+
+  // Olhos ovais enormes nas laterais da testa: branco, íris vermelha
+  // pequena, pupila negra e pálpebra dourada por cima.
   for (const side of [-1, 1]) {
-    head.box(side, -1, 3, side * 2, 1, 4, '#FFF3CA').set(side, 0, 4, '#502F34')
+    ellipsoid(mound, [side * 6.8, 26, 8.2], [3.4, 4.8, 2.6], eyeWhite)
+    ellipsoid(mound, [side * 6.8, 25.7, 10.9], [1.15, 1.55, 0.8], iris)
+    ellipsoid(mound, [side * 6.8, 25.7, 11.6], [0.5, 0.8, 0.5], pupil)
+    mound.set(side * 6.2, 26.6, 11.9, '#FFFFFF')
+    ellipsoid(mound, [side * 6.8, 30.4, 7.6], [3.5, 1.4, 2.2], gold)
   }
-  const arm = () => voxelLine(new VoxelGrid(), [0, 0, 0], [0, -2, 2], shade, 1).set(0, -3, 3, light)
-  const leg = () => new VoxelGrid().box(-1, -2, 0, 1, -1, 2, gold)
+
+  // Mandíbula: dentes quadrados de baixo e a língua vermelha enorme
+  // pendurada para fora, com sulco central e ponta afunilando.
+  const jaw = new VoxelGrid()
+  for (let i = -3; i <= 3; i++) {
+    const cx = Math.round(i * 3.1)
+    if (i === 0) continue
+    const arc = (cx / 11) ** 2
+    const z = Math.round(3.4 - arc * 2.6)
+    jaw.box(cx - 1, 0.2 + arc, z - 1, cx, 2.9 - arc * 0.8, z + 1, tooth)
+  }
+  ellipsoid(jaw, [0, 1.2, 2], [4.6, 1.9, 3.2], tongueDark)
+  const tonguePath: Array<[number, number, number, number]> = [
+    [0, 0.4, 3.4, 3.7], [0.4, -1.8, 4.8, 3.6], [0.8, -4.2, 5.6, 3.3],
+    [1.1, -6.6, 5.9, 2.9], [1.3, -8.8, 5.8, 2.4], [1.4, -10.6, 5.5, 1.8],
+  ]
+  for (const [x, y, z, r] of tonguePath) {
+    ellipsoid(jaw, [x, y, z], [r, 2.3, 2.1], tongue)
+  }
+  ellipsoid(jaw, [-1.9, -3.6, 7.2], [1.3, 2.8, 0.9], tongueLight)
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8
+    jaw.set(0.2 + t * 1.2, -0.4 - t * 9.6, 6.4 - t * 0.6, tongueDark)
+  }
+
+  // Braço fino dobrado para cima com algemas pretas duplas no pulso e
+  // mão gigante de dedos longos enfaixados terminando em garra dourada.
+  const arm = (side: number) => {
+    const grid = new VoxelGrid()
+    voxelLine(grid, [0, 0, 0], [side * 7, 6, -1], gold, 1.8)
+    voxelLine(grid, [side * 7, 6, -1], [side * 10, -2.5, 1], light, 1.6)
+    ellipsoid(grid, [side * 9.2, 1.2, 0.5], [2.7, 1.9, 2.7], cuff)
+    ellipsoid(grid, [side * 10, -2.2, 1], [2.8, 1.9, 2.8], cuff)
+    grid.box(side * 9.2 - 0.6, 0.7, 3.1, side * 9.2 + 0.6, 1.7, 3.5, metal)
+    grid.box(side * 10 - 0.6, -2.7, 3.7, side * 10 + 0.6, -1.7, 4.1, metal)
+    // Palma larga e quatro dedos longos abrindo para baixo.
+    ellipsoid(grid, [side * 10.5, -6.5, 2], [4.8, 4.4, 2.7], gold)
+    ellipsoid(grid, [side * 10.5, -5.4, 3.4], [3.8, 3.2, 1.6], light)
+    for (let i = 0; i < 4; i++) {
+      const spread = -4.2 + i * 2.8
+      const start: [number, number, number] = [side * 10.5 + spread * 0.82, -9.4, 2.4]
+      const length = 10.5 - Math.abs(i - 1.5) * 1.5
+      const tip: [number, number, number] = [
+        side * 10.5 + spread * 1.55, -9.4 - length, 3.2,
+      ]
+      for (let s = 0; s <= 12; s++) {
+        const t = s / 12
+        const x = start[0] + (tip[0] - start[0]) * t
+        const y = start[1] + (tip[1] - start[1]) * t
+        const z = start[2] + (tip[2] - start[2]) * t
+        const color = t > 0.88 ? deep
+          : t < 0.16 ? gold
+          : Math.floor(t * 6) % 2 ? bandage : bandageShade
+        ellipsoid(grid, [x, y, z], [1.2 - t * 0.45, 1.2 - t * 0.45, 1.05 - t * 0.35], color)
+      }
+    }
+    // Polegar curto do lado de dentro, também enfaixado.
+    voxelLine(grid, [side * 6.4, -6.8, 2.6], [side * 3.8, -10.5, 3.4], bandage, 1.15)
+    voxelLine(grid, [side * 3.8, -10.5, 3.4], [side * 2.8, -13, 3.8], deep, 0.8)
+    return grid
+  }
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = named(add(body, [0, 2.5, 0], torso), 'spiral-body')
-      const h = add(t, [0, 4.2, 0.75], head)
-      const jaw = add(h, [0, -2, 3], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, '#FB7185'))
+      const torso = named(add(body, [0, 0, 0], mound), 'spiral-body')
+      const head = add(torso, [0, 17, 4], new VoxelGrid())
+      const jawGroup = add(head, [0, -4, 4], jaw)
       return {
-        torso: t,
-        head: h,
-        jaw,
-        arms: [add(t, [3.2, 3.2, 0.2], arm()), add(t, [-3.2, 3.2, 0.2], arm())],
-        legs: [add(body, [1.8, 2.5, 0], leg()), add(body, [-1.8, 2.5, 0], leg())],
+        torso,
+        head,
+        jaw: jawGroup,
+        arms: [add(torso, [13, 24, 0], arm(1)), add(torso, [-13, 24, 0], arm(-1))],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.3, 7.6],
-      chest: [0, 7.6, 8.6],
-      grip: [0, 2.6, 7.6],
+      propScale: 2,
+      mouth: [0, 2, 9],
+      chest: [0, 20, 14],
+      grip: [0, 12, 15],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-1, -1, -1, 1, 1, 1, '#A16207').set(0, 2, 0, '#CA8A04'),
+        // Cocô rosa do ataque Poop: montinho em espiral com ponta.
+        grid: (() => {
+          const grid = new VoxelGrid()
+          ellipsoid(grid, [0, -2.5, 0], [4.6, 3, 4.6], '#F27FB4')
+          ellipsoid(grid, [0, 1.2, 0], [3.5, 2.7, 3.5], '#FF9CC6')
+          ellipsoid(grid, [0.8, 4.4, 0], [2.3, 2.3, 2.3], '#F27FB4')
+          ellipsoid(grid, [1.7, 7, 0], [1.2, 1.9, 1.2], '#FFB9D6')
+          ellipsoid(grid, [-1.8, 0.4, 3], [1.5, 1.2, 1], '#FFD3E8')
+          return grid
+        })(),
         size,
-        colors: ['#FEF08A', '#CA8A04', '#713F12'],
+        colors: ['#FFD3E8', '#F27FB4', '#B04A7E'],
         joint: 'hand',
-        origins: [[0, -0.25, 0.38]],
+        origins: [[0, -0.3, 0.42]],
         range: 0.9,
         spin: 6,
       }),
