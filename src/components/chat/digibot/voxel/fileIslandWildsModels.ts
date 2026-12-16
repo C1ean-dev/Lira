@@ -265,7 +265,7 @@ export function createSukamonVoxelRig() {
   ellipsoid(mound, [0, 17, 3], [11.5, 4.6, 3], mouthDark)
   ellipsoid(mound, [0, 20.6, 5], [11, 1.9, 3], gum)
   ellipsoid(mound, [0, 13.4, 5], [10.5, 1.7, 3], gum)
-  for (let i = -4; i <= 4; i++) {
+  for (let i = -3; i <= 3; i++) {
     const cx = Math.round(i * 2.9)
     const arc = (cx / 12.5) ** 2
     const z = Math.round(10.6 - arc * 3.6)
@@ -1130,66 +1130,209 @@ export function createGazimonVoxelRig() {
 }
 
 export function createCandlemonVoxelRig() {
-  const size = 0.085
-  const wax = '#EDDBAB'
-  const drip = '#FFF2CE'
-  const bronze = '#A8754F'
-  const torso = ellipsoid(new VoxelGrid(), [0, -0.65, 0], [4.3, 1.75, 3.85], bronze)
-    .box(-2, 0, -2, 2, 5, 2, wax)
-  for (const [x, z, length] of [[-2, 2, 4], [1, 3, 3], [2, -1, 5], [-3, -1, 2], [0, -3, 4]]) {
-    voxelLine(torso, [x, 6, z], [x, length, z], drip, 1)
+  const size = 0.038
+  const wax = '#EEF4F3'
+  const waxBright = '#FFFFFF'
+  const waxShade = '#B9D2D8'
+  const waxDeep = '#7FA3B0'
+  const outline = '#3D5A68'
+  const gold = '#C9973F'
+  const goldBright = '#EBC26A'
+  const goldDark = '#8A5A24'
+  const goldDeep = '#5E3C18'
+  const red = '#D92323'
+  const redDark = '#8E1420'
+  const mouthDark = '#5E0F1D'
+  const ivory = '#FFF6E0'
+  const flameOrange = '#F5821F'
+  const flameRed = '#E14E1D'
+  const flameYellow = '#FFC93C'
+  const flamePale = '#FFE89A'
+  const eyeBlue = '#3E7CD6'
+
+  // Corpo de vela branca derretendo, encaixado no castiçal dourado inclinado.
+  const torsoGrid = new VoxelGrid()
+  // Base em sino do castiçal, deslocada e inclinada como na arte oficial.
+  ellipsoid(torsoGrid, [-3, -14, 0], [9.5, 3.7, 7.5], goldDark)
+  ellipsoid(torsoGrid, [-3.5, -13.1, 1], [8.5, 3.2, 6.8], gold)
+  ellipsoid(torsoGrid, [-4.5, -12.2, 2.5], [6, 2.3, 5], goldBright)
+  for (const [x, z] of [[-11, 2], [-8, 6], [-2, 7.5], [3, 6], [5, 1], [-12, -2]] as const) {
+    ellipsoid(torsoGrid, [x, -15, z], [1.3, 1.3, 1.3], goldDeep)
+    torsoGrid.set(x, -13.9, z + 0.8, goldBright)
   }
-  const head = ellipsoid(new VoxelGrid(), [0, 0.9, 0], [3.45, 2.25, 3.3], drip)
-    .set(-1, 1, 3, '#482D46').set(1, 1, 3, '#482D46').set(0, 0, 3, '#985651')
-    .box(0, 3, 0, 0, 4, 0, '#5F3B47')
-  const flame = ellipsoid(new VoxelGrid(), [0.1, 3.65, 0], [4.1, 4.4, 2.85], '#F68D36')
-  ellipsoid(flame, [0, 3, 1], [3.6, 3.6, 2.2], '#FFC04F')
-  ellipsoid(flame, [-0.35, 2.5, 1.6], [2.75, 2.5, 1.85], '#FFD873')
-  voxelLine(flame, [-2.3, 4, -0.5], [-2, 8.5, -1], '#F29A39', 1.45)
-  voxelLine(flame, [-2, 8, -1], [-1, 10, -2], '#F5AA48')
-  voxelLine(flame, [0, 5.5, -0.4], [1.1, 8, -1.25], '#F8A337', 1.65)
-  voxelLine(flame, [1.1, 8, -1.25], [3, 10, -2], '#D6683D', 1)
-  voxelLine(flame, [2.9, 4.8, -0.5], [5, 7.1, -1.6], '#EE7C36', 1)
-  flame.set(5, 8, -2, '#CE5E3C')
-  const eyes = new VoxelGrid()
-    .box(-2, 0, 0, -1, 1, 0, '#66454C')
-    .box(1, 0, 0, 2, 1, 0, '#66454C')
-    .set(-2, 1, 0, '#5BCBDC').set(1, 1, 0, '#5BCBDC')
-    .set(-1, 1, 1, '#DAFFF1').set(2, 1, 1, '#DAFFF1')
-  const smile = new VoxelGrid().box(-1, 0, 0, 1, 0, 0, '#62353A')
-    .set(-2, 1, 0, '#673C43').set(2, 1, 0, '#673C43').set(0, 0, 1, '#A65842')
-  const arm = () => voxelLine(new VoxelGrid(), [0, 0, 0], [0, -3, 0.4], wax, 1)
-    .box(-1, -4, 0, 1, -3, 1, drip)
-  const leg = () => ellipsoid(new VoxelGrid(), [0, -2.25, 0.8], [1.8, 2.3, 1.95], bronze)
-    .set(0, -4, 2, '#DDA675')
+  // Haste curva com nó central ligando a base à taça.
+  voxelLine(torsoGrid, [-3, -11.8, 0], [-1.5, -6.5, 0], goldDark, 2.5)
+  voxelLine(torsoGrid, [-2.6, -11.2, 1.2], [-1, -6, 1.2], goldBright, 1.15)
+  ellipsoid(torsoGrid, [-1.2, -6.2, 0], [3.6, 2.2, 3.2], gold)
+  ellipsoid(torsoGrid, [-1.8, -5.6, 1.4], [2.4, 1.4, 2], goldBright)
+  // Taça dourada que segura a vela, com aro e rebites.
+  ellipsoid(torsoGrid, [0, -3.2, 0], [10.5, 3.8, 8.2], goldDark)
+  ellipsoid(torsoGrid, [0, -2.4, 0.6], [10, 3.2, 7.8], gold)
+  ellipsoid(torsoGrid, [-1, -1.4, 2.5], [8.2, 2, 5.8], goldBright)
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2
+    const x = Math.cos(a) * 10.4
+    const z = Math.sin(a) * 8.1
+    torsoGrid.set(x, -0.6, z, i % 2 ? goldBright : gold)
+    if (i % 4 === 0) torsoGrid.set(x, -3.4, z, goldDeep)
+  }
+  // Cilindro de cera: sombra azulada nas laterais, frente clara.
+  ellipsoid(torsoGrid, [0, 7.5, 0], [8.8, 10.2, 7.2], waxShade)
+  ellipsoid(torsoGrid, [-0.5, 7.6, 1.1], [8.2, 9.9, 6.7], wax)
+  ellipsoid(torsoGrid, [-2, 9, 3.2], [6, 8.2, 4.8], waxBright)
+  ellipsoid(torsoGrid, [5.8, 6.5, 2.2], [3, 8, 4.8], waxShade)
+  // Borda superior derretida e escorrimentos de cera pela frente e laterais.
+  ellipsoid(torsoGrid, [0, 16, 0], [9.4, 3, 7.8], wax)
+  ellipsoid(torsoGrid, [-1.2, 16.8, 1.4], [7.8, 2.1, 6.5], waxBright)
+  const drips: Array<[number, number, number, number]> = [
+    [-8.2, 4.4, 15.5, 10], [-5.6, 6.4, 16, 12.6], [-2.6, 7.4, 16.2, 13.4],
+    [1.4, 7.5, 16, 12.8], [4.8, 6.8, 16.2, 11.6], [8, 4.6, 15.5, 10.6],
+    [-9.2, -1, 15, 10.5], [9.2, -1, 15, 11], [-6, -6.2, 15.5, 9.5], [6, -6.2, 15.5, 10.5],
+  ]
+  for (const [x, z, top, bottom] of drips) {
+    voxelLine(torsoGrid, [x, top, z], [x, bottom + 1.5, z], waxBright, 1.25)
+    ellipsoid(torsoGrid, [x, bottom, z], [1.5, 1.9, 1.5], waxBright)
+    voxelLine(torsoGrid, [x + 1.1, top - 1, z - 0.4], [x + 1.1, bottom + 2, z - 0.4], waxShade, 0.55)
+  }
+  // Olhos vermelhos no corpo: um oval grande, outro inclinado e menor.
+  ellipsoid(torsoGrid, [-3.2, 8, 6.9], [2.4, 3.6, 1.1], redDark)
+  ellipsoid(torsoGrid, [-3.2, 8.2, 7.5], [2, 3.2, 0.9], red)
+  ellipsoid(torsoGrid, [-3.9, 9.5, 8.2], [0.8, 1.2, 0.55], ivory)
+  for (let i = 0; i < 5; i++) {
+    ellipsoid(torsoGrid, [3.4 + i * 0.85, 7.8 - i * 0.6, 6.9], [1.15, 1.35 - i * 0.14, 0.9], red)
+  }
+  ellipsoid(torsoGrid, [4.6, 6.9, 7.9], [0.65, 0.65, 0.5], ivory)
+  // Sobrancelhas de cera sombreada sobre os olhos.
+  voxelLine(torsoGrid, [-5.8, 12.3, 6.7], [-1, 12.9, 7.1], waxDeep, 0.65)
+  voxelLine(torsoGrid, [2.8, 9.4, 6.9], [7.6, 8.2, 6.1], waxDeep, 0.65)
+  // Boca escancarada vermelha com dentes na parte baixa do corpo.
+  ellipsoid(torsoGrid, [-0.6, 1.6, 6.6], [4.2, 3, 1.4], mouthDark)
+  ellipsoid(torsoGrid, [-0.6, 1, 7.2], [3.6, 2.3, 1], redDark)
+  ellipsoid(torsoGrid, [-0.6, 0, 7.7], [2.7, 1.2, 0.85], red)
+  for (const [x, len] of [[-3.8, 1.3], [-2, 2], [-0.2, 1.5], [1.5, 1.9], [3, 1.2]] as const) {
+    voxelLine(torsoGrid, [x, 4.1, 7.9], [x + 0.25, 4.1 - len, 8.1], ivory, 0.52)
+  }
+
+  // Braços fantasma de cera: ondulados, com dedos escorrendo e sulcos.
+  const arm = (side: number, droop: number) => {
+    const grid = new VoxelGrid()
+    const curve: Array<[number, number, number]> = [
+      [0, 0, 4.3], [3.8, 0.8 - droop * 0.5, 3.9], [7.2, -0.4 - droop * 1.2, 3.4],
+      [10.2, -2.4 - droop * 2, 3], [12.4, -4.8 - droop * 2.4, 2.7],
+    ]
+    for (const [x, y, r] of curve) {
+      ellipsoid(grid, [side * x, y, 0], [r + 0.8, r, r * 0.82], waxShade)
+      ellipsoid(grid, [side * x - side * 0.5, y + 0.7, 1.1], [r, r * 0.82, r * 0.7], wax)
+      ellipsoid(grid, [side * x - side * 1.1, y + 1.4, 2], [r * 0.66, r * 0.55, r * 0.5], waxBright)
+    }
+    // Dedos de cera escorrendo da ponta, de comprimentos variados.
+    const handX = side * 13
+    const handY = -5.2 - droop * 2.4
+    for (const [dx, len] of [[-2.2, 4.2], [0, 5.8], [2.2, 5], [4.3, 3.6]] as const) {
+      const fx = handX + side * dx
+      voxelLine(grid, [fx, handY + 1, 0.8], [fx + side * 0.7, handY - len + 1.6, 1.2], wax, 1.02)
+      ellipsoid(grid, [fx + side * 1, handY - len + 0.8, 1.3], [1.1, 1.5, 1.05], waxBright)
+    }
+    // Sulcos/rugas desenhados nos braços, como na arte oficial.
+    voxelLine(grid, [side * 3.5, 2.6 - droop * 0.4, 3.6], [side * 8, 1.8 - droop, 3.4], outline, 0.42)
+    voxelLine(grid, [side * 8.5, 0.2 - droop, 3.5], [side * 13, -2.4 - droop * 1.9, 3], outline, 0.42)
+    voxelLine(grid, [side * 5.5, -1.6 - droop * 0.7, 3.8], [side * 10.5, -3 - droop * 1.5, 3.3], waxDeep, 0.42)
+    return grid
+  }
+
+  // Topo da vela com pavio; a chama viva flutua sobre ele.
+  const headGrid = new VoxelGrid()
+  ellipsoid(headGrid, [0, 0.4, 0], [6.5, 2, 5.2], waxBright)
+  ellipsoid(headGrid, [0, 1.1, 0.6], [4.2, 1.3, 3.4], '#FFE9B8')
+  voxelLine(headGrid, [0, 0.8, 0], [0.4, 4.6, 0], '#4A2E22', 0.65)
+  torsoGrid.set(0, 17.6, 0, waxBright)
+
+  const flameGrid = new VoxelGrid()
+  ellipsoid(flameGrid, [0, 7.2, 0], [7.2, 8.2, 4.8], flameRed)
+  ellipsoid(flameGrid, [-0.4, 6.8, 1], [6.7, 7.7, 4.3], flameOrange)
+  ellipsoid(flameGrid, [-1, 5.8, 2.2], [5.2, 6, 3.3], flameYellow)
+  ellipsoid(flameGrid, [-1.5, 4.6, 3.2], [3.4, 4, 2.3], flamePale)
+  // Línguas de fogo varrendo para cima e para os lados.
+  const tongues: Array<[number, number, number, number, string]> = [
+    [-5.8, 10, -9.5, 16.5, flameOrange], [-3.6, 13.5, -6, 20, flameRed],
+    [-0.4, 15, -1.4, 21.5, flameOrange], [2.8, 14, 4.2, 20.2, flameYellow],
+    [5.8, 11, 9.2, 17, flameOrange], [7, 7, 10.4, 12, flameRed],
+    [-7, 6.5, -10.4, 11, flameYellow], [5, 14.5, 8, 18.8, flameRed],
+  ]
+  for (const [x0, y0, x1, y1, color] of tongues) {
+    voxelLine(flameGrid, [x0, y0, -0.6], [(x0 + x1) / 2, (y0 + y1) / 2, -0.8], color, 1.9)
+    voxelLine(flameGrid, [(x0 + x1) / 2, (y0 + y1) / 2, -0.8], [x1, y1, -1], color, 1.05)
+    flameGrid.set(x1, y1 + 1, -1, flameYellow)
+  }
+  // Recortes de chama nas laterais inferiores.
+  ellipsoid(flameGrid, [-7.6, 2.2, 0.5], [2.2, 3.4, 3], flameOrange)
+  ellipsoid(flameGrid, [7.6, 2.6, 0.5], [2.2, 3.8, 3], flameOrange)
+
+  // Olhos azuis amendoados da chama, com contorno e brilho.
+  const flameEyes = new VoxelGrid()
+  for (const side of [-1, 1]) {
+    ellipsoid(flameEyes, [side * 3.1, 0, 0], [1.8, 2.6, 0.65], '#2A1A12')
+    ellipsoid(flameEyes, [side * 3.1, 0.1, 0.6], [1.5, 2.3, 0.65], eyeBlue)
+    ellipsoid(flameEyes, [side * 3.1, 2.2, 0.55], [0.85, 0.9, 0.55], eyeBlue)
+    ellipsoid(flameEyes, [side * 3.1, -2, 0.55], [0.95, 0.85, 0.55], eyeBlue)
+    ellipsoid(flameEyes, [side * 2.85, 0.95, 1.2], [0.6, 0.95, 0.45], '#BFE3FF')
+    flameEyes.set(side * 3.55, -0.9, 1.25, '#173A63')
+  }
+  // Sorriso serrilhado preto da chama.
+  const flameMouth = new VoxelGrid()
+  for (let i = -4; i <= 4; i++) {
+    const y = Math.abs(i) * 0.3
+    flameMouth.box(i, y, 0, i, y + 0.55, 0.65, '#2A1A12')
+    if (i % 2 === 0) flameMouth.set(i, y - 0.85, 0.65, '#2A1A12')
+  }
+  flameMouth.set(-4, 1.35, 0.3, '#2A1A12').set(4, 1.35, 0.3, '#2A1A12')
+
+  // Mandíbula do corpo: dentes inferiores que acompanham a animação de comer.
+  const jawGrid = new VoxelGrid()
+  ellipsoid(jawGrid, [0, -0.6, 0], [4, 1.5, 1.2], redDark)
+  for (const [x, len] of [[-3.2, 1.2], [-1.2, 1.8], [0.9, 1.4], [2.8, 1.1]] as const) {
+    voxelLine(jawGrid, [x, -0.4, 1], [x + 0.2, -0.4 + len, 1.2], ivory, 0.7)
+  }
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 4.5, 0], torso)
-      const h = add(t, [0, 6.2, 0.2], head)
-      const fire = named(add(h, [0, 4.6, 0.25], flame), 'living-flame')
-      named(add(fire, [0, 3.65, 3.35], eyes), 'flame-eyes')
-      named(add(fire, [0, 1.55, 3.45], smile), 'flame-mouth')
-      const jaw = add(h, [0, 0.2, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, drip))
+      const t = add(body, [0, 17.7, 0], torsoGrid)
+      const h = add(t, [0.6, 16.4, 0], headGrid)
+      const fire = named(add(h, [0.2, 4.4, 0], flameGrid), 'living-flame')
+      named(add(fire, [0, 8.4, 5.2], flameEyes), 'flame-eyes')
+      named(add(fire, [0.2, 2.9, 5.9], flameMouth), 'flame-mouth')
+      const jaw = add(t, [-0.6, 0.4, 7], jawGrid)
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [add(t, [2.8, 4.8, 0.2], arm()), add(t, [-2.8, 4.8, 0.2], arm())],
-        legs: [add(body, [1.8, 4.5, 0], leg()), add(body, [-1.8, 4.5, 0], leg())],
+        arms: [add(t, [7.4, 13.4, 0.6], arm(1, 1.15)), add(t, [-7.4, 14, 0.6], arm(-1, 0.25))],
+        legs: [new Group(), new Group()],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 7.6],
-      chest: [0, 9.2, 8.8],
-      grip: [0, 3.0, 7.8],
+      propScale: 2,
+      mouth: [0, 7, 7.5],
+      chest: [0, 24, 11],
+      grip: [9, 6, 8],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-2, -2, -2, 2, 2, 2, '#F97316').box(-1, -1, 2, 1, 1, 3, '#FEF08A'),
+        // Bonfire: bola de fogo viva com línguas de chama.
+        grid: (() => {
+          const grid = new VoxelGrid()
+          ellipsoid(grid, [0, 0, 0], [5.6, 5.2, 4.8], flameRed)
+          ellipsoid(grid, [-0.6, -0.4, 1.2], [4.9, 4.5, 4.1], flameOrange)
+          ellipsoid(grid, [-1.2, -1.2, 2.6], [3.5, 3.2, 2.8], flameYellow)
+          ellipsoid(grid, [-1.8, -2, 3.8], [2.1, 1.9, 1.7], flamePale)
+          voxelLine(grid, [-3.5, 3.5, -0.5], [-5.5, 8, -1], flameOrange, 1.5)
+          voxelLine(grid, [0, 4.5, -0.5], [0.8, 9.5, -1], flameYellow, 1.4)
+          voxelLine(grid, [3.5, 3.5, -0.5], [5.8, 7.6, -1], flameRed, 1.3)
+          return grid
+        })(),
         size,
-        colors: ['#FFFBEB', '#FB923C', '#DC2626'],
+        colors: ['#FFE89A', '#F5821F', '#E14E1D'],
         joint: 'head',
-        origins: [[0, 0.35, 0.42]],
+        origins: [[0, 0.42, 0.42]],
         range: 0.92,
         spin: 4,
       }),
