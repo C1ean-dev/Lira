@@ -6,62 +6,194 @@ import { ellipsoid, named, sweptWing, voxelLine, voxelRing } from './voxelSculpt
 import { createVoxelWolfRig } from './voxelWolfRig'
 
 export function createKuwagamonVoxelRig() {
-  const size = 0.078
-  const red = '#BA3941'
-  const bright = '#E66A62'
-  const dark = '#602D43'
-  const ivory = '#E8DFD5'
-  const torso = ellipsoid(new VoxelGrid(), [0, 3.7, -0.4], [4.45, 4.65, 3.75], red)
-  ellipsoid(torso, [0, 2.5, -3], [4.7, 3.6, 2.8], bright)
-  torso.box(0, 1, -6, 0, 4, -5, dark)
-  const head = ellipsoid(new VoxelGrid(), [0, 1.6, 0.25], [4.1, 3.25, 3.65], red)
-  const pincers = new VoxelGrid()
-  for (const side of [-1, 1]) {
-    voxelLine(pincers, [side * 2, 2, 1], [side * 4, 5, 4], '#B8B1B8', 1.3)
-    voxelLine(pincers, [side * 4, 5, 4], [side * 5, 7, 7], ivory, 1.45)
-    voxelLine(pincers, [side * 5, 7, 7], [side * 3, 8, 10], ivory, 1)
-    voxelLine(pincers, [side * 3, 8, 10], [side, 9, 10], '#FCF4E4')
-    pincers.set(side * 3, 6, 7, '#FCF4E4')
-    head.box(side * 2, 1, 2, side * 3, 2, 3, dark).set(side * 3, 2, 3, '#EBC570')
-  }
-  const arm = () => ellipsoid(new VoxelGrid(), [0, -2, 0], [1.75, 3.75, 1.75], red)
-    .box(-1, -5, 0, 1, -4, 2, bright)
-    .set(-1, -6, 3, ivory).set(1, -6, 3, ivory)
-  const leg = () => ellipsoid(new VoxelGrid(), [0, -2.2, 0], [1.65, 3.6, 1.7], dark)
-    .box(-1, -6, 0, 1, -5, 2, red).set(0, -6, 3, ivory)
-  const bugWing = (side: number) => sweptWing(side, 8, 4, 5, '#CFA3AF', '#CA888E', '#ECD0CA', 'membrane')
+  const size = 0.038
+  const red = '#D63A2E'
+  const bright = '#F0563A'
+  const orange = '#F2762E'
+  const shade = '#A92828'
+  const darkRed = '#7E1B22'
+  const black = '#241A20'
+  const gray = '#7E8B8F'
+  const grayLight = '#A8B8BA'
+  const grayDark = '#46545A'
+  const ivory = '#F6EEDC'
+  const mouthPurple = '#4A1E5C'
+  const tongue = '#9B6BB5'
+  const tongueDark = '#7A4C96'
+  const olive = '#8A9455'
+  const wingPale = '#DCEEF2'
+  const wingShade = '#9FC3D4'
 
-  return createVoxelBipedRig(
-    (body, add) => {
-      const t = add(body, [0, 6.5, 0], torso)
-      const h = add(t, [0, 7.8, 0.5], head)
-      named(add(h, [0, 0.1, 0.2], pincers), 'scissor-jaws')
-      const jaw = add(h, [0, 0.3, 0.9], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, dark))
-      return {
-        torso: t,
-        head: h,
-        jaw,
-        arms: [add(t, [3.6, 5.8, 0.2], arm()), add(t, [-3.6, 5.8, 0.2], arm())],
-        legs: [add(body, [2.3, 6.5, 0], leg()), add(body, [-2.3, 6.5, 0], leg())],
-        wings: [add(t, [2.4, 6.6, -2.5], bugWing(1)), add(t, [-2.4, 6.6, -2.5], bugWing(-1))],
-      }
-    },
-    {
-      voxelSize: size,
-      mouth: [0, 0.4, 8.0],
-      chest: [0, 11.4, 9.4],
-      grip: [0, 3.2, 8.6],
-      special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-3, 0, 0, 3, 0, 2, '#F87171').set(0, 0, 3, '#FFFFFF'),
-        size,
-        colors: ['#FFFFFF', '#FCA5A5', '#DC2626'],
-        joint: 'torso',
-        origins: [[0, 0.48, 0.56]],
-        range: 0.94,
-        spin: 6,
-      }),
+  return createVoxelBipedRig((body, add) => {
+    const torsoGrid = new VoxelGrid()
+    // Quadril, cintura e peito de exoesqueleto vermelho.
+    torsoGrid
+      .box(-7, 0, -5, 7, 6, 5, red)
+      .box(-6, 6, -4, 6, 13, 4, red)
+      .box(-8, 13, -5, 8, 19, 5, red)
+      .box(-7, 14, 5, -1, 18, 6, bright).box(1, 14, 5, 7, 18, 6, bright)
+      .box(-5, 15, 6, -2, 17, 6, orange).box(2, 15, 6, 5, 17, 6, orange)
+      .box(0, 13, 6, 0, 19, 6, shade)
+      .box(-3, 19, -2, 3, 20, 3, shade)
+    // Abdômen cinza segmentado em placas.
+    torsoGrid.box(-4, 1, 5, 4, 12, 6, gray)
+    for (const y of [1, 4, 7, 10]) {
+      torsoGrid.box(-4, y, 6, 4, y + 1, 6, grayLight)
+      torsoGrid.box(-4, y + 2, 6, 4, y + 2, 6, grayDark)
     }
-  )
+    torsoGrid.box(0, 1, 6, 0, 12, 6, grayDark)
+    for (const side of [-1, 1]) {
+      // Laterais segmentadas e espinhos dos ombros.
+      torsoGrid
+        .box(side * 8, 2, -3, side * 9, 5, 3, shade)
+        .box(side * 8, 8, -3, side * 8, 11, 3, shade)
+        .box(side * 9, 17, -2, side * 11, 19, 2, red)
+        .set(side * 12, 20, 0, bright).set(side * 11, 21, 0, orange)
+      // Élitos vermelhos nas costas, com fenda central e furos.
+      torsoGrid.box(side * 1, 8, -7, side * 8, 19, -6, darkRed)
+      torsoGrid.box(side * 2, 10, -7, side * 6, 17, -7, shade)
+      torsoGrid.set(side * 4, 15, -8, black).set(side * 6, 11, -8, black)
+    }
+    torsoGrid.box(0, 8, -7, 0, 19, -7, black)
+    const torso = add(body, [0, 14.5, 0], torsoGrid)
+
+    const skull = new VoxelGrid()
+    skull
+      .box(-7, 0, -5, 7, 9, 5, red)
+      .box(-6, 9, -4, 6, 11, 4, bright)
+      .box(-7, 7, 5, 7, 9, 6, bright)
+      .box(-4, 11, -2, 4, 12, 3, orange)
+    for (const side of [-1, 1]) {
+      // Marcas pretas da testa e olhos amarelos em órbita escura.
+      skull
+        .box(side * 3, 11, 6, side * 5, 11, 6, black)
+        .box(side * 5, 9, 6, side * 6, 10, 6, black)
+        .set(side * 5, 8, 7, '#F2C230').set(side * 5, 8, 8, black)
+        .box(side * 7, 4, -2, side * 8, 7, 2, shade)
+        .set(side * 8, 8, 0, darkRed)
+    }
+    skull.box(0, 11, 6, 0, 12, 6, black).set(-1, 12, 6, black).set(1, 12, 6, black)
+    // Boca enorme: aro oliva, interior roxo, língua e dentes.
+    skull
+      .box(-5, 0, 5, 5, 6, 6, olive)
+      .box(-6, 2, 5, 6, 4, 6, olive)
+      .box(-4, 1, 6, 4, 5, 7, mouthPurple)
+      .box(-5, 2, 6, 5, 4, 7, mouthPurple)
+      .box(-3, 1, 7, 3, 3, 8, tongue)
+      .box(-2, 0, 8, 2, 2, 9, tongue)
+      .box(0, 1, 9, 0, 3, 9, tongueDark)
+    for (const [x, len] of [[-4, 2], [-2, 3], [0, 2], [2, 3], [4, 2]] as const) {
+      for (let i = 0; i < len; i++) skull.set(x, 5 - i, 8, ivory)
+    }
+    skull.set(-5, 4, 8, ivory).set(5, 4, 8, ivory)
+    const head = add(torso, [0, 19, 1], skull)
+    const jaw = add(head, [0, -0.5, 2], new VoxelGrid()
+      .box(-6, -3, 2, 6, -1, 6, red)
+      .box(-5, -1, 5, 5, -1, 6, olive)
+      .box(-3, -1, 4, 3, 0, 6, tongue)
+      .set(-4, 0, 6, ivory).set(-2, 1, 6, ivory).set(2, 1, 6, ivory).set(4, 0, 6, ivory))
+
+    // Pinças gigantes de besouro: sobem, curvam para dentro, dentes internos.
+    const pincers = new VoxelGrid()
+    for (const side of [-1, 1]) {
+      const curve: Array<[number, number, number]> = [
+        [5, 8, 3], [7, 11, 3], [9, 14, 3], [10, 17, 2], [10, 20, 2], [8, 23, 1], [6, 25, 1],
+      ]
+      curve.forEach(([x, y, half], i) => {
+        const c = i < 2 ? red : i < 5 ? bright : orange
+        pincers.box(side * (x - half), y - 1, 0, side * (x + half), y + 1, 3, c)
+        pincers.box(side * (x - half), y + 1, 3, side * (x + half), y + 1, 3, orange)
+      })
+      pincers.set(side * 5, 26, 1, orange).set(side * 4, 26, 1, bright)
+      // Dentes/notches na borda interna e furos pretos.
+      for (const [x, y] of [[6, 13], [7, 16], [7, 19], [6, 22]] as const) {
+        pincers.box(side * (x - 1), y, 1, side * x, y, 2, ivory)
+      }
+      pincers.set(side * 9, 15, 4, black).set(side * 10, 19, 3, black).set(side * 7, 11, 4, black)
+    }
+    named(add(head, [0, 0, 0], pincers), 'scissor-jaws')
+
+    const arm = (side: number, reach = 1) => {
+      const grid = new VoxelGrid()
+        .box(-3, -4, -3, 3, 2, 3, red)
+        .box(-2, -3, 3, 2, 1, 3, bright)
+      // Braço fino vermelho descendo para fora.
+      for (let i = 0; i <= 6; i++) {
+        const x = Math.round(side * i * 0.7 * reach)
+        grid.box(x - 2, -5 - i, -2, x + 2, -3 - i, 2, i % 2 ? shade : red)
+      }
+      const hx = Math.round(side * 5 * reach)
+      // Antebraço cinza segmentado.
+      grid.box(hx - 2, -17, -2, hx + 2, -11, 2, gray)
+      for (const y of [-16, -14, -12]) grid.box(hx - 2, y, 2, hx + 2, y, 2, grayDark)
+      grid.box(hx - 2, -13, 2, hx + 2, -13, 2, grayLight)
+      // Mão vermelha de três garras.
+      grid.box(hx - 3, -20, -1, hx + 3, -17, 3, red)
+      for (const dx of [-3, 0, 3]) {
+        grid.box(hx + dx, -23, 2, hx + dx, -20, 3, bright)
+        grid.set(hx + dx, -24, 3, ivory)
+      }
+      return grid
+    }
+    // Segundo par de braços, menor, preso ao tronco.
+    for (const side of [-1, 1]) {
+      const extra = add(torso, [side * 8, 11, -2], arm(side, 0.75))
+      extra.rotation.z = side * 0.3
+      if (side > 0) named(extra, 'extra-arms')
+    }
+
+    const leg = () => {
+      const grid = new VoxelGrid()
+        .box(-4, -7, -3, 4, 1, 3, red)
+        .box(-3, -6, 3, 3, -2, 4, bright)
+        // Canela cinza segmentada na frente.
+        .box(-3, -12, 1, 3, -7, 4, gray)
+        .box(-3, -12, -3, 3, -7, 0, shade)
+      for (const y of [-11, -9]) grid.box(-3, y, 4, 3, y, 4, grayDark)
+      grid.box(-3, -10, 4, 3, -10, 4, grayLight)
+      // Pé vermelho de três dedos com garras.
+      grid.box(-4, -14, -2, 4, -12, 5, red).box(-4, -13, 5, 4, -12, 6, bright)
+      for (const x of [-3, 0, 3]) grid.set(x, -14, 7, ivory)
+      return grid
+    }
+
+    const wing = (side: number) => {
+      const grid = new VoxelGrid()
+      // Asa translúcida pálida varrendo para o lado e para trás, com nervuras.
+      for (let i = 0; i <= 24; i++) {
+        const chord = Math.max(0, Math.round(8 * Math.sin(Math.PI * i / 26)))
+        const y = Math.round(i * 0.45 + 3 * Math.sin(Math.PI * i / 30))
+        for (let k = -chord; k <= chord; k++) {
+          const vein = k === 0 || i % 5 === 0
+          grid.set(side * i, y - Math.round(Math.abs(k) * 0.4), -k - Math.round(i * 0.3), vein ? wingShade : wingPale)
+        }
+      }
+      grid.box(0, -1, -2, side * 3, 2, 2, darkRed)
+      return grid
+    }
+
+    const armR = add(torso, [10, 17, 1], arm(1)); armR.rotation.z = 0.16
+    const armL = add(torso, [-10, 17, 1], arm(-1)); armL.rotation.z = -0.16
+    const wingR = add(torso, [6, 17, -6], wing(1)); wingR.rotation.z = 0.52
+    const wingL = add(torso, [-6, 17, -6], wing(-1)); wingL.rotation.z = -0.52
+    return {
+      torso, head, jaw,
+      arms: [armR, armL],
+      legs: [add(body, [6, 14.5, 0], leg()), add(body, [-6, 14.5, 0], leg())],
+      wings: [wingR, wingL],
+    }
+  }, {
+    voxelSize: size, propScale: 2, mouth: [0, 2, 9], chest: [0, 30, 8], grip: [0, 8, 10],
+    special: createVoxelBipedProjectile({
+      // Lâmina de energia do Scissor Arms.
+      grid: new VoxelGrid()
+        .box(-5, 0, 0, 5, 1, 1, '#F0563A')
+        .box(-4, 1, 1, 4, 2, 1, '#FFD9C9')
+        .set(-6, -1, 0, '#D63A2E').set(6, -1, 0, '#D63A2E').set(0, 3, 1, '#FFFFFF'),
+      size, colors: ['#FFFFFF', '#FCA5A5', '#DC2626'],
+      joint: 'head', origins: [[0, 0.35, 0.5]], range: 0.98, spin: 7,
+    }),
+  })
 }
 
 export function createSukamonVoxelRig() {
