@@ -2,6 +2,7 @@ import { createRoundVoxelRig } from './koromonModel'
 import { createVoxelBipedRig } from './voxelBipedRig'
 import { createVoxelBipedProjectile } from './voxelBipedProjectile'
 import { VoxelGrid } from './voxelBuilder'
+import { ellipsoid, voxelLine } from './voxelSculpt'
 
 export function createNumemonVoxelRig() {
   const green = '#72A43C'
@@ -48,77 +49,139 @@ export function createNumemonVoxelRig() {
 
 function heartGrid() {
   const grid = new VoxelGrid()
-  for (let y = -4; y <= 2; y++) {
-    const width = y < 0 ? 4 + y : 4
-    grid.box(-width, y, -1, width, y, 1, y < -1 ? '#EF6097' : '#FF92B9')
+  // Coração do Lovely Attack: dois lóbulos redondos e ponta afunilando.
+  ellipsoid(grid, [-3.2, 3, 0], [3.6, 3.4, 2.4], '#FF7FA8')
+  ellipsoid(grid, [3.2, 3, 0], [3.6, 3.4, 2.4], '#FF7FA8')
+  for (let y = 3; y >= -6; y--) {
+    const width = 6.4 - (3 - y) * 0.72
+    ellipsoid(grid, [0, y, 0], [width, 1.15, 2.4 - (3 - y) * 0.14],
+      y < -2 ? '#F04E84' : '#FF8FB4')
   }
-  grid.box(-3, 3, -1, -1, 3, 1, '#FFACC9')
-    .box(1, 3, -1, 3, 3, 1, '#FFACC9')
-    .box(-3, 1, 2, -2, 2, 2, '#FFF2F4')
-    .set(2, 2, 2, '#FFD4E3')
-  grid.clear(0, 2, -1).clear(0, 2, 0).clear(0, 2, 1)
+  ellipsoid(grid, [-3.4, 4.2, 1.8], [1.7, 1.3, 1], '#FFD9E6')
+  grid.set(2.6, 4.6, 2.2, '#FFC2D6').set(0, -6.6, 0, '#D93A72')
   return grid
 }
 
 export function createMonzaemonVoxelRig() {
-  const size = 0.09
-  const fur = '#DF9F36'
-  const gold = '#F5C762'
-  const shade = '#B67730'
-  const cream = '#FCE1A5'
-  const ink = '#443337'
-  const claw = '#EEE3BC'
-  const stitch = '#81514E'
+  const size = 0.038
+  const fur = '#F5B81E'
+  const light = '#FFCE3D'
+  const shade = '#D98E0B'
+  const deep = '#B96F06'
+  const cream = '#FFF6E8'
+  const creamShade = '#E9DCC2'
+  const ink = '#2B2118'
+  const red = '#D9261C'
+  const pad = '#CFC8B8'
+  const metal = '#C9CDD4'
+  const voidBlue = '#123B7A'
+  const voidDeep = '#0A2350'
   return createVoxelBipedRig((body, add) => {
-    const torso = add(body, [0, 5.5, 0], new VoxelGrid()
-      .box(-4, 0, -3, 4, 8, 3, fur)
-      .box(-5, 2, -2, 5, 6, 2, gold)
-      .box(-3, 2, 4, 3, 6, 4, cream)
-      .box(-2, 1, 4, 2, 1, 4, gold)
-      .box(-3, 8, -2, 3, 9, 2, gold)
-      .box(-3, 1, -4, 3, 6, -4, shade)
-      .box(0, 2, -5, 0, 7, -5, stitch)
-      .set(-1, 6, -5, claw).set(1, 4, -5, claw).set(-1, 2, -5, claw))
-    const skull = new VoxelGrid()
-      .box(-4, 1, -3, 4, 7, 3, gold)
-      .box(-3, 7, -2, 3, 8, 2, fur)
-      .box(-3, 2, 4, 3, 4, 4, cream)
-      .box(-1, 3, 5, 1, 4, 5, ink)
-      .set(0, 4, 6, '#5C4450')
-    for (const side of [-1, 1]) {
-      skull.clear(side * 4, 7, -3)
-      skull.box(side * 3, 7, -1, side * 5, 9, 1, fur)
-      skull.box(side * 4, 8, 2, side * 5, 9, 2, shade)
-      skull.clear(side * 5, 9, 1).clear(side * 5, 9, 2)
-      skull.box(side * 2, 4, 4, side * 3, 6, 4, ink)
-      skull.set(side * 2, 6, 4, claw)
-      skull.set(side * 3, 3, 4, '#D7766C')
-      skull.set(side * 4, 6, 3, fur)
+    // Tronco de pelúcia: barrigão redondo, peito e quadril largos.
+    const torsoGrid = new VoxelGrid()
+    ellipsoid(torsoGrid, [0, 11, 0], [13, 13, 10], fur)
+    ellipsoid(torsoGrid, [0, 20, 0], [11.5, 9.5, 9.5], fur)
+    ellipsoid(torsoGrid, [0, 3, 0], [12, 7.5, 9.5], shade)
+    ellipsoid(torsoGrid, [0, 24, 1], [9, 6, 8], light)
+    // Barriga branca oval com costura tracejada em volta.
+    ellipsoid(torsoGrid, [0, 11, 5.5], [8.5, 11, 6], cream)
+    ellipsoid(torsoGrid, [0, 12.5, 7], [6.8, 9, 5], '#FFFBF2')
+    for (let i = 0; i < 44; i++) {
+      if (i % 2) continue
+      const a = i / 44 * Math.PI * 2
+      const x = Math.cos(a) * 8.7
+      const y = 11 + Math.sin(a) * 11.2
+      const z = 5.5 + 6 * Math.sqrt(Math.max(0,
+        1 - (x / 8.5) ** 2 - ((y - 11) / 11) ** 2)) + 0.4
+      torsoGrid.set(x, y, z, shade)
     }
-    const head = add(torso, [0, 8.6, 0.45], skull)
-    const jaw = add(head, [0, 1, 1.55], new VoxelGrid()
-      .box(-2, -1, 0, 2, 0, 3, shade)
-      .box(-1, -1, 2, 1, -1, 4, cream)
-      .box(-1, 0, 2, 1, 0, 3, '#8F535B'))
-    const arm = (side: number) => new VoxelGrid()
-      .box(-1, -4, -2, 1, 1, 1, fur)
-      .box(side * -1, -6, -1, side * 2, -3, 2, gold)
-      .box(0, -6, 3, side, -4, 3, cream)
-      .set(0, -6, 4, claw).set(side * 2, -5, 3, claw)
-    const leg = () => new VoxelGrid()
-      .box(-2, -5, -2, 2, 0, 1, fur)
-      .box(-2, -5, 1, 2, -3, 3, gold)
-      .box(-1, -5, 3, 1, -4, 4, cream)
+    // Costas: zíper entreaberto em losango, vazio azul com olhos brilhando.
+    ellipsoid(torsoGrid, [0, 16, -8], [4.6, 8.6, 3.2], voidDeep)
+    ellipsoid(torsoGrid, [0, 16.5, -9.2], [3.4, 6.8, 2.4], voidBlue)
+    for (const side of [-1, 1]) {
+      voxelLine(torsoGrid, [0, 25, -8.6], [side * 5, 16, -9.6], metal, 0.72)
+      voxelLine(torsoGrid, [side * 5, 16, -9.6], [0, 7.2, -9.4], metal, 0.72)
+      // Olhos brilhantes de quem está dentro da fantasia.
+      torsoGrid.set(side * 1.9, 17.6, -11.4, '#FFFFFF')
+        .set(side * 1.9, 16.9, -11.4, '#BFE8FF')
+        .set(side * 2.6, 17.2, -11.2, '#7FC4F0')
+        .set(side * 1.2, 17.2, -11.2, '#7FC4F0')
+    }
+    // Zíper fechado abaixo do losango, com o puxador pendurado.
+    voxelLine(torsoGrid, [0, 7.2, -9.6], [0, 0.5, -9.2], metal, 0.62)
+    torsoGrid.box(-1, 3.4, -10.6, 1, 5.6, -10.2, metal)
+      .set(0, 4.4, -10.9, '#8A8F99')
+    const torso = add(body, [0, 12, 0], torsoGrid)
+
+    // Cabeça redonda: focinho branco, nariz preto, boca caída, olhos
+    // vermelhos fechados e orelhas redondas de miolo branco.
+    const skull = new VoxelGrid()
+    ellipsoid(skull, [0, 6, 0], [10.5, 9, 9], fur)
+    ellipsoid(skull, [0, 9, 1.5], [9, 6.5, 8], light)
+    ellipsoid(skull, [-6.5, 2.5, 4], [4.5, 4.5, 5], light)
+    ellipsoid(skull, [6.5, 2.5, 4], [4.5, 4.5, 5], light)
+    ellipsoid(skull, [0, 2.5, 7], [5.6, 4.1, 4.6], cream)
+    ellipsoid(skull, [0, 3.4, 8.6], [4.2, 3, 3.2], '#FFFBF2')
+    ellipsoid(skull, [0, 5.2, 10.6], [1.9, 1.4, 1.5], ink)
+    skull.set(-0.9, 5.9, 11.9, '#6B5A4E')
+    voxelLine(skull, [0, 3.8, 11.6], [0, 2.2, 11.7], ink, 0.34)
+    for (const side of [-1, 1]) {
+      // Boca caída (frown) saindo do centro do focinho.
+      voxelLine(skull, [0, 2.2, 11.7], [side * 1.9, 1.2, 11.3], ink, 0.34)
+      voxelLine(skull, [side * 1.9, 1.2, 11.3], [side * 3.2, 0.5, 10.5], ink, 0.34)
+      // Olho vermelho fechado e inclinado, com linha escura por cima.
+      voxelLine(skull, [side * 3, 10.4, 8.2], [side * 7.2, 9.2, 6.8], ink, 0.66)
+      voxelLine(skull, [side * 3.1, 9.5, 8.5], [side * 7.1, 8.3, 7.1], red, 0.8)
+      // Orelha redonda com miolo branco.
+      ellipsoid(skull, [side * 8, 13.5, -1], [4.1, 4.1, 2.7], shade)
+      ellipsoid(skull, [side * 8, 13.8, 0.4], [3.6, 3.6, 2.2], fur)
+      ellipsoid(skull, [side * 8, 13.8, 1.9], [2.3, 2.3, 1.1], cream)
+    }
+    const head = add(torso, [0, 27, 1], skull)
+    const jaw = add(head, [0, -1, 3], (() => {
+      const grid = new VoxelGrid()
+      ellipsoid(grid, [0, -1, 3.5], [4.6, 2.1, 4.2], creamShade)
+      ellipsoid(grid, [0, -1.6, 5], [3.4, 1.5, 3], cream)
+      return grid
+    })())
+
+    // Braços longos de pelúcia pendurados, com almofada cinza na pata.
+    const arm = (side: number) => {
+      const grid = new VoxelGrid()
+      ellipsoid(grid, [side * 1, -6, 0], [4.8, 8, 4.8], fur)
+      ellipsoid(grid, [side * 2.2, -14, 0.5], [4.6, 8, 4.6], fur)
+      ellipsoid(grid, [side * 3, -20, 1], [4.9, 5.2, 4.9], light)
+      ellipsoid(grid, [side * 3, -20.5, 5.2], [2.5, 2.9, 1.5], pad)
+      for (let y = -3; y >= -17; y -= 2.4) {
+        grid.set(side * (1.6 + (-y) * 0.09), y, 4.9, deep)
+      }
+      return grid
+    }
+    // Pernas curtas e grossas, pés grandes com sola cinza e costura.
+    const leg = () => {
+      const grid = new VoxelGrid()
+      ellipsoid(grid, [0, -4, 0], [6.2, 7.5, 6.2], fur)
+      ellipsoid(grid, [0, -9.5, 2.5], [6, 4.6, 7], fur)
+      ellipsoid(grid, [0, -11, 4.5], [5.6, 3.1, 6], light)
+      ellipsoid(grid, [0, -11.2, 9.6], [3.5, 2.3, 1.6], pad)
+      for (const x of [-2.6, 2.6]) {
+        voxelLine(grid, [x, -8.6, 9.4], [x, -12.8, 9.8], deep, 0.5)
+      }
+      return grid
+    }
+    const tailGrid = new VoxelGrid()
+    ellipsoid(tailGrid, [0, 0, -2], [3, 3, 2.8], light)
     return {
       torso, head, jaw,
-      arms: [add(torso, [4.9, 6.3, 0.7], arm(1)), add(torso, [-4.9, 6.3, 0.7], arm(-1))],
-      legs: [add(body, [3.1, 5.5, 0], leg()), add(body, [-3.1, 5.5, 0], leg())],
+      arms: [add(torso, [12.5, 21, 0], arm(1)), add(torso, [-12.5, 21, 0], arm(-1))],
+      legs: [add(body, [7, 14.5, 0], leg()), add(body, [-7, 14.5, 0], leg())],
+      tail: add(torso, [0, 0.2, -9], tailGrid),
     }
   }, {
-    voxelSize: size, mouth: [0, 1.0, 8.0], chest: [0, 11.7, 10], grip: [0, 3.4, 10],
+    voxelSize: size, propScale: 2, mouth: [0, 1, 11.5], chest: [0, 32, 11], grip: [0, 6, 13],
     special: createVoxelBipedProjectile({
-      grid: heartGrid(), size: 0.074, colors: ['#FFF0F4', '#FF8DBC', '#CF4779'],
-      joint: 'torso', origins: [[0, 0.62, 0.63]], range: 1.08, spin: 0.14,
+      grid: heartGrid(), size: 0.055, colors: ['#FFF0F4', '#FF8DBC', '#CF4779'],
+      joint: 'torso', origins: [[0, 0.55, 0.65]], range: 1.08, spin: 0.14,
     }),
   })
 }
