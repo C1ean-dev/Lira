@@ -266,7 +266,8 @@ export function applyHouseOwnerAssignment(
   mapData: MapData,
   houseId: string,
   owner: { ownerId: string; ownerName?: string } | null,
-  actor?: PlayerIdentityLike | null,
+  actor: PlayerIdentityLike | null,
+  isHost: boolean,
   ensureInterior?: () => HouseInteriorSpace | null
 ): SetHouseOwnerResult {
   if (!mapData || !Array.isArray(mapData.furniture)) {
@@ -278,7 +279,8 @@ export function applyHouseOwnerAssignment(
   }
 
   const existingOwner = getHouseOwner(mapData, houseId)
-  if (actor !== undefined && existingOwner && !isPlayerHouseOwner(existingOwner.ownerId, actor)) {
+  // The active host may transfer an occupied house directly, but cannot release it for public editing.
+  if (existingOwner && !isPlayerHouseOwner(existingOwner.ownerId, actor) && !(isHost && owner)) {
     return { ok: false, reason: 'not_owner' }
   }
 
