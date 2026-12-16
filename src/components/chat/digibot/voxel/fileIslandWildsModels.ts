@@ -2058,52 +2058,148 @@ export function createUnimonVoxelRig() {
 }
 
 export function createFrigimonVoxelRig() {
-  const size = 0.086
-  const snow = '#EDF6FB'
-  const shade = '#BDD2E4'
-  const coal = '#383549'
-  const red = '#BC3F51'
-  const torso = ellipsoid(new VoxelGrid(), [0, 3.1, 0], [5.6, 5.0, 4.15], snow)
-  ellipsoid(torso, [0, 0.7, -1.65], [4.2, 3.15, 3.15], shade)
-  torso.box(-1, 3, 4, 1, 3, 4, red).set(0, 4, 4, '#E95965')
-    .box(-1, 0, 4, 1, 0, 4, red).set(0, 1, 4, '#E95965')
-  const head = ellipsoid(new VoxelGrid(), [0, 1.7, 0], [4.1, 3.85, 3.5], snow)
-  const face = new VoxelGrid().set(0, 1, 1, coal).set(0, 0, 0, '#827B97')
+  // Grade fina (voxel 0,038, propScale 2): boneco de neve gigante da
+  // referência composta — cabeça redonda de orelhinhas de urso, olhos de
+  // carvão com brilho, narizinho preto, barrigão redondo com dois botões
+  // vermelhos, braços enormes caindo até perto do chão com mãos de luva,
+  // pernas curtas e pés ovais gigantes, sombreamento azul-gelo nas bordas.
+  const size = 0.038
+  const snow = '#F4FAFF'
+  const snowBright = '#FFFFFF'
+  const ice = '#D6ECF9'
+  const shade = '#A9CFE8'
+  const shadeDeep = '#7FB2D9'
+  const coal = '#1B1E2A'
+  const coalLight = '#343A4E'
+  const red = '#E5322D'
+  const redLight = '#FF7A5C'
+  const redDark = '#9E1616'
+  const cyan = '#7FE3FF'
+
+  // Barrigão: esfera enorme com peito/ombros arredondados e sombreamento
+  // azul-gelo nas laterais, costas e parte baixa.
+  const torso = new VoxelGrid()
+  ellipsoid(torso, [0, 6, 0], [13, 11, 10], snow)
+  ellipsoid(torso, [0, 13, 0.5], [11, 7, 9], snowBright)
+  ellipsoid(torso, [0, 9, 4.5], [10.5, 9, 6.5], snowBright)
+  ellipsoid(torso, [0, -1, -2], [11.5, 6, 8.5], ice)
+  ellipsoid(torso, [0, 1, -7.5], [10, 6, 4], ice)
   for (const side of [-1, 1]) {
-    voxelLine(head, [side * 2, 3, 0], [side * 3, 5, 0], snow, 1)
-    face.box(side * 2, 2, 0, side * 2, 3, 0, coal).set(side, 0, 0, '#ADB8D7')
+    ellipsoid(torso, [side * 11, 6, -1], [3.2, 9, 8], ice)
+    ellipsoid(torso, [side * 12.2, 2, 1], [1.8, 6, 6], shade)
+    ellipsoid(torso, [side * 9.5, 15.5, 2], [4.5, 4, 5], snow)
+    // Cristais de gelo discretos brilhando no pelo de neve.
+    torso.set(side * 7.5, 3.5, 8.8, cyan).set(side * 8.5, 12, 7.8, cyan)
+    torso.set(side * 5.5, -2.5, 7.6, cyan)
   }
-  const arm = () => ellipsoid(new VoxelGrid(), [0, -2.3, 0], [2.5, 4.55, 2.65], snow)
-  const leg = () => ellipsoid(new VoxelGrid(), [0, -2.1, 0], [2.3, 3.6, 2.3], shade)
-    .box(-2, -6, 0, 2, -4, 2, snow)
+  // Dois botões vermelhos redondos no peito/barriga, com aro escuro e brilho.
+  for (const [y, z] of [[12.5, 9.8], [6, 10.8]] as const) {
+    ellipsoid(torso, [0, y, z - 1.1], [2.45, 2.45, 1.5], redDark)
+    ellipsoid(torso, [0, y, z], [2.25, 2.25, 1.6], red)
+    torso.set(-0.8, y + 0.9, z + 1.6, redLight)
+  }
+
+  // Cabeça redonda com orelhinhas de urso e bochechas de neve.
+  const head = new VoxelGrid()
+  ellipsoid(head, [0, 5, 0], [9.5, 7.5, 8], snow)
+  ellipsoid(head, [0, 7, 3], [8, 5.5, 5.5], snowBright)
+  ellipsoid(head, [0, 1.5, 3.5], [7.5, 4, 5], snowBright)
+  ellipsoid(head, [0, 1.5, -5.5], [8, 4.5, 3.5], ice)
+  for (const side of [-1, 1]) {
+    // Orelha redonda com interior azul-gelo.
+    ellipsoid(head, [side * 6.5, 11.5, -1], [3.4, 3.8, 2.8], snow)
+    ellipsoid(head, [side * 6.5, 11.8, 1.4], [1.5, 1.9, 1], shade)
+    ellipsoid(head, [side * 8.6, 3.5, 0], [1.7, 4.4, 5], ice)
+    head.set(side * 7.5, 9, 5.4, cyan)
+  }
+  // Rosto de carvão (peça-assinatura): olhos ovais enormes com brilho e
+  // narizinho preto no centro.
+  const face = new VoxelGrid()
+  for (const side of [-1, 1]) {
+    ellipsoid(face, [side * 4.2, 7, 7.8], [1.6, 2.4, 1.2], coal)
+    face.set(side * 3.7, 8.2, 8.9, snowBright)
+  }
+  ellipsoid(face, [0, 4.2, 9.8], [1.3, 1.6, 1], coal)
+  // Queixo de neve que acompanha a animação de comer.
+  const jawGrid = new VoxelGrid()
+  ellipsoid(jawGrid, [0, -1.2, 2.5], [4.6, 2.2, 3.6], ice)
+  ellipsoid(jawGrid, [0, -0.4, 4.6], [3.4, 1.4, 2], snowBright)
+
+  // Braço enorme caindo ao lado do barrigão, mão de luva gigante com
+  // polegar e sulcos de dedos.
+  const arm = (side: number) => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [side * 0.5, -2, 0], [4.8, 6, 4.8], snow)
+    ellipsoid(grid, [side * 2, -9, 0.5], [5.2, 7.5, 5.2], snow)
+    ellipsoid(grid, [side * 3, -16, 1], [5.6, 6.5, 5.4], snowBright)
+    ellipsoid(grid, [side * 3.5, -21.5, 2.5], [6.2, 6.2, 5.8], snowBright)
+    ellipsoid(grid, [side * 3.5, -21.5, 7.2], [4.6, 4.6, 1.4], snowBright)
+    ellipsoid(grid, [side * -3.4, -13, 0], [1.8, 10, 4.4], shade)
+    ellipsoid(grid, [side * 5.5, -14, -2], [2.4, 9, 3.4], ice)
+    ellipsoid(grid, [side * 6.5, -21, 0], [2, 5, 4.4], shade)
+    // Polegar voltado para dentro/frente.
+    ellipsoid(grid, [side * -3.6, -20, 1.8], [2.2, 4.6, 2.6], snow)
+    ellipsoid(grid, [side * -4.4, -23.5, 2.2], [1.8, 2.6, 2.2], snowBright)
+    grid.set(side * 4, -8, 5.4, cyan)
+    return grid
+  }
+
+  // Perna curta e grossa com pé oval gigante e sulcos de dedos.
+  const leg = () => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [0, -3.5, 0], [5.8, 6, 5.8], snow)
+    ellipsoid(grid, [0, -8, 1], [5.4, 4.5, 5.6], ice)
+    ellipsoid(grid, [0, -11, 3.5], [6.8, 3.4, 7.8], snowBright)
+    ellipsoid(grid, [0, -12.6, 4], [5.8, 1.6, 7], shade)
+    for (const dx of [-2.2, 2.2]) {
+      voxelLine(grid, [dx, -10, 10.6], [dx, -13, 9.8], shade)
+    }
+    grid.set(0, -9.2, 10.8, cyan)
+    return grid
+  }
+
+  // Subzero Ice Punch: punho de gelo gigante com nós dos dedos e
+  // espinhos de cristal.
+  const icePunch = new VoxelGrid()
+  ellipsoid(icePunch, [0, 0, 0], [5.4, 5, 5], ice)
+  ellipsoid(icePunch, [-1, 1, 2.4], [4.4, 4, 3.4], snowBright)
+  for (const x of [-3.6, -1.2, 1.2, 3.6]) {
+    ellipsoid(icePunch, [x, 2.6, 4.6], [1.5, 1.7, 1.8], snow)
+  }
+  ellipsoid(icePunch, [-5.4, -1.6, 2.6], [2, 3, 2.4], snow)
+  for (const [x, y] of [[0, 7.5], [6.5, 3], [-6.5, 3], [4.5, -5.5], [-4.5, -5.5]] as const) {
+    voxelLine(icePunch, [x * 0.5, y * 0.5, -1], [x, y, -2.5], cyan, 0.8)
+  }
+  icePunch.set(0, 0, 6.2, cyan).set(-2, -2.5, 5.4, cyan).set(2.4, -1, 5.6, cyan)
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 6.5, 0], torso)
-      const h = add(t, [0, 7.6, 0.2], head)
-      named(add(h, [0, 0.2, 3.25], face), 'coal-face')
-      const jaw = add(h, [0, 0.3, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, shade))
+      const t = add(body, [0, 16, 0], torso)
+      const h = add(t, [0, 19, 1], head)
+      named(add(h, [0, 0, 0], face), 'coal-face')
+      const jaw = add(h, [0, 0.5, 4], jawGrid)
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [add(t, [4.6, 6.0, 0.2], arm()), add(t, [-4.6, 6.0, 0.2], arm())],
-        legs: [add(body, [2.4, 6.5, 0], leg()), add(body, [-2.4, 6.5, 0], leg())],
+        arms: [add(t, [13, 13, 0.5], arm(1)), add(t, [-13, 13, 0.5], arm(-1))],
+        legs: [add(body, [6.5, 14, 0], leg()), add(body, [-6.5, 14, 0], leg())],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 8.0],
-      chest: [0, 11.4, 9.6],
-      grip: [0, 3.6, 8.8],
+      propScale: 2,
+      mouth: [0, 3, 9.5],
+      chest: [0, 28, 11.5],
+      grip: [16.5, -8.5, 3],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-2, -2, -2, 2, 2, 2, '#BAE6FD').set(0, 0, 3, '#FFFFFF'),
+        grid: icePunch,
         size,
         colors: ['#FFFFFF', '#BAE6FD', '#38BDF8'],
         joint: 'hand',
         origins: [[0, -0.35, 0.42]],
         range: 0.92,
-        spin: 4,
+        spin: 3,
       }),
     }
   )
