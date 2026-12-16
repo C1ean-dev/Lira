@@ -5,7 +5,6 @@ import { sanitizeIncomingProfile, stripProfileMedia } from '../utils/profileUtil
 import { ChatAttachment, ChatMessage, MessageDeliveryStatus } from '../types/chat'
 import { useGameStore, getLocalUserId } from '../store/useGameStore'
 import { useChatStore, getLocalDmChannelId } from '../store/useChatStore'
-import { PublicRoomsService } from './publicRoomsService'
 import { FriendsNetwork } from '../p2p/FriendsNetwork'
 import { PeerManager } from '../p2p/PeerManager'
 import { chatFileTransfer, type ChatFileRoute } from '../p2p/chatFileTransfer'
@@ -36,8 +35,10 @@ export interface UserPresence {
   lastHeartbeat: number
 }
 
-function hideInvisibleLocation(presence: UserPresence): UserPresence {
-  if (presence.status !== 'invisible') return presence
+function normalizePresenceLocation(presence: UserPresence): UserPresence {
+  if (presence.status !== 'invisible') {
+    return presence.inRoom ? presence : { ...presence, roomCode: null, roomName: null }
+  }
   return {
     ...presence,
     statusText: 'Offline',
@@ -169,7 +170,7 @@ export class FriendsPresenceService {
           const now = Date.now()
           parsed.forEach((p) => {
             if (now - p.lastHeartbeat < STALE_PRESENCE_THRESHOLD_MS) {
-              this.presenceMap.set(p.userId, hideInvisibleLocation(p))
+              this.presenceMap.set(p.userId, normalizePresenceLocation(p))
             }
           })
         }
@@ -615,7 +616,7 @@ export class FriendsPresenceService {
       this.linkPresence.delete(userId)
     } else {
       const picture = linkText(raw.profilePicture, 2_000_000)
-      const presence = hideInvisibleLocation({
+      const presence = normalizePresenceLocation({
         userId,
         gameId: userId,
         name: linkText(raw.name, 60)?.trim() || 'Amigo',
@@ -844,7 +845,7 @@ export class FriendsPresenceService {
     const msg = parsed.data
 
     if (msg.type === 'PRESENCE_HEARTBEAT' && msg.presence) {
-      const p = hideInvisibleLocation(msg.presence)
+      const p = normalizePresenceLocation(msg.presence)
       if (!this.canAcceptFallbackPresence(p)) return
 
       this.presenceMap.set(p.userId, p)
@@ -948,7 +949,7 @@ export class FriendsPresenceService {
   private buildLocalPresence(): UserPresence {
     const gameState = useGameStore.getState()
     const local = gameState.localPlayer
-    return hideInvisibleLocation({
+    return normalizePresenceLocation({
       userId: getPlayerUserId(local),
       gameId: local.gameId,
       name: local.name,
@@ -1034,7 +1035,7 @@ export class FriendsPresenceService {
           list.forEach((raw: unknown) => {
             const parsed = userPresenceSchema.safeParse(raw)
             if (!parsed.success) return
-            const p = hideInvisibleLocation(parsed.data)
+            const p = normalizePresenceLocation(parsed.data)
             if (this.canAcceptFallbackPresence(p)) {
               const prev = this.presenceMap.get(p.userId)
               if (!prev || prev.lastHeartbeat !== p.lastHeartbeat || prev.status !== p.status) {
@@ -1283,7 +1284,7 @@ export class FriendsPresenceService {
     const storedFriend = gameState.friendProfiles[friend.id] || friend
     const friendUserId = getFriendUserId(storedFriend)
     const linked = friendUserId ? this.linkPresence.get(friendUserId) : undefined
-    const hiddenStatus = {
+    const offlineStatus = {
       isOnline: false,
       statusText: 'Offline',
       roomCode: null,
@@ -1291,7 +1292,7 @@ export class FriendsPresenceService {
       inRoom: false,
       lastSeen: storedFriend.lastSeen || 0,
     }
-    if (linked?.status === 'invisible' || storedFriend.status === 'invisible') return hiddenStatus
+    if (linked?.status === 'invisible' || storedFriend.status === 'invisible') return offlineStatus
 
     try {
       if (gameState.roomId) {
@@ -1305,7 +1306,7 @@ export class FriendsPresenceService {
             (!friendUserId && p.name.trim().toLowerCase() === targetName)
         )
         if (inRoomPeer) {
-          if (inRoomPeer.status === 'invisible') return hiddenStatus
+          if (inRoomPeer.status === 'invisible') return offlineStatus
           return {
             isOnline: true,
             status: (inRoomPeer.status as PresenceStatus) || friend.status || 'available',
@@ -1326,8 +1327,8 @@ export class FriendsPresenceService {
         status: (linked?.status as PresenceStatus) || 'available',
         statusText: linked?.statusText || 'Disponível',
         statusEmoji: linked?.statusEmoji,
-        roomCode: linked?.roomCode,
-        roomName: linked?.roomName,
+        roomCode: linked?.roomCode ?? null,
+        roomName: linked?.roomName ?? null,
         inRoom: !!linked?.inRoom,
         lastSeen: now,
       }
@@ -1359,7 +1360,7 @@ export class FriendsPresenceService {
     }
 
     if (presence && now - presence.lastHeartbeat <= STALE_PRESENCE_THRESHOLD_MS) {
-      if (presence.status === 'invisible') return hiddenStatus
+      if (presence.status === 'invisible') return offlineStatus
       return {
         isOnline: true,
         status: (presence.status as PresenceStatus) || friend.status || 'available',
@@ -1372,34 +1373,8 @@ export class FriendsPresenceService {
       }
     }
 
-    const publicRooms = PublicRoomsService.getInstance().getRooms()
-    const matchingRoom = publicRooms.find(
-      (r) =>
-        r.hostName.toLowerCase() === friend.name.toLowerCase() ||
-        (friend.lastRoomCode && r.code === friend.lastRoomCode)
-    )
-
-    if (matchingRoom) {
-      return {
-        isOnline: true,
-        status: friend.status || 'available',
-        statusText: friend.statusText || 'Disponível',
-        roomCode: matchingRoom.code,
-        roomName: matchingRoom.name,
-        inRoom: true,
-        lastSeen: now,
-      }
-    }
-
-    return {
-      isOnline: false,
-      status: 'away',
-      statusText: friend.statusText || 'Offline',
-      roomCode: friend.lastRoomCode,
-      roomName: friend.lastRoomName,
-      inRoom: false,
-      lastSeen: friend.lastSeen || 0,
-    }
+    // A published room can outlive every participant, including its original host.
+    return { ...offlineStatus, status: 'away' }
   }
 
   public subscribe(listener: (presenceMap: Record<string, UserPresence>) => void): () => void {

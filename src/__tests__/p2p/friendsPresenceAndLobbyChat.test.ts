@@ -108,25 +108,15 @@ describe('Friends Presence & Lobby Chat Integration', () => {
     expect(statusOffline.isOnline).toBe(false)
   })
 
-  it('detects friend online if friend is hosting a public room in PublicRoomsService', () => {
+  const publishedRoom = {
+    id: 'room-1', code: 'charlie-room', name: 'Escritório de Charlie',
+    hostId: 'room-1-host', hostName: 'Charlie', playerCount: 1, maxPlayers: 20,
+    color: '#4c6ef5', createdAt: Date.now(), lastHeartbeat: Date.now(), isServerPublished: true,
+  }
+
+  it('does not identify a friend by the display name of a public room host', () => {
     const service = FriendsPresenceService.getInstance()
-    const hub = PublicRoomsService.getInstance()
-
-    vi.spyOn(hub, 'getRooms').mockReturnValue([
-      {
-        id: 'room-1',
-        code: 'charlie-room',
-        name: 'Escritório de Charlie',
-        hostName: 'Charlie',
-        playerCount: 1,
-        maxPlayers: 20,
-        color: '#4c6ef5',
-        createdAt: Date.now(),
-        lastHeartbeat: Date.now(),
-        isLocalNetwork: true,
-      },
-    ])
-
+    const rooms = vi.spyOn(PublicRoomsService.getInstance(), 'getRooms').mockReturnValue([publishedRoom])
     const charlieProfile: FriendProfile = {
       id: 'charlie-id',
       name: 'Charlie',
@@ -134,11 +124,36 @@ describe('Friends Presence & Lobby Chat Integration', () => {
     }
 
     const status = service.getFriendStatus(charlieProfile)
-    vi.mocked(hub.getRooms).mockRestore()
-    expect(status.isOnline).toBe(true)
-    expect(status.inRoom).toBe(true)
-    expect(status.roomCode).toBe('charlie-room')
-    expect(status.roomName).toBe('Escritório de Charlie')
+    rooms.mockRestore()
+    expect(status).toMatchObject({ isOnline: false, inRoom: false, roomCode: null, roomName: null })
+  })
+
+  it('does not revive an expired presence while the last room is still published', () => {
+    const service = FriendsPresenceService.getInstance()
+    const friend = { id: 'former-guest', name: 'Guest', lastSeen: Date.now() }
+    useGameStore.getState().addFriend(friend)
+    const room = { ...publishedRoom, playerCount: 0 }
+    const rooms = vi.spyOn(PublicRoomsService.getInstance(), 'getRooms').mockReturnValue([room])
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(friend.lastSeen)
+    try {
+      ;(service as any).handleIncomingMessage({
+        type: 'PRESENCE_HEARTBEAT',
+        presence: {
+          userId: friend.id, name: friend.name, inRoom: true,
+          roomCode: room.code, roomName: room.name, lastHeartbeat: friend.lastSeen,
+        },
+      })
+      const stored = useGameStore.getState().friendProfiles[friend.id]
+      expect(stored.lastRoomCode).toBe(room.code)
+      expect(service.getFriendStatus(stored)).toMatchObject({ isOnline: true, inRoom: true })
+      clock.mockReturnValue(friend.lastSeen + 9000)
+      expect(service.getFriendStatus(stored)).toMatchObject({
+        isOnline: false, inRoom: false, roomCode: null, roomName: null, lastSeen: stored.lastSeen,
+      })
+    } finally {
+      clock.mockRestore()
+      rooms.mockRestore()
+    }
   })
 
   it('clears location from an invisible heartbeat and excludes it from online discovery', () => {

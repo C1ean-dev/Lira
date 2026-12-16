@@ -208,6 +208,23 @@ describe('Friends outside the same space (home screen / different rooms)', () =>
       expect(useGameStore.getState().friendProfiles[BIA].lastRoomName).toBe('Escritório da Bia')
     })
 
+    it('clears the room on a lobby update and after reconnection without new presence', () => {
+      useGameStore.getState().addFriend(biaFriend)
+      const room = { name: 'Bia', roomCode: 'ROOM-42', roomName: 'Sala 42' }
+      const status = () => service.getFriendStatus(useGameStore.getState().friendProfiles[BIA])
+      const lobby = { isOnline: true, inRoom: false, roomCode: null, roomName: null }
+      net.open(BIA)
+      net.receive(BIA, { t: 'presence', presence: { ...room, inRoom: true } })
+      expect(status().roomCode).toBe(room.roomCode)
+      net.receive(BIA, { t: 'presence', presence: { ...room, inRoom: false } })
+      expect(status()).toMatchObject(lobby)
+      net.receive(BIA, { t: 'presence', presence: { ...room, inRoom: true } })
+      net.close(BIA)
+      expect(status()).toMatchObject({ ...lobby, isOnline: false })
+      net.open(BIA)
+      expect(status()).toMatchObject(lobby)
+    })
+
     it('notifies the friends list when a friend comes online or leaves', () => {
       useGameStore.getState().addFriend(biaFriend)
       const listener = vi.fn()
