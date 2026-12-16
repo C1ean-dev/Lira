@@ -1508,63 +1508,304 @@ export function createBakemonVoxelRig() {
 }
 
 export function createPhantomonVoxelRig() {
-  const size = 0.078
-  const cloak = '#8E3E55'
-  const hood = '#B44B63'
-  const gold = '#C99655'
-  const blade = '#D2DCED'
-  const dark = '#38263F'
-  const torso = new VoxelGrid()
-  for (let y = -4; y <= 9; y++) {
-    const width = Math.min(5, Math.floor(4.8 - y * 0.12))
-    for (let x = -width; x <= width; x++) {
-      if (y < -1 && (Math.abs(x) + y + 6) % 3 === 0) continue
-      const fold = Math.abs(x)
-      torso.box(x, y, -2 - Number(y < 2), x, y, 2 - Number(fold % 3 === 2), fold % 3 === 1 ? cloak : hood)
+  const size = 0.034
+  const red = '#C1272D'
+  const redBright = '#E23A2E'
+  const redDark = '#7E1622'
+  const redDeep = '#57101E'
+  const grey = '#9AA0A3'
+  const greyLight = '#C9CDCE'
+  const greyShade = '#6E7478'
+  const greyDark = '#454B52'
+  const purple = '#4B2A6E'
+  const purpleDark = '#2E1A4A'
+  const symbol = '#E8E4F5'
+  const black = '#0B0B12'
+  const cyan = '#35E0E6'
+  const cyanBright = '#BFFBFF'
+  const gold = '#D9A441'
+  const goldLight = '#F6D67C'
+  const goldDark = '#9A6B1F'
+  const bladeLight = '#FFF3C4'
+  const silver = '#C7CDD6'
+  const bone = '#D8D2C4'
+  const iron = '#3A3548'
+  const ironLight = '#6B6480'
+
+  // Manto cinza rasgado que esconde o corpo: alarga para baixo, termina
+  // em pontas desiguais e flutua sem pernas, como na arte oficial.
+  const torsoGrid = new VoxelGrid()
+  const spikeAt = (x: number) => {
+    const peaks = [-14, -9, -4, 1, 6, 11, 15]
+    const dist = Math.min(...peaks.map((peak) => Math.abs(x - peak)))
+    return Math.max(0, 6 - dist * 2)
+  }
+  for (let x = -17; x <= 17; x++) {
+    const bottom = -20 - spikeAt(x)
+    for (let y = bottom; y <= 7; y++) {
+      const t = (y + 20) / 27
+      const halfWidth = 16.5 - t * 5
+      if (Math.abs(x) > halfWidth) continue
+      const depth = Math.max(1, Math.round(7.5 * Math.sqrt(Math.max(0, 1 - (x / halfWidth) ** 2))))
+      for (let z = -depth; z <= depth; z++) {
+        let color = grey
+        if (z <= -depth + 1) color = redDark
+        else if (z >= depth - 1 && Math.abs(x) < 6) color = greyLight
+        else if (Math.abs(x) > halfWidth - 2.6) color = z > 0 ? purple : purpleDark
+        else if (z <= -depth + 3) color = greyShade
+        if (z === depth && [-9, -4, 4, 9].includes(x)) color = greyShade
+        if (z === depth && [-11, 11].includes(x)) color = greyDark
+        torsoGrid.set(x, y, z, color)
+      }
     }
   }
-  voxelLine(torso, [-2, 8, 3], [0, 4, 3], gold)
-  voxelLine(torso, [2, 8, 3], [0, 4, 3], gold)
-  torso.box(-1, 4, 3, 1, 5, 3, '#BFA06F').set(0, 4, 4, '#76E3CB')
-  const head = ellipsoid(new VoxelGrid(), [0, 2.2, 0], [3.45, 4.05, 3.5], hood)
-    .box(-2, 1, 2, 2, 3, 3, dark)
-    .set(-1, 2, 3, '#E56A7A').set(1, 2, 3, '#E56A7A').set(0, 6, -2, cloak)
-  const scythe = voxelLine(new VoxelGrid(), [0, -6, 0], [0, 10, 0], '#785C61', 1)
-  voxelLine(scythe, [0, 8, 0], [4, 10, 0], blade, 1)
-  voxelLine(scythe, [4, 10, 0], [8, 8, 0], blade, 1)
-  voxelLine(scythe, [8, 8, 0], [10, 4, 0], '#F3F2E6')
-  for (let y = 0; y < 7; y += 2) voxelRing(scythe, [1.1, y, 1], [1.2, 1.3], gold)
-  const arm = (side: number) => ellipsoid(new VoxelGrid(), [side * 0.65, -2.4, 0], [1.8, 3.9, 1.7], cloak)
-    .box(side * 2, -5, 0, 0, -4, 2, hood).set(side, -6, 2, '#B4A5A1')
+  // Símbolos claros do forro roxo, visíveis nas laterais da frente.
+  for (const side of [-1, 1]) {
+    const sx = side * 13
+    voxelLine(torsoGrid, [sx, -4, 4.6], [sx + side * 2, -8, 3.6], symbol, 0.42)
+    voxelLine(torsoGrid, [sx + side * 2, -4, 3.6], [sx, -8, 4.6], symbol, 0.42)
+    torsoGrid.set(side * 14, -13, 3, symbol).set(side * 12, -16, 4, symbol)
+    voxelLine(torsoGrid, [side * 10, -11, 5.6], [side * 13, -14, 4.2], symbol, 0.4)
+  }
+  ellipsoid(torsoGrid, [-6, -12, 6.4], [5.5, 7, 1.6], greyShade)
+  ellipsoid(torsoGrid, [7, -16, 6.2], [4.5, 5.5, 1.5], greyShade)
+  ellipsoid(torsoGrid, [2, -6, 7], [4, 4.5, 1.4], greyLight)
+  // Rasgos negros no pano cinza.
+  for (const [x, y, z] of [[-7, -9, 6.6], [5, -14, 6.6], [8, -5, 6.2], [-3, -17, 7.2]] as const) {
+    voxelLine(torsoGrid, [x, y + 2.2, z], [x + 0.8, y - 2.2, z], black, 0.62)
+  }
+  // Símbolos claros nas costas da capa vermelha.
+  for (const side of [-1, 1]) {
+    voxelLine(torsoGrid, [side * 4, -5, -7.4], [side * 8, -10, -6.4], symbol, 0.45)
+    voxelLine(torsoGrid, [side * 8, -5, -6.4], [side * 4, -10, -7.4], symbol, 0.45)
+    torsoGrid.set(side * 6, -14, -7, symbol).set(0, -8, -7.8, symbol)
+  }
+  // Manto vermelho sobre os ombros, com pontas caindo na frente.
+  ellipsoid(torsoGrid, [0, 7.5, -1.5], [15.5, 6.5, 8], redDark)
+  ellipsoid(torsoGrid, [-1, 8.5, -0.5], [14.5, 5.8, 7.5], red)
+  ellipsoid(torsoGrid, [-4, 10.5, 2.5], [9, 3.8, 5], redBright)
+  for (const side of [-1, 1]) {
+    for (let i = 0; i <= 6; i++) {
+      const x = side * (8 + i)
+      const top = 8 - i * 0.5
+      const bottom = -9 + i * 1.7 + (i % 2) * 2.4
+      for (let y = Math.ceil(bottom); y <= top; y++) {
+        for (let z = 4; z <= 7; z++) {
+          let color = red
+          if (z === 7 && i < 3) color = redBright
+          if (z === 4) color = purpleDark
+          if (y < bottom + 1.6) color = redDark
+          torsoGrid.set(x, y, z, color)
+        }
+      }
+    }
+    // Losango prateado costurado na ponta do manto.
+    const dx = side * 10
+    torsoGrid.set(dx, 1, 7.6, silver).set(dx - 1, 0, 7.6, silver)
+      .set(dx + 1, 0, 7.6, silver).set(dx, -1, 7.6, silver).set(dx, 0, 7.8, redDeep)
+  }
+  // Colar de corrente dourada com cristal em forma de olho.
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16
+    const x = -7.5 + t * 15
+    const y = 5.5 - Math.sin(t * Math.PI) * 6
+    ellipsoid(torsoGrid, [x, y, 8.2], [0.85, 0.85, 0.7], i % 2 ? gold : goldDark)
+  }
+  ellipsoid(torsoGrid, [0, -3.4, 8.6], [3.1, 3.4, 1.7], goldDark)
+  ellipsoid(torsoGrid, [0, -3.2, 9.4], [2.6, 2.9, 1.5], '#F4EFE4')
+  ellipsoid(torsoGrid, [0, -3.2, 10.6], [1.35, 1.6, 0.8], '#C1272D')
+  ellipsoid(torsoGrid, [0, -3.2, 11.2], [0.62, 0.85, 0.5], black)
+  torsoGrid.set(-0.8, -1.8, 11.2, cyanBright)
+
+  // Capuz vermelho pontudo, rosto em sombra negra e olhos ciano.
+  const headGrid = new VoxelGrid()
+  ellipsoid(headGrid, [0, 8, -1], [11.5, 11, 8.4], redDark)
+  ellipsoid(headGrid, [-0.7, 8.8, 0], [11, 10.4, 8], red)
+  ellipsoid(headGrid, [-3.4, 12, 3], [7.6, 6.4, 5], redBright)
+  // Ponta do capuz curvando para trás e pontas laterais caídas.
+  voxelLine(headGrid, [1, 16.5, -2], [3.4, 20.5, -5], red, 2.5)
+  voxelLine(headGrid, [3.4, 20.5, -5], [5.2, 22.5, -8], redDark, 1.25)
+  headGrid.set(5.6, 23, -8.6, redDeep)
+  for (const side of [-1, 1]) {
+    ellipsoid(headGrid, [side * 10.4, 1.5, 1], [3.2, 7.5, 5.4], red)
+    voxelLine(headGrid, [side * 11.4, -3, 2], [side * 12.4, -8.5, 1], redDark, 1.5)
+    // Losangos cinza costurados nas laterais do capuz.
+    const dx = side * 8.6
+    headGrid.set(dx, 11.5, 6.4, silver).set(dx - 1.2, 10.3, 6.8, silver)
+      .set(dx + 1.2, 10.3, 6.8, silver).set(dx, 9.1, 6.4, silver).set(dx, 10.3, 7.1, greyDark)
+  }
+  // Rosto negro sob a aba do capuz.
+  ellipsoid(headGrid, [0, 5.2, 5.2], [7.6, 6.8, 3.6], black)
+  ellipsoid(headGrid, [0, 10.8, 6.4], [8.2, 2.6, 2.4], redDeep)
+  for (const side of [-1, 1]) {
+    // Olhos ciano angulares e inclinados, com núcleo claro.
+    voxelLine(headGrid, [side * 1.8, 7.6, 8.6], [side * 5.2, 6.2, 8.3], cyan, 0.72)
+    voxelLine(headGrid, [side * 2.6, 7.3, 9.1], [side * 4.4, 6.6, 8.8], cyanBright, 0.42)
+    headGrid.set(side * 5.9, 5.9, 8, cyan)
+  }
+  // Emblema prateado da testa: caveira cercada pelo símbolo de perigo.
+  ellipsoid(headGrid, [0, 14.8, 7.4], [3.3, 3.5, 1.2], silver)
+  ellipsoid(headGrid, [0, 15.1, 8.4], [2, 2.2, 0.9], '#F4EFE4')
+  headGrid.set(-0.75, 15.2, 9.2, black).set(0.75, 15.2, 9.2, black)
+    .set(0, 14.2, 9.2, black).set(-0.6, 13.4, 9, black).set(0.6, 13.4, 9, black)
+  for (const [x, y] of [[0, 18.1], [-3.2, 12.9], [3.2, 12.9]] as const) {
+    voxelLine(headGrid, [0, 14.6, 8.2], [x, y, 7.4], silver, 0.95)
+    ellipsoid(headGrid, [x, y, 7.2], [1.15, 1.15, 0.8], greyDark)
+  }
+  const jawGrid = new VoxelGrid().box(-2, -1, 0, 2, 0, 2, black)
+
+  // Mangas cinza rasgadas com mãos esqueléticas de osso.
+  const arm = (side: number, wrist: readonly [number, number, number], gripShaft: boolean) => {
+    const grid = new VoxelGrid()
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10
+      const x = wrist[0] * t
+      const y = wrist[1] * t - Math.sin(t * Math.PI) * 1.6
+      const z = wrist[2] * t
+      const r = 4.6 - t * 1.1 + Math.sin(t * Math.PI) * 0.9
+      ellipsoid(grid, [x, y, z], [r, r * 1.08, r * 0.82], i % 3 === 2 ? greyDark : greyShade)
+      if (i > 6) ellipsoid(grid, [x, y - r * 0.55, z - 0.6], [r * 0.8, r * 0.7, r * 0.6], purpleDark)
+    }
+    ellipsoid(grid, [wrist[0] * 0.28, wrist[1] * 0.28 + 2.2, wrist[2] * 0.28 + 2.4], [3.4, 3, 2.2], greyLight)
+    // Pontas rasgadas da manga ao redor do pulso.
+    for (const [dx, len] of [[-3.4, 5.5], [-1.2, 8], [1.4, 6.4], [3.6, 4.6]] as const) {
+      voxelLine(grid, [wrist[0] + dx, wrist[1] + 1.5, wrist[2] - 0.5],
+        [wrist[0] + dx * 1.15, wrist[1] + 1.5 - len, wrist[2] - 1], greyShade, 1.05)
+    }
+    // Mão de osso: palma e dedos longos.
+    ellipsoid(grid, wrist, [2.5, 2.9, 2.1], bone)
+    ellipsoid(grid, [wrist[0] - side * 0.7, wrist[1] + 1, wrist[2] + 1.2], [1.8, 2, 1.4], '#EFE9DA')
+    if (gripShaft) {
+      // Dedos enrolados no cabo da foice.
+      for (const dy of [1.8, 0.4, -1, -2.4]) {
+        voxelLine(grid, [wrist[0] - 2.4, wrist[1] + dy, wrist[2] + 1.8],
+          [wrist[0] + 1.6, wrist[1] + dy - 0.5, wrist[2] + 2.3], bone, 0.72)
+        voxelLine(grid, [wrist[0] + 1.6, wrist[1] + dy - 0.5, wrist[2] + 2.3],
+          [wrist[0] + 2.7, wrist[1] + dy - 1.6, wrist[2] + 0.4], bone, 0.62)
+      }
+      voxelLine(grid, [wrist[0] - 2.6, wrist[1] + 2.4, wrist[2] - 0.4],
+        [wrist[0] - 3.8, wrist[1] - 0.6, wrist[2] + 1.6], bone, 0.75)
+    } else {
+      for (const [dx, len] of [[-2.2, 6.4], [-0.7, 7.6], [0.9, 7], [2.4, 5.6]] as const) {
+        voxelLine(grid, [wrist[0] + dx, wrist[1] - 2.2, wrist[2] + 0.8],
+          [wrist[0] + dx * 1.25, wrist[1] - 2.2 - len * 0.62, wrist[2] + 1.6], bone, 0.72)
+        voxelLine(grid, [wrist[0] + dx * 1.25, wrist[1] - 2.2 - len * 0.62, wrist[2] + 1.6],
+          [wrist[0] + dx * 1.05, wrist[1] - 2.2 - len, wrist[2] + 2.6], bone, 0.55)
+      }
+      voxelLine(grid, [wrist[0] + side * 2.4, wrist[1] - 0.4, wrist[2] + 0.6],
+        [wrist[0] + side * 4.4, wrist[1] - 4.4, wrist[2] + 1.8], bone, 0.75)
+    }
+    return grid
+  }
+
+  // Foice gigante dourada (Soul Chopper): cabo com faixas negras, lâmina
+  // crescente enorme e corrente terminando na bola de ferro espinhosa.
+  const scytheGrid = new VoxelGrid()
+  voxelLine(scytheGrid, [-2, -14, -1], [10, 36, -1], goldDark, 1.45)
+  voxelLine(scytheGrid, [-2.7, -13.4, -0.2], [9.3, 35.4, -0.2], gold, 0.9)
+  for (const t of [0.08, 0.3, 0.52, 0.74, 0.92]) {
+    const x = -2 + 12 * t
+    const y = -14 + 50 * t
+    ellipsoid(scytheGrid, [x, y, -1], [1.85, 1.85, 1.85], black)
+    ellipsoid(scytheGrid, [x - 0.7, y + 0.7, 0.2], [0.8, 0.8, 0.8], goldLight)
+  }
+  // Ponteira acima da lâmina e encaixe rebitado.
+  voxelLine(scytheGrid, [10, 36, -1], [12.6, 41.5, -1], goldLight, 0.95)
+  scytheGrid.set(13, 42.4, -1, bladeLight)
+  ellipsoid(scytheGrid, [10, 35.4, -1], [3.4, 3.8, 2.3], goldDark)
+  scytheGrid.set(8.4, 37, 0.8, silver).set(11.6, 33.8, 0.8, silver)
+  // Lâmina crescente: arco externo dourado e fio interno claro.
+  const bladePoint = (t: number): [number, number] => {
+    const x = (1 - t) ** 2 * 10 + 2 * (1 - t) * t * 36 + t ** 2 * 31
+    const y = (1 - t) ** 2 * 36 + 2 * (1 - t) * t * 37 + t ** 2 * 11
+    return [x, y]
+  }
+  for (let i = 0; i <= 42; i++) {
+    const t = i / 42
+    const [x, y] = bladePoint(t)
+    const thick = 13.5 * Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.98)) ** 0.7 * (1 - t * 0.5)
+    const ix = x - thick * 0.72
+    const iy = y - thick * 0.42
+    voxelLine(scytheGrid, [x, y, -1], [ix, iy, -1], gold, 1.25)
+    voxelLine(scytheGrid, [x - thick * 0.3, y - thick * 0.18, -0.1],
+      [ix + thick * 0.16, iy + thick * 0.1, -0.1], goldLight, 0.8)
+    scytheGrid.set(ix, iy, 0.1, bladeLight)
+    if (i % 6 === 0) scytheGrid.set(x, y, 0.1, bladeLight)
+  }
+  // Corrente do cabo até a bola de ferro, caindo em arco na frente.
+  const chainPoint = (t: number): [number, number, number] => [
+    (1 - t) ** 2 * -2 + 2 * (1 - t) * t * -24 + t ** 2 * -38,
+    (1 - t) ** 2 * -14 + 2 * (1 - t) * t * -6 + t ** 2 * -2,
+    1.5 + Math.sin(t * Math.PI) * 1.6,
+  ]
+  for (let i = 0; i <= 26; i++) {
+    const [x, y, z] = chainPoint(i / 26)
+    ellipsoid(scytheGrid, [x, y, z], [0.95, 0.95, 0.8], i % 2 ? goldDark : ironLight)
+    if (i % 2 === 0) scytheGrid.set(x - 0.4, y + 0.5, z + 0.7, goldLight)
+  }
+  // Bola de ferro espinhosa (Diabolic Star).
+  const ball: [number, number, number] = [-44, -2.5, 2]
+  ellipsoid(scytheGrid, ball, [5.4, 5.4, 5], iron)
+  ellipsoid(scytheGrid, [ball[0] - 1.7, ball[1] + 1.9, ball[2] + 2.9], [3.5, 3.3, 2.4], ironLight)
+  ellipsoid(scytheGrid, [ball[0] - 2, ball[1] + 2.4, ball[2] + 3.6], [1.4, 1.3, 1], silver)
+  for (const [dx, dy, dz] of [
+    [0, 1, 0.2], [0.8, 0.65, 0.3], [1, -0.15, 0.2], [0.65, -0.8, 0.3],
+    [-0.1, -1, 0.2], [-0.85, -0.6, 0.3], [-1, 0.25, 0.2], [-0.6, 0.85, 0.3],
+    [0.35, 0.35, 1], [-0.45, -0.3, 1],
+  ] as const) {
+    voxelLine(scytheGrid,
+      [ball[0] + dx * 3.6, ball[1] + dy * 3.6, ball[2] + dz * 3.4],
+      [ball[0] + dx * 7, ball[1] + dy * 7, ball[2] + dz * 6.4], ironLight, 0.85)
+    scytheGrid.set(ball[0] + dx * 7.5, ball[1] + dy * 7.5, ball[2] + dz * 6.8, silver)
+  }
+  voxelRing(scytheGrid, [ball[0] + 0.6, ball[1] - 0.4, ball[2] + 4.4], [1.7, 1.7], gold)
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 6.5, 0], torso)
-      const h = add(t, [0, 8.4, 0.2], head)
-      const left = add(t, [3.6, 6.8, 0.2], arm(1))
-      named(add(left, [2.4, -4.5, 2.9], scythe), 'soul-scythe')
-      const jaw = add(h, [0, 0.3, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, '#0F172A'))
+      const t = named(add(body, [0, 30, 0], torsoGrid), 'tattered-robe')
+      const h = add(t, [0, 8, 0.5], headGrid)
+      const jaw = add(h, [0, -0.6, 6.4], jawGrid)
+      const right = add(t, [11, 3, 2], arm(1, [10, -12, 6], true))
+      named(add(right, [10, -12, 6], scytheGrid), 'soul-scythe')
+      const left = add(t, [-11, 3, 2], arm(-1, [-7.5, -14, 6], false))
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [left, add(t, [-3.6, 6.8, 0.2], arm(-1))],
+        arms: [right, left],
         legs: [new Group(), new Group()],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 8.0],
-      chest: [0, 12.2, 9.6],
-      grip: [0, 3.8, 8.8],
+      propScale: 2.2,
+      mouth: [0, -0.4, 9.6],
+      chest: [0, 16, 11],
+      grip: [21, -9, 10],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-3, 0, 0, 3, 0, 2, blade).set(0, 0, 3, '#DC2626'),
+        // Soul Chopper: crescente dourada com chama de alma roxa.
+        grid: (() => {
+          const grid = new VoxelGrid()
+          for (let i = 0; i <= 26; i++) {
+            const t = i / 26
+            const x = (1 - t) ** 2 * -8 + 2 * (1 - t) * t * 2 + t ** 2 * 9
+            const y = (1 - t) ** 2 * 7 + 2 * (1 - t) * t * 10 + t ** 2 * -6
+            const thick = 3.6 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.9)) ** 0.8
+            voxelLine(grid, [x, y, 0], [x - thick * 0.5, y - thick * 0.62, 0], gold, 0.95)
+            grid.set(x - thick * 0.5, y - thick * 0.62, 0.8, bladeLight)
+          }
+          ellipsoid(grid, [-6.5, -3.5, 0], [3.4, 4.2, 2.8], purpleDark)
+          ellipsoid(grid, [-7.2, -2.4, 1.4], [2.5, 3.2, 2], purple)
+          voxelLine(grid, [-6.5, 0.2, 0.6], [-8.6, 4.6, 0.4], '#8B5CF6', 1)
+          grid.set(-7.8, -2.2, 3.2, cyanBright).set(-5.6, -2.2, 3.2, cyanBright)
+          return grid
+        })(),
         size,
-        colors: ['#FFFFFF', '#FCA5A5', '#991B1B'],
+        colors: ['#F6D67C', '#8B5CF6', '#2E1A4A'],
         joint: 'hand',
-        origins: [[0, -0.4, 0.46]],
-        range: 0.96,
-        spin: 8,
+        origins: [[0, -0.3, 0.46]],
+        range: 0.98,
+        spin: 7,
       }),
     }
   )
