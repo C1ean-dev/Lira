@@ -694,54 +694,173 @@ export function createWizardmonVoxelRig() {
 }
 
 export function createGotsumonVoxelRig() {
-  const size = 0.086
-  const rock = '#7E8492'
-  const slate = '#585E73'
-  const light = '#B4AC9F'
-  const torso = ellipsoid(new VoxelGrid(), [0, 3.7, 0], [4.25, 3.9, 3.35], slate)
-  ellipsoid(torso, [-1.1, 3.3, 1.55], [2.9, 3.3, 2.45], rock)
-  ellipsoid(torso, [1.25, 4.3, 1], [2.25, 2.85, 2.45], '#93949A')
-  torso.set(1, 3, 4, light).set(-1, 4, 4, light)
-  const head = ellipsoid(new VoxelGrid(), [0, 2.15, 0], [4.35, 3.5, 3.4], rock)
-  ellipsoid(head, [-1.25, 4.2, -0.5], [2.6, 2.15, 2.9], light)
-  ellipsoid(head, [1.8, 2.8, -0.65], [2.45, 2.4, 2.8], '#9196A1')
+  const size = 0.038
+  const rock = '#8B929E'
+  const rockLight = '#B9BEC6'
+  const rockMid = '#767E8B'
+  const rockDark = '#565E6B'
+  const crack = '#2E333D'
+  const black = '#14161C'
+  const yellow = '#F5C518'
+
+  // Pedra segmentada: elipsoide com faceta clara e rachadura escura.
+  const stone = (
+    grid: VoxelGrid,
+    center: [number, number, number],
+    radii: [number, number, number],
+    color = rock
+  ) => {
+    ellipsoid(grid, center, radii, color)
+    ellipsoid(
+      grid,
+      [center[0] - radii[0] * 0.28, center[1] + radii[1] * 0.34, center[2] + radii[2] * 0.55],
+      [radii[0] * 0.42, radii[1] * 0.38, radii[2] * 0.42],
+      rockLight
+    )
+    if (radii[0] > 3.2) {
+      voxelLine(
+        grid,
+        [center[0] + radii[0] * 0.5, center[1] + radii[1] * 0.55, center[2] + radii[2] * 0.85],
+        [center[0] + radii[0] * 0.22, center[1] - radii[1] * 0.3, center[2] + radii[2] * 0.95],
+        crack,
+        0.3
+      )
+    }
+    return grid
+  }
+
+  // Tronco pequeno de placas de pedra empilhadas.
+  const torsoGrid = new VoxelGrid()
+  stone(torsoGrid, [0, 2, 0], [6.4, 3.6, 5], rockMid)
+  stone(torsoGrid, [-3.4, 6.4, 0.6], [4.4, 3.8, 4.4], rock)
+  stone(torsoGrid, [3.6, 6.2, 0.4], [4.2, 3.7, 4.3], rockMid)
+  stone(torsoGrid, [0, 6.8, 2.6], [4.6, 3.9, 3.4], rockLight)
+  stone(torsoGrid, [-3.2, 10.6, 0.4], [4.5, 3.6, 4.4], rockLight)
+  stone(torsoGrid, [3.4, 10.8, 0.2], [4.4, 3.6, 4.3], rock)
+  stone(torsoGrid, [0, 11.4, 2.4], [4.2, 3.4, 3.2], rock)
+  stone(torsoGrid, [0, 8.6, -3.6], [5.6, 5.4, 3], rockMid)
+  stone(torsoGrid, [0, 10.5, -6], [4.4, 3.4, 2], rock)
+  stone(torsoGrid, [0, 14.2, -0.6], [5.8, 2.8, 4.6], rockMid)
+  // Rachaduras verticais separando as placas do peito.
+  voxelLine(torsoGrid, [0, 13.6, 5.6], [0.6, 5.2, 6], crack, 0.5)
+  voxelLine(torsoGrid, [-6.4, 10, 4.2], [-5.6, 4.6, 4.8], crack, 0.45)
+  voxelLine(torsoGrid, [6.6, 10.2, 4], [5.8, 4.8, 4.6], crack, 0.45)
+
+  // Cabeça grande de pedra: crânio facetado, orelhas pontudas,
+  // olhos amarelos enormes e bocão preto serrilhado.
+  const headGrid = new VoxelGrid()
+  stone(headGrid, [0, 5.4, -0.6], [9.6, 7.6, 7.6], rock)
+  stone(headGrid, [-5.2, 9.6, 1.4], [5.6, 4.6, 5.6], rockLight)
+  stone(headGrid, [5.4, 9.4, 1.2], [5.4, 4.5, 5.5], rock)
+  stone(headGrid, [0, 12.2, 0.4], [6.4, 3.6, 6], rockLight)
+  stone(headGrid, [-7.6, 3.4, 1.8], [4, 4.6, 4.8], rockMid)
+  stone(headGrid, [7.6, 3.4, 1.8], [4, 4.6, 4.8], rockMid)
+  stone(headGrid, [0, 0.6, 1.6], [7.6, 3.4, 3.8], rock)
+  stone(headGrid, [0, 6.4, -5.4], [8.2, 6.4, 3.6], rockMid)
+  stone(headGrid, [-4, 9, -7.4], [4.4, 3.8, 2.2], rock)
+  stone(headGrid, [4.2, 5, -7.6], [4.2, 3.6, 2.2], rockLight)
+  // Placas da testa com rachaduras em V.
+  voxelLine(headGrid, [0, 14.6, 5.4], [-4.6, 10.8, 7], crack, 0.5)
+  voxelLine(headGrid, [0, 14.6, 5.4], [4.6, 10.8, 7], crack, 0.5)
+  voxelLine(headGrid, [0, 14.8, 5.2], [0, 11.4, 7.2], crack, 0.45)
   for (const side of [-1, 1]) {
-    head.box(side, 1, 3, side * 2, 2, 4, '#373947')
-      .set(side * 2, 2, 4, '#E7C769').set(side, 1, 4, '#F5EAAD')
+    // Orelha pontuda de pedra subindo e inclinando para fora.
+    stone(headGrid, [side * 8, 11.8, -0.4], [3.6, 3.4, 3.4], rockMid)
+    stone(headGrid, [side * 9.2, 14.6, -0.6], [2.6, 3, 2.6], rock)
+    stone(headGrid, [side * 10.1, 17.2, -0.8], [1.7, 2.4, 1.8], rockLight)
+    headGrid.set(side * 10.6, 19.4, -0.8, rockLight)
+    voxelLine(headGrid, [side * 8.8, 12.6, 2.4], [side * 10, 16.8, 0.9], crack, 0.35)
+    // Olho enorme: órbita negra, íris amarela, pupila e brilho.
+    ellipsoid(headGrid, [side * 4.3, 7.6, 6.2], [3.3, 3.5, 2.2], black)
+    ellipsoid(headGrid, [side * 4.3, 7.4, 7.6], [2.5, 2.8, 1.5], yellow)
+    ellipsoid(headGrid, [side * 4.3, 7.2, 8.8], [1.25, 1.5, 0.9], black)
+    headGrid.set(side * 3.5, 8.7, 9.5, '#FFFFFF').set(side * 5.2, 6, 9.4, '#FFFFFF')
+    // Sobrancelha de pedra sobre o olho.
+    voxelLine(headGrid, [side * 1.4, 11.2, 7], [side * 7.2, 10.4, 6.4], rockDark, 1.15)
   }
-  head.box(-1, 0, 3, 1, 0, 4, slate)
-  const arm = () => {
-    const part = ellipsoid(new VoxelGrid(), [0, -1, 0], [2.25, 2.1, 2.1], light)
-    ellipsoid(part, [0, -3.1, 0], [1.55, 1.6, 1.7], slate)
-    return ellipsoid(part, [0, -5.1, 0.9], [2.4, 2.1, 2.25], rock)
+  // Bocão preto largo e serrilhado, como no settei.
+  headGrid.box(-6.8, -1.2, 7, 6.8, 3.4, 9, black)
+  ellipsoid(headGrid, [0, 1.1, 7.4], [7.6, 2.5, 1.9], black)
+  for (const x of [-5.4, -2.7, 0, 2.7, 5.4]) {
+    // Dentes de pedra descendo do lábio superior.
+    headGrid.box(x - 0.65, 2.4, 8.8, x + 0.65, 3.8, 9.5, rockLight)
+    headGrid.set(x, 1.7, 9.4, rockLight)
   }
-  const leg = () => ellipsoid(new VoxelGrid(), [0, -2, 0], [1.9, 2.8, 1.9], slate)
-    .box(-1, -5, 0, 1, -4, 2, rock).set(0, -5, 3, light)
+  for (const x of [-4, -1.35, 1.35, 4]) {
+    // Dentes subindo do lábio inferior.
+    headGrid.box(x - 0.6, -2.2, 8.8, x + 0.6, -0.9, 9.5, rock)
+    headGrid.set(x, -0.2, 9.4, rock)
+  }
+  voxelLine(headGrid, [-7.4, 2.8, 6.8], [-8.6, 1.2, 5.6], crack, 0.55)
+  voxelLine(headGrid, [7.4, 2.8, 6.8], [8.6, 1.2, 5.6], crack, 0.55)
+
+  // Braço longo de pedras segmentadas com punho gigante.
+  const arm = (side: number) => {
+    const grid = new VoxelGrid()
+    stone(grid, [0, 0, 0], [4.3, 4, 4.1], rockMid)
+    stone(grid, [side * 1.6, -5.2, 0.4], [3.5, 3.9, 3.5], rock)
+    stone(grid, [side * 2.6, -10, 0.8], [3.1, 3.6, 3.2], rockLight)
+    stone(grid, [side * 3.2, -14.4, 1.2], [3.4, 3.7, 3.5], rock)
+    // Punho enorme de pedra com dedos segmentados.
+    stone(grid, [side * 3.6, -19.4, 1.8], [4.9, 4.6, 4.7], rockMid)
+    stone(grid, [side * 1.4, -22.6, 3.4], [2.5, 2.7, 2.7], rock)
+    stone(grid, [side * 5.2, -22.8, 3.2], [2.6, 2.8, 2.7], rockLight)
+    stone(grid, [side * 3.4, -23.4, 5.2], [2.7, 2.5, 2.4], rock)
+    voxelLine(grid, [side * 3.4, -17.4, 6.2], [side * 3.4, -23.8, 6.6], crack, 0.5)
+    voxelLine(grid, [side * 0.4, -20.4, 6], [side * 6.8, -20.8, 5.8], crack, 0.45)
+    return grid
+  }
+
+  // Perna curta e grossa com pé grande de dedos de pedra.
+  const leg = (side: number) => {
+    const grid = new VoxelGrid()
+    stone(grid, [0, -3.4, 0], [4.1, 4.2, 4], rockMid)
+    stone(grid, [side * 0.4, -8, 0.4], [3.7, 3.9, 3.7], rock)
+    stone(grid, [side * 0.6, -11.8, 2.2], [4.4, 2.9, 5.2], rockDark)
+    stone(grid, [side * 0.6, -12.4, 6.2], [4.2, 2.5, 3.4], rockMid)
+    for (const dx of [-2.7, 0, 2.7]) {
+      stone(grid, [side * 0.6 + dx, -13, 9.2], [1.55, 1.7, 2], rockLight)
+    }
+    voxelLine(grid, [side * 0.6 - 1.4, -11.6, 9.8], [side * 0.6 - 1.4, -14.2, 10.2], crack, 0.42)
+    voxelLine(grid, [side * 0.6 + 1.4, -11.6, 9.8], [side * 0.6 + 1.4, -14.2, 10.2], crack, 0.42)
+    return grid
+  }
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 5.5, 0], torso)
-      const h = named(add(t, [0, 6.6, 0.2], head), 'stone-cranium')
-      const jaw = add(h, [0, 0.3, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, rock))
+      const t = add(body, [0, 13.5, 0], torsoGrid)
+      const h = named(add(t, [0, 13.2, 0.4], headGrid), 'stone-cranium')
+      const jaw = add(h, [0, -4.8, 1.2], new VoxelGrid()
+        .box(-5.2, -1.6, 0, 5.2, -0.2, 4.4, rockMid))
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [add(t, [3.8, 5.6, 0.2], arm()), add(t, [-3.8, 5.6, 0.2], arm())],
-        legs: [add(body, [2.2, 5.5, 0], leg()), add(body, [-2.2, 5.5, 0], leg())],
+        arms: [add(t, [8.8, 11.6, 0.2], arm(1)), add(t, [-8.8, 11.6, 0.2], arm(-1))],
+        legs: [add(body, [4.4, 14.6, 0], leg(1)), add(body, [-4.4, 14.6, 0], leg(-1))],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 7.8],
-      chest: [0, 10.6, 9.2],
-      grip: [0, 3.4, 8.4],
+      propScale: 2,
+      mouth: [0, 0, 10],
+      chest: [0, 24, 10],
+      grip: [0, 8, 13],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-2, -2, -2, 2, 2, 2, '#94A3B8').box(-1, -1, 2, 1, 1, 3, '#FACC15'),
+        // Rocha do Rock Fist: pedra cinzenta facetada com rachaduras.
+        grid: (() => {
+          const grid = new VoxelGrid()
+          stone(grid, [0, 0, 0], [5, 4.7, 4.8], rockMid)
+          stone(grid, [-2.4, 2.6, 1.6], [3, 2.8, 3], rockLight)
+          stone(grid, [2.8, -2.2, 1.8], [2.8, 2.6, 2.8], rock)
+          voxelLine(grid, [-3.6, 3.4, 4.2], [1.4, -3.8, 4.8], crack, 0.55)
+          voxelLine(grid, [4.2, 2.8, 3.8], [0.6, -1.2, 5.2], crack, 0.5)
+          return grid
+        })(),
         size,
-        colors: ['#FFFFFF', '#CBD5E1', '#F59E0B'],
+        colors: ['#B9BEC6', '#8B929E', '#565E6B'],
         joint: 'hand',
-        origins: [[0, -0.35, 0.42]],
+        origins: [[0, -0.55, 0.45]],
         range: 0.92,
         spin: 5,
       }),
