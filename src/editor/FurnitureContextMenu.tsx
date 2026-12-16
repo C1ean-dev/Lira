@@ -17,6 +17,7 @@ import {
 } from '../engine/houseOwnership'
 import { FurnitureLightControls } from './custom-element/FurnitureLightControls'
 import { HouseConfigControls } from './custom-element/HouseConfigControls'
+import { HouseOwnerTransfer } from './custom-element/HouseOwnerTransfer'
 import { broadcastRootMapSync, buildHouseOwnerControlProps } from './custom-element/houseOwnerControl'
 import { ConfirmModal } from '../components/ConfirmModal'
 
@@ -52,6 +53,7 @@ export const FurnitureContextMenu: React.FC = () => {
   } = useMapStore()
 
   const localPlayer = useGameStore((s) => s.localPlayer)
+  const isHost = useGameStore((s) => s.isHost)
   const remotePlayers = useGameStore((s) => s.remotePlayers)
   const friendProfiles = useGameStore((s) => s.friendProfiles)
 
@@ -230,6 +232,11 @@ export const FurnitureContextMenu: React.FC = () => {
   if (isHouse && !canEditSelectedHouse) {
     return (
       <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 font-mono text-lira-ink">
+        {isHost && ownerConfig && (
+          <div className="w-80 rounded-xl border border-lira-rule bg-lira-panel p-2">
+            <HouseOwnerTransfer key={selectedFurn.id} {...ownerConfig} />
+          </div>
+        )}
         <div className="bg-lira-panel px-4 py-2.5 rounded-[12px] border border-dashed border-lira-amber/60 flex items-center gap-3">
           <div className="flex items-center gap-2 pr-3 border-r border-dashed border-lira-rule/60">
             <div

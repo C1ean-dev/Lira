@@ -15,6 +15,7 @@ import { DEFAULT_HOUSE_SHELL, type HouseShellConfig } from '../../../types/custo
 import type { MapData } from '../../../types/map'
 import { PixelArtThumbnail } from '../../PixelArtThumbnail'
 import { HouseConfigControls } from '../../custom-element/HouseConfigControls'
+import { HouseOwnerTransfer } from '../../custom-element/HouseOwnerTransfer'
 import { broadcastRootMapSync, buildHouseOwnerControlProps } from '../../custom-element/houseOwnerControl'
 
 export interface HousePaletteItem {
@@ -61,6 +62,7 @@ export const HousesTab: React.FC<Props> = ({
 }) => {
   const { updateHouseInteriorConfig, removeFurnitureById, setHouseOwner } = useMapStore()
   const localPlayer = useGameStore((s) => s.localPlayer)
+  const isHost = useGameStore((s) => s.isHost)
   const remotePlayers = useGameStore((s) => s.remotePlayers)
   const friendProfiles = useGameStore((s) => s.friendProfiles)
   const [configuringHouseId, setConfiguringHouseId] = useState<string | null>(null)
@@ -379,6 +381,7 @@ export const HousesTab: React.FC<Props> = ({
                 : ''
               const isLocalOwner = Boolean(owner && isPlayerHouseOwner(owner.ownerId, localPlayer))
               const canEdit = canPlayerEditHouse(rootMapData, furn.id, localPlayer)
+              const canConfigure = canEdit || isHost
 
               return (
                 <div
@@ -425,23 +428,22 @@ export const HousesTab: React.FC<Props> = ({
                       )}
                       <button
                         type="button"
-                        disabled={!canEdit}
+                        disabled={!canConfigure}
                         onClick={() => {
-                          if (!canEdit) return
                           setConfiguringHouseId(isConfigOpen ? null : furn.id)
                         }}
                         className={`p-1.5 rounded-[6px] border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                          isConfigOpen && canEdit
+                          isConfigOpen && canConfigure
                             ? 'bg-lira-amber text-lira-ground border-lira-amber'
                             : 'bg-lira-surface hover:border-lira-amber text-lira-amber border-lira-rule'
                         }`}
                         title={
                           canEdit
                             ? 'Configurar nome, dono e dimensões do interior'
-                            : `Apenas o dono (${ownerDisplayName}) pode editar esta casa`
+                            : isHost ? 'Transferir casa' : `Apenas o dono (${ownerDisplayName}) pode editar esta casa`
                         }
                       >
-                        {canEdit ? <Settings className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                        {canConfigure ? <Settings className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                       </button>
                       <button
                         type="button"
@@ -462,6 +464,9 @@ export const HousesTab: React.FC<Props> = ({
                     </div>
                   </div>
 
+                  {isConfigOpen && isHost && !canEdit && (
+                    <HouseOwnerTransfer {...makeOwnerConfig(furn.id)} />
+                  )}
                   {isConfigOpen && canEdit && (
                     <HouseConfigControls
                       compact

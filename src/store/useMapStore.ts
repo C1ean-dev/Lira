@@ -454,8 +454,8 @@ export const useMapStore = create<MapStore>((baseSet, get) => {
   canEditHouse: (houseId) => canPlayerEditHouse(get().mapData, houseId, useGameStore.getState().localPlayer),
   setHouseOwner: (houseId, owner) => {
     const state = get()
-    const actor = useGameStore.getState().localPlayer
-    const result = applyHouseOwnerAssignment(state.mapData, houseId, owner, actor, () => {
+    const { localPlayer, isHost } = useGameStore.getState()
+    const result = applyHouseOwnerAssignment(state.mapData, houseId, owner, localPlayer, isHost, () => {
       const furn = state.mapData.furniture.find((f) => f.id === houseId)
       if (!furn) return null
       const asset = useCustomAssetsStore.getState().getAssetById(furn.defId)

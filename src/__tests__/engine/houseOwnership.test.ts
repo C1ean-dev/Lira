@@ -82,7 +82,7 @@ describe('House ownership & owner-only editing system', () => {
       existingHouseId: 'house-a',
     })
 
-    // Bob cannot steal or overwrite house-a (1 owner per house, owner-only transfer)
+    // A regular participant cannot steal or release Alice's house.
     useGameStore.getState().setLocalPlayer(makePlayer('u-user2', 'Bob'))
     const resSteal = useMapStore.getState().setHouseOwner('house-a', { ownerId: 'u-user2', ownerName: 'Bob' })
     expect(resSteal).toEqual({ ok: false, reason: 'not_owner' })
@@ -98,6 +98,38 @@ describe('House ownership & owner-only editing system', () => {
     const resClaimB = useMapStore.getState().setHouseOwner('house-b', { ownerId: 'u-user1', ownerName: 'Alice' })
     expect(resClaimB.ok).toBe(true)
     expect(useMapStore.getState().mapData.furniture.find((f) => f.id === 'house-b')?.houseOwnerId).toBe('u-user1')
+  })
+
+  it('lets only the current host reassign another player’s house without changing the interior', () => {
+    const map = useMapStore.getState()
+    map.addFurniture({ id: 'home', defId: 'lira_house_village_red_v1', x: 10, y: 10 })
+    map.addFurniture({ id: 'other', defId: 'lira_house_village_red_v1', x: 20, y: 10 })
+    map.setHouseOwner('home', { ownerId: 'u-user1', ownerName: 'Alice' })
+    map.setHouseOwner('other', { ownerId: 'u-other' })
+    map.setActiveHouseId('home')
+    map.addFurniture({ id: 'desk', defId: 'desk', x: 3, y: 3 })
+    map.setActiveHouseId(null)
+    const before = useMapStore.getState().mapData.houseInteriors!.home
+    useGameStore.setState({ localPlayer: makePlayer('u-host', 'Host'), isHost: true })
+
+    expect(map.canEditHouse('home')).toBe(false)
+    expect(map.setHouseOwner('home', null)).toEqual({ ok: false, reason: 'not_owner' })
+    expect(map.setHouseOwner('home', { ownerId: 'u-other' })).toMatchObject({
+      ok: false, reason: 'user_already_owns_house',
+    })
+    const newOwner = { ownerId: 'u-user2', ownerName: 'Bob' }
+    expect(map.setHouseOwner('home', newOwner).ok).toBe(true)
+    const after = useMapStore.getState().mapData
+    expect(after.houseInteriors!.home).toEqual({ ...before, ...newOwner })
+    expect(after.furniture.find(f => f.id === 'home')).toMatchObject({ houseOwnerId: 'u-user2', houseOwnerName: 'Bob' })
+    expect(map.canEditHouse('home')).toBe(false)
+
+    useGameStore.setState({ isHost: false, localPlayer: { ...makePlayer('u-host', 'Host'), role: 'host' } })
+    expect(map.setHouseOwner('home', { ownerId: 'u-host' })).toEqual({ ok: false, reason: 'not_owner' })
+    useGameStore.setState({ localPlayer: makePlayer('u-user1', 'Alice') })
+    expect(map.canEditHouse('home')).toBe(false)
+    useGameStore.setState({ localPlayer: makePlayer('u-user2', 'Bob') })
+    expect(map.canEditHouse('home')).toBe(true)
   })
 
   it('blocks all local edits to an owned house by non-owners while allowing unowned and owner edits', () => {
