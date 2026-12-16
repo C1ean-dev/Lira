@@ -569,58 +569,263 @@ export function createBetamonVoxelRig() {
 }
 
 export function createShellmonVoxelRig() {
-  const pink = '#D880A9'
-  const shell = '#497A73'
-  const lining = '#BAA774'
-  const hips = ellipsoid(new VoxelGrid(), [0, -0.25, 1.25], [4.3, 3.45, 6.35], pink)
-  const spiralShell = new VoxelGrid()
-  for (let x = -5; x <= 5; x++) {
-    for (let y = -2; y <= 11; y++) {
-      for (let z = -7; z <= 4; z++) {
-        const radius = (x / 5.9) ** 2 + ((y - 4) / 7.1) ** 2 + ((z + 0.8) / 6.1) ** 2
-        if (radius > 1) continue
-        const r = Math.hypot(y - 4, z + 0.8)
-        const a = Math.atan2(y - 4, z + 0.8)
-        const stripe = Math.cos(r * 1.32 - a) > 0.52
-        spiralShell.set(x, y, z, stripe ? '#83AC82' : radius > 0.75 ? shell : '#376762')
-      }
+  // Grade fina (voxel 0,038, propScale 2): molusco rosa emergindo da
+  // concha espiral gigante azul-acinzentada da referência composta
+  // (artbook Digital Monster + arte oficial + carta BT7-020) — voltas
+  // empilhadas com sulcos, espinhos curvos enormes, cracas laranja,
+  // cabelo de algas verde-amarelado em tentáculos, focinho longo com
+  // olho azul grande, bocão de presas, manchas ciano e mãos/pés chatos
+  // de três dedos.
+  const size = 0.038
+  const pink = '#E85D7E'
+  const pinkLight = '#F2829B'
+  const pinkDark = '#C24363'
+  const shellBlue = '#6E93A8'
+  const shellLight = '#93B4C4'
+  const shellDark = '#4A6B80'
+  const shellDeep = '#35505F'
+  const barnacle = '#E8933C'
+  const seaweed = '#A8B83E'
+  const seaweedLight = '#C4D45E'
+  const seaweedDark = '#7E8F2C'
+  const cyan = '#2FB9C9'
+  const mouthDark = '#6E1428'
+  const tongue = '#C93A4E'
+  const tooth = '#FFF6E8'
+  const black = '#241820'
+
+  // Espinho cônico: esferas decrescentes ao longo da direção.
+  const spike = (
+    grid: VoxelGrid,
+    base: readonly [number, number, number],
+    dir: readonly [number, number, number],
+    length: number,
+    radius: number,
+    color: string,
+    tipColor = color
+  ) => {
+    const steps = Math.max(2, Math.round(length * 1.6))
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const r = Math.max(0.35, radius * (1 - t * 0.82))
+      ellipsoid(
+        grid,
+        [base[0] + dir[0] * length * t, base[1] + dir[1] * length * t, base[2] + dir[2] * length * t],
+        [r, r, r],
+        t > 0.72 ? tipColor : color
+      )
     }
   }
-  ellipsoid(spiralShell, [0, 2, 4], [4.3, 2.5, 1.1], lining)
-  const head = ellipsoid(new VoxelGrid(), [0, 0.5, 1.4], [3.9, 3.35, 4.1], pink)
-  ellipsoid(head, [0, -0.1, 3.45], [3.15, 2.2, 3.3], '#F1AED0')
-  voxelLine(head, [0, 2, 1], [0, 7, 0], '#EF9FC1', 1)
-  for (const side of [-1, 1]) {
-    const x = side * 3
-    head.box(x, 1, 3, side * 4, 2, 4, '#7B4E66')
-      .set(side * 4, 1, 4, '#F8D876').set(side * 4, 2, 4, '#FFEDCD')
+  // Sulco em anel ao redor de uma volta da concha.
+  const groove = (grid: VoxelGrid, cy: number, cz: number, rx: number, rz: number, color: string) => {
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * Math.PI * 2
+      grid.set(Math.cos(a) * rx, cy + Math.sin(a * 2) * 0.4, cz + Math.sin(a) * rz, color)
+      grid.set(Math.cos(a) * rx, cy - 1 + Math.sin(a * 2) * 0.4, cz + Math.sin(a) * rz, color)
+    }
   }
-  const leg = () => ellipsoid(new VoxelGrid(), [0, -2.6, 0], [1.9, 3.55, 2.1], pink)
-    .box(-1, -6, 0, 1, -5, 2, '#AE5A84')
-    .set(-1, -6, 3, '#F5C1D7').set(1, -6, 3, '#F5C1D7')
+  const spot = (grid: VoxelGrid, x: number, y: number, z: number, r = 1.5) => {
+    ellipsoid(grid, [x, y, z], [r * 0.6, r * 0.9, r * 0.9], cyan)
+  }
+
+  // Corpo rosa saindo da boca da concha: peito erguido e barriga mole.
+  const hips = ellipsoid(new VoxelGrid(), [0, 0, 3], [8.6, 10, 13], pink)
+  ellipsoid(hips, [0, 3.5, 12.5], [7.6, 8.6, 7], pinkLight)
+  ellipsoid(hips, [0, -4, 10], [6.8, 6.4, 8], pink)
+  for (const side of [-1, 1]) {
+    ellipsoid(hips, [side * 7.6, -1, 6], [2.6, 7.5, 9], pinkDark)
+    spot(hips, side * 8.4, 4, 11, 1.7)
+    spot(hips, side * 8.8, -3, 5, 1.3)
+    spot(hips, side * 7.8, 7.5, 14, 1.1)
+  }
+  // Dobras da pele no peito.
+  voxelLine(hips, [-4.5, 6, 18.6], [0, 4.6, 19.4], pinkDark, 0.55)
+  voxelLine(hips, [4.5, 6, 18.6], [0, 4.6, 19.4], pinkDark, 0.55)
+  voxelLine(hips, [-4, 0.5, 18.8], [0, -0.8, 19.6], pinkDark, 0.55)
+  voxelLine(hips, [4, 0.5, 18.8], [0, -0.8, 19.6], pinkDark, 0.55)
+
+  // Concha espiral: voltas empilhadas subindo e recuando, com sulcos,
+  // espinhos curvos, cracas laranja e abertura escura na frente.
+  const shell = new VoxelGrid()
+  ellipsoid(shell, [0, 7, -3], [15.5, 13, 12.5], shellBlue)
+  ellipsoid(shell, [0, 17.5, -7], [13, 10.5, 10.2], shellBlue)
+  ellipsoid(shell, [0, 26.5, -10], [9.6, 8.6, 7.6], shellLight)
+  ellipsoid(shell, [0, 33, -12.5], [6.2, 6.4, 4.8], shellBlue)
+  // Sombreamento inferior e dorso.
+  ellipsoid(shell, [0, -1, -6], [12, 6.5, 11], shellDark)
+  ellipsoid(shell, [0, 12, -13.5], [10.5, 11, 4.5], shellDark)
+  ellipsoid(shell, [0, 24, -16], [7, 8, 3.6], shellDark)
+  // Brilho nas voltas superiores.
+  ellipsoid(shell, [-4, 30, -8], [4.5, 4, 4.5], shellLight)
+  ellipsoid(shell, [-6, 20, -3], [5, 4.5, 5], shellLight)
+  // Sulcos entre as voltas da espiral.
+  groove(shell, 13.5, -5, 14.4, 11.6, shellDeep)
+  groove(shell, 22.5, -8.5, 12, 9.4, shellDeep)
+  groove(shell, 30, -11.5, 8.8, 6.8, shellDeep)
+  groove(shell, 4, -2, 15.2, 12.2, shellDark)
+  // Abertura da concha (borda escura de onde o corpo emerge).
+  ellipsoid(shell, [0, 1, 7.5], [9.6, 9, 4.2], shellDeep)
+  ellipsoid(shell, [0, 1, 9.5], [8.4, 7.8, 3.4], '#2A3F4C')
+  // Espinhos enormes das voltas, apontando para fora/cima/trás.
+  const spikes: ReadonlyArray<readonly [number, number, number, number, number, number, number, number]> = [
+    // [x, y, z, dx, dy, dz, comprimento, raio]
+    [0, 37, -13, 0.15, 1, -0.35, 9, 2.6],
+    [-4, 34, -12, -0.55, 0.9, -0.3, 8, 2.3],
+    [4, 34, -12, 0.55, 0.9, -0.3, 8, 2.3],
+    [-7.5, 29, -10, -0.85, 0.62, -0.25, 8.5, 2.5],
+    [7.5, 29, -10, 0.85, 0.62, -0.25, 8.5, 2.5],
+    [0, 31, -16, 0, 0.75, -0.8, 8, 2.4],
+    [-10, 21, -8, -1, 0.42, -0.3, 9.5, 2.9],
+    [10, 21, -8, 1, 0.42, -0.3, 9.5, 2.9],
+    [-8, 24, -14, -0.7, 0.5, -0.75, 8.5, 2.6],
+    [8, 24, -14, 0.7, 0.5, -0.75, 8.5, 2.6],
+    [0, 22, -17, 0, 0.55, -0.95, 9, 2.8],
+    [-12.5, 11, -5, -1, 0.25, -0.35, 10, 3.2],
+    [12.5, 11, -5, 1, 0.25, -0.35, 10, 3.2],
+    [-11, 14, -12, -0.8, 0.35, -0.8, 9, 2.9],
+    [11, 14, -12, 0.8, 0.35, -0.8, 9, 2.9],
+    [0, 13, -15.5, 0, 0.4, -1, 10, 3.1],
+    [-12, 2, -8, -0.95, -0.05, -0.55, 9, 3],
+    [12, 2, -8, 0.95, -0.05, -0.55, 9, 3],
+    [0, 3, -15, 0, 0.05, -1, 11, 3.4],
+    [-7, -3, -12, -0.6, -0.35, -0.85, 8, 2.7],
+    [7, -3, -12, 0.6, -0.35, -0.85, 8, 2.7],
+    [-9, 17, 1.5, -0.9, 0.55, 0.35, 7, 2.2],
+    [9, 17, 1.5, 0.9, 0.55, 0.35, 7, 2.2],
+  ]
+  for (const [x, y, z, dx, dy, dz, len, r] of spikes) {
+    spike(shell, [x, y, z], [dx, dy, dz], len, r, shellBlue, shellLight)
+  }
+  // Cracas laranja nas laterais das voltas.
+  for (const side of [-1, 1]) {
+    for (const [y, z, x] of [[19, -1, 12.4], [9.5, 2.5, 14.4], [27.5, -6, 9.2]] as const) {
+      ellipsoid(shell, [side * x, y, z], [1.1, 1.9, 1.9], barnacle)
+      shell.set(side * (x + 1), y, z, '#9C5A1E')
+    }
+    // Rachaduras finas na concha.
+    voxelLine(shell, [side * 14.6, 15, 3], [side * 15, 11, 5.5], shellDeep, 0.45)
+    voxelLine(shell, [side * 12.6, 24, -2], [side * 13, 20.5, 0.5], shellDeep, 0.45)
+  }
+
+  // Cabeça: focinho longo, olho azul grande, bocão de presas e o
+  // cabelo de algas em tentáculos verde-amarelados.
+  const head = ellipsoid(new VoxelGrid(), [0, 3, 0], [6.8, 6.4, 7.2], pink)
+  ellipsoid(head, [0, 1.2, 7.5], [5.3, 4.4, 7.2], pinkLight)
+  ellipsoid(head, [0, 3.4, 11.5], [4.4, 3, 4], pink)
+  ellipsoid(head, [0, 6.8, 3], [5.6, 3.2, 5.6], pink)
+  for (const side of [-1, 1]) {
+    // Narina no topo do focinho.
+    head.set(side * 2.2, 6.2, 13.4, pinkDark).set(side * 2.2, 6.8, 12.6, pinkDark)
+    // Olho azul enorme na lateral, com pupila e brilho.
+    ellipsoid(head, [side * 6.1, 4.2, 4.6], [1.5, 3.4, 2.9], '#35B6E8')
+    ellipsoid(head, [side * 7, 4.2, 5.2], [0.9, 2.1, 1.7], '#123A6E')
+    head.set(side * 7.6, 5.6, 6.2, '#FFFFFF').set(side * 7.6, 5, 6.6, '#FFFFFF')
+    // Sobrancelha rosa escura sobre o olho.
+    voxelLine(head, [side * 6.4, 8, 2], [side * 6.6, 7.6, 7], pinkDark, 0.8)
+    spot(head, side * 5.8, -1.5, 9.5, 1.1)
+  }
+  // Cavidade da boca e presas superiores pendendo sobre a mandíbula.
+  ellipsoid(head, [0, -3.4, 7.5], [4.7, 3, 6.6], mouthDark)
+  ellipsoid(head, [0, -4.6, 8.5], [3.1, 1.7, 4.6], tongue)
+  for (const x of [-4.2, -2.4, -0.8, 0.8, 2.4, 4.2]) {
+    const fang = Math.abs(x) > 3.5
+    spike(head, [x, -2.6, 13.2 - Math.abs(x) * 0.55], [x * 0.04, -1, 0.12], fang ? 4.4 : 2.7, fang ? 0.85 : 0.62, tooth)
+  }
+  for (const side of [-1, 1]) {
+    for (const z of [11, 8.5, 6]) {
+      spike(head, [side * 4.9, -2.8, z], [side * 0.14, -1, 0], 3, 0.62, tooth)
+    }
+  }
+  // Tentáculos de alga: fios curvos saindo do topo da cabeça.
+  const strands: ReadonlyArray<readonly [number, number, number, number]> = [
+    // [x inicial, z inicial, inclinação x, comprimento]
+    [-4.5, 1, -5.5, 11], [-3.2, 3.5, -4, 13], [-1.6, 5, -2.2, 12],
+    [0, 5.5, -0.4, 14], [1.6, 5, 1.8, 12.5], [3.2, 3.5, 4.2, 13],
+    [4.5, 1, 5.8, 11], [-4, -2.5, -6.4, 10], [-2, -3.5, -3.4, 11.5],
+    [0.4, -4, 0.6, 12], [2.4, -3.5, 3.8, 11], [4.2, -2, 6.6, 9.5],
+    [-5.4, 4, -7.4, 8.5], [5.4, 4, 7.6, 8.5],
+  ]
+  strands.forEach(([x0, z0, lean, len], index) => {
+    const color = index % 3 === 0 ? seaweedLight : index % 3 === 1 ? seaweed : seaweedDark
+    const mid: [number, number, number] = [x0 + lean * 0.45, 8.6 + len * 0.52, z0 - 1.2]
+    const tip: [number, number, number] = [x0 + lean, 8.6 + len * 0.86, z0 - 2.6]
+    voxelLine(head, [x0, 8.4, z0], mid, color, 0.8)
+    voxelLine(head, mid, tip, color, 0.6)
+    voxelLine(head, tip, [tip[0] + lean * 0.3, tip[1] - 2.6, tip[2] - 0.8], color, 0.45)
+  })
+
+  // Mandíbula com dentes inferiores e língua (acompanha o comer).
+  const jawGrid = ellipsoid(new VoxelGrid(), [0, -1.6, 6], [4.9, 2.7, 7.2], pinkDark)
+  ellipsoid(jawGrid, [0, -2.6, 10.5], [4, 2, 3.6], pink)
+  ellipsoid(jawGrid, [0, 0.2, 7], [3.1, 1.3, 4.8], tongue)
+  for (const x of [-3.6, -1.8, 0, 1.8, 3.6]) {
+    spike(jawGrid, [x, -0.4, 12.4 - Math.abs(x) * 0.5], [x * 0.03, 1, 0.1], 3, 0.75, tooth)
+  }
+  for (const side of [-1, 1]) {
+    for (const z of [10, 7.5, 5]) {
+      spike(jawGrid, [side * 4.4, -0.6, z], [side * 0.12, 1, 0], 2.8, 0.7, tooth)
+    }
+  }
+
+  // Braços longos até o chão, mãos chatas de três dedos e manchas ciano.
+  const frontLeg = (side: number) => {
+    const grid = ellipsoid(new VoxelGrid(), [0, -7.5, 0], [3.9, 9.5, 4.4], pink)
+    ellipsoid(grid, [side * 1.2, -3, 2.6], [3, 6.5, 2.6], pinkLight)
+    ellipsoid(grid, [0, -16.6, 4.2], [5.4, 2.1, 6.6], pink)
+    for (const toe of [-3.7, 0, 3.7]) {
+      ellipsoid(grid, [toe, -17.4, 10.6], [1.85, 1.5, 3.6], pinkLight)
+      grid.set(toe, -16.4, 13.8, pinkDark)
+    }
+    spot(grid, side * 3.8, -6, 2.4, 1.6)
+    spot(grid, side * 3.4, -12, 3.4, 1.25)
+    spot(grid, side * 2.6, -15.4, 7.5, 1.05)
+    return grid
+  }
+  // Pernas traseiras curtas sob a concha, pés de três dedos.
+  const rearLeg = (side: number) => {
+    const grid = ellipsoid(new VoxelGrid(), [0, -5.5, 0], [4.6, 8, 5.8], pink)
+    ellipsoid(grid, [0, -14.8, 3.2], [5.2, 2.1, 6.2], pink)
+    for (const toe of [-3.6, 0, 3.6]) {
+      ellipsoid(grid, [toe, -15.6, 9.2], [1.8, 1.5, 3.4], pinkLight)
+    }
+    spot(grid, side * 4.4, -7, 2.6, 1.4)
+    spot(grid, side * 3.8, -12.5, 4.6, 1.1)
+    return grid
+  }
+  // Rabinho mole sob a traseira da concha.
+  const tail = ellipsoid(new VoxelGrid(), [0, -2, -3.5], [3.4, 3.2, 5], pinkDark)
+  ellipsoid(tail, [0, -4.5, -7.5], [2.4, 2.2, 3.4], pink)
+
+  // Hydro Pump: jato de água com núcleo branco e gotas ao redor.
+  const hydroPump = new VoxelGrid()
+  ellipsoid(hydroPump, [0, 0, 0], [4.2, 4.2, 5.2], '#1E9BD8')
+  ellipsoid(hydroPump, [0, 0.4, 2.6], [2.9, 2.9, 3.4], '#6FD3F2')
+  ellipsoid(hydroPump, [0, 0.6, 5.2], [1.7, 1.7, 2.2], '#EAFBFF')
+  for (const [x, y] of [[-5, 2.5], [5, 2], [-4, -3.5], [4.4, -3], [0, 6], [-2.5, 5.4], [3, 5]] as const) {
+    ellipsoid(hydroPump, [x, y, -1.5], [1.05, 1.05, 1.6], '#6FD3F2')
+  }
 
   return createVoxelWolfRig(
-    0.083,
-    ['#FFFFFF', '#5EEAD4', '#0284C7'],
+    size,
+    ['#FFFFFF', '#6FD3F2', '#1E9BD8'],
     (body, add) => {
-      const hGrid = add(body, [0, 6.5, -4.2], hips)
-      named(add(hGrid, [0, 2, -1.4], spiralShell), 'spiral-shell')
-      const headGroup = add(hGrid, [0, 4.4, 9.2], head)
-      const jaw = add(headGroup, [0, -0.5, 1.2], new VoxelGrid().box(-2, -1, 0, 2, 0, 4, '#FBCFE8'))
+      const hGrid = add(body, [0, 20, -2], hips)
+      named(add(hGrid, [0, 1, -7], shell), 'spiral-shell')
+      const headGroup = add(hGrid, [0, 11, 17], head)
+      const jaw = add(headGroup, [0, -5.4, 1], jawGrid)
       return {
         hips: hGrid,
         head: headGroup,
         jaw,
-        frontGrip: [0, -4.4, 3.4],
-        front: [add(hGrid, [2.7, 0, 7.0], leg()), add(hGrid, [-2.7, 0, 7.0], leg())],
-        rear: [add(hGrid, [2.5, 0, -2.5], leg()), add(hGrid, [-2.5, 0, -2.5], leg())],
-        tail: add(hGrid, [0, 1.0, -3.5], new VoxelGrid().box(-1, 0, -3, 1, 1, 0, pink)),
+        frontGrip: [0, -17, 16],
+        mouth: [0, -6, 16],
+        guard: [0, 34, 30],
+        front: [add(hGrid, [7.6, -1, 12.5], frontLeg(1)), add(hGrid, [-7.6, -1, 12.5], frontLeg(-1))],
+        rear: [add(hGrid, [8.6, -3, -9], rearLeg(1)), add(hGrid, [-8.6, -3, -9], rearLeg(-1))],
+        tail: add(hGrid, [0, -6, -13], tail),
       }
     },
-    {
-      grid: new VoxelGrid().box(-2, -1, -2, 2, 1, 3, '#38BDF8').box(-1, 0, 2, 1, 1, 5, '#FFFFFF'),
-      anchor: [0, 5.4, 16.5],
-      travel: 0.62,
-    }
+    { grid: hydroPump, anchor: [0, 34, 34], travel: 0.66 },
+    { propScale: 2 }
   )
 }
