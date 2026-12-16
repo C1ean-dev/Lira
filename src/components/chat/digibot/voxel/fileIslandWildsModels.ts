@@ -1341,56 +1341,167 @@ export function createCandlemonVoxelRig() {
 }
 
 export function createBakemonVoxelRig() {
-  const size = 0.086
-  const sheet = '#F2EDE3'
-  const shade = '#B6ADC6'
-  const dark = '#342F4F'
-  const torso = new VoxelGrid()
-  for (let y = -2; y <= 7; y++) {
-    const flap = 4.9 - Math.abs(y - 2) * 0.19
-    for (let x = -5; x <= 5; x++) {
-      const fold = Math.abs(x)
-      if (fold > flap || (y < 0 && (x + y + 6) % 3 !== 0)) continue
-      const z = Math.round(Math.cos(x * 0.7) * 1.2)
-      torso.box(x, y, z - 2, x, y, z + 1, fold % 3 === 1 ? shade : sheet)
+  const size = 0.038
+  const sheet = '#F8F5EF'
+  const sheetBright = '#FFFFFF'
+  const sheetShade = '#D8D2E2'
+  const sheetDeep = '#A79DBB'
+  const black = '#17131F'
+  const mouthDark = '#650D1B'
+  const mouthRed = '#B01E2E'
+  const tongue = '#D93A3A'
+  const ivory = '#FFF6E0'
+  const handBlue = '#3155C7'
+  const handLight = '#5B83E8'
+  const handDark = '#1D2B6E'
+  const claw = '#8FE3FF'
+
+  // Lençol do corpo: volume arredondado que alarga para baixo e termina
+  // em pontas rasgadas de comprimentos alternados, como na arte oficial.
+  const torsoGrid = new VoxelGrid()
+  const spikeAt = (x: number) => {
+    const peaks = [-13, -8, -3, 2, 7, 12]
+    const dist = Math.min(...peaks.map((peak) => Math.abs(x - peak)))
+    return Math.max(0, 6 - dist * 2)
+  }
+  for (let x = -17; x <= 17; x++) {
+    const bottom = -19 - spikeAt(x)
+    for (let y = bottom; y <= 5; y++) {
+      const t = (y + 19) / 24
+      const halfWidth = 16.5 - t * 3.2
+      if (Math.abs(x) > halfWidth) continue
+      const depth = Math.max(1, Math.round(8 * Math.sqrt(Math.max(0, 1 - (x / halfWidth) ** 2))))
+      for (let z = -depth; z <= depth; z++) {
+        let color = sheet
+        if (z >= depth - 1 && Math.abs(x) < 6) color = sheetBright
+        else if (Math.abs(x) > halfWidth - 2.4 || z <= -depth + 1) color = sheetShade
+        if (z === depth && [-10, -5, 5, 10].includes(x)) color = sheetShade
+        if (z === depth && [-11, 0, 11].includes(x)) color = sheetDeep
+        torsoGrid.set(x, y, z, color)
+      }
     }
   }
-  const head = ellipsoid(new VoxelGrid(), [0, 1.8, 0], [4.25, 4.05, 3.25], sheet)
-    .box(-2, 0, 2, 2, 1, 3, dark).set(0, 0, 4, '#AA6F93')
-  for (const side of [-1, 1]) {
-    head.box(side, 2, 3, side * 2, 3, 3, dark)
-    head.set(side, 0, 4, '#F5E2C1')
+  // Rasgos/furos negros do lençol, frente e costas.
+  const tears: Array<[number, number, number]> = [
+    [-9, -8, 6.6], [-4, -15, 7.6], [3, -10, 7.6], [8, -17, 6.6], [11, -6, 5.6],
+    [-12, -16, 4.6], [0, -19, 7.6], [6, -3, 7.6], [-7, -2, 7.6],
+  ]
+  for (const [x, y, z] of tears) {
+    voxelLine(torsoGrid, [x, y + 2.4, z], [x + 0.8, y - 2.4, z], black, 0.72)
+    voxelLine(torsoGrid, [x, y + 2, -z], [x - 0.8, y - 2, -z], black, 0.66)
   }
-  const arm = (side: number) => voxelLine(new VoxelGrid(), [0, 0, 0], [side * 3, -2, 1], sheet, 1.4)
-    .box(side * 2, -3, 1, side * 4, -2, 2, shade)
-    .set(side * 4, -1, 2, sheet).set(side * 5, -2, 2, sheet)
+  // Dobras verticais sombreadas e bainha rasgada destacada.
+  for (const x of [-10, -5, 5, 10]) {
+    voxelLine(torsoGrid, [x, 3, 6.8], [x + Math.sign(x), -15, 5.8], sheetShade, 0.34)
+  }
+  for (const peak of [-13, -8, -3, 2, 7, 12]) {
+    torsoGrid.set(peak, -25, 2, sheetBright).set(peak, -24, 3, sheetShade)
+  }
+
+  // Cabeça: cúpula do lençol sobre o corpo, olhos negros redondos,
+  // cicatriz fina sob um olho e bocão vermelho escancarado.
+  const headGrid = new VoxelGrid()
+  ellipsoid(headGrid, [0, 8.5, 0], [13.6, 12.6, 8.4], sheetShade)
+  ellipsoid(headGrid, [-0.6, 9, 1], [13, 12, 8], sheet)
+  ellipsoid(headGrid, [-2.8, 11.5, 3.4], [9.2, 9, 5.2], sheetBright)
+  ellipsoid(headGrid, [9.8, 6.5, 1.8], [3.8, 8.6, 6], sheetShade)
+  ellipsoid(headGrid, [0, 0.5, 0], [13.8, 5.4, 8.2], sheet)
+  // Dobras laterais da cúpula.
+  voxelLine(headGrid, [-10.6, 15, 3.6], [-11.8, 2, 3], sheetDeep, 0.42)
+  voxelLine(headGrid, [10.8, 14, 3.2], [12, 2, 2.6], sheetDeep, 0.42)
+  voxelLine(headGrid, [-6, 20.8, 4.6], [-8.6, 13, 5.4], sheetShade, 0.4)
+  // Olhos negros enormes com brilho branco.
+  for (const side of [-1, 1]) {
+    ellipsoid(headGrid, [side * 5.6, 15.2, 7.6], [2.9, 3.25, 1.15], black)
+    ellipsoid(headGrid, [side * 5, 16.4, 8.55], [0.62, 0.72, 0.45], sheetBright)
+  }
+  // Cicatriz fina descendo do olho direito.
+  voxelLine(headGrid, [8.2, 12.8, 7.8], [10.4, 9.2, 6.8], black, 0.36)
+  // Bocão: cavidade vermelha larga, gengiva e língua.
+  ellipsoid(headGrid, [0, 6.4, 6.8], [8.8, 5.6, 1.8], mouthDark)
+  ellipsoid(headGrid, [0, 6, 7.7], [8.1, 4.9, 1.4], mouthRed)
+  ellipsoid(headGrid, [0, 3.4, 8.3], [6, 2.3, 1.1], tongue)
+  ellipsoid(headGrid, [-1.8, 3, 9], [3.6, 1.35, 0.75], '#EF6A5E')
+  // Dentes superiores triangulares descendo sobre a boca.
+  for (const [x, len] of [[-6.2, 2.7], [-3.8, 3.8], [-1.2, 3.1], [1.4, 4], [4, 3.2], [6.2, 2.5]] as const) {
+    voxelLine(headGrid, [x, 11.4, 8.7], [x + 0.35, 11.4 - len, 9.1], ivory, 0.98)
+    headGrid.set(x + 0.4, 11 - len, 9.15, ivory)
+  }
+
+  // Mandíbula com dentes inferiores, acompanhando a animação de comer.
+  const jawGrid = new VoxelGrid()
+  ellipsoid(jawGrid, [0, -0.7, 0], [6.6, 1.7, 1.5], mouthDark)
+  ellipsoid(jawGrid, [0, -0.25, 0.8], [5.8, 1.25, 1.15], tongue)
+  for (const [x, len] of [[-5.2, 2.1], [-2.7, 3], [0, 2.5], [2.7, 3.1], [5.2, 2]] as const) {
+    voxelLine(jawGrid, [x, -0.2, 1.15], [x + 0.25, -0.2 + len, 1.45], ivory, 0.78)
+  }
+
+  // Mangas do lençol erguidas como asas rasgadas, sem mãos emergindo.
+  const arm = (side: number) => {
+    const grid = new VoxelGrid()
+    for (let i = 0; i <= 14; i++) {
+      const x = side * i
+      const top = 1.5 + i * 0.92 - Math.max(0, i - 11) * 0.7
+      const tatter = i % 3 === 0 ? 2.6 : i % 3 === 1 ? 0.6 : 1.6
+      const bottom = top - 13 + tatter + i * 0.3
+      const depth = Math.max(1, Math.round(3.6 - i * 0.13))
+      for (let y = Math.ceil(bottom); y <= top; y++) {
+        for (let z = -depth; z <= depth; z++) {
+          let color = sheet
+          if (z >= depth - 1 && i < 8) color = sheetBright
+          else if (z <= -depth + 1 || y < bottom + 1.6) color = sheetShade
+          if (z === depth && i % 4 === 2) color = sheetDeep
+          grid.set(x, y, z, color)
+        }
+      }
+      if (i % 3 === 0) grid.set(x, Math.floor(bottom) - 1, 1, sheetShade)
+    }
+    // Rasgos negros na manga.
+    voxelLine(grid, [side * 6, 1.5, 3.4], [side * 7, -2.6, 3.2], black, 0.58)
+    voxelLine(grid, [side * 11, 3.4, 2.7], [side * 12, -0.4, 2.5], black, 0.52)
+    return grid
+  }
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = named(add(body, [0, 3.5, 0], torso), 'spectral-shroud')
-      const h = add(t, [0, 6.2, 0.2], head)
-      const jaw = add(h, [0, 0.2, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, dark))
+      const t = named(add(body, [0, 25, 0], torsoGrid), 'spectral-shroud')
+      const h = add(t, [0, 3.5, 0], headGrid)
+      const jaw = add(h, [0, 2.4, 8.7], jawGrid)
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [add(t, [3.4, 4.8, 0.2], arm(1)), add(t, [-3.4, 4.8, 0.2], arm(-1))],
+        arms: [add(t, [11, 0.5, 0.4], arm(1)), add(t, [-11, 0.5, 0.4], arm(-1))],
         legs: [new Group(), new Group()],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 7.6],
-      chest: [0, 8.6, 8.8],
-      grip: [0, 3.0, 7.8],
+      propScale: 2,
+      mouth: [0, 6.5, 10.8],
+      chest: [0, 23, 11],
+      grip: [24, 10, 2],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-2, -2, -2, 2, 2, 2, '#9333EA').set(0, 0, 3, '#FFFFFF'),
+        // Hell's Hand: mão azul gigante de garras claras.
+        grid: (() => {
+          const grid = new VoxelGrid()
+          ellipsoid(grid, [0, 0, 0], [5.2, 4.6, 3.6], handDark)
+          ellipsoid(grid, [-0.8, 0.8, 1.6], [4.5, 3.9, 2.9], handBlue)
+          ellipsoid(grid, [-1.7, 1.9, 3], [3, 2.5, 1.9], handLight)
+          for (const [x, len] of [[-4.2, 7.5], [-1.5, 9.6], [1.4, 9.2], [4.2, 7.2]] as const) {
+            voxelLine(grid, [x, -2.8, 2.6], [x * 1.22, -2.8 - len * 0.58, 4.2], handBlue, 1.25)
+            voxelLine(grid, [x * 1.22, -2.8 - len * 0.58, 4.2], [x * 1.38, -2.8 - len, 5], claw, 0.62)
+          }
+          voxelLine(grid, [-4.8, -0.6, 2.4], [-8.4, -4.8, 4], handBlue, 1.15)
+          voxelLine(grid, [-8.4, -4.8, 4], [-9.8, -7.8, 4.8], claw, 0.6)
+          return grid
+        })(),
         size,
-        colors: ['#FFFFFF', '#D8B4FE', '#7E22CE'],
+        colors: ['#8FE3FF', '#5B83E8', '#1D2B6E'],
         joint: 'torso',
-        origins: [[0, 0.44, 0.54]],
-        range: 0.92,
-        spin: 5,
+        origins: [[0, 0.18, 0.52]],
+        range: 0.94,
+        spin: 3,
       }),
     }
   )
