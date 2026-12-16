@@ -385,90 +385,309 @@ export function createSukamonVoxelRig() {
 }
 
 export function createWizardmonVoxelRig() {
-  const size = 0.079
-  const hat = '#6652A3'
-  const coat = '#384673'
-  const gold = '#DCAD57'
-  const scarf = '#A93452'
-  const dark = '#27263E'
-  const wax = '#E2B982'
-  const torso = ellipsoid(new VoxelGrid(), [0, 4.5, 0], [3.7, 4.6, 2.75], coat)
-    .box(-1, 5, 2, 1, 7, 3, scarf)
-    .box(-2, 0, 1, 2, 1, 2, hat)
-  const cape = new VoxelGrid()
-  const capeOuter = '#676DB6'
-  const capeLining = '#29233F'
-  for (let y = -12; y <= 1; y++) {
-    const drop = 1 - y
-    const width = 3 + Math.floor(drop * 0.48)
-    for (let x = -width; x <= width; x++) {
-      const fold = Math.abs(x)
-      if (drop > 9 && fold < drop - 9) continue
-      const z = Math.floor(fold * 0.73) - Math.floor(drop * 0.33)
-      const hem = fold >= width - 1
-      cape.set(x, y, z - 1, hem ? '#8990C9' : capeOuter)
-      cape.set(x, y, z, hem ? capeOuter : capeLining)
-      if (fold >= 2 && fold < width - 1 && drop > 1 && (fold * 3 + drop) % 7 < 2) {
-        cape.set(x, y, z, drop % 3 === 0 ? gold : '#B0A392')
-      }
+  // Grade fina (voxel 0,038): mago do Reference Book/settei do Adventure —
+  // chapéu pontudo azul-roxo de aba larga com caveira dourada, máscara
+  // roxa cobrindo a boca, cabelo loiro e orelhas pontudas, manto azul
+  // escuro rasgado com runas claras, macacão amarelo de zíper com faixas
+  // vermelhas, luvas e botas marrons com fivela de lua crescente e o
+  // cajado com o sol dourado de centro negro.
+  const size = 0.038
+  const hat = '#4A4FA8'
+  const hatLight = '#666BC4'
+  const hatDark = '#2E3168'
+  const cape = '#2B2F63'
+  const capeLight = '#454B8F'
+  const rune = '#C9CFF2'
+  const mask = '#5650A8'
+  const maskDark = '#38336E'
+  const skin = '#E8D9C4'
+  const hair = '#E3B34E'
+  const hairDark = '#B9852F'
+  const suit = '#F2C94C'
+  const suitLight = '#F8DE8A'
+  const suitShade = '#D9A62E'
+  const red = '#D63A2E'
+  const redDark = '#A92828'
+  const brown = '#8A5A2B'
+  const brownDark = '#5F3B1A'
+  const gold = '#E8B33C'
+  const goldLight = '#FFD873'
+  const bone = '#F2E3B8'
+  const dark = '#1E1B33'
+  const zipper = '#8E97A8'
+
+  // Tronco: macacão amarelo bojudo, peito vermelho em V, zíper central,
+  // faixa vermelha na cintura, remendos e costuras.
+  const torsoGrid = new VoxelGrid()
+  ellipsoid(torsoGrid, [0, 4, 0], [8.6, 7.5, 6.2], suit)
+  ellipsoid(torsoGrid, [0, 11, 0], [8.2, 6.5, 6], suit)
+  ellipsoid(torsoGrid, [0, 15.5, 0.5], [7, 3.4, 5.2], suitLight)
+  ellipsoid(torsoGrid, [0, 0, 0], [8.8, 3.6, 6.4], suitShade)
+  // Peito vermelho com abertura em V e zíper cinza descendo.
+  ellipsoid(torsoGrid, [0, 13.5, 4.2], [5.6, 4.6, 2.6], red)
+  ellipsoid(torsoGrid, [0, 16.5, 3.6], [4.2, 2.2, 2.4], redDark)
+  for (let y = -1; y <= 15; y++) {
+    const z = y > 10 ? 6.4 : 6.1
+    torsoGrid.set(0, y, z, zipper)
+    if (y % 2 === 0) torsoGrid.set(0, y, z + 0.6, '#5E6778')
+  }
+  torsoGrid.box(-1, 9, 6.4, 1, 10, 7, zipper) // cursor do zíper
+  // Faixa vermelha na cintura e remendos costurados.
+  ellipsoid(torsoGrid, [0, 1.8, 0], [9, 1.7, 6.6], red)
+  ellipsoid(torsoGrid, [0, 1.8, 5.2], [6.5, 1.5, 1.8], redDark)
+  torsoGrid.box(-6.5, 5, 5, -3.5, 8, 6.2, suitShade)
+  torsoGrid.box(3.5, 6.5, 5.2, 6, 8.5, 6.2, red)
+  for (const [x, y] of [[-6, 8.6], [-4.5, 8.6], [-6, 4.6], [4, 9.1], [5.5, 9.1]] as const) {
+    torsoGrid.set(x, y, 6.4, dark)
+  }
+  // Chavezinha pendurada na cintura, como no settei.
+  voxelLine(torsoGrid, [7.5, 1, 4], [8.5, -2.5, 4.5], zipper, 0.55)
+  voxelRing(torsoGrid, [8.8, -4, 4.8], [1.5, 1.7], gold)
+  const torso = torsoGrid
+
+  // Manto: folha curva atrás do corpo, abrindo para baixo, barra rasgada
+  // e runas claras bordadas nas costas e nas bordas da frente.
+  const capeGrid = new VoxelGrid()
+  for (let y = 16; y >= -17; y--) {
+    const drop = 16 - y
+    const half = 8.5 + drop * 0.24
+    for (let x = -16; x <= 16; x++) {
+      if (Math.abs(x) > half) continue
+      // Barra rasgada em pontas irregulares.
+      if (y < -12 && (Math.abs(x) * 7 + drop * 3) % 5 === 0) continue
+      if (y < -15 && Math.abs(x) % 4 === 1) continue
+      const wrap = (Math.abs(x) / half) ** 2 * 7.5
+      const z = -5.6 - drop * 0.1 + wrap
+      const edge = Math.abs(x) > half - 1.6
+      capeGrid.set(x, y, z, edge ? capeLight : cape)
+      capeGrid.set(x, y, z - 1.1, cape)
     }
   }
-  const head = ellipsoid(new VoxelGrid(), [0, 2.25, 0], [3.25, 3.15, 2.75], wax)
-    .box(-2, 0, 2, 2, 1, 3, scarf)
-    .box(-2, 2, 2, 2, 3, 3, dark)
-    .set(-1, 2, 3, '#F5E8B8').set(1, 2, 3, '#F5E8B8')
-  ellipsoid(head, [0, 4.5, -0.1], [5.1, 1.5, 4.5], '#5A478B')
-  for (let y = 5; y <= 13; y++) {
-    const width = Math.max(0.65, 3.7 - (y - 5) * 0.43)
-    ellipsoid(head, [Math.floor((y - 5) * 0.35), y, -Math.floor((y - 5) * 0.38)],
-      [width, 0.75, width], y === 6 ? scarf : hat)
+  // Runas bordadas: glifos claros espalhados pelas costas do manto.
+  const glyphs: Array<[number, number]> = [
+    [-9, 10], [-4, 6], [5, 11], [10, 5], [-11, 0], [0, 1], [8, -3],
+    [-6, -6], [3, -8], [11, -9], [-12, -11], [-1, -13], [7, -14],
+  ]
+  for (const [gx, gy] of glyphs) {
+    const drop = 16 - gy
+    const half = 8.5 + drop * 0.24
+    const wrap = (Math.abs(gx) / half) ** 2 * 7.5
+    const z = -5.6 - drop * 0.1 + wrap - 2.2
+    capeGrid.set(gx, gy, z, rune).set(gx, gy + 1.4, z, rune)
+    if ((gx + gy) % 3 === 0) {
+      capeGrid.set(gx - 1.2, gy + 1.4, z, rune).set(gx + 1.2, gy, z, rune)
+    } else if ((gx + gy) % 3 === 1) {
+      capeGrid.set(gx - 1.2, gy + 0.7, z, rune).set(gx + 1.2, gy + 0.7, z, rune)
+    } else {
+      capeGrid.set(gx + 1.2, gy + 1.4, z, rune).set(gx - 1.2, gy, z, rune)
+      capeGrid.set(gx, gy + 0.7, z, rune)
+    }
   }
-  const skull = ellipsoid(new VoxelGrid(), [0, 2.1, 0], [2.45, 2.65, 1.3], gold)
-    .box(-1, -1, 0, 1, 0, 1, '#EBD099')
-    .box(-1, 1, 1, -1, 2, 1, dark).box(1, 1, 1, 1, 2, 1, dark)
-    .set(0, 0, 1, '#765249').set(0, -1, 1, '#9D755E')
-    .set(0, 3, 1, '#FFF0C4')
-  const staff = voxelLine(new VoxelGrid(), [0, -6, 0], [0, 8, 0], '#80584B', 1)
-  voxelRing(staff, [0, 9, 0], [2.9, 2.65], gold)
-  for (const [x, y] of [[-4, 9], [-3, 12], [0, 13], [3, 12], [4, 9], [2, 7], [-2, 7]]) {
-    voxelLine(staff, [0, 9, 0], [x, y, 0], '#F2C973')
+  // Gola alta do manto em volta do pescoço.
+  ellipsoid(capeGrid, [0, 17.5, -2.5], [8.4, 3.2, 5.6], cape)
+  ellipsoid(capeGrid, [0, 18.6, -3], [7.6, 2.2, 4.8], capeLight)
+
+  // Cabeça: rosto pálido, olhos verdes, cabelo loiro longo, orelhas
+  // pontudas e a máscara roxa cobrindo nariz e boca.
+  const headGrid = new VoxelGrid()
+  ellipsoid(headGrid, [0, 3.5, 0], [6.2, 5.6, 5.4], skin)
+  ellipsoid(headGrid, [0, 0.5, 1.5], [5.2, 3.4, 4.4], skin)
+  // Cabelo loiro: franja sob a aba, laterais longas e rabo atrás.
+  ellipsoid(headGrid, [0, 7.6, 1.8], [6, 2.4, 4.6], hair)
+  for (const side of [-1, 1]) {
+    ellipsoid(headGrid, [side * 5.9, 1.5, -0.5], [2.1, 6.5, 3.4], hair)
+    ellipsoid(headGrid, [side * 6.3, -3.5, -1], [1.7, 3.6, 2.6], hairDark)
+    voxelLine(headGrid, [side * 3.4, 8.4, 4.6], [side * 4.6, 5.6, 5.2], hair, 1.05)
+    voxelLine(headGrid, [side * 1.2, 8.8, 5], [side * 1.8, 6, 5.6], hair, 1)
+    // Orelha pontuda saindo de lado sob a aba.
+    voxelLine(headGrid, [side * 5.6, 4.6, 0], [side * 10.6, 6.4, -0.6], skin, 1.25)
+    voxelLine(headGrid, [side * 7.4, 5.2, 0.7], [side * 10.2, 6.3, 0.2], '#D9A08A', 0.65)
+    // Olho verde sob sobrancelha angular.
+    headGrid.box(side * 1.8, 5.2, 5.2, side * 4.4, 6.4, 6, dark)
+    ellipsoid(headGrid, [side * 3.1, 5.7, 5.9], [1.15, 0.95, 0.7], '#2E9E5B')
+    headGrid.set(side * 3.1, 5.7, 6.7, dark).set(side * 2.7, 6.2, 6.7, '#FFFFFF')
+    voxelLine(headGrid, [side * 1.4, 7.3, 5.4], [side * 4.8, 6.7, 5.2], hairDark, 0.7)
   }
-  staff.set(0, 9, 1, '#FFF0A6')
-  const arm = () => ellipsoid(new VoxelGrid(), [0, -1.6, 0], [1.8, 3.3, 1.6], coat)
-    .box(-1, -5, -1, 1, -3, 1, hat).box(-1, -6, 0, 1, -5, 2, wax)
-  const leg = () => ellipsoid(new VoxelGrid(), [0, -2.7, 0], [1.55, 3.4, 1.5], coat)
-    .box(-1, -7, -1, 1, -5, 2, dark).set(0, -7, 3, '#7B6179')
+  voxelLine(headGrid, [0, -1, -5.4], [0.8, -8.5, -6.4], hair, 1.7)
+  voxelLine(headGrid, [0.8, -8.5, -6.4], [1.2, -11, -6.8], hairDark, 1.1)
+  // Máscara roxa: cobre a metade inferior do rosto e cai em ponta.
+  ellipsoid(headGrid, [0, 1.6, 3.4], [5.7, 3.5, 3.4], mask)
+  ellipsoid(headGrid, [0, -1.6, 3.2], [4.2, 2.8, 2.8], mask)
+  voxelLine(headGrid, [0, -2.5, 4.2], [0, -5.6, 3.4], mask, 1.35)
+  for (const side of [-1, 1]) {
+    voxelLine(headGrid, [side * 4.8, 3.4, 3.4], [side * 6.2, 0.5, 1.5], maskDark, 1.1)
+    headGrid.set(side * 2.2, 0.4, 6.6, maskDark).set(side * 3.6, 2.2, 6.2, maskDark)
+  }
+  headGrid.set(0, 3.6, 6.8, maskDark) // dobra sobre o nariz
+
+  // Chapéu: aba larga ondulada e cone alto inclinando para trás,
+  // com faixa vermelha e a caveira dourada na frente.
+  const hatGrid = new VoxelGrid()
+  ellipsoid(hatGrid, [0, 8.2, -0.4], [13.2, 1.7, 11.4], hatDark)
+  ellipsoid(hatGrid, [0, 9.2, -0.4], [13.6, 1.8, 11.8], hat)
+  ellipsoid(hatGrid, [-4, 10.2, 3.5], [6.5, 1.1, 4.5], hatLight)
+  for (let i = 0; i <= 13; i++) {
+    const t = i / 13
+    const r = 7.4 * (1 - t * 0.88) + 0.4
+    ellipsoid(
+      hatGrid,
+      [Math.sin(t * 1.5) * 2.2, 10 + i * 1.08, -0.6 - t * t * 5.2],
+      [r, 1.5, r * 0.92],
+      i === 1 ? red : i % 4 === 3 ? hatLight : hat
+    )
+  }
+  voxelLine(hatGrid, [2, 24.2, -5.4], [3.4, 26.2, -7.6], hat, 0.95)
+  hatGrid.set(3.6, 26.8, -8, hatLight)
+  // Caveira dourada pregada na frente do cone.
+  const skullGrid = new VoxelGrid()
+  ellipsoid(skullGrid, [0, 1.8, 0], [3.3, 3.6, 1.7], bone)
+  ellipsoid(skullGrid, [0, -1.8, 0.2], [2.3, 1.9, 1.5], bone)
+  ellipsoid(skullGrid, [0, 3.6, 0.8], [2.4, 1.5, 1.2], '#FFF3D0')
+  for (const side of [-1, 1]) {
+    ellipsoid(skullGrid, [side * 1.5, 1.9, 1.6], [1.05, 1.35, 0.7], dark)
+    skullGrid.set(side * 1.5, 1.7, 2.3, red)
+    skullGrid.set(side * 2.9, 0.2, 1.2, gold)
+  }
+  skullGrid.set(0, 0.3, 2, dark)
+  for (let x = -1.6; x <= 1.6; x += 1.05) {
+    skullGrid.set(x, -2.2, 1.7, dark).set(x, -3.3, 1.5, bone)
+  }
+
+  // Cajado: haste de madeira e o sol dourado de raios pontudos
+  // com o centro negro, como no settei.
+  const staffGrid = new VoxelGrid()
+  voxelLine(staffGrid, [0, -19.2, 0], [0, 11, 0], brownDark, 1.05)
+  voxelLine(staffGrid, [0.9, -18.4, 0.6], [0.9, 10, 0.6], brown, 0.55)
+  ellipsoid(staffGrid, [0, 15.5, 0], [4.6, 4.6, 1.7], gold)
+  ellipsoid(staffGrid, [0, 15.5, 1.2], [3.7, 3.7, 1.2], goldLight)
+  ellipsoid(staffGrid, [0, 15.5, 2], [2.1, 2.1, 1], dark)
+  ellipsoid(staffGrid, [0, 15.5, -1.6], [3.4, 3.4, 1], gold)
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2 + 0.39
+    const len = i % 2 ? 6.4 : 8.2
+    voxelLine(
+      staffGrid,
+      [Math.cos(a) * 3.6, 15.5 + Math.sin(a) * 3.6, 0],
+      [Math.cos(a) * len, 15.5 + Math.sin(a) * len, 0],
+      i % 2 ? gold : '#F59E2E',
+      1.05
+    )
+  }
+
+  // Braço do cajado: manga amarela descendo, luva marrom agarrando a haste.
+  const staffArm = new VoxelGrid()
+  voxelLine(staffArm, [0, 1, 0], [3.4, -6.5, 1], suit, 3.1)
+  voxelLine(staffArm, [3.4, -6.5, 1], [4.4, -12.5, 2], suitLight, 2.7)
+  ellipsoid(staffArm, [4.1, -10.6, 1.8], [2.9, 1.6, 2.9], red)
+  ellipsoid(staffArm, [4.6, -14.6, 2.4], [3, 3.2, 3], brown)
+  for (let i = 0; i < 4; i++) {
+    voxelLine(staffArm, [3.2 + i * 0.9, -16.4, 4.6], [3.4 + i * 0.9, -13.6, 5.2], brownDark, 0.75)
+  }
+  // Braço livre levantado, palma aberta conjurando.
+  const freeArm = new VoxelGrid()
+  voxelLine(freeArm, [0, 1, 0], [-4.6, -4.5, 1.4], suit, 3.1)
+  voxelLine(freeArm, [-4.6, -4.5, 1.4], [-6.4, 3.5, 3], suitLight, 2.6)
+  ellipsoid(freeArm, [-5.9, 1.6, 2.6], [2.8, 1.5, 2.8], red)
+  ellipsoid(freeArm, [-6.8, 6.4, 3.6], [2.9, 3.1, 2.2], brown)
+  for (let i = 0; i < 4; i++) {
+    const spread = -2.4 + i * 1.6
+    voxelLine(
+      freeArm,
+      [-6.8 + spread * 0.7, 8.8, 4.2],
+      [-6.8 + spread * 1.25, 12.6 - Math.abs(i - 1.5) * 0.8, 4.8],
+      brown,
+      0.8
+    )
+  }
+  voxelLine(freeArm, [-4.2, 5.4, 4.4], [-2.4, 7.6, 5.2], brown, 0.85)
+
+  // Perna: calça amarela folgada com faixas vermelhas, remendo e a
+  // bota marrom grande de bico levantado e fivela de lua crescente.
+  const leg = (side: number) => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [0, -4, 0], [4.6, 6, 4.2], suit)
+    ellipsoid(grid, [0, -11, 0.4], [4.1, 5.4, 3.9], suitLight)
+    if (side > 0) {
+      for (const y of [-8.5, -11.5, -14.5]) {
+        ellipsoid(grid, [0, y, 0.4], [4.35, 1.35, 4.15], red)
+      }
+    } else {
+      ellipsoid(grid, [0, -13.5, 0.4], [4.35, 1.5, 4.15], red)
+      grid.box(-3.4, -6.5, 3.4, -0.6, -3.8, 4.4, redDark)
+      grid.set(-2, -3.2, 4.6, dark).set(-0.4, -7.1, 4.6, dark)
+    }
+    // Zíper lateral da calça.
+    for (let y = -3; y >= -13; y -= 1.6) grid.set(side * 4.3, y, 1.8, zipper)
+    // Bota marrom: cano dobrado, pé grande e bico curvando para cima.
+    ellipsoid(grid, [0, -16.8, 0.4], [4.3, 2.2, 4.1], brownDark)
+    ellipsoid(grid, [0, -19, 1.6], [4.2, 2.6, 5.6], brown)
+    ellipsoid(grid, [0, -19.6, 6.4], [3.6, 2.1, 2.8], brown)
+    voxelLine(grid, [0, -19.4, 8.4], [0, -17.2, 9.8], brownDark, 1.7)
+    ellipsoid(grid, [0, -20.9, 2.4], [4.4, 1.1, 6.4], brownDark)
+    // Fivela de lua crescente dourada na frente da bota.
+    for (let i = 0; i <= 10; i++) {
+      const a = -2.2 + i / 10 * 4.4
+      grid.set(Math.cos(a) * 2.1, -17.8 + Math.sin(a) * 2.1, 7.3, goldLight)
+    }
+    grid.set(0, -17.8, 7.5, gold)
+    return grid
+  }
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 7.5, 0], torso)
-      const h = add(t, [0, 7.8, 0.2], head)
-      named(add(t, [0, 7.2, -2.9], cape), 'embroidered-cape')
-      named(add(h, [0, 5.55, 3.7], skull), 'skull-badge')
-      const left = add(t, [3.6, 6.8, 0.2], arm())
-      named(add(left, [1.45, -5.5, 2.3], staff), 'sun-staff')
-      const jaw = add(h, [0, 0.3, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, scarf))
+      const t = add(body, [0, 21, 0], torso)
+      named(add(t, [0, 0, 0], capeGrid), 'embroidered-cape')
+      // Broche de caveirinha prendendo o manto no pescoço.
+      const clasp = new VoxelGrid()
+      ellipsoid(clasp, [0, 0, 0], [1.9, 2.1, 1.1], bone)
+      clasp.set(-0.8, 0.3, 1.1, dark).set(0.8, 0.3, 1.1, dark).set(0, -0.9, 1.1, dark)
+      add(t, [0, 17.6, 5.4], clasp)
+      const h = add(t, [0, 17.5, 0.4], headGrid)
+      named(add(h, [0, 0, 0], hatGrid), 'pointed-hat')
+      named(add(h, [0, 12.6, 6.2], skullGrid), 'skull-badge')
+      const armStaff = add(t, [8.6, 14.5, 0.6], staffArm)
+      named(add(armStaff, [4.6, -14.6, 2.4], staffGrid), 'sun-staff')
+      const jaw = add(h, [0, -1, 2.8], new VoxelGrid()
+        .box(-2.6, -2.2, 0, 2.6, -0.2, 2.2, mask))
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [left, add(t, [-3.6, 6.8, 0.2], arm())],
-        legs: [add(body, [2.0, 7.5, 0], leg()), add(body, [-2.0, 7.5, 0], leg())],
+        arms: [armStaff, add(t, [-8.6, 14.5, 0.6], freeArm)],
+        legs: [add(body, [4.9, 22, 0], leg(1)), add(body, [-4.9, 22, 0], leg(-1))],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 8.0],
-      chest: [0, 12.6, 9.4],
-      grip: [0, 3.8, 8.8],
+      propScale: 2,
+      mouth: [0, 0, 11],
+      chest: [0, 32, 11],
+      grip: [0, 10, 15],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-2, -1, -2, 2, 1, 2, '#64748B').box(0, -3, 0, 0, 0, 2, '#FACC15'),
+        // Esfera de fogo do Magical Game: núcleo claro e coroa de chamas.
+        grid: (() => {
+          const grid = new VoxelGrid()
+          ellipsoid(grid, [0, 0, 0], [4.8, 4.8, 4.8], '#F2762E')
+          ellipsoid(grid, [0, 0, 1.6], [3.6, 3.6, 3.4], '#FFB13C')
+          ellipsoid(grid, [0, 0.4, 3.4], [2.2, 2.2, 2], '#FFE873')
+          for (let i = 0; i < 8; i++) {
+            const a = i / 8 * Math.PI * 2
+            voxelLine(
+              grid,
+              [Math.cos(a) * 4, Math.sin(a) * 4, -0.6],
+              [Math.cos(a) * 6.8, Math.sin(a) * 6.8, -2.4],
+              i % 2 ? '#E85D1F' : '#F59E2E',
+              1.15
+            )
+          }
+          return grid
+        })(),
         size,
-        colors: ['#FFFFFF', '#FDE047', '#38BDF8'],
-        joint: 'torso',
-        origins: [[0, 0.5, 0.56]],
-        range: 0.94,
-        spin: 2,
+        colors: ['#FFE873', '#FFB13C', '#E85D1F'],
+        joint: 'hand',
+        origins: [[0, -0.55, 0.45]],
+        range: 0.95,
+        spin: 5,
       }),
     }
   )
