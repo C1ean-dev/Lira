@@ -1812,48 +1812,248 @@ export function createPhantomonVoxelRig() {
 }
 
 export function createUnimonVoxelRig() {
-  const white = '#ECE4DA'
-  const mane = '#D6B46E'
-  const red = '#AE394C'
-  const ivory = '#E7CB88'
-  const hoofDark = '#474357'
-  const hips = ellipsoid(new VoxelGrid(), [0, 1.1, 0.7], [4.25, 4.2, 7], white)
-  ellipsoid(hips, [0, 3.2, 6.1], [3.5, 4.1, 3.2], '#F5EFE5')
-  voxelLine(hips, [0, 7, 6.2], [0, 4.5, 0], mane, 1.7)
-  const head = ellipsoid(new VoxelGrid(), [0, 1, 0.5], [3.15, 3.5, 3.9], white)
-  ellipsoid(head, [0, -0.4, 3.7], [2.5, 2.3, 3.2], '#C7B8B6')
-  const mask = new VoxelGrid().box(-2, 0, 2, 2, 2, 4, red)
-  voxelLine(mask, [0, 1, 3], [0, 2, 5], '#C55259', 1)
-  voxelLine(mask, [0, 1, 5], [0, 4, 9], red, 1)
-  voxelLine(mask, [0, 4, 9], [0, 5, 11], ivory)
+  // Grade fina (voxel 0,038, propScale 2): unicórnio alado da referência
+  // composta — corpo branco musculoso, máscara vermelha com visor ciano e
+  // chifre central alto, orelhas longas brancas de ponta dourada, crina e
+  // cauda douradas espetadas, asas negras enormes rasgadas/costuradas,
+  // cascos negros com rebites e chamas douradas nos boletos.
+  const size = 0.038
+  const white = '#F4F1EA'
+  const whiteLight = '#FFFFFF'
+  const shade = '#D9DEE6'
+  const shadeDeep = '#B9C2CF'
+  const red = '#D92323'
+  const redDark = '#A5121B'
+  const redLight = '#F0442E'
+  const gold = '#F2B705'
+  const goldLight = '#FFD23F'
+  const goldDeep = '#D98E04'
+  const wingDark = '#2E343C'
+  const wingMid = '#454E59'
+  const wingLight = '#66707C'
+  const hoof = '#24262B'
+  const hoofLight = '#454A52'
+  const cyan = '#39D5E8'
+  const scar = '#B07A5A'
+  const dark = '#1C1E24'
+
+  // Corpo de cavalo: peito, barriga e garupa arredondados, pescoço
+  // subindo em diagonal até a cabeça.
+  const hips = new VoxelGrid()
+  ellipsoid(hips, [0, 1, -1], [8.2, 8, 17.5], white)
+  ellipsoid(hips, [0, 2, 11], [7.8, 8.4, 8], whiteLight)
+  ellipsoid(hips, [0, 2.5, -12], [8.4, 8.4, 8], white)
+  ellipsoid(hips, [0, -4.5, -1], [7.2, 4.8, 13], shade)
+  ellipsoid(hips, [0, 5, 14], [6.8, 6.8, 6.5], white)
+  ellipsoid(hips, [0, 8.5, 17.5], [6, 6.2, 5.5], whiteLight)
+  ellipsoid(hips, [0, 11, 20], [5.2, 5.4, 4.8], white)
   for (const side of [-1, 1]) {
-    voxelLine(head, [side, 3, -1], [side * 2, 6, -2], white, 1)
-    mask.set(side * 2, 1, 4, '#2B263D').set(side * 2, 2, 4, ivory)
+    // Ombro e coxa musculosos, sombreamento lateral.
+    ellipsoid(hips, [side * 6.2, 0, 10], [3.4, 7, 5.5], white)
+    ellipsoid(hips, [side * 6.6, 1, -13], [3.6, 7.4, 6], white)
+    ellipsoid(hips, [side * 7.8, -3, -1], [1.6, 4.5, 11], shade)
+    // Cicatrizes marrons costuradas no flanco e no peito.
+    voxelLine(hips, [side * 8.4, 3, 4], [side * 8.2, 0, 7], scar)
+    voxelLine(hips, [side * 8.5, 1.5, 5.5], [side * 8.3, 2.5, 4.2], scar)
+    voxelLine(hips, [side * 7.6, 5, 13], [side * 6.8, 2, 15.5], scar)
   }
-  const hoof = () => ellipsoid(new VoxelGrid(), [0, -2, 0], [1.65, 3.6, 1.65], white)
-    .box(-1, -5, -1, 1, -3, 1, '#C8BEC2').box(-1, -7, 0, 1, -5, 2, hoofDark)
-  const wing = (side: number) => sweptWing(side, 11, 8, 8, '#343348', '#62627D', '#9390A7', 'feather')
+  // Crina dourada espetada descendo pela nuca/pescoço até a cernelha,
+  // em chamas separadas que caem para os lados.
+  const maneSpikes: Array<[number, number, number, number]> = [
+    // [y, z, altura, abertura]
+    [17, 18, 9, 4], [14.5, 15.5, 10, 5], [12, 13, 10, 5.5],
+    [9.5, 10.5, 9, 5.5], [8, 7.5, 8, 5], [7, 4.5, 7, 4.5],
+  ]
+  for (const [y, z, height, spread] of maneSpikes) {
+    voxelLine(hips, [0, y, z], [0, y + height, z - 2.5], gold, 2.2)
+    voxelLine(hips, [0, y + height * 0.55, z - 1.4], [0, y + height + 1.5, z - 3.2], goldLight, 0.9)
+    for (const side of [-1, 1]) {
+      voxelLine(hips, [side * 2, y - 1, z], [side * spread, y + height * 0.62, z - 2], goldDeep, 1.6)
+      voxelLine(hips, [side * spread, y + height * 0.62, z - 2], [side * (spread + 1), y + height * 0.28, z - 2.6], gold, 0.8)
+    }
+  }
+
+  // Cabeça: crânio e focinho brancos sob a máscara.
+  const head = new VoxelGrid()
+  ellipsoid(head, [0, 2, -1], [5.6, 6, 6.2], white)
+  ellipsoid(head, [0, 0, 4.5], [4.9, 4.8, 5.5], whiteLight)
+  ellipsoid(head, [0, -1.2, 9], [4.1, 3.7, 4.6], white)
+  ellipsoid(head, [0, -2.2, 12], [3.4, 2.8, 2.6], '#EDE6DA')
+  for (const side of [-1, 1]) {
+    // Bochechas, narinas e boca com dentinhos.
+    ellipsoid(head, [side * 4.4, -1.5, 3], [2, 3.4, 4.2], shade)
+    head.box(side * 1.7, -0.5, 14.2, side * 2.5, 0.4, 14.5, dark)
+    voxelLine(head, [side * 3.8, -3.4, 9], [side * 2.4, -3.9, 12.6], '#8A7F78')
+  }
+  head.box(-2, -3.8, 13.4, 2, -3.8, 14, '#6E625C')
+  for (const x of [-2, -1, 0, 1, 2]) head.set(x, -4.6, 13.6, whiteLight)
+
+  // Máscara vermelha (peça-assinatura): capacete sobre os olhos com
+  // visor ciano, chifre central altíssimo e orelhas longas de ponta
+  // dourada ladeando o chifre.
+  const mask = new VoxelGrid()
+  ellipsoid(mask, [0, 5, 0.5], [6.3, 4.9, 6.8], red)
+  ellipsoid(mask, [0, 7.5, -0.5], [5.2, 3.2, 5.4], redLight)
+  ellipsoid(mask, [0, 3.4, 6], [5.7, 4.2, 2.8], red)
+  mask.box(-5, 0.5, 5.5, 5, 2, 7.5, redDark)
+  for (const side of [-1, 1]) {
+    // Protetores laterais descendo pelas bochechas, com rebites.
+    ellipsoid(mask, [side * 5.8, 1.5, 2.5], [1.9, 4.6, 4.6], red)
+    ellipsoid(mask, [side * 6.2, 4.5, 4.5], [1.4, 2.8, 2.6], redLight)
+    mask.set(side * 7.2, 0, 5, dark).set(side * 7.2, 3.5, 6, dark)
+    // Orelha longa branca subindo para fora, ponta dourada.
+    voxelLine(mask, [side * 3.6, 7, -1.5], [side * 7, 16, -3], white, 1.4)
+    voxelLine(mask, [side * 7, 16, -3], [side * 8.8, 21.5, -3.6], whiteLight, 1.0)
+    voxelLine(mask, [side * 8.8, 21.5, -3.6], [side * 9.7, 25, -4], gold, 0.7)
+    voxelLine(mask, [side * 4.4, 8.5, 0.2], [side * 7.6, 16.5, -1.2], '#E8B7B0', 0.45)
+  }
+  // Visor ciano horizontal com moldura escura.
+  mask.box(-3.8, 3.6, 8.2, 3.8, 5.4, 8.6, dark)
+  mask.box(-3, 4.1, 8.8, 3, 5, 9, cyan)
+  mask.box(-3, 4.9, 9.1, 3, 5.1, 9.1, '#BFF6FF')
+  mask.set(-5.6, 1.4, 7.6, dark).set(5.6, 1.4, 7.6, dark)
+  // Chifre central vermelho, afunilando até a ponta.
+  for (let i = 0; i <= 15; i++) {
+    const half = Math.max(0, Math.round(3 - i * 0.19))
+    const z = 2.6 - i * 0.09
+    mask.box(-half, 8 + i, z - half * 0.7, half, 8 + i, z + half * 0.7, i < 5 ? redDark : red)
+    if (half > 0) mask.set(0, 8 + i, z + half * 0.7 + 0.6, redLight)
+  }
+  mask.set(0, 24.2, 1.2, redLight)
+
+  // Mandíbula branca com dentes inferiores.
+  const jawGrid = new VoxelGrid()
+  ellipsoid(jawGrid, [0, -1, 4.5], [3.7, 2.1, 5.2], white)
+  ellipsoid(jawGrid, [0, -1.8, 8.5], [3, 1.7, 2.6], shade)
+  for (const x of [-2, 0, 2]) jawGrid.set(x, 0.6, 9.4, whiteLight)
+
+  // Perna dianteira: braço musculoso, canela fina, chama dourada no
+  // boleto e casco negro com rebites.
+  const frontLeg = () => {
+    const leg = new VoxelGrid()
+    ellipsoid(leg, [0, -4, 0], [3.7, 7, 4.2], white)
+    ellipsoid(leg, [0, -10, 0.4], [3, 4.6, 3.4], whiteLight)
+    ellipsoid(leg, [0, -15, 0.2], [2.5, 4.4, 2.8], white)
+    ellipsoid(leg, [0, -18, 0.4], [2.7, 2.2, 3], shade)
+    voxelLine(leg, [2.8, -7, 2.6], [2.4, -12, 2.8], scar)
+    // Chama dourada atrás do boleto.
+    voxelLine(leg, [0, -17, -2.4], [0, -12.5, -4.6], gold, 1.25)
+    voxelLine(leg, [0, -12.5, -4.6], [0.8, -10, -5.2], goldLight, 0.65)
+    for (const side of [-1, 1]) {
+      voxelLine(leg, [side * 1.6, -17.5, -2], [side * 3, -13.5, -3.6], goldDeep, 0.9)
+    }
+    // Casco negro largo com rebites prateados.
+    ellipsoid(leg, [0, -20.2, 0.8], [3.2, 2.3, 3.8], hoof)
+    leg.box(-2.6, -21.6, -0.6, 2.6, -19.4, 4, hoof)
+    leg.box(-2.6, -19.6, 3.8, 2.6, -18.7, 4.5, hoofLight)
+    for (const x of [-1.7, 0, 1.7]) leg.set(x, -20.4, 4.7, '#9AA3AD')
+    return leg
+  }
+  // Perna traseira: coxa enorme, jarrete e o mesmo casco.
+  const rearLeg = () => {
+    const leg = new VoxelGrid()
+    ellipsoid(leg, [0, -3.5, -0.5], [4.3, 7.6, 5.4], white)
+    ellipsoid(leg, [0, -9.5, -1.6], [3.2, 4.8, 3.8], whiteLight)
+    voxelLine(leg, [0, -11, -2], [0, -16, 0], white, 2.5)
+    ellipsoid(leg, [0, -17.8, 0.4], [2.7, 2.2, 3], shade)
+    voxelLine(leg, [3.4, -6, 2.8], [3, -11, 1.6], scar)
+    voxelLine(leg, [0, -17, -2.4], [0, -12, -5], gold, 1.35)
+    voxelLine(leg, [0, -12, -5], [-0.8, -9.5, -5.6], goldLight, 0.7)
+    for (const side of [-1, 1]) {
+      voxelLine(leg, [side * 1.6, -17.5, -2], [side * 3.2, -13, -4], goldDeep, 0.95)
+    }
+    ellipsoid(leg, [0, -20.2, 0.8], [3.2, 2.3, 3.8], hoof)
+    leg.box(-2.6, -21.6, -0.6, 2.6, -19.4, 4, hoof)
+    leg.box(-2.6, -19.6, 3.8, 2.6, -18.7, 4.5, hoofLight)
+    for (const x of [-1.7, 0, 1.7]) leg.set(x, -20.4, 4.7, '#9AA3AD')
+    return leg
+  }
+
+  // Asa negra enorme: penas longas varrendo para cima/fora/trás, borda
+  // inferior rasgada em pontas, furos e costuras como na referência.
+  const wing = (side: number) => {
+    const grid = new VoxelGrid()
+    const span = 26
+    for (let i = 0; i <= span; i++) {
+      const t = i / span
+      const top = i < 18 ? Math.round(8 + 21 * (i / 18) ** 0.8) : Math.round(29 - (i - 18) * 0.95)
+      let chord = Math.round(7 + 15 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.95)))
+      if (i % 5 === 3) chord -= 4
+      if (i % 7 === 5) chord -= 3
+      const bottom = top - Math.max(3, chord)
+      const z = -Math.round(i * 0.38)
+      for (let y = bottom; y <= top; y++) {
+        const edge = y >= top - 2
+        const featherLine = i % 4 === 0 && y < top - 3
+        const color = edge ? wingLight : featherLine ? wingDark : (i + y) % 5 === 0 ? wingMid : wingDark
+        grid.set(side * i, y, z, color)
+        if (i < 7 && y > bottom + 2) grid.set(side * i, y, z + 1, wingMid)
+      }
+      // Ponta de pena primária descendo além da borda rasgada.
+      if (i >= 14 && i % 3 === 2) {
+        voxelLine(grid, [side * i, bottom + 1, z], [side * (i + 1), bottom - 3.5, z - 1], wingDark, 0.85)
+      }
+    }
+    // Ombro da asa e costuras/furos.
+    ellipsoid(grid, [side * 1, 3, 0], [3.4, 5, 3], wingMid)
+    for (const [x, y] of [[13, 12], [18, 10], [21, 14], [10, 7]] as const) {
+      const z = -Math.round(x * 0.38) + 0.6
+      voxelLine(grid, [side * (x - 1.4), y, z], [side * (x + 1.4), y + 0.8, z], '#98A2AC')
+      grid.set(side * x, y + 1.6, z, '#98A2AC')
+    }
+    for (const [x, y] of [[16, 16], [22, 9], [12, 15]] as const) {
+      grid.clear(side * x, y, -Math.round(x * 0.38))
+      grid.clear(side * x, y + 1, -Math.round(x * 0.38))
+    }
+    return grid
+  }
+
+  // Cauda dourada longa e ondulada, em chamas que afinam na ponta.
+  const tail = new VoxelGrid()
+  const tailCurve: Array<[number, number, number, number]> = [
+    // [x, y, z, raio]
+    [0, 0, -1, 3], [1.4, -4, -3.5, 3.2], [2.8, -9, -5, 3],
+    [2.6, -14, -5.5, 2.6], [1, -18.5, -5, 2.2], [-0.8, -22, -4, 1.7],
+  ]
+  tailCurve.forEach(([x, y, z, r], index) => {
+    ellipsoid(tail, [x, y, z], [r, r + 2.2, r], index % 2 ? goldDeep : gold)
+  })
+  voxelLine(tail, [-0.8, -22, -4], [-2.2, -25.5, -3], goldLight, 0.95)
+  voxelLine(tail, [2.8, -9, -6.5], [5.6, -15, -7], goldLight, 0.85)
+  voxelLine(tail, [1, -18.5, -6.4], [-2.2, -23, -6.6], gold, 0.8)
+
+  // Holy Shot: esfera de luz disparada do chifre, com raios dourados.
+  const holyShot = new VoxelGrid()
+  ellipsoid(holyShot, [0, 0, 0], [3.4, 3.4, 3.4], cyan)
+  ellipsoid(holyShot, [0, 0, 1.4], [2.4, 2.4, 2.2], '#DFFBFF')
+  ellipsoid(holyShot, [0, 0, 3], [1.3, 1.3, 1.3], '#FFFFFF')
+  for (const [x, y] of [[0, 6], [0, -6], [6, 0], [-6, 0], [4.4, 4.4], [-4.4, -4.4]] as const) {
+    voxelLine(holyShot, [x * 0.45, y * 0.45, -0.5], [x, y, -1.5], goldLight, 0.75)
+  }
 
   return createVoxelWolfRig(
-    0.08,
-    ['#FFFFFF', '#7DD3FC', '#FACC15'],
+    size,
+    ['#FFFFFF', cyan, goldLight],
     (body, add) => {
-      const hGrid = add(body, [0, 7.5, -4.6], hips)
-      const headGroup = add(hGrid, [0, 6.4, 10.0], head)
-      named(add(headGroup, [0, 0, 0.2], mask), 'masked-horn')
-      const jaw = add(headGroup, [0, -0.6, 1.3], new VoxelGrid().box(-1, -1, 0, 1, 0, 4, white))
+      const hGrid = add(body, [0, 22, -3], hips)
+      const headGroup = add(hGrid, [0, 12.5, 21], head)
+      named(add(headGroup, [0, 0, 0], mask), 'masked-horn')
+      const jaw = add(headGroup, [0, -3.6, 3.5], jawGrid)
       return {
         hips: hGrid,
         head: headGroup,
         jaw,
-        frontGrip: [0, -5.0, 3.6],
-        front: [add(hGrid, [2.8, 0, 7.8], hoof()), add(hGrid, [-2.8, 0, 7.8], hoof())],
-        rear: [add(hGrid, [2.6, 0, -2.8], hoof()), add(hGrid, [-2.6, 0, -2.8], hoof())],
-        tail: add(hGrid, [0, 1.5, -4.0], voxelLine(new VoxelGrid(), [0, 0, 0], [0, -2, -7], mane, 1.4)),
-        wings: [add(hGrid, [3.0, 4.0, 4.0], wing(1)), add(hGrid, [-3.0, 4.0, 4.0], wing(-1))],
+        frontGrip: [0, -19, 6],
+        mouth: [0, -4.5, 15.5],
+        guard: [0, 34, 34],
+        front: [add(hGrid, [5.6, 0, 11.5], frontLeg()), add(hGrid, [-5.6, 0, 11.5], frontLeg())],
+        rear: [add(hGrid, [6, 0, -13], rearLeg()), add(hGrid, [-6, 0, -13], rearLeg())],
+        tail: add(hGrid, [0, 5, -17.5], tail),
+        wings: [add(hGrid, [6.5, 8, 4], wing(1)), add(hGrid, [-6.5, 8, 4], wing(-1))],
       }
     },
-    { grid: new VoxelGrid().box(-2, -1, -2, 2, 1, 3, '#38BDF8').set(0, 0, 4, '#FFFFFF'), anchor: [0, 7.4, 17.5], travel: 0.62 }
+    { grid: holyShot, anchor: [0, 38, 24], travel: 0.66 },
+    { propScale: 2 }
   )
 }
 
