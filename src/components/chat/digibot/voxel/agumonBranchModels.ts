@@ -290,74 +290,264 @@ export function createMonzaemonVoxelRig() {
   })
 }
 
-const steel = '#506073'
-const silver = '#A6B9C5'
-const nickel = '#DCE4DA'
-const coal = '#273442'
-const brown = '#765A4B'
-const aqua = '#67DFD7'
-const diode = '#F45C48'
-
 export function createAndromonVoxelRig() {
-  const size = 0.087
+  // Grade fina (voxel 0,038): ciborgue assimétrico do Reference Book —
+  // capacete-caveira prateado com rosto humano exposto, peitoral de
+  // placas com luzes vermelhas, abdômen de cabos/músculos à mostra,
+  // antebraços-cilindro gigantes, mão-garra longa de um lado e
+  // lançador do outro, perna exposta com pé de garras e bota preta.
+  const size = 0.038
+  const silver = '#C7CCD4'
+  const light = '#E8ECF2'
+  const steel = '#8E97A5'
+  const darkSteel = '#565F6E'
+  const coal = '#23272F'
+  const skin = '#EFC39E'
+  const skinShade = '#D29A6B'
+  const muscle = '#B84A3C'
+  const muscleDark = '#7E2A24'
+  const cable = '#3A3F4A'
+  const red = '#D9261C'
+  const redGlow = '#FF4A3C'
+  const yellow = '#F5C81E'
+  const tooth = '#FFF6E8'
+
+  // Fios/músculos expostos: feixe de linhas finas descendo com leve
+  // torção, alternando músculo, pele e cabo preto.
+  const exposed = (grid: VoxelGrid, cx: number, yTop: number, yBot: number,
+    cz: number, spread: number) => {
+    const tones = [muscle, skinShade, cable, muscleDark, skin, muscle]
+    tones.forEach((tone, i) => {
+      const a = i / tones.length * Math.PI * 2
+      const x0 = cx + Math.cos(a) * spread
+      const z0 = cz + Math.sin(a) * spread * 0.8
+      voxelLine(grid, [x0, yTop, z0],
+        [cx + Math.cos(a + 1.1) * spread * 0.8, yBot, cz + Math.sin(a + 1.1) * spread * 0.65],
+        tone, 0.62)
+    })
+  }
+
   return createVoxelBipedRig((body, add) => {
-    const torso = add(body, [0, 9.5, 0], new VoxelGrid()
-      .box(-3, 0, -2, 3, 8, 2, coal)
-      .box(-4, 5, -2, 4, 8, 2, steel)
-      .box(-3, 4, 3, 3, 8, 3, silver)
-      .box(-2, 7, 4, 2, 8, 4, nickel)
-      .box(-1, 3, 3, 1, 6, 4, coal)
-      .box(0, 4, 4, 0, 6, 4, aqua)
-      .box(-3, 0, 3, 3, 1, 3, brown)
-      .box(-1, 0, 4, 1, 1, 4, silver)
-      .box(-1, 8, -1, 1, 10, 1, steel)
-      .box(-2, 2, -3, 2, 7, -3, coal)
-      .box(0, 2, -4, 0, 6, -4, brown)
-      .set(0, 1, 4, diode))
-    const head = add(torso, [0, 9.6, 0.3], new VoxelGrid()
-      .box(-2, 0, -2, 2, 5, 2, silver)
-      .box(-1, 5, -1, 1, 6, 2, nickel)
-      .box(-2, 2, 3, 2, 4, 3, coal)
-      .box(-2, 4, 4, 2, 4, 4, steel)
-      .box(-1, 0, 3, 1, 1, 3, nickel)
-      .box(-3, 1, -1, -3, 4, 1, steel)
-      .box(3, 1, -1, 3, 3, 1, coal)
-      .box(3, 2, 2, 3, 2, 3, brown)
-      .set(-1, 3, 3, diode).set(1, 3, 3, diode).set(0, 5, 3, aqua))
-    const jaw = add(head, [0, 0, 0.5], new VoxelGrid()
-      .box(-1, -1, 0, 1, 0, 2, steel).box(-1, -1, 2, 1, -1, 3, nickel))
-    const arm = (side: number) => new VoxelGrid()
-      .box(-1, -4, -1, 1, 1, 1, side === 1 ? steel : coal)
-      .box(-2, -1, -2, 2, 1, 2, side === 1 ? silver : nickel)
-      .box(-1, -7, -1, 1, -4, 2, steel)
-      .box(-2, -7, 1, 2, -4, 2, side === 1 ? silver : brown)
-      .box(-1, -8, 0, 1, -7, 2, coal)
-      .box(-1, -7, 3, 1, -6, 3, nickel)
-      .set(0, -5, 3, side === 1 ? aqua : diode)
-    const leg = (side: number) => new VoxelGrid()
-      .box(-1, -5, -1, 1, 0, 1, side === 1 ? coal : steel)
-      .box(side, -4, 1, side * 2, -2, 2, side === 1 ? brown : silver)
-      .box(-2, -7, -1, 2, -5, 1, silver)
-      .box(-2, -9, -1, 2, -7, 2, steel)
-      .box(-2, -9, 2, 2, -8, 4, coal)
-      .box(-1, -8, 4, 1, -8, 4, nickel)
-      .set(side, -6, 2, aqua)
+    // Tronco: pelve blindada, abdômen estreito de cabos com costelas
+    // prateadas e peitoral largo de placas.
+    const torsoGrid = new VoxelGrid()
+    ellipsoid(torsoGrid, [0, 0.8, 0], [7.6, 3.8, 5.6], silver)
+    ellipsoid(torsoGrid, [0, 3.4, 1], [6.8, 3.6, 5], light)
+    ellipsoid(torsoGrid, [0, 0.2, 3.4], [3.4, 3, 2.6], steel)
+    for (const side of [-1, 1]) {
+      ellipsoid(torsoGrid, [side * 6.4, 2.2, 0.6], [3, 4, 4.4], steel)
+      torsoGrid.set(side * 6.8, 3.6, 4.2, coal)
+    }
+    // Abdômen exposto: núcleo escuro, feixes de músculo/cabo e
+    // costelas horizontais prateadas por cima.
+    ellipsoid(torsoGrid, [0, 9, -0.4], [5.4, 5.6, 4.2], coal)
+    exposed(torsoGrid, -2.4, 13.4, 4.6, 2.9, 1.7)
+    exposed(torsoGrid, 2.4, 13.4, 4.6, 2.9, 1.7)
+    exposed(torsoGrid, 0, 13, 5, -3.4, 2.4)
+    for (let i = 0; i < 4; i++) {
+      const y = 6.2 + i * 2.1
+      ellipsoid(torsoGrid, [0, y, 3.3], [5.2 - i * 0.3, 0.85, 2.4], i % 2 ? steel : silver)
+    }
+    // Botões vermelhos no centro do abdômen e cabos pendurados.
+    torsoGrid.set(0, 10.6, 5.2, redGlow).set(0, 8.2, 5.4, red)
+      .set(0, 12.8, 4.8, darkSteel)
+    voxelLine(torsoGrid, [3.8, 13, 3.6], [5.2, 6.4, 4.2], cable, 0.55)
+    voxelLine(torsoGrid, [5.2, 6.4, 4.2], [4.6, 2.8, 3.8], red, 0.5)
+    voxelLine(torsoGrid, [-4.2, 12.6, 3.2], [-5.4, 7, 3.6], muscleDark, 0.55)
+
+    // Peitoral de placas: dois peitorais redondos, esterno central,
+    // luzes vermelhas retangulares e rebites.
+    ellipsoid(torsoGrid, [0, 17.6, -0.6], [9.4, 5.6, 5.8], steel)
+    ellipsoid(torsoGrid, [-4.6, 17.8, 2.2], [5.2, 4.8, 4.2], silver)
+    ellipsoid(torsoGrid, [4.6, 17.8, 2.2], [5.2, 4.8, 4.2], silver)
+    ellipsoid(torsoGrid, [-4.8, 19.4, 3.6], [3.8, 2.8, 2.6], light)
+    ellipsoid(torsoGrid, [4.8, 19.4, 3.6], [3.8, 2.8, 2.6], light)
+    ellipsoid(torsoGrid, [0, 16.4, 4.4], [2.2, 4.4, 2.2], darkSteel)
+    torsoGrid.box(-6.6, 18.2, 6, -3.4, 19.4, 6.4, red)
+      .box(3.4, 18.2, 6, 6.6, 19.4, 6.4, red)
+      .box(-6.2, 18.6, 6.6, -3.8, 19, 6.8, redGlow)
+      .box(3.8, 18.6, 6.6, 6.2, 19, 6.8, redGlow)
+    for (const side of [-1, 1]) {
+      torsoGrid.set(side * 8.2, 15.4, 4.6, coal)
+        .set(side * 1.6, 20.8, 5.2, coal)
+        .set(side * 7.6, 20.6, 3.4, darkSteel)
+      // Costas: placa dorsal e cabos da coluna.
+      ellipsoid(torsoGrid, [side * 4.4, 18, -4.4], [4, 4.4, 2], darkSteel)
+    }
+    voxelLine(torsoGrid, [0, 21, -5.6], [0, 5, -5], cable, 0.8)
+    voxelLine(torsoGrid, [-1.8, 20, -5.4], [-2.6, 6, -4.6], muscle, 0.55)
+    voxelLine(torsoGrid, [1.8, 20, -5.4], [2.6, 6, -4.6], muscleDark, 0.55)
+    // Pescoço de cabos e gola.
+    exposed(torsoGrid, 0, 23.4, 20.6, 0.4, 2.2)
+    ellipsoid(torsoGrid, [0, 21.2, 0], [4.6, 1.6, 4], darkSteel)
+    const torso = add(body, [0, 22, 0], torsoGrid)
+
+    // Cabeça: capacete-caveira prateado com furos, viseira escura com
+    // lente vermelha e metade inferior de rosto humano.
+    const skull = new VoxelGrid()
+    ellipsoid(skull, [0, 7.6, -0.4], [5.6, 5.2, 5.6], silver)
+    ellipsoid(skull, [0, 9.6, 0.6], [4.8, 3.6, 4.8], light)
+    ellipsoid(skull, [0, 5.2, 2.4], [4.9, 2.6, 3.8], silver)
+    // Furos do capacete-caveira.
+    for (const [x, y, z] of [
+      [-3.4, 10.6, 3.4], [0, 11.8, 3.2], [3.4, 10.6, 3.4],
+      [-4.6, 8.6, 2.6], [4.6, 8.6, 2.6], [-2, 12.2, 1.4], [2, 12.2, 1.4],
+    ] as const) {
+      ellipsoid(skull, [x, y, z], [0.85, 0.85, 0.85], coal)
+    }
+    // Viseira: faixa escura, olho esquerdo apagado e lente vermelha.
+    ellipsoid(skull, [0, 6.8, 4.2], [4.6, 1.7, 2], coal)
+    ellipsoid(skull, [-2.4, 6.8, 5.6], [1.05, 1.05, 0.8], '#1E2A38')
+    ellipsoid(skull, [2.4, 6.8, 5.6], [1.15, 1.15, 0.85], red)
+    skull.set(2.4, 7.1, 6.4, redGlow).set(-2.4, 7.1, 6.3, '#5E7A94')
+    // Rosto humano exposto: bochechas, nariz e boca cerrada.
+    ellipsoid(skull, [0, 2.8, 3], [4.2, 3, 3.2], skin)
+    ellipsoid(skull, [-3.4, 3.4, 3.4], [1.7, 2.2, 2], skinShade)
+    ellipsoid(skull, [3.4, 3.4, 3.4], [1.7, 2.2, 2], skinShade)
+    ellipsoid(skull, [0, 3.8, 5.8], [0.95, 1.5, 1.1], skin)
+    skull.set(0, 2.9, 6.6, skinShade)
+    // Laterais mecânicas: orelhas-discos e cabos descendo ao pescoço.
+    for (const side of [-1, 1]) {
+      ellipsoid(skull, [side * 5.4, 6.4, 0], [1.4, 2.4, 2.4], darkSteel)
+      ellipsoid(skull, [side * 6.2, 6.4, 0], [0.8, 1.5, 1.5], steel)
+      skull.set(side * 6.9, 6.4, 0, coal)
+      voxelLine(skull, [side * 5, 4.6, -1.4], [side * 3.6, -0.6, -2], cable, 0.55)
+      voxelLine(skull, [side * 4.4, 4.2, 1.8], [side * 3.2, -0.4, 1], muscle, 0.5)
+    }
+    const head = add(torso, [0, 22.6, 0.4], skull)
+    // Mandíbula humana: queixo de pele e dentes cerrados à mostra.
+    const jaw = add(head, [0, 0.6, 1.2], (() => {
+      const grid = new VoxelGrid()
+      ellipsoid(grid, [0, -0.6, 2.2], [3.9, 2, 3], skin)
+      ellipsoid(grid, [0, -1.6, 3], [3, 1.3, 2.4], skinShade)
+      grid.box(-2, 1.1, 4.6, 2, 1.9, 5.1, tooth)
+      for (const x of [-1, 0, 1]) {
+        grid.set(x, 1.5, 5.3, skinShade)
+      }
+      grid.box(-2, 2, 4.8, 2, 2.2, 5.1, skinShade)
+      return grid
+    })())
+
+    // Braços assimétricos: ombreiras-domos, um braço blindado e o
+    // outro com músculos/cabos expostos; antebraços-cilindro enormes.
+    const arm = (side: number) => {
+      const grid = new VoxelGrid()
+      ellipsoid(grid, [side * 1.6, 0.6, 0], [5.4, 4.6, 5.2], silver)
+      ellipsoid(grid, [side * 2, 2.4, 0.8], [4.2, 2.8, 4.2], light)
+      grid.set(side * 3.4, 3.4, 3.4, coal).set(side * 5.6, 0.8, 2.6, coal)
+        .set(side * 1.2, 4.6, 2.2, darkSteel)
+      if (side < 0) {
+        // Braço do lançador: segmentos blindados até o cilindro.
+        ellipsoid(grid, [side * 1.4, -5.4, 0], [3.6, 4.4, 3.6], steel)
+        ellipsoid(grid, [side * 1.6, -9, 0], [3.2, 3.4, 3.2], darkSteel)
+        grid.set(side * 1.6, -6.4, 3.6, red)
+      } else {
+        // Braço exposto: músculos e cabos entre ombreira e cilindro.
+        ellipsoid(grid, [side * 1.6, -7, 0], [2.3, 4.6, 2.3], muscle)
+        exposed(grid, side * 1.6, -2.6, -11.4, 0, 2.3)
+        ellipsoid(grid, [side * 1.6, -3, 0], [3.1, 1.7, 3.1], darkSteel)
+      }
+      // Antebraço-cilindro gigante com faixas, rebites e plaqueta.
+      ellipsoid(grid, [side * 1.8, -17.4, 0], [5.6, 7.6, 5.6], silver)
+      ellipsoid(grid, [side * 1.8, -13.4, 0], [5, 2.6, 5], light)
+      ellipsoid(grid, [side * 1.8, -21.8, 0], [4.9, 2.8, 4.9], steel)
+      ellipsoid(grid, [side * 1.8, -17.4, 3.4], [4.2, 6, 2.8], light)
+      for (const y of [-12.2, -22.8]) {
+        ellipsoid(grid, [side * 1.8, y, 0], [5.5, 0.9, 5.5], darkSteel)
+      }
+      grid.set(side * 1.8, -15.6, 5.8, coal)
+        .set(side * 4.6, -19.4, 4.2, coal)
+        .box(side * 1.8 - 1, -20.2, 5.4, side * 1.8 + 1, -19, 5.8,
+          side < 0 ? yellow : red)
+      if (side < 0) {
+        // Mão negra curta de garras sob o lançador.
+        ellipsoid(grid, [side * 1.8, -25.6, 0.6], [3.4, 2.8, 3.4], coal)
+        for (const dx of [-2.2, 0, 2.2]) {
+          voxelLine(grid, [side * 1.8 + dx, -27.4, 1.6],
+            [side * 1.8 + dx * 1.25, -31.4, 2.6], coal, 0.95)
+          voxelLine(grid, [side * 1.8 + dx * 1.25, -31.4, 2.6],
+            [side * 1.8 + dx * 1.1, -33.2, 3.6], darkSteel, 0.6)
+        }
+      } else {
+        // Mão-garra longa: palma metálica e dedos finos compridos.
+        ellipsoid(grid, [side * 1.8, -25.2, 0.4], [3.8, 2.6, 3.6], steel)
+        for (const dx of [-2.7, -0.9, 0.9, 2.7]) {
+          voxelLine(grid, [side * 1.8 + dx, -26.8, 1.2],
+            [side * 1.8 + dx * 1.18, -32.6, 2], silver, 0.85)
+          voxelLine(grid, [side * 1.8 + dx * 1.18, -32.6, 2],
+            [side * 1.8 + dx * 1.05, -35.6, 3], steel, 0.55)
+          grid.set(side * 1.8 + dx, -28.6, 2.4, coal)
+        }
+        voxelLine(grid, [side * 5.2, -25.4, 1.4], [side * 6.6, -30, 2.6], silver, 0.8)
+      }
+      return grid
+    }
+
+    // Pernas assimétricas: coxas blindadas; uma canela exposta com
+    // pé de garras longas, a outra blindada com bota preta enorme.
+    const leg = (side: number) => {
+      const grid = new VoxelGrid()
+      ellipsoid(grid, [0, -4.6, 0], [4.9, 6.4, 5], silver)
+      ellipsoid(grid, [side * 1.2, -3, 2.6], [3.8, 4.6, 3], light)
+      ellipsoid(grid, [0, -9.6, 0.4], [4.2, 3.4, 4.2], steel)
+      ellipsoid(grid, [0, -11.4, 3.2], [2.6, 2.4, 1.8], darkSteel)
+      grid.set(0, -11.4, 5.2, coal)
+        .box(side * 3.4 - 0.8, -6.4, 4.2, side * 3.4 + 0.8, -4.6, 4.6, yellow)
+      if (side < 0) {
+        // Canela exposta: músculos/cabos e placa parcial atrás.
+        exposed(grid, 0, -12.6, -20.6, 0.4, 2.5)
+        ellipsoid(grid, [0, -16.4, -2.8], [3.4, 5, 2.2], steel)
+        ellipsoid(grid, [0, -20.8, 0.4], [3.2, 2.2, 3.4], darkSteel)
+        // Pé orgânico-metálico com garras longas pretas/vermelhas.
+        ellipsoid(grid, [0, -22.8, 2.6], [3.8, 2, 5], skinShade)
+        ellipsoid(grid, [0, -22.2, 5], [3.2, 1.7, 3.4], muscle)
+        for (const dx of [-2.6, 0, 2.6]) {
+          voxelLine(grid, [dx, -23, 7.4], [dx * 1.3, -23.8, 12.6], coal, 1)
+          voxelLine(grid, [dx * 1.3, -23.8, 12.6], [dx * 1.45, -24.2, 15.4], red, 0.62)
+        }
+        grid.set(-2.8, -21.4, 4.6, coal).set(2.8, -21.4, 4.6, coal)
+      } else {
+        // Canela blindada com faixa de cabos no tornozelo.
+        ellipsoid(grid, [0, -16.2, 0.2], [4.4, 5.6, 4.6], silver)
+        ellipsoid(grid, [0, -15, 3], [3.4, 4.2, 2.6], light)
+        voxelLine(grid, [2.8, -13.4, 3.4], [3.6, -19.4, 2.6], muscle, 0.55)
+        exposed(grid, 0, -20.4, -22.2, 0.2, 2.6)
+        // Bota preta enorme com biqueira, luzes amarelas e símbolos.
+        ellipsoid(grid, [0, -22.6, 2.2], [4.8, 2.8, 6.4], coal)
+        ellipsoid(grid, [0, -23.4, 6.4], [4.2, 2.2, 3.6], '#343A46')
+        ellipsoid(grid, [0, -24, 9], [3.4, 1.7, 2.4], darkSteel)
+        grid.set(-2.6, -23.2, 9.6, yellow).set(2.6, -23.2, 9.6, yellow)
+          .set(0, -21.8, 8.2, light).set(-1.6, -22.6, 8.6, light)
+          .set(1.6, -22.6, 8.6, light).set(0, -20.6, 6.8, red)
+        ellipsoid(grid, [0, -24.6, 1], [4.9, 1, 6.6], '#15181F')
+      }
+      return grid
+    }
     return {
       torso, head, jaw,
-      arms: [add(torso, [4.4, 7.8, 0], arm(1)), add(torso, [-4.4, 7.8, 0], arm(-1))],
-      legs: [add(body, [2.7, 9.5, 0], leg(1)), add(body, [-2.7, 9.5, 0], leg(-1))],
+      arms: [add(torso, [10.6, 19.4, 0], arm(1)), add(torso, [-10.6, 19.4, 0], arm(-1))],
+      legs: [add(body, [5.6, 25.6, 0], leg(1)), add(body, [-5.6, 25.6, 0], leg(-1))],
     }
   }, {
-    voxelSize: size, mouth: [0, 0.4, 6.2], chest: [0, 14.8, 9.2], grip: [0, 3.5, 9.4],
+    voxelSize: size, propScale: 2, mouth: [0, 45.6, 7.4], chest: [0, 39.6, 8],
+    grip: [0, 15, 9],
     special: createVoxelBipedProjectile({
-      grid: new VoxelGrid()
-        .box(-3, 0, -1, -2, 1, 1, aqua)
-        .box(-1, 1, 0, 3, 2, 1, '#B7F9EC')
-        .box(-2, 0, 0, 1, 1, 2, '#DBFFED')
-        .box(2, 2, 1, 3, 2, 2, '#8FD2E2')
-        .set(4, 2, 1, '#DBFFED').set(-4, -1, 0, '#2491AB'),
-      size, colors: ['#F0FFF4', '#77F2DA', '#328EAB'], joint: 'hand',
-      origins: [[0, -0.62, 0.26]], range: 1.05, spin: 3.7,
+      // Míssil do Gatling Missile: corpo prateado, ponta vermelha,
+      // aletas e rastro de cabos.
+      grid: (() => {
+        const grid = new VoxelGrid()
+        ellipsoid(grid, [0, 0, 0], [2.6, 2.6, 6.4], silver)
+        ellipsoid(grid, [0, 0, 6.4], [2, 2, 3], red)
+        grid.set(0, 0, 9.6, redGlow)
+        ellipsoid(grid, [0, 0, -5.4], [2.9, 2.9, 1.6], darkSteel)
+        for (const [dx, dy] of [[0, 3.4], [0, -3.4], [3.4, 0], [-3.4, 0]] as const) {
+          voxelLine(grid, [dx * 0.5, dy * 0.5, -4.6], [dx, dy, -7.6], steel, 0.8)
+        }
+        grid.set(0, 2.8, 1.4, coal).set(2.8, 0, -1, yellow)
+        return grid
+      })(),
+      size: 0.05, colors: ['#FFF3DC', '#FF8A5C', '#D9261C'], joint: 'hand',
+      origins: [[0, -0.62, 0.26]], range: 1.08, spin: 0.4,
     }),
   })
 }
