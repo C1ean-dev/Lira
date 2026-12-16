@@ -287,7 +287,209 @@ function createSeaSerpentRig(kind: Serpent) {
 export const createSeadramonVoxelRig = () => createSeaSerpentRig('sea')
 export const createMegaSeadramonVoxelRig = () => createSeaSerpentRig('mega')
 export const createMetalSeadramonVoxelRig = () => createSeaSerpentRig('metal')
-export const createAirdramonVoxelRig = () => createSeaSerpentRig('air')
+// Airdramon desenhado em grade fina (voxel 0,038, propScale 2), fiel à
+// referência composta oficial: máscara óssea branca de focinho longo, olhos
+// vermelhos, chifres brancos, juba de fogo, corpo serpentino azul segmentado,
+// asas vermelhas enormes rasgadas e ponta da cauda em chama.
+export function createAirdramonVoxelRig() {
+  const size = 0.038
+  const teal = '#1E9BB5'
+  const tealLight = '#4FC3D9'
+  const tealDark = '#146B8A'
+  const indigo = '#3D4E8F'
+  const indigoDark = '#2A3568'
+  const indigoLight = '#5A6DB3'
+  const bone = '#F4EFE2'
+  const boneShade = '#D8CFB8'
+  const boneDark = '#A99E84'
+  const black = '#1C1A24'
+  const red = '#D63A2E'
+  const redDark = '#9E241F'
+  const orange = '#F2762E'
+  const amber = '#F5A623'
+  const yellow = '#F7C948'
+  const mouth = '#8E1F2F'
+  const tongue = '#D94F5C'
+
+  // Corpo serpentino: cauda enrolada na base, pescoço subindo em S.
+  const body = new VoxelGrid()
+  const spine: Array<[number, number, number, number]> = [
+    [17, 9, -5, 2.2], [15, 5, -1, 3], [11, 3.4, 3, 3.8], [5, 3.2, 6, 4.4],
+    [-3, 3.2, 6.5, 4.8], [-10, 3.6, 4, 5], [-14, 5.5, 0, 5], [-14, 9, -4, 4.8],
+    [-10, 12.5, -5, 4.6], [-4, 14.5, -4, 4.6], [1, 17, -2.5, 4.7], [3, 21, -1, 4.7],
+    [3.5, 26, 0, 4.6], [3, 31, 0.5, 4.4], [2.5, 35.5, 1, 4.2],
+  ]
+  const dense: Array<[number, number, number, number]> = []
+  for (let i = 0; i < spine.length - 1; i++) {
+    const [x0, y0, z0, r0] = spine[i]
+    const [x1, y1, z1, r1] = spine[i + 1]
+    const steps = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 1.6))
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps
+      dense.push([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t, r0 + (r1 - r0) * t])
+    }
+  }
+  dense.push(spine[spine.length - 1])
+  dense.forEach(([x, y, z, r], i) => {
+    const band = Math.floor(i / 3)
+    ellipsoid(body, [x, y, z], [r, Math.min(r, y - 0.4), r], band % 3 === 1 ? tealLight : teal)
+    // Barriga índigo segmentada na frente/embaixo do tubo, sem furar o chão.
+    const bellyY = y - r * 0.28
+    ellipsoid(body, [x, bellyY, z + r * 0.5],
+      [r * 0.72, Math.min(r * 0.7, Math.max(0.7, bellyY - 0.45)), r * 0.72],
+      band % 2 ? indigo : indigoDark)
+    const innerY = y - r * 0.5
+    ellipsoid(body, [x, innerY, z + r * 0.7],
+      [r * 0.5, Math.min(r * 0.42, Math.max(0.6, innerY - 0.45)), r * 0.5],
+      band % 2 ? indigoLight : indigo)
+    // Espinhos dorsais teal-escuros colados nas costas.
+    if (i % 4 === 2 && y > 8) {
+      body.set(x, y + r * 0.82, z - r * 0.42, tealDark)
+      body.set(x, y + r * 0.82 + 1.1, z - r * 0.52, tealDark)
+    }
+  })
+  // Anéis segmentados claros no pescoço.
+  for (const y of [19, 23, 27, 31]) {
+    voxelRing(body, [3.2, y, 0], [4.7, 4.7], tealLight)
+  }
+
+  // Cabeça: máscara óssea branca, focinho longo, juba de fogo.
+  const skull = new VoxelGrid()
+  ellipsoid(skull, [0, 2, -1], [5.6, 5, 6], bone)
+  ellipsoid(skull, [0, 4.6, -1.5], [4.6, 3, 5], bone)
+  ellipsoid(skull, [0, 0.8, 4.5], [3.9, 3.4, 6.4], bone)
+  ellipsoid(skull, [0, 0.2, 10], [2.7, 2.5, 5], bone)
+  ellipsoid(skull, [0, 0.4, 14], [1.9, 1.8, 2.8], boneShade)
+  skull.box(-2.4, 4.2, 5, 2.4, 5.2, 11, boneShade) // crista do focinho
+  skull.box(-1, 5.4, 6, 1, 6.2, 9, bone)
+  skull.set(-1.3, 1.5, 16, black).set(1.3, 1.5, 16, black) // narinas
+  skull.box(-2.1, -1.7, 8.5, 2.1, -1.1, 15.2, mouth) // interior da boca
+  for (const side of [-1, 1]) {
+    // Sobrancelha óssea angular e olho vermelho em órbita negra.
+    voxelLine(skull, [side * 2, 5.6, 6.5], [side * 5.4, 4.6, 3.5], boneShade, 1.1)
+    skull.box(side * 4.2, 1.8, 4.2, side * 5.8, 4.2, 6.4, black)
+      .set(side * 5.6, 3, 5.6, '#E5322D').set(side * 5.6, 3.6, 6, '#FF8A7A')
+      .set(side * 5.2, 2.4, 6.2, '#E5322D')
+    // Bochecha/mandíbula lateral da máscara.
+    ellipsoid(skull, [side * 4.4, -0.6, 1], [2.2, 3, 4.6], boneShade)
+    // Chifres brancos longos varridos para cima e para trás.
+    voxelLine(skull, [side * 2.6, 6.4, -2], [side * 4.4, 14, -7], bone, 1.4)
+    voxelLine(skull, [side * 4.4, 14, -7], [side * 5.2, 18, -9.5], boneShade, 0.85)
+    voxelLine(skull, [side * 4.6, 5.4, -3], [side * 7.8, 11.5, -8], bone, 1.1)
+    voxelLine(skull, [side * 7.4, 10.5, -7.5], [side * 8.6, 13, -10], boneDark, 0.65)
+    voxelLine(skull, [side * 1.2, 7, -3], [side * 1.8, 13, -8], boneShade, 0.9)
+    // Dentes superiores ao longo do focinho.
+    for (let t = 0; t < 5; t++) {
+      const z = 7 + t * 1.9
+      const len = t === 1 || t === 4 ? 2.6 : 1.7
+      voxelLine(skull, [side * (3.4 - t * 0.32), -1.2, z], [side * (3.4 - t * 0.32), -1.2 - len, z], bone, 0.55)
+    }
+    // Juba de fogo: espinhos de chama radiando atrás da cabeça.
+    const mane: Array<[number, number, number, number, string]> = [
+      [6, 6, -5, 7, amber], [7.5, 3.4, -6, 8, orange], [8, 0.4, -6, 8.5, red],
+      [7.6, -2.8, -5.5, 8, red], [6.4, -5.4, -4.5, 7, orange],
+      [4.6, 8, -5.5, 4.5, orange], [5.4, -7.4, -3.5, 4.5, red],
+    ]
+    for (const [mx, my, mz, len, color] of mane) {
+      voxelLine(skull, [side * (mx - 2.4), my, mz + 1.5],
+        [side * (mx + len * 0.62), my + len * 0.34, mz - len * 0.5], color, 1.08)
+      voxelLine(skull, [side * (mx + len * 0.3), my + len * 0.16, mz - len * 0.2],
+        [side * (mx + len * 0.62), my + len * 0.34, mz - len * 0.5], yellow, 0.6)
+    }
+  }
+  // Crista de fogo no topo, entre os chifres.
+  for (const [x, y, len, color] of [[0, 8.4, 4.6, amber], [-2, 8, 4, orange], [2, 8, 4, orange]] as const) {
+    voxelLine(skull, [x, y - 2, -4], [x * 1.4, y + len * 0.5, -4 - len], color, 1)
+  }
+
+  const jawGrid = new VoxelGrid()
+  ellipsoid(jawGrid, [0, -0.6, 4.5], [3.6, 1.9, 6.4], boneShade)
+  ellipsoid(jawGrid, [0, -0.9, 10], [2.6, 1.6, 3.8], bone)
+  jawGrid.box(-2, 0.6, 5, 2, 1.2, 12.4, tongue)
+  jawGrid.box(-1, 1.2, 8, 1, 1.7, 13, '#E87A85')
+  for (const side of [-1, 1]) {
+    for (let t = 0; t < 5; t++) {
+      const z = 6.4 + t * 1.9
+      voxelLine(jawGrid, [side * (3 - t * 0.3), 0.4, z],
+        [side * (3 - t * 0.3), 0.4 + (t === 2 ? 2.4 : 1.6), z], bone, 0.55)
+    }
+  }
+
+  // Asa enorme de morcego: membrana vermelha rasgada, dedos escuros, furos.
+  const wing = (side: number) => {
+    const grid = new VoxelGrid()
+    const span = 31
+    const holes: Array<[number, number, number]> = [[13, 2, 2.2], [20, 6, 1.8], [25, 10, 1.5], [16, -4, 1.7]]
+    for (let i = 0; i <= span; i++) {
+      const top = Math.round(3 + i * 0.66 - 2.4 * Math.sin(Math.PI * i / span))
+      const depth = Math.max(1, Math.round(20 * Math.sin(Math.PI * (i + 4) / 40)))
+      const tatter = i % 5 === 3 ? 3 : i % 5 === 4 ? 1 : 0
+      for (let y = top - depth + tatter; y <= top; y++) {
+        if (holes.some(([hx, hy, hr]) => (i - hx) ** 2 + (y - hy) ** 2 < hr * hr)) continue
+        const drop = top - y
+        const z = -Math.round(i * 0.34) - Math.round(drop * 0.3)
+        const color = drop <= 1 ? orange : drop < depth * 0.4 ? red : drop < depth * 0.75 ? '#C02E28' : redDark
+        grid.set(side * i, y, z, color)
+        if (drop === 0) grid.set(side * i, y + 0.6, z + 0.6, amber)
+      }
+    }
+    // Dedos da asa radiando da base, escuros.
+    for (const [tx, ty] of [[31, 23], [27, 10], [22, 0], [16, -7]] as const) {
+      voxelLine(grid, [0, 2, 0], [side * tx, ty, -Math.round(tx * 0.34) - 2], '#5E1A1E', 0.8)
+    }
+    ellipsoid(grid, [0, 1, 0], [3.4, 4.4, 3.4], tealDark)
+    return grid
+  }
+
+  // Ponta da cauda em chama: folhas de fogo laranja/amarelas.
+  const tailGrid = new VoxelGrid()
+  ellipsoid(tailGrid, [0, 0, 0], [2.4, 2.4, 2.4], teal)
+  const flames: Array<[number, number, number, string]> = [
+    [8, 4.5, -2, yellow], [9, 1, -3, orange], [8, -2.6, -2, amber],
+    [6.5, 6.5, 0, orange], [6, -5, 0, red], [10, 2.6, 1, amber],
+  ]
+  for (const [fx, fy, fz, color] of flames) {
+    voxelLine(tailGrid, [1, 0, 0], [fx, fy, fz], color, 1.15)
+    voxelLine(tailGrid, [fx * 0.55, fy * 0.55, fz * 0.55], [fx, fy, fz], yellow, 0.6)
+  }
+
+  // Tornado do especial (God Tornado) em cone de vento.
+  const tornado = new VoxelGrid()
+  for (let y = 0; y <= 10; y++) {
+    const r = 1 + y * 0.42
+    voxelRing(tornado, [0, y, 0], [r, r], y % 2 ? tealLight : '#E8FBFF')
+    if (y % 3 === 0) tornado.set(r, y, 0, teal)
+  }
+
+  return createVoxelWolfRig(size, ['#FFFFFF', '#7FE3F5', '#F2762E'], (root, add) => {
+    const hips = named(add(root, [0, 0.5, 0], body), 'aquatic-body')
+    const head = named(add(hips, [2.5, 39, 1.5], skull), 'aquatic-head')
+    const jaw = add(head, [0, -4.1, 0.6], jawGrid)
+    jaw.rotation.x = 0.3
+    const left = named(add(hips, [4.5, 30, -3.5], wing(1)), 'flight-wings')
+    const right = add(hips, [-0.5, 30, -3.5], wing(-1))
+    left.rotation.z = 0.1
+    right.rotation.z = -0.1
+    const barAnchor = new Group()
+    barAnchor.position.set(0, 16, 7).multiplyScalar(size)
+    hips.add(barAnchor)
+    return {
+      hips, head, jaw,
+      front: [barAnchor, new Group()],
+      frontGrip: [0, 0, 0],
+      rear: [new Group(), new Group()],
+      tail: add(hips, [17.5, 9.5, -5], tailGrid),
+      wings: [left, right],
+      mouth: [0, -1.5, 13],
+      guard: [0, 26, 12],
+    }
+  }, {
+    grid: tornado,
+    anchor: [2.5, 34, 16],
+    travel: 0.8,
+  }, { propScale: 2 })
+}
+
 
 export function createWhamonVoxelRig() {
   const navy = '#285E8E'
