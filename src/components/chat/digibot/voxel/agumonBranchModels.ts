@@ -5,44 +5,148 @@ import { VoxelGrid } from './voxelBuilder'
 import { ellipsoid, voxelLine } from './voxelSculpt'
 
 export function createNumemonVoxelRig() {
-  const green = '#72A43C'
-  const lime = '#9FBC55'
-  const moss = '#456C41'
-  const lip = '#D89191'
-  const eye = '#EADFAE'
+  // Grade fina (voxel 0,038): lesma verde-limão de saia ondulada, manchas
+  // roxas nas costas, olhos enormes em hastes finas e bocão escancarado
+  // com fileira de dentes e língua rosa pendurada (Reference Book/settei).
+  const lime = '#8ED31F'
+  const light = '#B7E63C'
+  const pale = '#D2F06A'
+  const shade = '#5FA813'
+  const spot = '#6C4FA3'
+  const spotBlue = '#4E6FB8'
+  const mouthDark = '#4A0E1E'
+  const gum = '#C22E5C'
+  const tongue = '#F04E8C'
+  const tongueLight = '#FF7FB0'
+  const tongueDeep = '#C2185B'
+  const tooth = '#FFFFFF'
+  const eyeWhite = '#FFFDF4'
+  const iris = '#D21F2E'
+  const pupil = '#1A0508'
+
   const body = new VoxelGrid()
-    .box(-4, 0, -5, 4, 2, 3, moss)
-    .box(-5, 0, -4, 5, 1, 3, green)
-    .box(-4, 1, -3, 4, 5, 3, green)
-    .box(-3, 2, -2, 3, 6, 3, lime)
-    .box(-3, 0, -6, 3, 1, -5, green)
-    .box(-2, 0, -7, 2, 1, -6, moss)
-    .box(-1, 0, -8, 1, 0, -7, lime)
-    .box(-3, 2, 4, 3, 4, 5, green)
-    .box(-2, 3, 5, 2, 4, 5, lip)
-    .box(-2, 2, 5, 2, 2, 5, '#754D54')
-  for (const side of [-1, 1]) {
-    body.set(side * 4, 3, -1, lime)
-    body.set(side * 4, 2, -3, '#A7B85F')
-    body.set(side * 3, 3, 6, lip)
-    body.box(side * 2, 4, 3, side * 3, 6, 3, green)
-    body.set(side * 5, 0, -3, lime)
-    body.set(side * 5, 1, 2, '#A7B85F')
+  // Saia/base de lesma larga e achatada, monte que afunila para o topo
+  // e dorso inclinado terminando em ponta de cauda atrás.
+  ellipsoid(body, [0, 4.5, -1], [19, 4.5, 15.5], lime)
+  ellipsoid(body, [0, 10.5, -2], [16, 10.5, 13.5], lime)
+  ellipsoid(body, [0, 18, -2], [14.5, 9, 12], lime)
+  ellipsoid(body, [0, 24, -2], [11.5, 6.5, 9.5], light)
+  ellipsoid(body, [0, 6, -12], [11.5, 6.5, 7.5], lime)
+  ellipsoid(body, [0, 3.5, -17], [6.5, 3.5, 5.5], shade)
+  // Lobos ondulados da barra da saia (gosma escorrendo).
+  for (const [x, z, r] of [
+    [-15, 7, 5], [-9, 11.5, 5.5], [-2, 13, 5], [5, 12.5, 5.5],
+    [12, 10, 5], [16.5, 3, 4.5], [-17, 0, 4.5], [14, -8, 5], [-14, -8, 5],
+  ] as const) {
+    ellipsoid(body, [x, 2.6, z], [r, 2.6, r * 0.85], x % 2 ? lime : light)
   }
+  // Brilho úmido no topo e sombra na base.
+  ellipsoid(body, [-4, 26, 2], [5.5, 3.5, 5], pale)
+  ellipsoid(body, [0, 1.7, -1], [18, 1.7, 14.5], shade)
+  // Bracinhos quase retraídos nas laterais, como no settei.
+  for (const side of [-1, 1]) {
+    ellipsoid(body, [side * 15, 8, 1], [2.8, 4.2, 3.2], light)
+    ellipsoid(body, [side * 16.5, 4.5, 2.5], [2.1, 2.4, 2.5], lime)
+  }
+  // Manchas roxas/azuis pintadas na superfície: topo entre as hastes,
+  // flancos e costas (só células de superfície, sem virar caroço).
+  const occupied = new Set(body.toCells().map((c) => `${c.x},${c.y},${c.z}`))
+  const spots: Array<readonly [number, number, number, number, number, number, string]> = [
+    [0, 28.5, -3, 3.8, 2.6, 4, spot],
+    [-13.5, 12, -3, 3.5, 5, 6, spotBlue],
+    [13.5, 9, -5, 3.5, 4.5, 5.5, spot],
+    [-7, 19, -10.5, 4.5, 4, 3.5, spot],
+    [7.5, 15, -11.5, 4, 4.5, 3.5, spotBlue],
+    [0, 9, -16, 5, 4, 3.5, spot],
+  ]
+  for (const cell of body.toCells()) {
+    const surface = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, -1]]
+      .some(([dx, dy, dz]) => !occupied.has(`${cell.x + dx},${cell.y + dy},${cell.z + dz}`))
+    if (!surface) continue
+    for (const [cx, cy, cz, rx, ry, rz, color] of spots) {
+      if (((cell.x - cx) / rx) ** 2 + ((cell.y - cy) / ry) ** 2 +
+        ((cell.z - cz) / rz) ** 2 <= 1) {
+        body.set(cell.x, cell.y, cell.z, color)
+      }
+    }
+  }
+
+  // Bocão escancarado: escava a frente do monte (cantos arredondados),
+  // forra o interior de vermelho escuro, gengiva rosa e dentes grandes
+  // separados em cima.
+  for (let x = -9; x <= 9; x++) {
+    for (let y = 7; y <= 19; y++) {
+      if ((x / 9.5) ** 4 + ((y - 13) / 6.8) ** 4 > 1) continue
+      for (let z = 3; z <= 15; z++) body.clear(x, y, z)
+    }
+  }
+  body.box(-8, 8, 1, 8, 18, 3, mouthDark)
+  body.box(-9, 8, 3, -9, 18, 8, mouthDark).box(9, 8, 3, 9, 18, 8, mouthDark)
+  body.box(-8, 19, 3, 8, 19, 8, gum)
+  body.box(-8, 7, 3, 8, 7, 9, shade)
+  for (const cx of [-7.2, -4.3, -1.45, 1.45, 4.3, 7.2]) {
+    const bottom = Math.abs(cx) < 5 ? 14.6 : 15.6
+    ellipsoid(body, [cx, (19 + bottom) / 2, 8], [0.9, (19 - bottom) / 2 + 0.6, 1.9], tooth)
+    body.box(cx - 0.4, bottom + 1, 7, cx + 0.4, 19, 9, tooth)
+  }
+
+  // Mandíbula: dentes de baixo menores e a língua enorme rosa pendurada
+  // para fora e para o lado, com sulco central e ponta afunilando.
+  const jaw = new VoxelGrid()
+  ellipsoid(jaw, [0, -4, 2], [8.5, 2.6, 4.5], shade)
+  for (const cx of [-6, -3, 0, 3, 6]) {
+    if (cx === 0) continue
+    ellipsoid(jaw, [cx, 1.2, 3], [0.9, 2.3, 1.8], tooth)
+  }
+  ellipsoid(jaw, [0, -0.5, 4], [5.6, 2.1, 4.2], tongueDeep)
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8
+    ellipsoid(jaw, [t * 2.6, -1.2 - t * 4.6, 5.5 + t * 8],
+      [5.3 - t * 2.2, 1.95 - t * 0.5, 3.6], t > 0.75 ? tongueLight : tongue)
+  }
+  ellipsoid(jaw, [3, -6.1, 15], [1.9, 1.1, 2.4], tongue)
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10
+    jaw.set(0.8 + t * 2.2, -0.6 - t * 5.4, 6 + t * 8.6, tongueDeep)
+  }
+  ellipsoid(jaw, [-2.5, -1.4, 8], [1.8, 0.9, 2.6], tongueLight)
+
+  // Hastes finas enrugadas com globos oculares enormes: branco com
+  // veinhas, íris vermelha pequena e pupila negra.
+  const stalkEye = (side: 1 | -1) => {
+    const grid = new VoxelGrid()
+    const bx = -side * 3.4
+    ellipsoid(grid, [bx, -5, 1], [2.8, 3, 2.8], shade)
+    for (let y = -6; y <= 13; y++) {
+      const lean = Math.sin((y + 6) / 19 * Math.PI) * side * 0.8
+      ellipsoid(grid, [bx + lean, y, 1], [1.25, 1.5, 1.25],
+        y % 4 === 0 ? shade : lime)
+    }
+    const cy = 17.5
+    ellipsoid(grid, [bx, cy, 1], [5.7, 5.7, 5.7], eyeWhite)
+    ellipsoid(grid, [bx, cy + 2.2, 3.2], [4.2, 3.5, 3.6], '#FFFFFF')
+    // Íris e pupila na frente do globo, olhar levemente para dentro.
+    const ix = bx - side * 0.8
+    for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+      grid.set(ix + dx, cy + 0.6 + dy, Math.abs(dx) + Math.abs(dy) === 2 ? 6.4 : 7, iris)
+    }
+    grid.set(ix, cy + 0.6, 7.8, pupil)
+    grid.set(ix - 1, cy + 1.6, 7.4, '#FFFFFF')
+    // Veinhas rosadas na esclera.
+    for (const [dx, dy] of [[-4.4, 2.2], [4.6, -2]] as const) {
+      voxelLine(grid, [bx + dx, cy + dy, 4.2], [ix + dx * 0.45, cy + dy * 0.5, 5.9], '#EFC3C8', 0.18)
+    }
+    return grid
+  }
+
   return createRoundVoxelRig({
     body,
-    jaw: new VoxelGrid()
-      .box(-3, -1, 0, 3, 0, 2, moss)
-      .box(-2, -1, 3, 2, 0, 3, lip)
-      .box(-1, 0, 2, 1, 0, 2, '#A95D75'),
-    ears: (side) => new VoxelGrid()
-      .box(-1, -3, 1, 1, -1, 2, green)
-      .box(0, -1, 1, side, 2, 3, green)
-      .box(-1, 1, 2, 1, 3, 4, eye)
-      .box(-1, 1, 5, 1, 2, 5, '#653C65')
-      .box(0, 1, 5, 0, 2, 5, '#271B36')
-      .set(0, 2, 6, '#F8F1CC'),
-    bubbleColors: ['#F4EEAA', '#A1C75A', '#486E3A'],
+    jaw,
+    ears: stalkEye,
+    earName: 'eye-stalk',
+    voxelSize: 0.038,
+    groundLift: -0.0435,
+    bubbleColors: ['#FFD3E8', '#F27FB4', '#B04A7E'],
     bubbleTravel: 8,
   })
 }
