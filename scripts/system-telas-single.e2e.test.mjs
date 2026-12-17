@@ -183,7 +183,10 @@ test('um usuário navega pelas telas do lobby, perfil, avatar e configurações'
       await ana.getByRole('region', { name: /Conversa direta com Bruno/ })
         .getByText('Oi Bruno (teste local)', { exact: true }).waitFor()
       await dismissDmAlert(ana)
-      await clickName(ana, 'Fechar conversa')
+      // Dispensar o alerta pode deixar o cursor sobre a versão e abrir as novidades.
+      await dm.hover()
+      await ana.getByRole('tooltip').filter({ hasText: /Últimas Alterações|Novidades da Atualização/ }).waitFor({ state: 'hidden' })
+      await ana.getByRole('button', { name: 'Fechar conversa', exact: true }).click()
       await dm.waitFor({ state: 'hidden' })
       await dismissDmAlert(ana)
       await lobbyTab('Adicionar sala')
