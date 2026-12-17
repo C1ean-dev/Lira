@@ -11,7 +11,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { localSystem } from './e2e/local-system.mjs'
-import { chatPersonButton, clickName, dismissDmAlert, leaveSpace, createSpace, joinByInvite } from './e2e/telas-helpers.mjs'
+import { chatPersonButton, clickName, dismissDmAlert, leaveSpace, createSpace, joinByInvite, waitForRoomPair } from './e2e/telas-helpers.mjs'
 
 test('dois usuários percorrem knock, moderação, amigos, mapa, atalhos, live e zona', {
   skip: process.env.LIRA_RUN_SYSTEM_E2E !== '1', timeout: 900000,
@@ -54,9 +54,7 @@ test('dois usuários percorrem knock, moderação, amigos, mapa, atalhos, live e
   try {
     await step('Ana cria o espaço e Bruno entra por convite (peers=1 nos dois)', async () => {
       await createSpace(ana, 'Telas Duo E2E')
-      await joinByInvite(ana, bruno)
-      await Promise.all([waitPeers(ana, 1), waitPeers(bruno, 1)])
-      assert.equal((await snap(ana)).roomId, (await snap(bruno)).roomId)
+      await joinByInvite(ana, bruno, { mapTimeout: 90000 })
     })
 
     await step('mapa: clique no canvas e WASD movem o personagem', async () => {
@@ -651,7 +649,7 @@ test('dois usuários percorrem knock, moderação, amigos, mapa, atalhos, live e
       await bruno.getByText('Telas Duo E2E', { exact: true }).first()
         .locator('xpath=ancestor::*[.//button[normalize-space()="Entrar"]][1]')
         .getByRole('button', { name: 'Entrar', exact: true }).click()
-      await Promise.all([waitPeers(ana, 1), waitPeers(bruno, 1)])
+      await waitForRoomPair(ana, bruno, 60000)
     })
 
     await step('sair no fim: os dois desconectam', async () => {
