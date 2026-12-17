@@ -1,92 +1,197 @@
 import { createVoxelBipedProjectile } from './voxelBipedProjectile'
 import { createVoxelBipedRig } from './voxelBipedRig'
 import { VoxelGrid } from './voxelBuilder'
+import { ellipsoid, named, voxelLine } from './voxelSculpt'
 import { createVoxelWolfRig } from './voxelWolfRig'
 
 export function createDorumonVoxelRig() {
-  const size = 0.095
-  const purple = '#7E22CE'
-  const lightPurple = '#9333EA'
-  const darkPurple = '#581C87'
-  const white = '#F8FAFC'
-  const crimson = '#DC2626'
-  const gold = '#F59E0B'
+  // Grade fina (voxel 0,038): fera roxa de cauda enorme curvada para
+  // cima com ponta branca, gema vermelha triangular em moldura de metal
+  // na testa, orelhas longas pontudas de ponta preta e interior dourado,
+  // focinho/barriga/patas brancos, asinhas de morcego pretas nas costas
+  // e garras pretas (Reference Book/carta BT7-056/anime).
+  const size = 0.038
+  const purple = '#8B6FC7'
+  const light = '#A68BD8'
+  const pale = '#C4B2E8'
+  const shade = '#6E4FA8'
+  const deep = '#553A86'
+  const white = '#F4F6FC'
+  const cream = '#E3E8F5'
+  const black = '#1C1A26'
+  const claw = '#2E2C3A'
+  const gold = '#E8A812'
+  const amber = '#F5B81E'
+  const red = '#E83A1E'
+  const redLight = '#FF7A4D'
+  const metal = '#5A6070'
+  const metalLight = '#9AA2B5'
 
-  const torso = new VoxelGrid()
-    .box(-3, 0, -2, 3, 6, 2, purple)
-    .box(-2, 1, 2, 2, 5, 3, white)
-    .box(-2, 5, -2, 2, 6, 2, lightPurple)
-    .set(0, 4, 3, gold)
-
-  const head = new VoxelGrid()
-    .box(-3, 0, -3, 3, 5, 2, purple)
-    .box(-2, 1, 2, 2, 3, 4, white)
-    .box(-1, 3, 2, 1, 5, 3, lightPurple)
-    // Digital Interface crimson triangular gem on forehead
-    .box(-1, 4, 3, 1, 4, 3, gold)
-    .set(0, 4, 4, crimson)
-    .set(0, 5, 3, crimson)
+  const torsoGrid = new VoxelGrid()
+  ellipsoid(torsoGrid, [0, 2, -1], [10, 8.5, 8], purple)
+  ellipsoid(torsoGrid, [0, 10, 0], [9, 8, 7.5], purple)
+  ellipsoid(torsoGrid, [0, 13, 1], [7.5, 5, 6.5], light)
+  // Barriga e peito brancos com borda serrilhada de pelo.
+  ellipsoid(torsoGrid, [0, 3, 4.5], [7, 8, 4.5], white)
+  ellipsoid(torsoGrid, [0, 11, 4], [6, 5.5, 4], white)
+  for (let x = -6; x <= 6; x += 2) {
+    torsoGrid.set(x, 15.5 - Math.abs(x) * 0.4, 6.5, white)
+    torsoGrid.set(x, -4.5 + Math.abs(x) * 0.3, 6, cream)
+  }
+  // Sombreamento lavanda nas laterais/costas e tufos espetados.
   for (const side of [-1, 1]) {
-    head.set(side * 2, 3, 3, '#0F172A').set(side * 2, 2, 3, gold)
-    head
-      .box(side * 3, 4, -2, side * 4, 7, 0, purple)
-      .box(side * 4, 6, -1, side * 4, 8, 0, darkPurple)
-      .set(side * 3, 5, 0, white)
+    ellipsoid(torsoGrid, [side * 8.5, 6, -3], [3, 7, 5], shade)
+    for (let i = 0; i < 4; i++) {
+      voxelLine(torsoGrid, [side * 9, 12 - i * 4, -2], [side * 12, 10.5 - i * 4, -3], shade, 0.8)
+    }
   }
 
-  const jaw = new VoxelGrid().box(-1, 0, 0, 1, 0, 3, white).set(0, 0, 3, '#E2E8F0')
-  const arm = () =>
-    new VoxelGrid()
-      .box(-1, -4, -1, 1, 0, 1, lightPurple)
-      .box(-1, -5, 0, 1, -4, 2, white)
-      .set(0, -5, 2, darkPurple)
-  const leg = () =>
-    new VoxelGrid()
-      .box(-1, -3, -1, 1, 0, 1, purple)
-      .box(-1, -4, -1, 1, -3, 2, white)
-      .set(0, -4, 2, darkPurple)
-  const wing = (side: number) => {
-    const g = new VoxelGrid()
-    for (let x = 0; x <= 6; x++) {
-      const y = Math.floor(x * 0.6)
-      g.box(side * x, y - 2, -1, side * x, y, 0, lightPurple)
-      g.set(side * x, y - 2, 0, white)
-      g.set(side * x, y, -1, darkPurple)
+  const headGrid = new VoxelGrid()
+  ellipsoid(headGrid, [0, 4, 0], [10.5, 8.5, 9], purple)
+  ellipsoid(headGrid, [0, 8, 1], [7.5, 4.5, 6.5], light)
+  // Bochechas espetadas.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      voxelLine(headGrid, [side * 8, 5 - i * 2.5, 1], [side * 12, 3.5 - i * 2.5, 0], i === 1 ? shade : purple, 1)
     }
-    return g
   }
-  const tail = new VoxelGrid()
-    .box(-1, 0, -5, 1, 2, 0, purple)
-    .box(-2, 1, -7, 2, 3, -4, lightPurple)
-    .box(-1, 2, -9, 1, 3, -7, white)
+  // Focinho branco largo com narinas pretas e presinha.
+  ellipsoid(headGrid, [0, 0.5, 8], [7, 4.2, 5.5], white)
+  ellipsoid(headGrid, [0, 3.2, 8.5], [6, 2.6, 4.2], white)
+  for (const side of [-1, 1]) {
+    ellipsoid(headGrid, [side * 2.8, 2.4, 12.8], [1, 1, 0.8], black)
+    headGrid.set(side * 4.5, -1.2, 9.5, white)
+    headGrid.set(side * 4.5, -2.2, 9.5, white)
+  }
+  // Olhos âmbar grandes com pupila e brilho.
+  for (const side of [-1, 1]) {
+    ellipsoid(headGrid, [side * 7.4, 5.2, 6.8], [2.1, 3.2, 1.9], amber)
+    ellipsoid(headGrid, [side * 8.2, 5.2, 8], [1, 2.2, 0.9], black)
+    headGrid.set(side * 7.4, 6.8, 8.6, white)
+    voxelLine(headGrid, [side * 4.5, 8.6, 6.5], [side * 7.5, 8, 5.5], deep, 0.7)
+  }
+  // Gema triangular vermelha em moldura de metal com parafusos.
+  for (let row = 0; row <= 6; row++) {
+    const half = 4.2 - row * 0.62
+    const y = 8 + row
+    const z = 7.6 - row * 0.55
+    for (let x = -Math.round(half); x <= Math.round(half); x++) {
+      const edge = Math.abs(x) >= half - 0.9 || row === 0
+      headGrid.set(x, y, z, edge ? metal : red)
+      if (!edge && x < 0) headGrid.set(x, y, z + 0.9, redLight)
+    }
+  }
+  headGrid.set(-4, 8, 8.6, metalLight).set(4, 8, 8.6, metalLight).set(0, 14.5, 4.6, metal)
+  // Orelhas longas pontudas: ponta preta, listras e interior dourado.
+  for (const side of [-1, 1]) {
+    for (let s = 0; s <= 14; s++) {
+      const t = s / 14
+      const cx = side * (6 + 5.5 * t)
+      const cy = 9 + 13 * t
+      const r = 3.4 * (1 - t * 0.82)
+      const color = t > 0.78 ? black : s % 4 === 2 ? deep : purple
+      ellipsoid(headGrid, [cx, cy, -1.5], [r, r * 1.15, r * 0.72], color)
+      if (t > 0.12 && t < 0.72) {
+        ellipsoid(headGrid, [cx - side * 0.4, cy, -1.5 + r * 0.72], [r * 0.55, r * 0.8, 0.7], gold)
+      }
+    }
+  }
+  const jawGrid = new VoxelGrid()
+  ellipsoid(jawGrid, [0, 0, 4], [5, 1.8, 5], cream)
+  ellipsoid(jawGrid, [0, 0.8, 6], [3.6, 1, 3.4], '#E88CA0')
+
+  const arm = (side: number) => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [0, -4, 0], [3.6, 5.5, 3.6], purple)
+    ellipsoid(grid, [side * 1, -6, -1.5], [2.6, 4.5, 2.6], shade)
+    // Pata branca com borda serrilhada e três garras pretas.
+    ellipsoid(grid, [0, -10.5, 1], [3.8, 3.2, 4.2], white)
+    for (let x = -3; x <= 3; x += 2) grid.set(x, -7.8, 3.4, white)
+    for (const dx of [-2.4, 0, 2.4]) {
+      voxelLine(grid, [dx, -12, 4], [dx * 1.15, -14.5, 6], claw, 0.95)
+      grid.set(dx * 1.15, -15.5, 6.4, black)
+    }
+    return grid
+  }
+  const leg = (side: number) => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [0, -5, -0.5], [5.2, 7, 5.5], purple)
+    ellipsoid(grid, [side * 2, -7, -2.5], [3.4, 5.5, 3.4], shade)
+    ellipsoid(grid, [0, -11, 1], [4, 4, 4.2], light)
+    // Pé branco enorme com três garras pretas longas.
+    ellipsoid(grid, [0, -11.5, 4], [5.6, 3, 7.5], white)
+    for (let x = -4; x <= 4; x += 2) grid.set(x, -9.2, 5.5, white)
+    for (const dx of [-3.4, 0, 3.4]) {
+      voxelLine(grid, [dx, -12, 10], [dx * 1.12, -13.8, 14], claw, 1.15)
+      grid.set(dx * 1.12, -14.2, 14.8, black)
+    }
+    return grid
+  }
+  // Asinhas de morcego pretas nas costas.
+  const wing = (side: number) => {
+    const grid = new VoxelGrid()
+    for (let s = 0; s <= 11; s++) {
+      const t = s / 11
+      const top = 5.5 * Math.sin(t * Math.PI * 0.72)
+      const chord = 6.5 * Math.sin(Math.PI * (0.15 + t * 0.72)) + (s % 3 === 0 ? -1.6 : 0)
+      grid.box(side * s, top - chord, -s * 0.45, side * s, top, -s * 0.45, '#33313F')
+      grid.set(side * s, top, -s * 0.45 + 0.9, black)
+    }
+    voxelLine(grid, [0, 0, 0], [side * 11, 4.6, -5], black, 0.8)
+    return grid
+  }
+  // Cauda enorme curvada para cima, ponta branca serrilhada.
+  const tailGrid = new VoxelGrid()
+  for (let s = 0; s <= 30; s++) {
+    const t = s / 30
+    const cy = 27 * t
+    const cz = -7 * Math.sin(t * Math.PI * 0.62) + 3.5 * t * t
+    const r = 4.6 + 4.4 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.95)) - 2.6 * t * t
+    const color = t > 0.74 ? white : t > 0.66 && s % 2 === 0 ? pale : purple
+    ellipsoid(tailGrid, [5.5 * Math.sin(t * Math.PI * 0.85), cy, cz], [r * 0.92, r, r * 0.8], color)
+    if (t > 0.3 && t < 0.66) {
+      ellipsoid(tailGrid, [5.5 * Math.sin(t * Math.PI * 0.85), cy, cz + r * 0.62], [r * 0.5, r * 0.72, r * 0.34], pale)
+    }
+  }
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 4.5, 0], torso)
-      const h = add(t, [0, 6.4, 0.3], head)
+      const torso = add(body, [0, 14.5, 0], torsoGrid)
+      const head = add(torso, [0, 14, 4], headGrid)
       return {
-        torso: t,
-        head: h,
-        jaw: add(h, [0, 0.4, 0.8], jaw),
-        arms: [add(t, [3.6, 5.1, 0.2], arm()), add(t, [-3.6, 5.1, 0.2], arm())],
-        legs: [add(body, [2.2, 4.5, 0], leg()), add(body, [-2.2, 4.5, 0], leg())],
-        wings: [add(t, [2.4, 4.8, -2.3], wing(1)), add(t, [-2.4, 4.8, -2.3], wing(-1))],
-        tail: add(t, [0, 1.4, -2.2], tail),
+        torso,
+        head,
+        jaw: add(head, [0, -2.6, 1.5], jawGrid),
+        arms: [add(torso, [9.5, 9, 3], arm(1)), add(torso, [-9.5, 9, 3], arm(-1))],
+        legs: [add(body, [7.5, 15.5, -0.5], leg(1)), add(body, [-7.5, 15.5, -0.5], leg(-1))],
+        wings: [
+          named(add(torso, [6.5, 13, -6], wing(1)), 'bat-wings'),
+          add(torso, [-6.5, 13, -6], wing(-1)),
+        ],
+        tail: named(add(torso, [0, 2, -6.5], tailGrid), 'huge-tail'),
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 1.0, 7.6],
-      chest: [0, 7.5, 8.8],
-      grip: [0, 3.0, 7.6],
+      propScale: 2,
+      mouth: [0, 27, 18],
+      chest: [0, 24, 11],
+      grip: [13, 13, 9],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-1, -1, -1, 1, 1, 2, '#CBD5E1').box(0, 0, 2, 0, 0, 3, '#9333EA'),
+        // Metal Cannon: bola de ferro prateada disparada da boca.
+        grid: (() => {
+          const grid = new VoxelGrid()
+          ellipsoid(grid, [0, 0, 0], [4.6, 4.6, 4.6], metalLight)
+          ellipsoid(grid, [-1.6, 1.8, 3.2], [2, 1.6, 1.6], white)
+          ellipsoid(grid, [2.2, -2.4, 2.6], [1.8, 1.5, 1.4], metal)
+          return grid
+        })(),
         size,
-        colors: ['#FFFFFF', '#CBD5E1', '#9333EA'],
+        colors: ['#F4F6FC', '#9AA2B5', '#5A6070'],
         joint: 'head',
-        origins: [[0, 0.25, 0.55]],
-        range: 1.0,
-        spin: 8,
+        origins: [[0, 0.02, 0.62]],
+        range: 0.95,
+        spin: 7,
       }),
     }
   )
