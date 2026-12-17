@@ -266,7 +266,7 @@ export function createPegasusmonVoxelRig() {
   // de penas douradas enormes, botas douradas altas com losangos e gema
   // azul, asinhas nos boletos e cauda branca fina enrolada na ponta.
   // Rig próprio: o createPatamonBeastRig compartilhado segue intacto
-  // para Seasarmon/Caturamon/HippoGryphonmon/Chirinmon/Mitamamon.
+  // para Caturamon/HippoGryphonmon/Chirinmon/Mitamamon.
   const size = 0.038
   const orange = '#E2942F'
   const orangeLight = '#F2AC4A'
@@ -527,7 +527,259 @@ export function createPegasusmonVoxelRig() {
     { propScale: 2 }
   )
 }
-export const createSeasarmonVoxelRig = () => createPatamonBeastRig(seasarmon)
+export function createSeasarmonVoxelRig() {
+  // Grade fina (voxel 0,038, propScale 2): shisa sagrado da referência
+  // composta oficial — corpo branco, juba de cones espirais dourados ao
+  // redor da cabeça/pescoço, chifre espiral único na testa, olhos
+  // vermelhos, presas em sorriso, patas douradas com redemoinhos e
+  // garras roxas enormes e cauda dourada gigante enrolada em espiral.
+  // Rig próprio: o createPatamonBeastRig compartilhado segue intacto
+  // para Caturamon/HippoGryphonmon/Chirinmon/Mitamamon.
+  const size = 0.038
+  const white = '#F6F1E3'
+  const whiteShade = '#E2D9C2'
+  const cream = '#EFE3C4'
+  const gold = '#D9A83C'
+  const goldLight = '#F0C75E'
+  const goldPale = '#F6DE9A'
+  const goldDeep = '#A87A24'
+  const purple = '#B79BC4'
+  const purpleDeep = '#8E6FA8'
+  const red = '#C33B3B'
+  const dark = '#2E2A33'
+
+  // Cone espiral dourado: anéis afunilando com faixas alternadas que
+  // imitam as ranhuras em espiral da juba/chifre.
+  const spiralCone = (
+    grid: VoxelGrid,
+    base: readonly [number, number, number],
+    dir: readonly [number, number, number],
+    length: number,
+    radius: number,
+  ) => {
+    const steps = Math.max(3, Math.round(length * 1.6))
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const r = Math.max(0.45, radius * (1 - t * 0.88))
+      const color = Math.floor(t * length * 0.85) % 2 === 0 ? goldLight : gold
+      ellipsoid(grid, [
+        base[0] + dir[0] * length * t,
+        base[1] + dir[1] * length * t,
+        base[2] + dir[2] * length * t,
+      ], [r, r, r], color)
+    }
+    grid.set(
+      base[0] + dir[0] * (length + 0.8),
+      base[1] + dir[1] * (length + 0.8),
+      base[2] + dir[2] * (length + 0.8),
+      goldPale,
+    )
+  }
+
+  // Redemoinho dourado desenhado no flanco (plano YZ).
+  const flankSwirl = (grid: VoxelGrid, side: number, cy: number, cz: number, r: number) => {
+    for (let i = 0; i < 72; i++) {
+      const a = i * Math.PI / 36
+      const rr = r * (1 - i / 110)
+      grid.set(side * 8.15, cy + Math.sin(a) * rr, cz + Math.cos(a) * rr, gold)
+      if (i % 2 === 0) grid.set(side * 8.15, cy + Math.sin(a) * (rr + 0.9), cz + Math.cos(a) * (rr + 0.9), goldLight)
+    }
+    grid.set(side * 8.15, cy, cz, goldDeep)
+  }
+
+  // Corpo branco robusto de shisa, peito e garupa volumosos.
+  const hips = new VoxelGrid()
+  ellipsoid(hips, [0, 1, -1], [8.6, 8.4, 13.5], white)
+  ellipsoid(hips, [0, 2, 8.5], [8.2, 8.8, 7.5], white)
+  ellipsoid(hips, [0, 2.5, -9.5], [8.8, 8.8, 7.5], cream)
+  ellipsoid(hips, [0, -4.6, -1], [7, 4.4, 12], whiteShade)
+  ellipsoid(hips, [0, 6, 11.5], [7.2, 6.8, 5.6], white)
+  ellipsoid(hips, [0, 9.5, 14], [6.2, 6, 4.8], white)
+  for (const side of [-1, 1]) {
+    ellipsoid(hips, [side * 6.8, 0, 8], [3.6, 7.6, 5.4], white)
+    ellipsoid(hips, [side * 7.2, 1, -10.5], [3.8, 8, 6], cream)
+    flankSwirl(hips, side, 1.5, -4, 3.6)
+    flankSwirl(hips, side, -1, 6.5, 2.5)
+    // Chumaços dourados nos ombros/quadris.
+    spiralCone(hips, [side * 7.2, 5.5, 9.5], [side * 0.55, 0.5, -0.35], 5, 2.2)
+    spiralCone(hips, [side * 7.4, 6, -11], [side * 0.5, 0.55, -0.4], 5.4, 2.4)
+  }
+  // Peito felpudo dourado descendo da juba.
+  ellipsoid(hips, [0, 1, 14.5], [6.2, 7.4, 3.6], goldLight)
+  ellipsoid(hips, [0, -4.5, 13.8], [5, 4.4, 3.4], gold)
+  for (let i = 0; i < 56; i++) {
+    const a = i * Math.PI / 28
+    const rr = 3.4 * (1 - i / 88)
+    hips.set(Math.cos(a) * rr, 0.6 + Math.sin(a) * rr, 17.9, goldDeep)
+  }
+  for (const x of [-4, -2, 0, 2, 4]) {
+    voxelLine(hips, [x, -6, 14.8], [x * 1.15, -10.5, 13.8], gold, 0.85)
+  }
+
+  // Cabeça branca larga de shisa: focinho curto, nariz preto, sorriso
+  // de presas, olhos vermelhos e marcas roxas nas bochechas.
+  const head = new VoxelGrid()
+  ellipsoid(head, [0, 1, -1], [6.4, 6.2, 6.4], white)
+  ellipsoid(head, [0, 3.4, 2], [5.8, 4.4, 5], white)
+  ellipsoid(head, [0, -0.6, 5], [5.2, 4.2, 4.6], cream)
+  ellipsoid(head, [0, -1.6, 8.6], [4.2, 3.2, 3.2], white)
+  ellipsoid(head, [0, 0.2, 10.4], [2.1, 1.6, 1.6], dark)
+  head.set(0, 1.2, 11.6, '#5A5468')
+  for (const side of [-1, 1]) {
+    ellipsoid(head, [side * 5.2, -1.8, 3.4], [2.2, 3.8, 4.4], whiteShade)
+    // Olho vermelho inclinado com sobrancelha dourada.
+    ellipsoid(head, [side * 5.1, 3.2, 5.6], [1.15, 1.9, 1.9], red)
+    head.set(side * 6, 4.4, 6.4, '#FFFFFF')
+    head.set(side * 5.8, 2.4, 6.6, dark)
+    voxelLine(head, [side * 3.8, 6, 4.4], [side * 6, 5.2, 7], goldDeep, 0.8)
+    // Marcas triangulares roxas na bochecha.
+    head.set(side * 6.3, 0.2, 5.4, purpleDeep)
+    head.set(side * 6.4, -1.4, 4.4, purpleDeep)
+    head.set(side * 6.2, -2.8, 5.6, purple)
+    // Orelha branca pontuda com interior dourado.
+    spiralCone(head, [side * 4.6, 6.4, -1.5], [side * 0.45, 0.9, -0.25], 5.2, 2)
+    ellipsoid(head, [side * 5.6, 8.2, -0.6], [1.1, 2.2, 1.4], goldPale)
+    // Presas superiores do sorriso.
+    voxelLine(head, [side * 3.4, -3.4, 9.6], [side * 3.6, -6.4, 10], white, 0.75)
+    voxelLine(head, [side * 1.4, -3.8, 10.4], [side * 1.4, -5.6, 10.8], white, 0.6)
+  }
+  voxelLine(head, [-3.6, -3.6, 10.2], [3.6, -3.6, 10.2], dark, 0.55)
+  // Chifre espiral único na testa, apontando para frente/cima.
+  spiralCone(head, [0, 6.8, 4.6], [0, 0.62, 0.78], 10.5, 2.5)
+
+  // Juba de cones espirais dourados em anel ao redor da cabeça,
+  // descendo pelo pescoço como na referência.
+  const mane = new VoxelGrid()
+  const maneRing: Array<[number, number, number, number]> = [
+    // [ângulo graus, raio, comprimento, raio do cone]
+    [-70, 7.6, 8.5, 2.7], [-45, 8, 9.5, 3], [-22, 8.2, 10, 3.1],
+    [0, 8.4, 10.5, 3.2], [22, 8.2, 10, 3.1], [45, 8, 9.5, 3],
+    [70, 7.6, 8.5, 2.7], [95, 7.2, 8, 2.6], [120, 6.8, 7.5, 2.5],
+    [145, 6.4, 7, 2.4], [180, 6.2, 7.5, 2.5], [-145, 6.4, 7, 2.4],
+    [-120, 6.8, 7.5, 2.5], [-95, 7.2, 8, 2.6],
+  ]
+  for (const [deg, ringR, length, coneR] of maneRing) {
+    const a = deg * Math.PI / 180
+    const dx = Math.sin(a)
+    const dy = Math.cos(a)
+    spiralCone(
+      mane,
+      [dx * ringR * 0.72, 1 + dy * ringR * 0.72, -3.4],
+      [dx * 0.82, dy * 0.82, -0.42],
+      length,
+      coneR,
+    )
+  }
+  // Segunda fileira menor atrás, dando volume à juba.
+  for (const deg of [-55, -28, 0, 28, 55, 85, 115, 150, 180, -150, -115, -85]) {
+    const a = deg * Math.PI / 180
+    spiralCone(
+      mane,
+      [Math.sin(a) * 5.4, 1 + Math.cos(a) * 5.4, -7],
+      [Math.sin(a) * 0.7, Math.cos(a) * 0.7, -0.62],
+      7.5,
+      2.3,
+    )
+  }
+
+  // Mandíbula com dentes inferiores e língua.
+  const jawGrid = new VoxelGrid()
+  ellipsoid(jawGrid, [0, -1, 4.6], [4, 2.1, 5.4], cream)
+  ellipsoid(jawGrid, [0, -1.8, 8.6], [3.2, 1.6, 2.6], whiteShade)
+  ellipsoid(jawGrid, [0, -0.2, 6.4], [2.2, 0.9, 3], '#C96A72')
+  for (const x of [-2.6, -0.9, 0.9, 2.6]) jawGrid.set(x, 0.6, 9.6, white)
+
+  // Perna: parte superior branca e pata dourada enorme com
+  // redemoinhos, chumaço flamejante e três garras roxas.
+  const leg = (rear: boolean) => {
+    const grid = new VoxelGrid()
+    if (rear) {
+      ellipsoid(grid, [0, -3.5, -0.5], [4.4, 7.6, 5.6], cream)
+      ellipsoid(grid, [0, -9.5, -1.2], [3.3, 4.8, 4], white)
+    } else {
+      ellipsoid(grid, [0, -4, 0], [3.8, 7.2, 4.4], white)
+      ellipsoid(grid, [0, -10, 0.3], [3.2, 4.8, 3.6], cream)
+    }
+    // Canela/pata dourada volumosa com redemoinhos.
+    ellipsoid(grid, [0, -15.5, 0.8], [4.1, 5.4, 4.6], goldLight)
+    ellipsoid(grid, [0, -19.8, 1.6], [4.3, 2.8, 5.2], gold)
+    grid.box(-3.8, -21.6, -1.4, 3.8, -20.4, 5.6, gold)
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 40; i++) {
+        const a = i * Math.PI / 20
+        const rr = 2.3 * (1 - i / 64)
+        grid.set(side * 4.15, -16 + Math.sin(a) * rr, 1 + Math.cos(a) * rr, goldDeep)
+      }
+      // Chumaço flamejante dourado atrás da pata.
+      voxelLine(grid, [side * 2.4, -13, -3], [side * 4.4, -8.5, -5.2], gold, 1.05)
+      voxelLine(grid, [side * 1.8, -16, -3.6], [side * 3.8, -12, -5.8], goldLight, 0.8)
+    }
+    voxelLine(grid, [-3.9, -18.4, 4.6], [3.9, -18.4, 4.6], goldDeep, 0.6)
+    // Três garras roxas enormes.
+    for (const x of [-2.9, 0, 2.9]) {
+      voxelLine(grid, [x, -20.2, 5.2], [x * 1.12, -21.8, 8.6], purple, 1.15)
+      grid.set(x * 1.15, -21.9, 9.6, purpleDeep)
+    }
+    return grid
+  }
+
+  // Cauda dourada gigante: sobe atrás do corpo e enrola em espiral
+  // fechada, com ranhuras dourado-escuras acompanhando a curva.
+  const tail = new VoxelGrid()
+  const tailCurve: Array<[number, number, number, number]> = [
+    [0, 0, -1, 4.6], [0.6, 6, -4, 5.2], [1, 13, -5.5, 5.8],
+    [0.8, 20, -5, 6.2], [0, 26.5, -3, 6], [-0.6, 31.5, 0.5, 5.4],
+    [-0.8, 34, 5, 4.6], [0, 33.5, 9.5, 3.9], [0.8, 30.5, 12, 3.2],
+    [1, 27, 11.4, 2.6], [0.6, 25.2, 8.6, 2], [0, 25.8, 6, 1.5],
+  ]
+  tailCurve.forEach(([x, y, z, r], index) => {
+    ellipsoid(tail, [x, y, z], [r * 0.82, r, r], index % 2 ? gold : goldLight)
+  })
+  // Ranhuras em espiral sobre a cauda.
+  for (let i = 0; i < tailCurve.length - 1; i++) {
+    const [x, y, z, r] = tailCurve[i]
+    for (const side of [-1, 1]) {
+      voxelLine(tail, [x + side * r * 0.78, y - r * 0.55, z - r * 0.3], [x + side * r * 0.8, y + r * 0.2, z + r * 0.55], goldDeep, 0.55)
+    }
+  }
+  ellipsoid(tail, [0, 26.4, 4.6], [1.2, 1.2, 1.2], goldPale)
+
+  // Tiida Iya / Sekkantou: bola solar dourada com flechas de luz.
+  const sunBall = new VoxelGrid()
+  ellipsoid(sunBall, [0, 0, 0], [3.4, 3.4, 3.4], goldLight)
+  ellipsoid(sunBall, [0, 0, 1.6], [2.3, 2.3, 2.3], goldPale)
+  sunBall.set(0, 0, 4.2, '#FFFFFF')
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4
+    voxelLine(sunBall, [Math.cos(a) * 3.8, Math.sin(a) * 3.8, -0.6], [Math.cos(a) * 6.4, Math.sin(a) * 6.4, -1.6], gold, 0.65)
+    sunBall.set(Math.cos(a) * 7.2, Math.sin(a) * 7.2, -1.8, goldPale)
+  }
+  voxelLine(sunBall, [0, 0, -3.4], [0, 0, -7.5], gold, 0.9)
+
+  return createVoxelWolfRig(
+    size,
+    ['#FFFFFF', goldLight, gold],
+    (body, add) => {
+      const hGrid = add(body, [0, 23.5, -3], hips)
+      const headGroup = add(hGrid, [0, 13.5, 16], head)
+      named(add(headGroup, [0, 0, 0], mane), 'spiral-mane')
+      const jaw = add(headGroup, [0, -4.2, 3.2], jawGrid)
+      return {
+        hips: hGrid,
+        head: headGroup,
+        jaw,
+        frontGrip: [0, -19, 7],
+        mouth: [0, -5, 13],
+        guard: [0, 34, 34],
+        front: [add(hGrid, [6, 0, 9.5], leg(false)), add(hGrid, [-6, 0, 9.5], leg(false))],
+        rear: [add(hGrid, [6.4, 0, -10.5], leg(true)), add(hGrid, [-6.4, 0, -10.5], leg(true))],
+        tail: add(hGrid, [0, 3.5, -14.5], tail),
+      }
+    },
+    { grid: sunBall, anchor: [0, 38, 30], travel: 0.66 },
+    { propScale: 2 }
+  )
+}
 export const createCaturamonVoxelRig = () => createPatamonBeastRig(caturamon)
 export const createHippoGryphonmonVoxelRig = () => createPatamonBeastRig(hippogryphon)
 export const createChirinmonVoxelRig = () => createPatamonBeastRig(chirinmon)
