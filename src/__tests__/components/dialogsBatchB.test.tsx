@@ -271,12 +271,14 @@ describe('Dialogs Batch B jsdom integration', () => {
       useProfileModalStore.getState().openLocalProfile('view')
       render(<UserProfileModal />)
 
+      const profile = screen.getByRole('dialog')
       await user.click(screen.getByRole('button', { name: 'Editar foto e borda da imagem' }))
       const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]')!
       await user.upload(fileInput, new File(['photo'], 'photo.png', { type: 'image/png' }))
 
       const crop = await screen.findByRole('dialog', { name: 'Recortar Foto de Perfil' })
-      expect(crop.classList.contains('z-[120]')).toBe(true)
+      const getLayer = (dialog: HTMLElement) => Number(dialog.className.match(/\bz-\[(\d+)\]/)?.[1])
+      expect(getLayer(crop)).toBeGreaterThan(getLayer(profile))
       await user.keyboard('{Escape}')
 
       expect(screen.queryByRole('dialog', { name: 'Recortar Foto de Perfil' })).toBeNull()
