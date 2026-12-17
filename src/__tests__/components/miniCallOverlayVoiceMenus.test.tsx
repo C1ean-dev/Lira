@@ -86,7 +86,9 @@ describe('MiniCallOverlay voice options menus', () => {
     const changeInput = vi.spyOn(manager, 'changeAudioInput').mockResolvedValue(true)
     const changeOutput = vi.spyOn(manager, 'changeAudioOutput').mockResolvedValue(true)
     const updateInputVolume = vi.spyOn(manager, 'updateInputVolume').mockImplementation(() => {})
-    const updateSensitivity = vi.spyOn(manager, 'updateSensitivity').mockImplementation(() => {})
+    const setTestMic = vi.spyOn(manager, 'setTestMic').mockImplementation(async (enabled) => {
+      useMediaStore.getState().setIsTestingMic(enabled)
+    })
 
     render(<MiniCallOverlay />)
 
@@ -103,15 +105,19 @@ describe('MiniCallOverlay voice options menus', () => {
     await user.selectOptions(screen.getByLabelText('Dispositivo de entrada'), 'mic1')
     await waitFor(() => expect(changeInput).toHaveBeenCalledWith('mic1'))
 
-    await user.selectOptions(screen.getByLabelText('Perfil de entrada'), 'manual')
-    expect(useMediaStore.getState().sensitivityMode).toBe('manual')
-    expect(updateSensitivity).toHaveBeenCalledWith('manual', expect.any(Number))
+    expect(screen.queryByLabelText('Perfil de entrada')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Testar microfone' }))
+    expect(setTestMic).toHaveBeenCalledWith(true)
+    expect(screen.getByRole('button', { name: 'Parar teste' })).toBeTruthy()
+    expect(screen.getByText(/Microfone silenciado na chamada durante o teste/i)).toBeTruthy()
 
     fireEvent.change(screen.getByLabelText('Volume de entrada'), { target: { value: '135' } })
     expect(useMediaStore.getState().inputVolume).toBe(135)
     expect(updateInputVolume).toHaveBeenCalledWith(135)
 
     await user.keyboard('{Escape}')
+    expect(setTestMic).toHaveBeenCalledWith(false)
+    expect(useMediaStore.getState().isTestingMic).toBe(false)
 
     await user.click(outputMenuButton)
     await screen.findByRole('option', { name: 'Headset Pro' })

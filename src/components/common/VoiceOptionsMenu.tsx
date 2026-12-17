@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react'
-import { ChevronDown, ChevronUp, Settings } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import { ChevronDown, ChevronUp, Radio, Settings, Square } from 'lucide-react'
 import { MediaManager } from '../../media/MediaManager'
 import { useMediaStore } from '../../store/useMediaStore'
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/Popover'
@@ -23,9 +23,13 @@ export const VoiceOptionsMenu: React.FC<VoiceOptionsMenuProps> = ({
   const [open, setOpen] = useState(false)
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
   const [failed, setFailed] = useState(false)
+  const [isTogglingTest, setIsTogglingTest] = useState(false)
+  const startedTestRef = useRef(false)
   const selected = useMediaStore(s => input ? s.selectedAudioInput : s.selectedAudioOutput)
   const volume = useMediaStore(s => input ? s.inputVolume : s.outputVolume)
-  const sensitivity = useMediaStore(s => s.sensitivityMode)
+  const isTestingMic = useMediaStore(s => s.isTestingMic)
+  const localAudioLevel = useMediaStore(s => s.localAudioLevel)
+  const isGateOpen = useMediaStore(s => s.isGateOpen)
   const kind = input ? 'entrada' : 'saída'
   const options = toDeviceOptions(devices, input ? 'Microfone' : 'Fone', () => null)
 
@@ -45,6 +49,37 @@ export const VoiceOptionsMenu: React.FC<VoiceOptionsMenuProps> = ({
     media.addEventListener?.('devicechange', refresh)
     return () => { active = false; media.removeEventListener?.('devicechange', refresh) }
   }, [open, input])
+
+  const stopTestIfStartedHere = () => {
+    if (!input || !startedTestRef.current) return
+    startedTestRef.current = false
+    if (useMediaStore.getState().isTestingMic) {
+      void MediaManager.getInstance().setTestMic(false)
+    }
+  }
+
+  useEffect(() => () => stopTestIfStartedHere(), [])
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) stopTestIfStartedHere()
+    setOpen(nextOpen)
+  }
+
+  const handleToggleMicTest = async () => {
+    if (isTogglingTest) return
+    const nextTesting = !isTestingMic
+    setIsTogglingTest(true)
+    setFailed(false)
+    try {
+      startedTestRef.current = nextTesting
+      await MediaManager.getInstance().setTestMic(nextTesting)
+    } catch {
+      startedTestRef.current = false
+      setFailed(true)
+    } finally {
+      setIsTogglingTest(false)
+    }
+  }
 
   const changeDevice = async (id: string) => {
     const state = useMediaStore.getState()
@@ -69,7 +104,7 @@ export const VoiceOptionsMenu: React.FC<VoiceOptionsMenuProps> = ({
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger
         data-no-drag="true"
         aria-label={`Opções de ${kind}`}
@@ -98,23 +133,47 @@ export const VoiceOptionsMenu: React.FC<VoiceOptionsMenuProps> = ({
         </label>
         {failed && <p role="alert" className="text-xs text-lira-error">Não foi possível acessar o dispositivo.</p>}
         {input && (
-          <label className="block">
-            Perfil de entrada
-            <select
-              aria-label="Perfil de entrada"
-              value={sensitivity}
-              className={selectClass}
-              onChange={e => {
-                const mode = e.target.value === 'manual' ? 'manual' : 'auto'
-                const state = useMediaStore.getState()
-                state.setSensitivityMode(mode)
-                MediaManager.getInstance().updateSensitivity(mode, state.manualSensitivityThreshold)
-              }}
+          <div className="space-y-2">
+            <span className="block">Testar microfone</span>
+            <button
+              type="button"
+              disabled={isTogglingTest}
+              aria-pressed={isTestingMic}
+              onClick={() => void handleToggleMicTest()}
+              className={`flex w-full items-center justify-center gap-2 rounded-md border px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                isTestingMic
+                  ? 'border-lira-error/50 bg-lira-error/15 text-lira-error hover:bg-lira-error/25'
+                  : 'border-lira-rule bg-lira-surface text-lira-ink hover:border-lira-accent hover:text-lira-accent'
+              }`}
             >
-              <option value="auto">Sensibilidade automática</option>
-              <option value="manual">Personalizado</option>
-            </select>
-          </label>
+              {isTestingMic ? (
+                <>
+                  <Square className="h-3.5 w-3.5 shrink-0 fill-current" />
+                  <span>Parar teste</span>
+                </>
+              ) : (
+                <>
+                  <Radio className="h-3.5 w-3.5 shrink-0" />
+                  <span>Testar microfone</span>
+                </>
+              )}
+            </button>
+            {isTestingMic && (
+              <div className="space-y-1.5">
+                <div className="h-2 w-full overflow-hidden rounded-full border border-lira-quiet bg-lira-ground p-0.5">
+                  <div
+                    className={`h-full rounded-full transition-all duration-75 ${
+                      isGateOpen ? 'bg-lira-online' : 'bg-lira-accent/70'
+                    }`}
+                    style={{ width: `${Math.min(100, Math.max(0, localAudioLevel * 100))}%` }}
+                  />
+                </div>
+                <p className="text-[11px] leading-snug text-lira-muted">
+                  Microfone silenciado na chamada durante o teste.
+                </p>
+              </div>
+            )}
+          </div>
         )}
         <label className="block border-y border-lira-quiet py-4">
           <span className="flex justify-between">
@@ -135,6 +194,7 @@ export const VoiceOptionsMenu: React.FC<VoiceOptionsMenuProps> = ({
           type="button"
           className="flex w-full items-center gap-2 hover:text-lira-accent"
           onClick={() => {
+            stopTestIfStartedHere()
             setOpen(false)
             useMediaStore.getState().setSettingsModalOpen(true, 'devices')
           }}

@@ -391,10 +391,10 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
   toggleMute: () => {
     const nextMute = !get().isMuted
     playSoundEffect(nextMute ? 'mute' : 'unmute')
-    const { localStream } = get()
+    const { localStream, isTestingMic } = get()
     if (localStream) {
       localStream.getAudioTracks().forEach((track) => {
-        track.enabled = !nextMute
+        track.enabled = !(nextMute || isTestingMic)
       })
     }
     set({ isMuted: nextMute })
@@ -414,10 +414,10 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
     if (prev !== isMuted) {
       playSoundEffect(isMuted ? 'mute' : 'unmute')
     }
-    const { localStream } = get()
+    const { localStream, isTestingMic } = get()
     if (localStream) {
       localStream.getAudioTracks().forEach((track) => {
-        track.enabled = !isMuted
+        track.enabled = !(isMuted || isTestingMic)
       })
     }
     set({ isMuted })
