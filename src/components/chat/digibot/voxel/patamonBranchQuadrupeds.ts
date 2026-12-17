@@ -1,4 +1,5 @@
 import { VoxelGrid } from './voxelBuilder'
+import { ellipsoid, named, voxelLine, voxelRing } from './voxelSculpt'
 import { createVoxelWolfRig } from './voxelWolfRig'
 
 const cream = '#F3E9D6'
@@ -257,7 +258,275 @@ function createPatamonBeastRig(d: BeastDesign) {
   }, { grid: projectileGrid(d), anchor: [0, upright ? 8.4 : 5.7, 18.1], travel: 0.61 })
 }
 
-export const createPegasusmonVoxelRig = () => createPatamonBeastRig(pegasus)
+export function createPegasusmonVoxelRig() {
+  // Grade fina (voxel 0,038, propScale 2): cavalo sagrado da referência
+  // composta oficial — corpo laranja de barriga branca, máscara dourada
+  // longa com olhos azuis, duas lâminas laranja no topo da cabeça, crina
+  // branca em mechas, peitoral dourado com o Brasão da Esperança, asas
+  // de penas douradas enormes, botas douradas altas com losangos e gema
+  // azul, asinhas nos boletos e cauda branca fina enrolada na ponta.
+  // Rig próprio: o createPatamonBeastRig compartilhado segue intacto
+  // para Seasarmon/Caturamon/HippoGryphonmon/Chirinmon/Mitamamon.
+  const size = 0.038
+  const orange = '#E2942F'
+  const orangeLight = '#F2AC4A'
+  const orangeDeep = '#C4761F'
+  const white = '#F7F3E8'
+  const whiteShade = '#E3DCC8'
+  const gold = '#E3B93B'
+  const goldLight = '#F6D96B'
+  const goldPale = '#EFD88F'
+  const goldDeep = '#B98A1E'
+  const bladeOrange = '#E8871E'
+  const blue = '#1E7FD9'
+  const blueLight = '#7FC4F5'
+  const dark = '#3A2E18'
+
+  // Corpo de cavalo laranja: peito, barriga branca e garupa, pescoço
+  // subindo em diagonal até a cabeça.
+  const hips = new VoxelGrid()
+  ellipsoid(hips, [0, 1, -1], [8, 7.8, 17], orange)
+  ellipsoid(hips, [0, 2, 10.5], [7.6, 8.2, 8], orangeLight)
+  ellipsoid(hips, [0, 2.5, -12], [8.2, 8.2, 8], orange)
+  ellipsoid(hips, [0, -4.8, -2], [6.8, 4.4, 12.5], white)
+  ellipsoid(hips, [0, -3.5, 8], [6.2, 5, 6], white)
+  ellipsoid(hips, [0, 5, 14], [6.6, 6.6, 6.5], orange)
+  ellipsoid(hips, [0, 8.5, 17.5], [5.8, 6, 5.5], orangeLight)
+  ellipsoid(hips, [0, 11.5, 20], [5, 5.2, 4.8], orange)
+  ellipsoid(hips, [0, 14.5, 21.5], [4.6, 5, 4.4], orangeLight)
+  for (const side of [-1, 1]) {
+    ellipsoid(hips, [side * 6.2, 0, 10], [3.4, 7, 5.5], orange)
+    ellipsoid(hips, [side * 6.6, 1, -13], [3.6, 7.4, 6], orange)
+    ellipsoid(hips, [side * 7.7, -3, -1], [1.6, 4.2, 11], orangeDeep)
+    // Linhas decorativas curvas no flanco, como na referência.
+    voxelLine(hips, [side * 8.3, 4, -6], [side * 8.4, 0, -10], orangeDeep)
+    voxelLine(hips, [side * 8.4, 2, -3], [side * 8.3, -1, -7], orangeDeep)
+  }
+
+  // Peitoral dourado cobrindo peito e base do pescoço, com o Brasão da
+  // Esperança (sol com raios) gravado na frente.
+  const armor = new VoxelGrid()
+  ellipsoid(armor, [0, 3, 13.5], [8.4, 8.6, 6.4], gold)
+  ellipsoid(armor, [0, 7, 16], [7, 6.4, 5], goldLight)
+  ellipsoid(armor, [0, -2.5, 15], [7.4, 4.6, 5], gold)
+  ellipsoid(armor, [0, 10.5, 17], [5.6, 4.4, 4], gold)
+  for (const side of [-1, 1]) {
+    ellipsoid(armor, [side * 7.6, 3, 11], [2, 6.4, 5.4], gold)
+    ellipsoid(armor, [side * 8.2, 6, 13], [1.4, 4, 4], goldLight)
+    voxelLine(armor, [side * 8.6, 8, 9], [side * 8.8, 1, 12], goldDeep)
+    voxelLine(armor, [side * 8.8, 5, 14.5], [side * 8.4, -1, 15.5], goldDeep)
+    armor.set(side * 6.4, -4.6, 16.5, goldDeep)
+  }
+  // Brasão da Esperança: anel com núcleo e raios triangulares.
+  voxelRing(armor, [0, 3.5, 19.6], [2.6, 2.6], goldDeep)
+  ellipsoid(armor, [0, 3.5, 19.4], [1.5, 1.5, 0.9], goldLight)
+  armor.set(0, 3.5, 20.4, blue)
+  for (const [dx, dy] of [[0, 1], [0.75, 0.7], [1, 0], [0.75, -0.7], [0, -1], [-0.75, -0.7], [-1, 0], [-0.75, 0.7]] as const) {
+    voxelLine(armor, [dx * 3, 3.5 + dy * 3, 19.3], [dx * 4.4, 3.5 + dy * 4.4, 18.8], goldDeep, 0.55)
+  }
+
+  // Crina branca em mechas longas descendo atrás da máscara pelo
+  // pescoço até a cernelha.
+  const mane = new VoxelGrid()
+  const maneStrands: Array<[number, number, number]> = [
+    // [y topo, z topo, comprimento]
+    [19, 17, 17], [16.5, 15, 16], [14, 12.5, 15], [11.5, 10, 13], [9.5, 7.5, 11],
+  ]
+  for (const [y, z, length] of maneStrands) {
+    voxelLine(mane, [0, y, z], [0.8, y - length * 0.55, z - 2.4], white, 2.4)
+    voxelLine(mane, [0.8, y - length * 0.55, z - 2.4], [1.6, y - length, z - 3.6], white, 1.15)
+    mane.set(1.8, y - length - 1.2, z - 3.9, whiteShade)
+    for (const side of [-1, 1]) {
+      voxelLine(mane, [side * 2.2, y - 1, z - 0.6], [side * 5.2, y - length * 0.62, z - 2.6], white, 1.7)
+      voxelLine(mane, [side * 4.6, y - length * 0.62, z - 2.6], [side * 5.4, y - length * 0.94, z - 3.4], white, 0.7)
+    }
+  }
+
+  // Cabeça longa laranja sob a máscara, focinho afunilando.
+  const head = new VoxelGrid()
+  ellipsoid(head, [0, 2, -1], [5.2, 5.8, 6], orange)
+  ellipsoid(head, [0, 0.5, 4.5], [4.5, 4.6, 5.5], orangeLight)
+  ellipsoid(head, [0, -0.8, 9], [3.7, 3.6, 4.6], orange)
+  ellipsoid(head, [0, -1.8, 12.4], [3, 2.7, 2.6], orangeLight)
+  for (const side of [-1, 1]) {
+    ellipsoid(head, [side * 4.1, -1.5, 3], [1.9, 3.4, 4.2], orangeDeep)
+    head.box(side * 1.5, -0.6, 14.4, side * 2.3, 0.3, 14.7, dark)
+    voxelLine(head, [side * 3.4, -3.2, 9], [side * 2.2, -3.7, 12.8], orangeDeep)
+  }
+  head.box(-1.8, -3.6, 13.6, 1.8, -3.6, 14.2, orangeDeep)
+
+  // Máscara dourada (peça-assinatura): placa longa cobrindo testa e
+  // focinho, olhos azuis, triângulo gravado e as duas lâminas laranja
+  // enormes varrendo para cima/atrás.
+  const mask = new VoxelGrid()
+  ellipsoid(mask, [0, 5, 0], [5.9, 4.6, 6.6], gold)
+  ellipsoid(mask, [0, 7.2, -0.5], [4.9, 3, 5.2], goldLight)
+  ellipsoid(mask, [0, 3.6, 6], [5.2, 4, 3.4], gold)
+  ellipsoid(mask, [0, 2.2, 10], [4.1, 3.2, 3.6], goldLight)
+  ellipsoid(mask, [0, 1.2, 13.2], [3.1, 2.4, 2.4], gold)
+  ellipsoid(mask, [0, 0.6, 15.4], [2.5, 2, 2], goldLight)
+  mask.set(0, 0.2, 17.2, goldLight)
+  for (const side of [-1, 1]) {
+    // Lateral da máscara descendo pela bochecha, com triângulo gravado.
+    ellipsoid(mask, [side * 5.3, 1.8, 2.5], [1.7, 4.4, 4.6], gold)
+    ellipsoid(mask, [side * 5.7, 4.4, 4.6], [1.2, 2.6, 2.6], goldLight)
+    voxelLine(mask, [side * 6.6, 3.4, 6.4], [side * 6.7, 0.8, 8.2], goldDeep)
+    voxelLine(mask, [side * 6.7, 0.8, 8.2], [side * 6.4, 3.2, 9.4], goldDeep)
+    mask.set(side * 6.6, 1.9, 8, goldDeep)
+    // Olho azul inclinado com brilho, sob a borda da máscara.
+    ellipsoid(mask, [side * 5.1, 3.1, 6.8], [1.1, 1.9, 2.1], blue)
+    mask.set(side * 5.9, 3.9, 7.8, blueLight)
+    mask.set(side * 5.8, 2.4, 7.6, dark)
+    voxelLine(mask, [side * 5.4, 5.4, 5.2], [side * 5.9, 5, 8.4], goldDeep)
+    // Lâmina laranja enorme (orelha/chifre) varrendo para cima e atrás.
+    for (let i = 0; i <= 13; i++) {
+      const t = i / 13
+      const x = side * (3 + 3.4 * t)
+      const y = 8 + 13.5 * t
+      const z = -1 - 4.5 * t
+      const r = 3.1 * (1 - t * 0.7)
+      ellipsoid(mask, [x, y, z], [r * 0.72, r + 1.3, r * 1.15], bladeOrange)
+      if (i % 3 === 0) mask.set(x + side * r * 0.5, y + 0.6, z + r * 0.7, '#F6A83C')
+    }
+    mask.set(side * 6.8, 22.6, -5.8, bladeOrange)
+    // Mecha branca caindo ao lado da máscara.
+    voxelLine(mask, [side * 4.6, 6, -2], [side * 5.6, -3, -3.4], white, 1.25)
+    voxelLine(mask, [side * 5.6, -3, -3.4], [side * 6, -8.5, -4], white, 0.75)
+  }
+  // Cristal azul na testa (Silver Blaze sai daí).
+  ellipsoid(mask, [0, 6.4, 6.4], [1.5, 2, 1.2], blue)
+  mask.set(0, 7.2, 7.4, blueLight)
+
+  // Mandíbula laranja com dentes inferiores.
+  const jawGrid = new VoxelGrid()
+  ellipsoid(jawGrid, [0, -1, 4.5], [3.4, 2, 5.2], orange)
+  ellipsoid(jawGrid, [0, -1.7, 8.8], [2.8, 1.6, 2.6], whiteShade)
+  for (const x of [-1.8, 0, 1.8]) jawGrid.set(x, 0.5, 9.8, white)
+
+  // Perna: parte superior laranja e bota dourada alta com losangos
+  // gravados, gema azul na frente e asinha dourada no boleto.
+  const leg = (rear: boolean) => {
+    const grid = new VoxelGrid()
+    if (rear) {
+      ellipsoid(grid, [0, -3.5, -0.5], [4.2, 7.4, 5.4], orange)
+      ellipsoid(grid, [0, -9.5, -1.4], [3.1, 4.8, 3.8], orangeLight)
+      voxelLine(grid, [0, -11, -1.8], [0, -15.5, 0], orange, 2.5)
+      // Meia branca acima da bota.
+      ellipsoid(grid, [0, -14.6, 0.2], [2.9, 2.4, 3.2], white)
+    } else {
+      ellipsoid(grid, [0, -4, 0], [3.6, 7, 4.2], orange)
+      ellipsoid(grid, [0, -10, 0.4], [3, 4.8, 3.4], orangeLight)
+      ellipsoid(grid, [0, -14.2, 0.2], [2.7, 3, 3], orange)
+    }
+    // Bota dourada alta, boca larga no topo e pé arredondado.
+    ellipsoid(grid, [0, -12.8, 0.4], [3.6, 2.4, 4], goldLight)
+    ellipsoid(grid, [0, -16, 0.6], [3.35, 4.6, 3.85], gold)
+    ellipsoid(grid, [0, -20.4, 1], [3.4, 2.2, 4.2], gold)
+    grid.box(-2.9, -21.6, -0.8, 2.9, -20.2, 4.6, gold)
+    grid.box(-2.9, -20.4, 4.2, 2.9, -19.6, 5, goldLight)
+    voxelLine(grid, [-3.2, -18.2, 2.8], [3.2, -18.2, 2.8], goldDeep)
+    voxelLine(grid, [-3.3, -14.4, 2.9], [3.3, -14.4, 2.9], goldDeep)
+    // Losangos gravados na frente da bota e gema azul no topo.
+    for (const [y, s] of [[-16.2, 1.25], [-19.9, 0.95]] as const) {
+      voxelLine(grid, [0, y + s, 4.3], [s * 0.8, y, 4.5], goldDeep)
+      voxelLine(grid, [s * 0.8, y, 4.5], [0, y - s, 4.3], goldDeep)
+      voxelLine(grid, [0, y - s, 4.3], [-s * 0.8, y, 4.5], goldDeep)
+      voxelLine(grid, [-s * 0.8, y, 4.5], [0, y + s, 4.3], goldDeep)
+    }
+    ellipsoid(grid, [0, -13.4, 4], [1.05, 1.5, 0.8], blue)
+    grid.set(0, -12.8, 4.7, blueLight)
+    for (const side of [-1, 1]) {
+      voxelLine(grid, [side * 3.3, -16.8, 1.6], [side * 3.4, -19.6, 2.4], goldDeep)
+      // Asinha dourada atrás do boleto.
+      voxelLine(grid, [side * 1.8, -17.4, -2.8], [side * 4.4, -13.8, -4.6], goldPale, 0.95)
+      voxelLine(grid, [side * 1.6, -18.4, -2.8], [side * 4, -15.6, -4.8], gold, 0.75)
+      grid.set(side * 4.8, -13.2, -4.8, goldLight)
+    }
+    return grid
+  }
+
+  // Asa de penas douradas enorme varrendo para cima/fora/atrás, com
+  // primárias longas separadas na ponta.
+  const wing = (side: number) => {
+    const grid = new VoxelGrid()
+    const span = 27
+    for (let i = 0; i <= span; i++) {
+      const t = i / span
+      const top = i < 17 ? Math.round(7 + 20 * (i / 17) ** 0.85) : Math.round(27 - (i - 17) * 0.72)
+      let chord = Math.round(6 + 14 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.92)))
+      if (i > 18) chord -= (i - 18) % 3
+      const bottom = top - Math.max(3, chord)
+      const z = -Math.round(i * 0.42)
+      for (let y = bottom; y <= top; y++) {
+        const edge = y >= top - 2
+        const featherLine = i % 3 === 0 && y < top - 3
+        const color = edge ? goldPale : featherLine ? goldDeep : (i + y) % 5 === 0 ? goldLight : gold
+        grid.set(side * i, y, z, color)
+        if (i < 7 && y > bottom + 2) grid.set(side * i, y, z + 1, goldLight)
+      }
+      if (i >= 15 && i % 3 === 1) {
+        voxelLine(grid, [side * i, bottom + 1, z], [side * (i + 1.6), bottom - 3.2, z - 1], gold, 0.8)
+      }
+    }
+    ellipsoid(grid, [side * 1, 3, 0], [3.4, 5, 3], goldLight)
+    ellipsoid(grid, [side * 3, 6, -1], [2.6, 3.6, 2.4], goldPale)
+    return grid
+  }
+
+  // Cauda branca fina e longa, enrolando na ponta.
+  const tail = new VoxelGrid()
+  const tailCurve: Array<[number, number, number, number]> = [
+    [0, 1, -1, 1.9], [0.8, -4, -3, 1.6], [1.6, -9, -4.4, 1.35],
+    [2, -14, -5, 1.15], [1.4, -18.5, -5, 0.95], [0, -22, -4.4, 0.8],
+    [-1.6, -24.4, -3.6, 0.65], [-3, -25, -2.6, 0.5],
+  ]
+  tailCurve.forEach(([x, y, z, r], index) => {
+    ellipsoid(tail, [x, y, z], [r, r + 2, r], index % 2 ? whiteShade : white)
+  })
+  voxelLine(tail, [-3, -25, -2.6], [-4.4, -23.8, -1.8], white, 0.45)
+  voxelLine(tail, [1.6, -9, -5.6], [4.2, -15, -6.4], white, 0.6)
+
+  // Shooting Star: cacho de estrelas douradas saindo das asas.
+  const shootingStar = new VoxelGrid()
+  const star = (cx: number, cy: number, cz: number, r: number, color: string) => {
+    ellipsoid(shootingStar, [cx, cy, cz], [r, r, r], color)
+    voxelLine(shootingStar, [cx - r * 2.1, cy, cz], [cx + r * 2.1, cy, cz], color, r * 0.34)
+    voxelLine(shootingStar, [cx, cy - r * 2.1, cz], [cx, cy + r * 2.1, cz], color, r * 0.34)
+    voxelLine(shootingStar, [cx, cy, cz - r * 1.2], [cx, cy, cz + r * 2.4], '#FFFFFF', r * 0.3)
+  }
+  star(0, 0, 0, 2.1, goldLight)
+  star(-4.6, 2.6, -1.6, 1.35, gold)
+  star(4.4, -2.4, -1.2, 1.2, goldPale)
+  star(2.8, 4.4, -2.4, 0.95, '#FFFFFF')
+  star(-3.2, -4.2, -2, 0.85, goldLight)
+
+  return createVoxelWolfRig(
+    size,
+    ['#FFFFFF', goldLight, blueLight],
+    (body, add) => {
+      const hGrid = add(body, [0, 22.5, -3], hips)
+      named(add(hGrid, [0, 0, 0], armor), 'hope-armor')
+      named(add(hGrid, [0, 0, 0], mane), 'white-mane')
+      const headGroup = add(hGrid, [0, 15, 21.5], head)
+      named(add(headGroup, [0, 0, 0], mask), 'golden-mask')
+      const jaw = add(headGroup, [0, -3.6, 3.5], jawGrid)
+      return {
+        hips: hGrid,
+        head: headGroup,
+        jaw,
+        frontGrip: [0, -19, 6],
+        mouth: [0, -4.5, 15.5],
+        guard: [0, 34, 34],
+        front: [add(hGrid, [5.6, 0, 11.5], leg(false)), add(hGrid, [-5.6, 0, 11.5], leg(false))],
+        rear: [add(hGrid, [6, 0, -13], leg(true)), add(hGrid, [-6, 0, -13], leg(true))],
+        tail: add(hGrid, [0, 5.6, -17.5], tail),
+        wings: [add(hGrid, [6.5, 8, 4], wing(1)), add(hGrid, [-6.5, 8, 4], wing(-1))],
+      }
+    },
+    { grid: shootingStar, anchor: [0, 38, 24], travel: 0.66 },
+    { propScale: 2 }
+  )
+}
 export const createSeasarmonVoxelRig = () => createPatamonBeastRig(seasarmon)
 export const createCaturamonVoxelRig = () => createPatamonBeastRig(caturamon)
 export const createHippoGryphonmonVoxelRig = () => createPatamonBeastRig(hippogryphon)
