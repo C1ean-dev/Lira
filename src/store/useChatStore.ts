@@ -108,6 +108,7 @@ interface ChatStore {
   removeBotChannel: (botId: string) => boolean
   setRoomChannels: (channels: RoomChannel[]) => void
   resetRoomChannels: () => void
+  leaveRoomChat: () => void
 
   closeDirectMessage: (channelId: string) => void
   sendRoomInvite: (target: { id: string; name: string }) => boolean
@@ -1154,6 +1155,15 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     }),
 
   resetRoomChannels: () => get().setRoomChannels(DEFAULT_ROOM_CHANNELS),
+
+  // Only on explicit departure. Reconnecting to the same room keeps its history.
+  leaveRoomChat: () => set(state => ({
+    isChatOpen: false,
+    activeChannelId: 'general',
+    channels: [...DEFAULT_CHANNELS, ...state.channels.filter(c => c.type === 'dm')],
+    messages: state.messages.filter(m => m.id === 'welcome-msg' || m.channelId.startsWith('dm-') || !!m.recipientId),
+    roomSendNotices: {},
+  })),
 
   closeDirectMessage: (channelId) =>
     set((state) => {

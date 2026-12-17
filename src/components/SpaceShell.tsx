@@ -26,6 +26,7 @@ import { BedInteractionPrompt } from './BedInteractionPrompt'
 interface Props {
   browsingHome?: boolean
   onHome?: () => void
+  onEnterWorld?: () => void
   onOpenAvatarModal: () => void
   onOpenDigibot: () => void
   onOpenPokemonCards: () => void
@@ -39,6 +40,7 @@ interface Props {
 export const SpaceShell: React.FC<Props> = ({
   browsingHome,
   onHome,
+  onEnterWorld,
   onOpenAvatarModal,
   onOpenDigibot,
   onOpenPokemonCards,
@@ -51,6 +53,7 @@ export const SpaceShell: React.FC<Props> = ({
   useSpotifyPresence()
   useSpotifyDjPlaybackSync()
   useAvatarInactivity()
+  const chatOnly = useGameStore(s => s.localPlayer.chatOnly)
   const roomId = useGameStore(s => s.roomId)
   useEffect(() => {
     useWhiteboardStore.getState().selectRoom(roomId)
@@ -62,27 +65,29 @@ export const SpaceShell: React.FC<Props> = ({
     <SpaceTranscriptionProvider>
       <div hidden={browsingHome} className="h-full w-full">
         <div className="flex flex-row h-full w-full min-h-0 min-w-0 overflow-hidden">
-          <TopNavBar
-            onHome={onHome}
-            onOpenAvatarModal={onOpenAvatarModal}
-            onOpenDigibot={onOpenDigibot}
-            onOpenPokemonCards={onOpenPokemonCards}
-            onApplyUpdate={onApplyUpdate}
-            hasUpdate={hasUpdate}
-            isUpdateReady={isUpdateReady}
-            isUpdating={isUpdating}
-            onDisconnect={onDisconnect}
-          />
+          {!onEnterWorld && (
+            <TopNavBar
+              onHome={onHome}
+              onOpenAvatarModal={onOpenAvatarModal}
+              onOpenDigibot={onOpenDigibot}
+              onOpenPokemonCards={onOpenPokemonCards}
+              onApplyUpdate={onApplyUpdate}
+              hasUpdate={hasUpdate}
+              isUpdateReady={isUpdateReady}
+              isUpdating={isUpdating}
+              onDisconnect={onDisconnect}
+            />
+          )}
 
           <main className="relative flex-1 min-w-0 h-full overflow-hidden flex bg-lira-ground text-lira-ink">
-            {!browsingHome && <MapViewport />}
-            <AssetPalette />
-            <ChatDrawer />
-            <MiniCallOverlay />
+            {!browsingHome && !onEnterWorld && <MapViewport />}
+            {!onEnterWorld && <AssetPalette />}
+            <ChatDrawer onEnterWorld={onEnterWorld} onBack={onEnterWorld ? onHome : undefined} />
+            {!chatOnly && <MiniCallOverlay />}
           </main>
         </div>
 
-        <FullScreenGrid />
+        {!chatOnly && <FullScreenGrid />}
         {!browsingHome && <MeetingSummaryPanel />}
         <WhiteboardPanel />
 

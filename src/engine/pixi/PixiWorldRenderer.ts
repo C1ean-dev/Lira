@@ -234,7 +234,7 @@ export class PixiWorldRenderer {
     }
     pushAuraActor(localPlayer, true)
     for (const remote of Object.values(gameStore.remotePlayers)) {
-      if (remote.isDjBot || remote.id.startsWith('dj-')) continue
+      if (remote.chatOnly || remote.isDjBot || remote.id.startsWith('dj-')) continue
       if (remote.id === localPlayer.id || (remote.gameId && remote.gameId === localPlayer.id)) continue
       pushAuraActor(remote, false)
     }

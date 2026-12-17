@@ -49,6 +49,7 @@ beforeEach(() => {
     subscribe: listener => { listener([room]); return () => {} },
     getRooms: () => [room], refresh: vi.fn(),
     subscribeBrokerStatus: () => () => {}, getRoomPublicationServers: () => [],
+    getBrokerStatus: () => 'connected', getBrokerServerHost: () => null, getBrokerServers: () => [],
   } as PublicRoomsService)
   vi.spyOn(FriendsPresenceService.getInstance(), 'connectFriendsNetwork').mockImplementation(() => {})
   vi.spyOn(MediaManager.getInstance(), 'startMedia').mockResolvedValue(null)
@@ -80,16 +81,123 @@ it('lists public rooms before saved spaces and joins the selected saved map with
   await user.click(button('Ativar microfone'))
   await user.click(saved)
   await waitFor(() => expect(joined).toHaveBeenCalledOnce())
+  expect(joined).toHaveBeenCalledWith('chat')
+  expect(MediaManager.getInstance().startMedia).not.toHaveBeenCalled()
   expect(PeerManager.getInstance().createRoom).toHaveBeenCalledWith(
-    expect.any(String), expect.objectContaining({ isMuted: false }), expect.objectContaining({ roomName: 'Loft' }),
+    expect.any(String), expect.objectContaining({ isMuted: false, chatOnly: true }), expect.objectContaining({ roomName: 'Loft' }),
   )
 })
+
+it('opens the rail room with live chat and people, then enters the world without joining twice', async () => {
+  const user = userEvent.setup()
+  const update = vi.spyOn(PeerManager.getInstance(), 'sendPlayerUpdate').mockImplementation(() => {})
+  render(<App />)
+  await user.click(button('Entrar em Café'))
+  await screen.findByRole('button', { name: 'Entrar no mundo' }, { timeout: 10000 })
+  expect(screen.getByText('Chat & Canais')).toBeTruthy()
+  expect(screen.queryByTestId('map')).toBeNull()
+  expect(screen.queryByTestId('call')).toBeNull()
+  expect(useGameStore.getState().localPlayer.chatOnly).toBe(true)
+  expect(PeerManager.getInstance().joinRoom).toHaveBeenCalledWith('CAFE',
+    expect.objectContaining({ chatOnly: true }), 0, undefined, false, room.hostKeyFp, room.hostId)
+  act(() => {
+    useGameStore.getState().setRemotePlayer({ ...game.localPlayer, id: 'bia', name: 'Bia', gameId: 'bia' })
+    useChatStore.getState().addMessage({
+      id: 'welcome', senderId: 'bia', senderName: 'Bia', channelId: 'general',
+      content: 'Bem-vinda ao Café!', timestamp: Date.now(),
+    })
+  })
+  expect(screen.getByTitle('Bia está neste espaço')).toBeTruthy()
+  expect(screen.getByText('Bem-vinda ao Café!')).toBeTruthy()
+  fireEvent.keyDown(window, { key: 'c' })
+  expect(screen.getByText('Chat & Canais')).toBeTruthy()
+  await user.click(screen.getByTitle('Voltar ao início'))
+  await user.click(button('Voltar para Café'))
+  expect(screen.queryByTestId('map')).toBeNull()
+  expect(MediaManager.getInstance().startMedia).not.toHaveBeenCalled()
+  await user.click(button('Entrar no mundo'))
+  expect(screen.getByTestId('map')).toBeTruthy()
+  expect(screen.getByTestId('call')).toBeTruthy()
+  expect(screen.queryByText('Chat & Canais')).toBeNull()
+  expect(useGameStore.getState().localPlayer.chatOnly).toBe(false)
+  expect(update).toHaveBeenCalledWith({ chatOnly: false })
+  expect(MediaManager.getInstance().startMedia).toHaveBeenCalledOnce()
+  expect(PeerManager.getInstance().joinRoom).toHaveBeenCalledOnce()
+  await user.click(button('Início do Lira'))
+  await user.click(button('Entrar em Café'))
+  await user.click(button('Entrar no mundo'))
+  expect(MediaManager.getInstance().startMedia).toHaveBeenCalledOnce()
+  expect(PeerManager.getInstance().joinRoom).toHaveBeenCalledOnce()
+}, 15000)
+
+it('keeps the server list live and switches between public and saved chats without starting the world', async () => {
+  const user = userEvent.setup()
+  const next = { ...room, id: 'b', code: 'PRAIA', name: 'Praia' }
+  let refresh!: (rooms: typeof room[]) => void
+  vi.spyOn(PublicRoomsService.getInstance(), 'subscribe').mockImplementation(listener => {
+    refresh = listener
+    listener([room])
+    return () => {}
+  })
+  const peer = PeerManager.getInstance()
+  const disconnect = vi.spyOn(peer, 'disconnect').mockImplementation(() => {})
+  vi.mocked(peer.joinRoom).mockImplementation(async code => {
+    useGameStore.setState({ roomId: code, roomName: code === room.code ? room.name : next.name })
+  })
+  vi.mocked(peer.createRoom).mockImplementation(async code => {
+    useGameStore.setState({ roomId: code, roomName: 'Loft' })
+    return code
+  })
+  render(<App />)
+  const rail = screen.getByRole('tablist', { name: 'Início e salas' })
+  await user.click(button('Entrar em Café'))
+  await screen.findByRole('button', { name: 'Entrar no mundo' }, { timeout: 10000 })
+  expect(screen.getByRole('tablist', { name: 'Início e salas' })).toBe(rail)
+  expect(button('Entrar em Café').getAttribute('aria-current')).toBe('location')
+  expect(button('Abrir sala salva Loft')).toBeTruthy()
+  expect(button('Sair da sala')).toBeTruthy()
+  expect(useChatStore.getState().roomChatHidden).toBe(false)
+  await user.click(button('Entrar em Café'))
+  expect(peer.joinRoom).toHaveBeenCalledOnce()
+  await user.click(screen.getByRole('tab', { name: /Salas Disponíveis/ }))
+  expect(useChatStore.getState().roomChatHidden).toBe(true)
+  await user.click(button('Voltar para Café'))
+  expect(disconnect).not.toHaveBeenCalled()
+  expect(button('Entrar no mundo')).toBeTruthy()
+  act(() => {
+    refresh([room, next])
+    useChatStore.getState().addMessage({
+      id: 'cafe', senderId: 'bia', senderName: 'Bia', channelId: 'general',
+      content: 'Só no Café', timestamp: Date.now(),
+    })
+  })
+  expect(screen.getByText('Só no Café')).toBeTruthy()
+  await user.click(button('Entrar em Praia'))
+  await waitFor(() => expect(button('Entrar em Praia').getAttribute('aria-current')).toBe('location'))
+  expect(button('Entrar em Café').getAttribute('aria-current')).toBeNull()
+  expect(screen.queryByText('Só no Café')).toBeNull()
+  expect(button('Entrar no mundo')).toBeTruthy()
+  expect(disconnect).toHaveBeenCalledOnce()
+  expect(peer.joinRoom).toHaveBeenCalledTimes(2)
+  await user.click(button('Abrir sala salva Loft'))
+  await waitFor(() => expect(button('Abrir sala salva Loft').getAttribute('aria-current')).toBe('location'))
+  expect(button('Entrar em Praia')).toBeTruthy()
+  expect(button('Entrar no mundo')).toBeTruthy()
+  expect(screen.queryByTestId('map')).toBeNull()
+  expect(disconnect).toHaveBeenCalledTimes(2)
+  expect(MediaManager.getInstance().startMedia).not.toHaveBeenCalled()
+}, 20000)
+
+async function joinCafeFromHub(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('tab', { name: /Salas Disponíveis/ }))
+  await user.click(screen.getAllByRole('button', { name: 'Entrar' }).find(b => !b.hasAttribute('disabled'))!)
+}
 
 it('returns to friends from the room logo and resumes the same call without disconnecting', async () => {
   const user = userEvent.setup()
   const disconnect = vi.spyOn(PeerManager.getInstance(), 'disconnect').mockImplementation(() => {})
   render(<App />)
-  await user.click(button('Entrar em Café'))
+  await joinCafeFromHub(user)
   const logo = await screen.findByRole('button', { name: 'Início do Lira' }, { timeout: 10000 })
   const call = screen.getByTestId('call')
   expect(screen.getByTestId('map')).toBeTruthy()
@@ -118,7 +226,7 @@ async function browseFromCafe() {
   const user = userEvent.setup()
   const disconnect = vi.spyOn(PeerManager.getInstance(), 'disconnect').mockImplementation(() => {})
   render(<App />)
-  await user.click(button('Entrar em Café'))
+  await joinCafeFromHub(user)
   await user.click(await screen.findByRole('button', { name: 'Início do Lira' }, { timeout: 10000 }))
   return { user, disconnect }
 }

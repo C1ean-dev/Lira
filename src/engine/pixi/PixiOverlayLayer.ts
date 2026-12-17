@@ -257,7 +257,7 @@ export class PixiOverlayLayer {
 
     // 3. Name Tags (players + pets in the same subspace)
     const seenTags = new Set<string>()
-    const remoteList = Object.values(remotePlayers).filter((p) => !p.isDjBot && !p.id.startsWith('dj-'))
+    const remoteList = Object.values(remotePlayers).filter((p) => !p.chatOnly && !p.isDjBot && !p.id.startsWith('dj-'))
     const isInSameSubspace = (p: Player) => (p.currentHouseId ?? null) === localHouseId
     if (showNameTags) {
       const playersToShow: { player: Player; isLocal: boolean }[] = [{ player: localPlayer, isLocal: true }]

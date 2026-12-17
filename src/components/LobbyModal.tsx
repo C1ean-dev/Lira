@@ -1,6 +1,6 @@
 import { MeetingHistoryAccess } from './collaboration/MeetingHistoryAccess'
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { Gamepad2, MessageSquare, RefreshCw, MessagesSquare } from 'lucide-react'
+import { Gamepad2, MessageSquare, PhoneOff, RefreshCw, MessagesSquare } from 'lucide-react'
 import { useGameStore } from '../store/useGameStore'
 import { useChatStore } from '../store/useChatStore'
 import { useMapStore } from '../store/useMapStore'
@@ -54,7 +54,8 @@ async function waitForSignedHubRoom(code: string, signal: AbortSignal): Promise<
 }
 
 interface Props {
-  onJoined: () => void
+  onJoined: (destination?: 'chat') => void
+  onBrowseHome?: () => void
   onLeaveCurrent?: () => void
   onDisconnect?: () => void
   onOpenAvatarCustomizer: () => void
@@ -67,6 +68,7 @@ interface Props {
 
 export const LobbyModal: React.FC<Props> = ({
   onJoined,
+  onBrowseHome,
   onLeaveCurrent,
   onDisconnect,
   onOpenAvatarCustomizer,
@@ -122,6 +124,8 @@ export const LobbyModal: React.FC<Props> = ({
   const [directFallback, setDirectFallback] = useState<{ code: string; offer: string } | null>(null)
   const [createRoomName, setCreateRoomName] = useState(`Espaço de ${localPlayer.name || 'Trabalho'}`)
   const [loading, setLoading] = useState(false)
+  const [switchingRoom, setSwitchingRoom] = useState(false)
+  const railOnly = !!onBrowseHome || switchingRoom
   const [error, setError] = useState<string | null>(null)
   const [chatFriend, setChatFriend] = useState<FriendProfile | null>(null)
   const [showMessages, setShowMessages] = useState(false)
@@ -148,7 +152,7 @@ export const LobbyModal: React.FC<Props> = ({
   const prevMessagesCountRef = useRef(messages.length)
 
   useEffect(() => {
-    if (messages.length > prevMessagesCountRef.current) {
+    if (!railOnly && messages.length > prevMessagesCountRef.current) {
       const newest = messages[messages.length - 1]
       const isFromMe = isSameParticipant(localPlayer, newest.senderId, newest.senderName)
       const isMuted = Boolean(newest.channelId && mutedChannelIds[newest.channelId])
@@ -174,7 +178,7 @@ export const LobbyModal: React.FC<Props> = ({
       }
     }
     prevMessagesCountRef.current = messages.length
-  }, [messages, localPlayer, friends, friendProfiles, chatFriend, mutedChannelIds])
+  }, [messages, localPlayer, friends, friendProfiles, chatFriend, mutedChannelIds, railOnly])
 
   useEffect(() => {
     if (incomingToast) {
@@ -195,15 +199,16 @@ export const LobbyModal: React.FC<Props> = ({
 
   const enterGuardRef = useRef(createEnterGuard())
   const pendingLookup = useRef<AbortController | null>(null)
-  const browsingHome = !!onLeaveCurrent
+  const browsingHome = !!onLeaveCurrent && !railOnly
 
   // Keep the room chat and its draft mounted, but only acknowledge visible conversations.
   React.useLayoutEffect(() => {
+    if (railOnly) return
     useChatStore.setState({ roomChatHidden: true })
     return () => useChatStore.setState({ roomChatHidden: false })
-  }, [])
+  }, [railOnly])
 
-  // A return unmounts the lobby. Disconnecting can leave it mounted without a room.
+  // A lookup started at home must not follow the user back to the chat or world.
   React.useLayoutEffect(() => () => pendingLookup.current?.abort(), [browsingHome])
 
   const setUpdateDownloadPaused = (paused: boolean) => {
@@ -213,12 +218,14 @@ export const LobbyModal: React.FC<Props> = ({
 
   const tryBeginRoomEntry = useCallback(() => {
     if (!enterGuardRef.current.tryEnter()) return false
+    setSwitchingRoom(railOnly)
     setUpdateDownloadPaused(true)
     return true
-  }, [])
+  }, [railOnly])
 
   const finishRoomEntry = useCallback(() => {
     enterGuardRef.current.release()
+    setSwitchingRoom(false)
     setUpdateDownloadPaused(false)
   }, [])
 
@@ -271,6 +278,7 @@ export const LobbyModal: React.FC<Props> = ({
     roomCode: string,
     fallbackRoomName: string,
     linkedSpaceId?: string,
+    chatOnly = false,
   ) => {
     const normalizedCode = sanitizeRoomCode(roomCode)
     const publishedService = PublishedRoomsService.getInstance()
@@ -323,6 +331,7 @@ export const LobbyModal: React.FC<Props> = ({
 
     useMediaStore.getState().setCameraOff(true)
     setLocalPlayer({
+      chatOnly,
       name: userName.trim(),
       x: spawnX,
       y: spawnY,
@@ -347,7 +356,7 @@ export const LobbyModal: React.FC<Props> = ({
       const hostIdToUse = hostEntry.hostId || proposedHostId
       try {
         await Promise.all([
-          MediaManager.getInstance().startMedia(false, true),
+          chatOnly ? null : MediaManager.getInstance().startMedia(false, true),
           PeerManager.getInstance().createRoom(
             normalizedCode,
             playerPayload,
@@ -377,7 +386,7 @@ export const LobbyModal: React.FC<Props> = ({
     } else {
       try {
         await Promise.all([
-          MediaManager.getInstance().startMedia(false, true),
+          chatOnly ? null : MediaManager.getInstance().startMedia(false, true),
           PeerManager.getInstance().joinRoom(
             normalizedCode,
             playerPayload,
@@ -406,17 +415,24 @@ export const LobbyModal: React.FC<Props> = ({
     PublicRoomsService.getInstance().upsertServerPublishedRoom?.(entry.room)
   }
 
-  const resumeCurrentRoom = (code: string) => {
+  const finishJoin = (chatOnly: boolean) => {
+    setError(null)
+    setIncomingToast(null)
+    if (chatOnly) onJoined('chat')
+    else onJoined()
+  }
+
+  const resumeCurrentRoom = (code: string, chatOnly = false) => {
     if (!onLeaveCurrent || !code) return false
     try {
       if (spaceInviteRoom(code) !== useGameStore.getState().roomId) return false
     } catch { return false }
-    onJoined()
+    finishJoin(chatOnly)
     return true
   }
 
-  const handleJoinPublicRoom = async (room: PublicRoomInfo) => {
-    if (resumeCurrentRoom(room.code)) return
+  const handleJoinPublicRoom = async (room: PublicRoomInfo, chatOnly = false) => {
+    if (resumeCurrentRoom(room.code, chatOnly)) return
     if (!userName.trim()) {
       setError('Por favor, informe seu nickname antes de entrar na sala.')
       setActiveTab('connect')
@@ -434,13 +450,13 @@ export const LobbyModal: React.FC<Props> = ({
     try {
       onLeaveCurrent?.()
       if (room.isServerPublished) {
-        await enterServerPublishedRoom(room.code, room.name)
-        onJoined()
+        await enterServerPublishedRoom(room.code, room.name, undefined, chatOnly)
+        finishJoin(chatOnly)
         return
       }
 
       useMediaStore.getState().setCameraOff(true)
-      setLocalPlayer({ name: userName.trim(), isCameraOff: true, isMuted: useMediaStore.getState().isMuted })
+      setLocalPlayer({ chatOnly, currentZoneId: null, currentHouseId: null, name: userName.trim(), isCameraOff: true, isMuted: useMediaStore.getState().isMuted })
       const playerPayload: Player = {
         ...useGameStore.getState().localPlayer,
         name: userName.trim(),
@@ -466,11 +482,12 @@ export const LobbyModal: React.FC<Props> = ({
       }
 
       await Promise.all([
-        MediaManager.getInstance().startMedia(false, true),
+        chatOnly ? null : MediaManager.getInstance().startMedia(false, true),
         PeerManager.getInstance().joinRoom(room.code, playerPayload, 0, undefined, false, room.hostKeyFp, room.hostId),
       ])
-      onJoined()
+      finishJoin(chatOnly)
     } catch (err: any) {
+      if (chatOnly) setLocalPlayer({ chatOnly: false })
       console.error(err)
       setError(err?.message || `Não foi possível conectar à sala "${room.name}". Tente novamente em instantes.`)
     } finally {
@@ -711,7 +728,7 @@ export const LobbyModal: React.FC<Props> = ({
     }
   }
 
-  const handleEnterSavedSpace = async (targetSpaceId?: string) => {
+  const handleEnterSavedSpace = async (targetSpaceId?: string, chatOnly = false) => {
     if (!userName.trim()) {
       setError('Por favor, informe seu nickname.')
       setActiveTab('connect')
@@ -726,7 +743,7 @@ export const LobbyModal: React.FC<Props> = ({
       return
     }
 
-    if (resumeCurrentRoom(targetSpace.roomCode) || !tryBeginRoomEntry()) return
+    if (resumeCurrentRoom(targetSpace.roomCode, chatOnly) || !tryBeginRoomEntry()) return
     setLoading(true)
     setError(null)
     diagLog('room', 'enter-begin', {
@@ -747,8 +764,8 @@ export const LobbyModal: React.FC<Props> = ({
       )
       if (isPublishedOnServer && targetSpace.roomCode) {
         try {
-          await enterServerPublishedRoom(targetSpace.roomCode, targetSpace.name, targetSpace.id)
-          onJoined()
+          await enterServerPublishedRoom(targetSpace.roomCode, targetSpace.name, targetSpace.id, chatOnly)
+          finishJoin(chatOnly)
           diagLog('room', 'enter-ok', { spaceId: targetSpace.id, serverPublished: true })
           return
         } catch (pubErr: any) {
@@ -773,6 +790,7 @@ export const LobbyModal: React.FC<Props> = ({
       const spawnY = targetMapData.spawnPoint?.y ?? 20
 
       setLocalPlayer({
+        chatOnly,
         name: userName.trim(),
         x: spawnX,
         y: spawnY,
@@ -781,7 +799,7 @@ export const LobbyModal: React.FC<Props> = ({
       })
 
       useMediaStore.getState().setCameraOff(true)
-      const mediaReady = MediaManager.getInstance().startMedia(false, true)
+      const mediaReady = chatOnly ? null : MediaManager.getInstance().startMedia(false, true)
 
       let persistentCode = useSavedSpacesStore.getState().getSpaceById(targetSpace.id)?.roomCode ?? ''
       // Previous versions could copy this code along with the map.
@@ -812,7 +830,7 @@ export const LobbyModal: React.FC<Props> = ({
             }
           ),
         ])
-        onJoined()
+        finishJoin(chatOnly)
         diagLog('room', 'enter-ok', { spaceId: targetSpace.id })
       } catch (firstErr: any) {
         const isIdCollision =
@@ -836,13 +854,14 @@ export const LobbyModal: React.FC<Props> = ({
               }
             ),
           ])
-          onJoined()
+          finishJoin(chatOnly)
           diagLog('room', 'enter-ok-retry', { spaceId: targetSpace.id, freshCode })
         } else {
           throw firstErr
         }
       }
     } catch (err: any) {
+      if (chatOnly) setLocalPlayer({ chatOnly: false })
       console.error(err)
       diagLog('room', 'enter-fail', {
         spaceId: targetSpace.id,
@@ -961,12 +980,8 @@ export const LobbyModal: React.FC<Props> = ({
   const openChat = (friend: FriendProfile) => navigate('friends', friend)
   const panelClass = `col-start-2 row-start-2 mt-0 min-h-0 min-w-0 flex-col overflow-hidden bg-lira-panel data-[state=inactive]:hidden md:col-start-3 md:row-end-4 ${showMessages ? 'hidden md:flex' : 'flex'}`
 
-  return (
-    <div className="fixed inset-0 z-40 bg-lira-ground pt-[var(--sat)] pb-[var(--sab)] text-lira-ink">
-      <Tabs orientation="vertical" value={activeTab} onValueChange={value => navigate(value as typeof activeTab)}
-        className="grid h-full grid-cols-[3.5rem_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] md:grid-cols-[4.25rem_16rem_minmax(0,1fr)] lg:grid-cols-[4.5rem_17rem_minmax(0,1fr)]">
-        <RoomRail publicRooms={publicRooms} savedSpaces={savedSpaces} currentRoomId={onLeaveCurrent ? currentRoomId : null}
-          join={handleJoinPublicRoom} open={handleEnterSavedSpace} reset={resetHome} loading={loading} />
+  const homePanels = !railOnly && (
+    <>
         <div className="col-start-2 col-end-3 row-start-1 flex min-w-0 items-center gap-2 border-b border-lira-quiet/60 bg-lira-sidebar px-2 py-1.5 sm:px-4 md:col-end-4">
           <button type="button" className="relative rounded-lg p-2 hover:bg-lira-surface md:hidden" aria-label="Mensagens diretas"
             aria-expanded={showMessages} onClick={() => setShowMessages(open => !open)}>
@@ -1026,7 +1041,7 @@ export const LobbyModal: React.FC<Props> = ({
         <DirectMessages key={homeKey} friends={friendsList} active={activeTab === 'friends'} selected={chatFriend?.id}
           expanded={showMessages} onChat={openChat} onHome={resetHome} unread={totalUnreadDMs} />
         <footer className="col-span-2 col-start-1 row-start-3 border-r border-t border-lira-quiet/60 bg-lira-sidebar">
-          {onDisconnect && <CurrentRoom onReturn={onJoined} onDisconnect={onDisconnect} />}
+          {onDisconnect && <CurrentRoom onReturn={() => onJoined()} onDisconnect={onDisconnect} />}
           <LobbyProfile />
         </footer>
 
@@ -1160,9 +1175,45 @@ export const LobbyModal: React.FC<Props> = ({
             }}
           />
         </TabsContent>
+    </>
+  )
+
+  return (
+    <div className={railOnly
+      ? 'fixed inset-y-0 left-0 z-[70] w-[var(--rail-width)] bg-lira-ground pt-[var(--sat)] pb-[var(--sab)] text-lira-ink'
+      : 'fixed inset-0 z-40 bg-lira-ground pt-[var(--sat)] pb-[var(--sab)] text-lira-ink'}>
+      <Tabs orientation="vertical" value={railOnly ? 'room-chat' : activeTab}
+        activationMode={railOnly ? 'manual' : 'automatic'}
+        onValueChange={value => {
+          navigate(value as typeof activeTab)
+          onBrowseHome?.()
+        }}
+        className={railOnly ? 'flex h-full flex-col'
+          : 'grid h-full grid-cols-[3.5rem_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] md:grid-cols-[4.25rem_16rem_minmax(0,1fr)] lg:grid-cols-[4.5rem_17rem_minmax(0,1fr)]'}>
+        <RoomRail publicRooms={publicRooms} savedSpaces={savedSpaces} currentRoomId={onLeaveCurrent ? currentRoomId : null}
+          join={room => handleJoinPublicRoom(room, true)} open={id => handleEnterSavedSpace(id, true)} reset={resetHome} loading={loading} />
+        {homePanels}
+        {railOnly && onDisconnect && (
+          <div className="flex shrink-0 justify-center border-r border-t border-lira-quiet/50 py-2">
+            <button type="button" onClick={onDisconnect} aria-label="Sair da sala" title="Sair da sala"
+              className="rounded-xl p-2.5 text-lira-error hover:bg-lira-surface">
+              <PhoneOff size={19} />
+            </button>
+          </div>
+        )}
       </Tabs>
 
-      {incomingToast && (
+      {switchingRoom && (
+        <div role="status" className="fixed inset-y-0 left-[var(--rail-width)] right-0 grid place-items-center bg-lira-panel text-sm text-lira-muted">
+          Conectando à sala…
+        </div>
+      )}
+      {railOnly && error && (
+        <button type="button" onClick={() => setError(null)} className="fixed bottom-20 left-[var(--rail-width)] z-10 max-w-xs rounded-lg bg-lira-surface p-3 text-sm text-lira-error">
+          <span role="alert">{error}</span> ×
+        </button>
+      )}
+      {!railOnly && incomingToast && (
         <Card
           variant="dashed"
           className="fixed top-6 right-6 z-[60] border-lira-error p-3.5 max-w-sm w-full flex items-start gap-3 font-mono"

@@ -239,7 +239,7 @@ export class PixiEntityLayer {
     for (const a of customAssets) customById.set(a.id, a)
 
     const localHouseId = localPlayer.currentHouseId ?? null
-    const remoteList = Object.values(remotePlayers).filter((p) => !p.isDjBot && !p.id.startsWith('dj-'))
+    const remoteList = Object.values(remotePlayers).filter((p) => !p.chatOnly && !p.isDjBot && !p.id.startsWith('dj-'))
     const isInDifferentSubspace = (p: Player) => (p.currentHouseId ?? null) !== localHouseId
 
     const entities: (

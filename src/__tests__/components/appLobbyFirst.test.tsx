@@ -58,7 +58,7 @@ describe('what App does not load up front', () => {
 
   it('can display home over a mounted space', () => {
     expect(appSource).toMatch(/\{!inLobby && \(\s*<Suspense fallback=\{null\}>\s*<SpaceShell\b/)
-    expect(appSource).toMatch(/\{\(inLobby \|\| browsingHome\) && \(\s*<LobbyModal\b/)
+    expect(appSource).toMatch(/\{\(inLobby \|\| browsingHome \|\| roomChat\) && \(\s*<LobbyModal\b/)
   })
 
   it('mounts each modal only after its first opening', () => {

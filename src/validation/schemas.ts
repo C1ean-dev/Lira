@@ -158,7 +158,7 @@ export const playerSchema = domain<Partial<Player>>(z.object({
   role: z.enum(['host', 'admin', 'member', 'guest', 'owner']).optional(),
   permissions: z.object({ canEditMap: optionalBool, canManageRoles: optionalBool, canMuteOthers: optionalBool, canKick: optionalBool }).optional(),
   isMuted: optionalBool, isMutedByAdmin: optionalBool, isDeafened: optionalBool, isCameraOff: optionalBool,
-  isScreenSharing: optionalBool, liveOptIn: optionalBool,
+  isScreenSharing: optionalBool, liveOptIn: optionalBool, chatOnly: optionalBool,
   callState: z.enum(['idle', 'connecting', 'connected', 'reconnecting', 'failed']).optional(),
   spotifyActivity: z.object({ track: text, artist: text, isPlaying: z.boolean(), startedAt: optionalFinite }).optional(),
   isDjBot: optionalBool, djOwnerId: text.optional(), appVersion: text.optional(), minCompatibleVersion: text.optional(), isOutdated: optionalBool,

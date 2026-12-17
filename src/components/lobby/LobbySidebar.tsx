@@ -72,9 +72,9 @@ export function RoomRail({ publicRooms, savedSpaces, currentRoomId, join, open, 
   const normalizedCurrent = currentRoomId?.trim().toUpperCase() || null
   const isCurrent = (code?: string) => Boolean(normalizedCurrent && code && code.trim().toUpperCase() === normalizedCurrent)
   return (
-    <TabsList aria-label="Início e salas" className="rail-scroll col-start-1 row-start-1 row-span-2 flex min-h-0 flex-col justify-start gap-2 overflow-y-auto overflow-x-hidden rounded-none border-0 border-r border-lira-quiet/50 px-1 py-2">
+    <TabsList aria-label="Início e salas" className="rail-scroll col-start-1 row-start-1 row-span-2 flex min-h-0 flex-1 flex-col justify-start gap-2 overflow-y-auto overflow-x-hidden rounded-none border-0 border-r border-lira-quiet/50 px-1 py-2">
       <TabsTrigger value="friends" onClick={reset} title="Início do Lira" aria-label="Amigos — Início do Lira"
-        className="sticky top-0 z-10 h-11 w-11 shrink-0 rounded-xl bg-lira-ground p-0 ring-4 ring-lira-ground data-[state=active]:bg-lira-accent">
+        className="sticky top-0 z-10 h-11 w-11 shrink-0 rounded-xl border-0 bg-lira-ground p-0 hover:brightness-125 data-[state=active]:bg-lira-ground">
         <LiraLogo size={36} />
       </TabsTrigger>
       <div className="w-8 border-t border-lira-quiet" />

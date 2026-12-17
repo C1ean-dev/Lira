@@ -5,7 +5,7 @@ import { knockOnLockedDoor } from './doorKnockHelper'
 export function goToPlayer(playerId: string): 'moved' | 'knocked' | 'missing' {
   const { remotePlayers, localPlayer, teleportToPlayer } = useGameStore.getState()
   const target = remotePlayers[playerId]
-  if (!target) return 'missing'
+  if (!target || localPlayer.chatOnly || target.chatOnly) return 'missing'
 
   const mapStore = useMapStore.getState()
   const targetHouseId = target.currentHouseId ?? null
