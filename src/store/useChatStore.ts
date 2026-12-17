@@ -72,6 +72,7 @@ interface ChatStore {
   activeChannelId: string
   messages: ChatMessage[]
   isChatOpen: boolean
+  roomChatHidden: boolean
   lastReadByPeer: Record<string, number>
   mutedChannelIds: Record<string, boolean>
   roomSendNotices: Record<string, { text: string; retry: boolean }>
@@ -277,6 +278,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     ...savedMessages,
   ],
   isChatOpen: false,
+  roomChatHidden: false,
   lastReadByPeer: savedLastRead,
   mutedChannelIds: savedMutedChannels,
 
@@ -414,7 +416,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       if (channelIndex === -1 && !isDm) return state
 
       const isCurrent =
-        state.isChatOpen &&
+        state.isChatOpen && !state.roomChatHidden &&
         (state.activeChannelId === targetChannelId ||
           (channelIndex !== -1 && state.activeChannelId === state.channels[channelIndex].id))
 

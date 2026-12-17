@@ -40,7 +40,7 @@ export function chatPersonButton(page, name) {
 export async function leaveSpace(page) {
   await page.getByRole('button', { name: 'Sair / Desconectar deste espaço', exact: true }).click()
   await page.getByRole('button', { name: 'Sim, Desconectar', exact: true }).click()
-  await page.getByLabel('Seu Nickname').waitFor({ timeout: 30000 })
+  await page.getByRole('tab', { name: /Amigos.*Lira/, selected: true }).waitFor()
 }
 
 export async function createSpace(page, name) {
@@ -57,7 +57,7 @@ export async function joinByInvite(hostPage, guestPage) {
   await hostPage.getByRole('button', { name: 'Link de convite completo copiado' }).waitFor()
   const link = await hostPage.evaluate(() => navigator.clipboard.readText())
   await hostPage.keyboard.press('Escape')
-  await guestPage.getByRole('tab', { name: 'Conectar', exact: true }).click()
+  await guestPage.getByRole('tab', { name: 'Adicionar sala', exact: true }).click()
   await guestPage.getByLabel('Código da sala', { exact: true }).fill(link)
   await guestPage.getByRole('button', { name: 'Entrar na sala', exact: true }).click()
   await guestPage.getByRole('button', { name: 'Mapa 2D', exact: true }).waitFor({ timeout: 90000 })

@@ -222,6 +222,7 @@ const ChatDrawerInner: React.FC = () => {
   const {
     channels,
     activeChannelId,
+    roomChatHidden,
     messages,
     setChatOpen,
     setActiveChannel,
@@ -555,8 +556,8 @@ const ChatDrawerInner: React.FC = () => {
 
   const isDmOpen = activeChannel?.type === 'dm'
   useEffect(() => {
-    if (isDmOpen) markChannelAsRead(activeChannelId)
-  }, [isDmOpen, activeChannelId, filteredMessages.length, markChannelAsRead])
+    if (isDmOpen && !roomChatHidden) markChannelAsRead(activeChannelId)
+  }, [isDmOpen, roomChatHidden, activeChannelId, filteredMessages.length, markChannelAsRead])
 
   const [, setPresenceTick] = useState(0)
   useEffect(() => FriendsPresenceService.getInstance().subscribe(() => setPresenceTick((t) => t + 1)), [])

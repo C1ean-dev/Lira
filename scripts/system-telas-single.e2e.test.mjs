@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { localSystem } from './e2e/local-system.mjs'
-import { clickName, dismissDmAlert } from './e2e/telas-helpers.mjs'
+import { clickName, dismissDmAlert, leaveSpace } from './e2e/telas-helpers.mjs'
 
-// Telas de um único usuário (Ana): lobby (Conectar/Hub/Salas Salvas/Amigos),
+// Telas de um único usuário (Ana): lobby (Adicionar sala/Hub/Salas Salvas/Amigos),
 // perfil, avatar, configurações (5 abas, conta deslogado), transcrições e o
 // ciclo criar espaço solo -> sair -> duplicar/renomear/exportar/excluir a
 // cópia nas Salas Salvas. Seletores reaproveitados da exploração manual
@@ -44,7 +44,7 @@ test('um usuário navega pelas telas do lobby, perfil, avatar e configurações'
     pattern.source, { timeout })
   const lobbyTab = name => ana.getByRole('tab', { name }).click()
   async function openProfile() {
-    await ana.getByTitle('Abrir personalização de perfil').click()
+    await ana.getByRole('button', { name: /^Editar perfil de / }).click()
     await ana.getByLabel('Fechar perfil', { exact: true }).waitFor()
   }
   async function closeProfile() {
@@ -94,7 +94,7 @@ test('um usuário navega pelas telas do lobby, perfil, avatar e configurações'
   }
 
   try {
-    // ---------- 1. Lobby / Conectar ----------
+    // ---------- 1. Lobby / Adicionar sala ----------
     await step('lobby conectar: nickname edita e preserva, código inválido mostra erro e fica no lobby, colar com clipboard vazio não quebra', async () => {
       const nick = ana.getByLabel('Seu Nickname')
       assert.equal(await nick.inputValue(), 'Ana E2E')
@@ -137,13 +137,11 @@ test('um usuário navega pelas telas do lobby, perfil, avatar e configurações'
 
       await search.fill('XYZ123')
       await ana.getByRole('button', { name: 'Entrar', exact: true }).first().click()
-      // Asserção de ausência: a tentativa de entrada é assíncrona e não há
-      // estado novo para esperar; aguardar e confirmar que segue no Hub.
-      await ana.waitForTimeout(2500)
+      await ana.getByRole('alert').filter({ hasText: /Não encontramos esta sala pública/ }).waitFor()
       await ana.getByRole('heading', { name: /Hub de Salas Públicas/ }).waitFor()
       assert.equal(await ana.getByRole('tab', { name: /Salas Disponíveis/ }).getAttribute('aria-selected'), 'true')
       await search.fill('')
-      await lobbyTab('Conectar')
+      await lobbyTab('Adicionar sala')
       await ana.getByLabel('Seu Nickname').waitFor()
     })
 
@@ -162,33 +160,33 @@ test('um usuário navega pelas telas do lobby, perfil, avatar e configurações'
       assert.ok(chooser, 'Importar deveria abrir o seletor de arquivo')
       // Cancelar sem arquivo: não chamar setFiles deixa a lista como está.
       await ana.getByText('Meus Espaços & Salas Salvas', { exact: true }).waitFor()
-      await lobbyTab('Conectar')
+      await lobbyTab('Adicionar sala')
     })
 
     // ---------- 4. Amigos ----------
     await step('amigos no lobby: lista vazia, busca sem resultado e adicionar Bruno E2E abre o chat local', async () => {
       await lobbyTab(/Amigos/)
-      await bodyHas(/Sua lista de amigos está vazia|Total de amigos/)
+      await ana.getByRole('heading', { name: 'Sua lista de amigos está vazia' }).waitFor()
       const search = ana.getByPlaceholder(/Buscar amigos/)
       await search.fill('ninguem-xyz')
-      await bodyHas(/Sua lista de amigos está vazia|Total de amigos/)
+      await ana.getByRole('heading', { name: 'Sua lista de amigos está vazia' }).waitFor()
       await search.fill('')
 
-      await clickName(ana, 'Adicionar Amigo').catch(() => clickName(ana, 'Adicionar Primeiro Amigo'))
+      await clickName(ana, 'Adicionar amigo')
       await ana.getByPlaceholder(/Digite o nome ou apelido do amigo/).fill('Bruno E2E')
-      await clickName(ana, 'Enviar Solicitação')
-      // Enviar a solicitação abre o modal de DM local com o Bruno E2E
-      // (segunda instância do harness; nenhuma pessoa real envolvida).
+      await clickName(ana, 'Enviar solicitação')
+      // A conversa e a prévia na barra lateral mostram a mesma mensagem.
       const dm = ana.getByPlaceholder(/Mensagem para Bruno/)
       await dm.waitFor({ timeout: 30000 })
       await dm.fill('Oi Bruno (teste local)')
       await dm.press('Enter')
-      await ana.getByText('Oi Bruno (teste local)', { exact: true }).waitFor()
+      await ana.getByRole('region', { name: /Conversa direta com Bruno/ })
+        .getByText('Oi Bruno (teste local)', { exact: true }).waitFor()
       await dismissDmAlert(ana)
-      await ana.keyboard.press('Escape')
+      await clickName(ana, 'Fechar conversa')
       await dm.waitFor({ state: 'hidden' })
       await dismissDmAlert(ana)
-      await lobbyTab('Conectar')
+      await lobbyTab('Adicionar sala')
       await ana.getByLabel('Seu Nickname').waitFor()
     })
 
@@ -550,7 +548,7 @@ test('um usuário navega pelas telas do lobby, perfil, avatar e configurações'
 
     // ---------- 9. Espaço solo e Salas Salvas ----------
     await step('criar espaço solo, permanecer na confirmação de saída e depois desconectar de volta ao lobby', async () => {
-      await lobbyTab('Conectar')
+      await lobbyTab('Adicionar sala')
       await ana.getByLabel('Nome do espaço', { exact: true }).fill('Espaço Telas E2E')
       await ana.getByRole('button', { name: 'Criar espaço', exact: true }).click()
       await ana.getByRole('button', { name: 'Mapa 2D', exact: true }).waitFor({ timeout: 60000 })
@@ -559,9 +557,7 @@ test('um usuário navega pelas telas do lobby, perfil, avatar e configurações'
       await clickName(ana, 'Permanecer no Espaço')
       await ana.getByRole('button', { name: 'Mapa 2D', exact: true }).waitFor()
 
-      await clickName(ana, 'Sair / Desconectar deste espaço')
-      await clickName(ana, 'Sim, Desconectar')
-      await ana.getByLabel('Seu Nickname').waitFor({ timeout: 30000 })
+      await leaveSpace(ana)
     })
 
     await step('salas salvas: espaço criado aparece, duplicar cria cópia e renomear a cópia', async () => {
@@ -625,7 +621,7 @@ test('um usuário navega pelas telas do lobby, perfil, avatar e configurações'
       await ana.getByRole('button', { name: 'Excluir Espaço', exact: true }).click()
       await ana.getByText('Cópia Telas Renomeada', { exact: true }).waitFor({ state: 'hidden' })
       await ana.getByText('Espaço Telas E2E', { exact: true }).waitFor()
-      await lobbyTab('Conectar')
+      await lobbyTab('Adicionar sala')
       await ana.getByLabel('Seu Nickname').waitFor()
     })
 

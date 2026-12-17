@@ -42,10 +42,10 @@ const HUB_ROOM_POLL_MS = 500
 
 /** Opening a short link starts the join before the Hub has loaded, so wait
  * briefly for the room's signed announcement instead of failing at once. */
-async function waitForSignedHubRoom(code: string): Promise<PublicRoomInfo | undefined> {
+async function waitForSignedHubRoom(code: string, signal: AbortSignal): Promise<PublicRoomInfo | undefined> {
   const hub = PublicRoomsService.getInstance()
   const deadline = Date.now() + HUB_ROOM_WAIT_MS
-  for (;;) {
+  while (!signal.aborted) {
     hub.refresh()
     const room = hub.getRooms().find(candidate => candidate.code === code && candidate.hostKeyFp)
     if (room || Date.now() >= deadline) return room
@@ -194,6 +194,17 @@ export const LobbyModal: React.FC<Props> = ({
   const [publishingSpaceId, setPublishingSpaceId] = useState<string | null>(null)
 
   const enterGuardRef = useRef(createEnterGuard())
+  const pendingLookup = useRef<AbortController | null>(null)
+  const browsingHome = !!onLeaveCurrent
+
+  // Keep the room chat and its draft mounted, but only acknowledge visible conversations.
+  React.useLayoutEffect(() => {
+    useChatStore.setState({ roomChatHidden: true })
+    return () => useChatStore.setState({ roomChatHidden: false })
+  }, [])
+
+  // A return unmounts the lobby. Disconnecting can leave it mounted without a room.
+  React.useLayoutEffect(() => () => pendingLookup.current?.abort(), [browsingHome])
 
   const setUpdateDownloadPaused = (paused: boolean) => {
     if (typeof window === 'undefined') return
@@ -500,10 +511,15 @@ export const LobbyModal: React.FC<Props> = ({
     setLoading(true)
     setError(null)
 
+    const lookup = new AbortController()
+    pendingLookup.current = lookup
+    const { signal } = lookup
     try {
       if (shortLink) {
-        code = await resolveShortRoomLink(code)
+        code = await resolveShortRoomLink(code, fetch, signal)
+        if (signal.aborted) return
         code = normalizeSpaceInvite(code)
+        if (resumeCurrentRoom(code)) return
         if (code.startsWith('LIRA-DIRECT:')) {
           onLeaveCurrent?.()
           setRoomInput(code)
@@ -514,6 +530,7 @@ export const LobbyModal: React.FC<Props> = ({
       const isInvitation = code.startsWith(ALL_INVITE_PREFIX) || code.startsWith('LIRA-LAN:')
       let listedRoom = isInvitation ? undefined : publicRooms.find(room => room.code === sanitizeRoomCode(code) && (room.hostKeyFp || room.isServerPublished))
       if (listedRoom?.isServerPublished) {
+        pendingLookup.current = null
         onLeaveCurrent?.()
         await enterServerPublishedRoom(listedRoom.code, listedRoom.name)
         onJoined()
@@ -521,8 +538,10 @@ export const LobbyModal: React.FC<Props> = ({
       }
       if (friendId && !isInvitation && !listedRoom) {
         code = await FriendsPresenceService.getInstance().requestRoomInvite(friendId, code)
+        if (signal.aborted || resumeCurrentRoom(code)) return
       } else if (!isInvitation && !listedRoom) {
-        listedRoom = await waitForSignedHubRoom(sanitizeRoomCode(code))
+        listedRoom = await waitForSignedHubRoom(sanitizeRoomCode(code), signal)
+        if (signal.aborted) return
         if (!listedRoom) {
           throw new Error('Não encontramos esta sala pública no Hub. Ela pode ter fechado ou ficado privada; peça um novo link ou convite ao anfitrião.')
         }
@@ -531,6 +550,7 @@ export const LobbyModal: React.FC<Props> = ({
       if (!invite && !listedRoom && !code.startsWith('LIRA-LAN:')) {
         throw new Error('Cole um convite do anfitrião ou entre por uma sala autenticada no Hub.')
       }
+      pendingLookup.current = null
       onLeaveCurrent?.()
       useMediaStore.getState().setCameraOff(true)
       setLocalPlayer({ name: userName.trim(), isCameraOff: true, isMuted: useMediaStore.getState().isMuted })
@@ -578,9 +598,11 @@ export const LobbyModal: React.FC<Props> = ({
       }
       onJoined()
     } catch (err: any) {
+      if (signal.aborted) return
       console.error(err)
       setError(err?.message || 'Não foi possível conectar à sala. Tente novamente em instantes.')
     } finally {
+      pendingLookup.current = null
       finishRoomEntry()
       setLoading(false)
     }
@@ -1062,6 +1084,7 @@ export const LobbyModal: React.FC<Props> = ({
               friend={chatFriend}
               onClose={() => navigate('friends')}
               onJoinRoom={handleJoinByCode}
+              onShortRoomLink={handleJoinByCode}
               joinError={error}
               joining={loading}
             />

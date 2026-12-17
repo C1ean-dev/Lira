@@ -24,13 +24,14 @@ interface Props {
   friend: FriendProfile
   onClose: () => void
   onJoinRoom?: (code: string, friendId: string) => void
+  onShortRoomLink?: (url: string) => void
   joinError?: string | null
   joining?: boolean
 }
 
 const QUICK_EMOJIS = ['👋', '👍', '❤️', '😂', '🚀', '🎉']
 
-export const LobbyChatModal: React.FC<Props> = ({ inline, friend, onClose, onJoinRoom, joinError, joining }) => {
+export const LobbyChatModal: React.FC<Props> = ({ inline, friend, onClose, onJoinRoom, onShortRoomLink, joinError, joining }) => {
   const { localPlayer, friends, friendProfiles, roomId } = useGameStore()
   const {
     messages,
@@ -311,7 +312,7 @@ export const LobbyChatModal: React.FC<Props> = ({ inline, friend, onClose, onJoi
                             : 'bg-lira-surface text-lira-ink border border-lira-rule rounded-tl-none'
                         }`}
                       >
-                        <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content)}</div>
+                        <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content, undefined, onShortRoomLink)}</div>
                       </div>
                       <div className="flex items-center gap-1 text-[10px] font-mono text-lira-muted px-1">
                         <span>{formatTime(msg.timestamp)}</span>
@@ -388,7 +389,7 @@ export const LobbyChatModal: React.FC<Props> = ({ inline, friend, onClose, onJoi
                         {friend.name}
                       </div>
                     )}
-                    {msg.content && <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content)}</div>}
+                    {msg.content && <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content, undefined, onShortRoomLink)}</div>}
                     {msg.fileOffer && <ChatFileOfferCard message={msg} offer={msg.fileOffer} />}
                   </div>
 

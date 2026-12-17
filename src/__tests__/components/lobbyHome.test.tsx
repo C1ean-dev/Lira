@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from '../../App'
 import { AudioSettingsModal } from '../../components/AudioSettingsModal'
 import { LobbyModal } from '../../components/LobbyModal'
 import { createEmptyWorkspace } from '../../editor/templates'
 import { useGameStore } from '../../store/useGameStore'
-import { useChatStore } from '../../store/useChatStore'
+import { SHORT_ROOM_LINK_BASE } from '../../utils/spaceInviteLink'
+import { getLocalDmChannelId, useChatStore } from '../../store/useChatStore'
 import { useMediaStore } from '../../store/useMediaStore'
 import { useMapStore } from '../../store/useMapStore'
 import { useSavedSpacesStore } from '../../store/useSavedSpacesStore'
@@ -109,6 +110,83 @@ it('returns to friends from the room logo and resumes the same call without disc
   expect(screen.getByTestId('map')).toBeTruthy()
   expect(PeerManager.getInstance().joinRoom).toHaveBeenCalledOnce()
   expect(disconnect).not.toHaveBeenCalled()
+}, 15000)
+
+const shortLink = SHORT_ROOM_LINK_BASE + 'abcdefghij'
+
+async function browseFromCafe() {
+  const user = userEvent.setup()
+  const disconnect = vi.spyOn(PeerManager.getInstance(), 'disconnect').mockImplementation(() => {})
+  render(<App />)
+  await user.click(button('Entrar em Café'))
+  await user.click(await screen.findByRole('button', { name: 'Início do Lira' }, { timeout: 10000 }))
+  return { user, disconnect }
+}
+
+async function pasteShortLink(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('tab', { name: 'Adicionar sala' }))
+  fireEvent.change(screen.getByLabelText('Código da sala'), { target: { value: shortLink } })
+  await user.click(button('Entrar na sala'))
+}
+
+it('resumes the current room after resolving its short link without restarting media', async () => {
+  const { user, disconnect } = await browseFromCafe()
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: room.code }))))
+  await pasteShortLink(user)
+  await screen.findByRole('button', { name: 'Início do Lira' })
+  expect(disconnect).not.toHaveBeenCalled()
+  expect(PeerManager.getInstance().joinRoom).toHaveBeenCalledOnce()
+  expect(MediaManager.getInstance().startMedia).toHaveBeenCalledOnce()
+}, 15000)
+
+it.each(['form', 'DM'])('ignores a late short link from the %s after returning to the call', async source => {
+  const next = { ...room, id: 'b', code: 'OUTRA', name: 'Outra' }
+  vi.spyOn(PublicRoomsService.getInstance(), 'subscribe').mockImplementation(listener => {
+    listener([room, next])
+    return () => {}
+  })
+  const { user, disconnect } = await browseFromCafe()
+  let resolve!: (response: Response) => void
+  const fetchLink = vi.fn((_url: string, _options: RequestInit) => new Promise<Response>(done => { resolve = done }))
+  vi.stubGlobal('fetch', fetchLink)
+  if (source === 'form') {
+    await pasteShortLink(user)
+  } else {
+    act(() => useChatStore.getState().addMessage({
+      id: 'invite', senderId: 'bia', senderName: 'Bia', channelId: getLocalDmChannelId('bia'),
+      content: shortLink, timestamp: Date.now(),
+    }))
+    await user.click(button('Mensagem para Bia'))
+    await user.click(screen.getByRole('link', { name: shortLink }))
+  }
+  expect(fetchLink).toHaveBeenCalledOnce()
+  await user.click(button('Voltar para Café'))
+  expect(fetchLink.mock.calls[0][1].signal?.aborted).toBe(true)
+  // Some transports can still deliver a response after cancellation.
+  await act(async () => resolve(new Response(JSON.stringify({ code: next.code }))))
+  expect(disconnect).not.toHaveBeenCalled()
+  expect(PeerManager.getInstance().joinRoom).toHaveBeenCalledOnce()
+  expect(button('Início do Lira')).toBeTruthy()
+}, 15000)
+
+it('keeps the hidden room DM unread until its conversation is visible again', async () => {
+  const channelId = getLocalDmChannelId('bia')
+  useChatStore.setState({
+    channels: [...chat.channels, { id: channelId, type: 'dm', name: 'Bia', recipientId: 'bia', unreadCount: 0 }],
+    activeChannelId: channelId, isChatOpen: true,
+  })
+  const ack = vi.spyOn(PeerManager.getInstance(), 'sendMessageStatus').mockImplementation(() => {})
+  const { user } = await browseFromCafe()
+  ack.mockClear()
+  const unread = () => useChatStore.getState().channels.find(c => c.id === channelId)?.unreadCount
+  act(() => useChatStore.getState().addMessage({
+    id: 'hidden', senderId: 'bia', senderName: 'Bia', channelId, content: 'Olá', timestamp: Date.now(),
+  }))
+  expect(unread()).toBe(1)
+  expect(ack.mock.calls.map(call => call[2])).toEqual(['delivered'])
+  await user.click(button('Voltar para Café'))
+  expect(unread()).toBe(0)
+  expect(ack.mock.calls.some(call => call[2] === 'read')).toBe(true)
 }, 15000)
 
 it('shows only private messages in the conversation preview, even when the friend posted in a room later', () => {

@@ -115,6 +115,7 @@ export function isShortRoomLink(value: string): boolean {
 export async function resolveShortRoomLink(
   value: string,
   fetchFn: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<string> {
   if (!isShortRoomLink(value)) throw new Error('Link curto inválido. Confira o link e tente novamente.')
   const short = new URL(value.trim()).pathname.split('/')[2]
@@ -122,6 +123,7 @@ export async function resolveShortRoomLink(
   try {
     response = await fetchFn(`${SHORT_ROOM_LINK_BASE}${short}?format=json`, {
       headers: { accept: 'application/json' },
+      signal,
     })
   } catch {
     throw new Error('Não foi possível resolver o link curto. Confira sua conexão e tente novamente.')

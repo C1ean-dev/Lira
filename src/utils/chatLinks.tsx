@@ -49,7 +49,7 @@ export function parseUrlTrailing(raw: string): { url: string; trailing: string }
   return { url, trailing }
 }
 
-export function linkifyText(text: string): React.ReactNode {
+export function linkifyText(text: string, onShortRoomLink?: (url: string) => void): React.ReactNode {
   if (!text) return text
   const parts: React.ReactNode[] = []
   let lastIndex = 0
@@ -80,7 +80,8 @@ export function linkifyText(text: string): React.ReactNode {
             if (selection && !selection.isCollapsed && selection.toString().length > 0) {
               return
             }
-            openExternalUrl(href)
+            if (onShortRoomLink && isShortRoomLink(href)) onShortRoomLink(href)
+            else openExternalUrl(href)
           }}
           className="text-sky-400 hover:text-sky-300 underline break-all cursor-pointer font-medium"
         >
@@ -102,7 +103,7 @@ export function linkifyText(text: string): React.ReactNode {
   return parts.length === 1 && typeof parts[0] === 'string' ? parts[0] : parts
 }
 
-export function renderChatContent(content: string, mentions?: ChatMention[]): React.ReactNode {
+export function renderChatContent(content: string, mentions?: ChatMention[], onShortRoomLink?: (url: string) => void): React.ReactNode {
   if (!content) return null
   const segments = mentionSegments(content, mentions)
   return segments.map((part, index) => {
@@ -113,6 +114,6 @@ export function renderChatContent(content: string, mentions?: ChatMention[]): Re
         </span>
       )
     }
-    return <React.Fragment key={index}>{linkifyText(part.text)}</React.Fragment>
+    return <React.Fragment key={index}>{linkifyText(part.text, onShortRoomLink)}</React.Fragment>
   })
 }
