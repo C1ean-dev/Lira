@@ -21,6 +21,7 @@ import {
   Lock,
   Shield,
   Headphones,
+  HeadphoneOff,
   Sliders,
   StopCircle,
   Check,
@@ -62,6 +63,7 @@ import { useLiveViewBox } from '../hooks/useLiveViewBox'
 import { useLiveFrameFit } from '../hooks/useLiveFrameFit'
 import { noiseSuppressionDisplay } from '../media/noiseSuppressionStatus'
 import { NoiseSuppressionNotice } from './common/NoiseSuppressionNotice'
+import { VoiceOptionsMenu } from './common/VoiceOptionsMenu'
 import { useLiveWatchStore } from '../store/useLiveWatchStore'
 import { PeerSecurityIconButton } from './security/PeerSecurityIconButton'
 import { aggregatePeersSecurity, useSecurityStore } from '../store/useSecurityStore'
@@ -1250,45 +1252,68 @@ const MiniCallOverlayInner: React.FC<{ suppressAudio?: boolean }> = ({ suppressA
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 mt-2 pt-2 border-t border-dashed border-lira-rule/60">
-            <button
-              onClick={toggleMute}
-              className={`p-2 rounded-[8px] text-xs font-medium transition-colors ${
-                localPlayer.isMutedByAdmin
-                  ? 'bg-lira-amber/15 text-lira-amber border border-lira-amber/50 hover:bg-lira-amber/25'
-                  : isMuted
-                  ? 'bg-lira-error/15 text-lira-error border border-lira-error/40 hover:bg-lira-error/25'
-                  : 'bg-lira-surface text-lira-ink border border-lira-rule hover:border-lira-accent hover:text-lira-accent'
-              }`}
-              title={
-                localPlayer.isMutedByAdmin
-                  ? 'Microfone mutado pelo Administrador (Clique para desmutar)'
-                  : isMuted
-                  ? 'Desmutar Microfone'
-                  : 'Mutar Microfone'
-              }
-            >
-              {isMuted ? (
-                <MicOff className={`w-4 h-4 ${localPlayer.isMutedByAdmin ? 'text-lira-amber' : ''}`} />
-              ) : (
-                <Mic className="w-4 h-4" />
-              )}
-            </button>
+            <div className="inline-flex items-stretch">
+              <button
+                onClick={toggleMute}
+                className={`p-2 rounded-l-[8px] text-xs font-medium transition-colors ${
+                  localPlayer.isMutedByAdmin
+                    ? 'bg-lira-amber/15 text-lira-amber border border-lira-amber/50 hover:bg-lira-amber/25'
+                    : isMuted
+                    ? 'bg-lira-error/15 text-lira-error border border-lira-error/40 hover:bg-lira-error/25'
+                    : 'bg-lira-surface text-lira-ink border border-lira-rule hover:border-lira-accent hover:text-lira-accent'
+                }`}
+                title={
+                  localPlayer.isMutedByAdmin
+                    ? 'Microfone mutado pelo Administrador (Clique para desmutar)'
+                    : isMuted
+                    ? 'Desmutar Microfone'
+                    : 'Mutar Microfone'
+                }
+              >
+                {isMuted ? (
+                  <MicOff className={`w-4 h-4 ${localPlayer.isMutedByAdmin ? 'text-lira-amber' : ''}`} />
+                ) : (
+                  <Mic className="w-4 h-4" />
+                )}
+              </button>
+              <VoiceOptionsMenu
+                input
+                sideOffset={10}
+                triggerClassName={`grid w-5 shrink-0 place-items-center rounded-r-[8px] border border-l-0 transition-colors data-[state=open]:bg-lira-quiet/60 data-[state=open]:text-lira-ink ${
+                  localPlayer.isMutedByAdmin
+                    ? 'bg-lira-amber/15 text-lira-amber border-lira-amber/50 hover:bg-lira-amber/25'
+                    : isMuted
+                    ? 'bg-lira-error/15 text-lira-error border-lira-error/40 hover:bg-lira-error/25'
+                    : 'bg-lira-surface text-lira-muted border-lira-rule hover:border-lira-accent hover:text-lira-ink'
+                }`}
+              />
+            </div>
 
-            <button
-              onClick={toggleDeafen}
-              className={`p-2 rounded-[8px] text-xs font-medium transition-colors ${
-                isDeafened
-                  ? 'bg-lira-error/15 text-lira-error border border-lira-error/40 hover:bg-lira-error/25'
-                  : 'bg-lira-surface text-lira-ink border border-lira-rule hover:border-lira-accent hover:text-lira-accent'
-              }`}
-              title={
-                isDeafened
-                  ? 'Reativar som da chamada para você'
-                  : 'Mutar o som para mim (Ensurdecer)'
-              }
-            >
-              <Headphones className="w-4 h-4" />
-            </button>
+            <div className="inline-flex items-stretch">
+              <button
+                onClick={toggleDeafen}
+                className={`p-2 rounded-l-[8px] text-xs font-medium transition-colors ${
+                  isDeafened
+                    ? 'bg-lira-error/15 text-lira-error border border-lira-error/40 hover:bg-lira-error/25'
+                    : 'bg-lira-surface text-lira-ink border border-lira-rule hover:border-lira-accent hover:text-lira-accent'
+                }`}
+                title={
+                  isDeafened
+                    ? 'Reativar som da chamada para você'
+                    : 'Mutar o som para mim (Ensurdecer)'
+                }
+              >
+                {isDeafened ? <HeadphoneOff className="w-4 h-4" /> : <Headphones className="w-4 h-4" />}
+              </button>
+              <VoiceOptionsMenu
+                sideOffset={10}
+                triggerClassName={`grid w-5 shrink-0 place-items-center rounded-r-[8px] border border-l-0 transition-colors data-[state=open]:bg-lira-quiet/60 data-[state=open]:text-lira-ink ${
+                  isDeafened
+                    ? 'bg-lira-error/15 text-lira-error border-lira-error/40 hover:bg-lira-error/25'
+                    : 'bg-lira-surface text-lira-muted border-lira-rule hover:border-lira-accent hover:text-lira-ink'
+                }`}
+              />
+            </div>
 
             <button
               onClick={toggleCamera}

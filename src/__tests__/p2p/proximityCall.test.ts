@@ -46,6 +46,16 @@ describe('Corredor Geral proximity calls', () => {
     useGameStore.setState(originalGame)
   })
 
+  it('excludes chat-only participants on either side of a call', () => {
+    const local = useGameStore.getState().localPlayer
+    const remote = { ...local, id: 'remote', chatOnly: true }
+    expect(isPlayerInCorridor(remote)).toBe(false)
+    expect(isWithinProximityCall(local, remote)).toBe(false)
+    expect(arePlayersCallEligible(remote, local).eligible).toBe(false)
+    expect(arePlayersCallEligible({ ...local, currentZoneId: 'a' }, { ...remote, currentZoneId: 'a' }).eligible).toBe(false)
+    expect(arePlayersCallEligible(local, { ...remote, chatOnly: false }).eligible).toBe(true)
+  })
+
   it('evaluates 10-tile corridor eligibility and 11-tile hysteresis while isolating zones, houses, and DJ bots', () => {
     expect(PROXIMITY_ENTER_RADIUS).toBe(10)
     expect(PROXIMITY_EXIT_RADIUS).toBe(11)

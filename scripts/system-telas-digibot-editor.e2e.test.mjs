@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { localSystem } from './e2e/local-system.mjs'
-import { clickName, dismissDmAlert } from './e2e/telas-helpers.mjs'
+import { clickName, dismissDmAlert, leaveSpace } from './e2e/telas-helpers.mjs'
 
 // DigiBot completo + editor de espaço, um usuário só (Ana no lobby).
 // Complementa o system-single.e2e.test.mjs (que já cobre escolher Agumon,
@@ -630,9 +630,7 @@ test('um usuário usa o DigiBot completo e o editor de espaço', {
       const saved = await ana.getByRole('status').filter({ hasText: 'Espaço Salvo!' })
         .waitFor({ timeout: 5000 }).then(() => true).catch(() => false)
       t.diagnostic(`aviso Espaço Salvo visível ao fechar: ${saved}`)
-      await clickName(ana, 'Sair / Desconectar deste espaço')
-      await clickName(ana, 'Sim, Desconectar')
-      await ana.getByLabel('Seu Nickname').waitFor({ timeout: 30000 })
+      await leaveSpace(ana)
     })
 
     assert.deepEqual(system.users.flatMap(user => user.errors), [])

@@ -20,17 +20,19 @@ import { PeerSecurityIconButton } from '../security/PeerSecurityIconButton'
 import { ChatFileOfferCard } from '../chat/ChatFileOfferCard'
 
 interface Props {
+  inline?: boolean
   friend: FriendProfile
   onClose: () => void
   onJoinRoom?: (code: string, friendId: string) => void
+  onShortRoomLink?: (url: string) => void
   joinError?: string | null
   joining?: boolean
 }
 
 const QUICK_EMOJIS = ['👋', '👍', '❤️', '😂', '🚀', '🎉']
 
-export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom, joinError, joining }) => {
-  const { localPlayer, friends, friendProfiles } = useGameStore()
+export const LobbyChatModal: React.FC<Props> = ({ inline, friend, onClose, onJoinRoom, onShortRoomLink, joinError, joining }) => {
+  const { localPlayer, friends, friendProfiles, roomId } = useGameStore()
   const {
     messages,
     addMessage,
@@ -128,17 +130,10 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom, j
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   }
 
-  return (
-    <Dialog open onOpenChange={(next) => { if (!next) onClose() }}>
-      <DialogContent
-        hideCloseButton
-        overlayClassName="z-50 bg-lira-ground/85"
-        className="z-50 max-w-xl p-0 overflow-hidden flex flex-col h-[580px] max-h-[92vh] font-mono text-lira-ink"
-      >
-        <DialogDescription className="sr-only">
-          Conversa direta com {friend.name}
-        </DialogDescription>
-        <div className="bg-lira-surface border-b border-dashed border-lira-rule/60 p-4 flex items-center justify-between">
+  const Title = inline ? 'h2' : DialogTitle
+  const content = (
+    <>
+        <div className="bg-lira-surface border-b border-dashed border-lira-rule/60 p-3 flex flex-wrap gap-2 items-center justify-between">
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative shrink-0">
               <div
@@ -172,9 +167,9 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom, j
                 return (
                   <>
                     <div className="flex items-center gap-2">
-                      <DialogTitle className="font-display text-base font-bold text-lira-accent truncate">
+                      <Title className="font-display text-base font-bold text-lira-accent truncate">
                         {friend.name}
-                      </DialogTitle>
+                      </Title>
                       <StatusBadge
                         status={presence.isOnline ? statusKey : 'offline'}
                         label={presence.isOnline ? displayStatusText : 'Offline'}
@@ -242,6 +237,7 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom, j
               variant="icon"
               size="icon"
               onClick={onClose}
+              aria-label="Fechar conversa"
               className="h-8 w-8"
             >
               <X className="w-4 h-4" />
@@ -316,7 +312,7 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom, j
                             : 'bg-lira-surface text-lira-ink border border-lira-rule rounded-tl-none'
                         }`}
                       >
-                        <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content)}</div>
+                        <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content, undefined, onShortRoomLink)}</div>
                       </div>
                       <div className="flex items-center gap-1 text-[10px] font-mono text-lira-muted px-1">
                         <span>{formatTime(msg.timestamp)}</span>
@@ -360,7 +356,7 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom, j
                       state={getRoomInviteState({
                         invite,
                         isMine: !!isMe,
-                        currentRoomId: null,
+                        currentRoomId: roomId,
                         inviterPresence: presence,
                       })}
                       senderName={msg.senderName}
@@ -393,7 +389,7 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom, j
                         {friend.name}
                       </div>
                     )}
-                    {msg.content && <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content)}</div>}
+                    {msg.content && <div className="whitespace-pre-wrap select-text">{renderChatContent(msg.content, undefined, onShortRoomLink)}</div>}
                     {msg.fileOffer && <ChatFileOfferCard message={msg} offer={msg.fileOffer} />}
                   </div>
 
@@ -448,6 +444,27 @@ export const LobbyChatModal: React.FC<Props> = ({ friend, onClose, onJoinRoom, j
             <Send className="w-4 h-4" />
           </Button>
         </form>
+    </>
+  )
+
+  if (inline) return (
+    <section aria-label={`Conversa direta com ${friend.name}`} className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      onKeyDown={event => { if (event.key === 'Escape') onClose() }}>
+      {content}
+    </section>
+  )
+
+  return (
+    <Dialog open onOpenChange={(next) => { if (!next) onClose() }}>
+      <DialogContent
+        hideCloseButton
+        overlayClassName="z-50 bg-lira-ground/85"
+        className="z-50 max-w-xl p-0 overflow-hidden flex flex-col h-[580px] max-h-[92vh] font-mono text-lira-ink"
+      >
+        <DialogDescription className="sr-only">
+          Conversa direta com {friend.name}
+        </DialogDescription>
+        {content}
       </DialogContent>
     </Dialog>
   )

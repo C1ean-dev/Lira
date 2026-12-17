@@ -8,9 +8,9 @@ export const PROXIMITY_EXIT_RADIUS = 11
 export type CallEligibilityMode = 'zone' | 'proximity' | 'none'
 
 export function isPlayerInCorridor(
-  player: Pick<Player, 'currentZoneId' | 'currentHouseId'> | null | undefined
+  player: Pick<Player, 'currentZoneId' | 'currentHouseId' | 'chatOnly'> | null | undefined
 ): boolean {
-  if (!player) return false
+  if (!player || player.chatOnly) return false
   return (player.currentZoneId ?? null) === null && (player.currentHouseId ?? null) === null
 }
 
@@ -22,8 +22,8 @@ export function getPlayerTileDistance(
 }
 
 export function isWithinProximityCall(
-  local: Pick<Player, 'id' | 'x' | 'y' | 'currentZoneId' | 'currentHouseId'>,
-  remote: Pick<Player, 'id' | 'x' | 'y' | 'currentZoneId' | 'currentHouseId' | 'isDjBot'> | null | undefined,
+  local: Pick<Player, 'id' | 'x' | 'y' | 'currentZoneId' | 'currentHouseId' | 'chatOnly'>,
+  remote: Pick<Player, 'id' | 'x' | 'y' | 'currentZoneId' | 'currentHouseId' | 'chatOnly' | 'isDjBot'> | null | undefined,
   currentlyConnected = false
 ): boolean {
   if (!remote || remote.isDjBot || remote.id.startsWith('dj-')) return false
@@ -34,11 +34,11 @@ export function isWithinProximityCall(
 }
 
 export function arePlayersCallEligible(
-  local: Pick<Player, 'id' | 'x' | 'y' | 'currentZoneId' | 'currentHouseId'>,
-  remote: Pick<Player, 'id' | 'x' | 'y' | 'currentZoneId' | 'currentHouseId' | 'isDjBot'> | null | undefined,
+  local: Pick<Player, 'id' | 'x' | 'y' | 'currentZoneId' | 'currentHouseId' | 'chatOnly'>,
+  remote: Pick<Player, 'id' | 'x' | 'y' | 'currentZoneId' | 'currentHouseId' | 'chatOnly' | 'isDjBot'> | null | undefined,
   currentlyConnected = false
 ): { eligible: boolean; mode: CallEligibilityMode } {
-  if (!remote || remote.isDjBot || remote.id.startsWith('dj-') || remote.id === local.id) {
+  if (!remote || local.chatOnly || remote.chatOnly || remote.isDjBot || remote.id.startsWith('dj-') || remote.id === local.id) {
     return { eligible: false, mode: 'none' }
   }
   const localZone = local.currentZoneId ?? null

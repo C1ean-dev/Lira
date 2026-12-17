@@ -72,6 +72,7 @@ interface ChatStore {
   activeChannelId: string
   messages: ChatMessage[]
   isChatOpen: boolean
+  roomChatHidden: boolean
   lastReadByPeer: Record<string, number>
   mutedChannelIds: Record<string, boolean>
   roomSendNotices: Record<string, { text: string; retry: boolean }>
@@ -107,6 +108,7 @@ interface ChatStore {
   removeBotChannel: (botId: string) => boolean
   setRoomChannels: (channels: RoomChannel[]) => void
   resetRoomChannels: () => void
+  leaveRoomChat: () => void
 
   closeDirectMessage: (channelId: string) => void
   sendRoomInvite: (target: { id: string; name: string }) => boolean
@@ -277,6 +279,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     ...savedMessages,
   ],
   isChatOpen: false,
+  roomChatHidden: false,
   lastReadByPeer: savedLastRead,
   mutedChannelIds: savedMutedChannels,
 
@@ -414,7 +417,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       if (channelIndex === -1 && !isDm) return state
 
       const isCurrent =
-        state.isChatOpen &&
+        state.isChatOpen && !state.roomChatHidden &&
         (state.activeChannelId === targetChannelId ||
           (channelIndex !== -1 && state.activeChannelId === state.channels[channelIndex].id))
 
@@ -884,6 +887,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
     for (let i = state.messages.length - 1; i >= 0; i--) {
       const m = state.messages[i]
+      if (!m.channelId?.startsWith('dm-') && !m.recipientId) continue
 
       const isMatch =
         isSameParticipant(friend, m.senderId, m.senderName) ||
@@ -1151,6 +1155,15 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     }),
 
   resetRoomChannels: () => get().setRoomChannels(DEFAULT_ROOM_CHANNELS),
+
+  // Only on explicit departure. Reconnecting to the same room keeps its history.
+  leaveRoomChat: () => set(state => ({
+    isChatOpen: false,
+    activeChannelId: 'general',
+    channels: [...DEFAULT_CHANNELS, ...state.channels.filter(c => c.type === 'dm')],
+    messages: state.messages.filter(m => m.id === 'welcome-msg' || m.channelId.startsWith('dm-') || !!m.recipientId),
+    roomSendNotices: {},
+  })),
 
   closeDirectMessage: (channelId) =>
     set((state) => {

@@ -50,7 +50,11 @@ it('only offers entry for a present friend while the same space remains publishe
   await service.sendHeartbeat()
 
   render(<LobbyModal onJoined={vi.fn()} onOpenAvatarCustomizer={vi.fn()} />)
-  await user.click(screen.getByRole('tab', { name: /Amigos/ }))
+  const home = screen.getByRole('tab', { name: /Amigos.*Lira/ })
+  expect(home.getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('region', { name: 'Ativos agora' })).toBeTruthy()
+  expect(screen.queryByText('Offline (3)')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Todos' }))
   expect(screen.getAllByRole('button', { name: 'Entrar' })).toHaveLength(1)
   expect(screen.getByText('Online Agora (2)')).toBeTruthy()
   expect(screen.getByText('Offline (3)')).toBeTruthy()
@@ -58,7 +62,7 @@ it('only offers entry for a present friend while the same space remains publishe
   await user.type(screen.getByPlaceholderText('Buscar amigos por nome ou sala...'), 'Raridade')
   expect(screen.getByTitle('Entrar na sala "Vila friends"')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Chat' }))
-  const chat = within(screen.getByRole('dialog', { name: /Raridade/ }))
+  const chat = within(screen.getByRole('region', { name: /Conversa direta com Raridade/ }))
   expect(chat.getByRole('button', { name: 'Entrar na Sala' })).toBeTruthy()
 
   // Ignore stale room fields when a friend explicitly reports being in the lobby.
@@ -67,4 +71,10 @@ it('only offers entry for a present friend while the same space remains publishe
   expect(chat.getByText('No Lobby / Tela Inicial')).toBeTruthy()
   expect(chat.queryByRole('button', { name: 'Entrar na Sala' })).toBeNull()
   expect(screen.queryByTitle('Entrar na sala "Vila friends"')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Mensagem para Aravon' }))
+  expect(screen.getByPlaceholderText('Mensagem para Aravon...')).toBeTruthy()
+  await user.click(home)
+  expect(screen.queryByPlaceholderText('Mensagem para Aravon...')).toBeNull()
+  expect(screen.getByPlaceholderText<HTMLInputElement>('Buscar amigos por nome ou sala...').value).toBe('')
+  expect(screen.queryByText('Offline (3)')).toBeNull()
 })

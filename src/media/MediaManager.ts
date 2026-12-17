@@ -696,23 +696,25 @@ export class MediaManager {
 
   public syncMuteState(isMuted: boolean, isMutedByAdmin?: boolean): void {
     diagLog('media', 'mute', { isMuted, isMutedByAdmin })
+    const isTestingMic = useMediaStore.getState().isTestingMic
+    const effectiveMuted = isMuted || isTestingMic
     try {
-      PeerManager.getInstance().logSenderSnapshot(isMuted ? 'mute-on' : 'mute-off')
+      PeerManager.getInstance().logSenderSnapshot(effectiveMuted ? 'mute-on' : 'mute-off')
     } catch {}
     if (useMediaStore.getState().isMuted !== isMuted) {
       useMediaStore.getState().setMuted(isMuted)
     }
     const localStream = useMediaStore.getState().localStream
-    if (localStream) {
+    if (localStream && (localStream !== this.rawUserStream || !isTestingMic)) {
       localStream.getAudioTracks().forEach((track) => {
-        track.enabled = !isMuted
+        track.enabled = !effectiveMuted
       })
     }
     try {
-      PeerManager.getInstance().syncSenderTracksMuteState(!isMuted)
+      PeerManager.getInstance().syncSenderTracksMuteState(!effectiveMuted)
     } catch {}
 
-    if (!isMuted && this.activeEngine) {
+    if ((!effectiveMuted || isTestingMic) && this.activeEngine) {
       // The raw input can still be disabled from when it was the outgoing track.
       this.rawUserStream?.getAudioTracks().forEach(track => { track.enabled = true })
       void this.activeEngine.resumeContext()
@@ -722,7 +724,7 @@ export class MediaManager {
       useGameStore.getState().setLocalPlayer({ isMuted, isMutedByAdmin: nextMutedByAdmin })
     } catch {}
     try {
-      PeerManager.getInstance().sendPlayerUpdate({ isMuted, isMutedByAdmin: nextMutedByAdmin })
+      PeerManager.getInstance().sendPlayerUpdate({ isMuted: effectiveMuted, isMutedByAdmin: nextMutedByAdmin })
     } catch {}
   }
 
@@ -809,11 +811,14 @@ export class MediaManager {
         this.rnnoiseEngine.setTestLoopback(true)
       }
 
-      const isMuted = useMediaStore.getState().isMuted
+      const mediaState = useMediaStore.getState()
+      const effectiveMuted = mediaState.isMuted || mediaState.isTestingMic
       const processedAudioTrack = processedStream.getAudioTracks()[0]
       if (processedAudioTrack) {
-        processedAudioTrack.enabled = !isMuted
-        if (!useMediaStore.getState().isScreenSharing) {
+        if (processedStream !== this.rawUserStream || !mediaState.isTestingMic) {
+          processedAudioTrack.enabled = !effectiveMuted
+        }
+        if (!mediaState.isScreenSharing) {
           try {
             PeerManager.getInstance().replaceAudioTrack(processedAudioTrack)
           } catch {}
@@ -1779,6 +1784,7 @@ export class MediaManager {
 
   public stopAllMedia() {
     this.mediaGeneration++
+    useMediaStore.getState().setIsTestingMic(false)
     this.stopScreenShare()
     useMediaStore.getState().stopAllMedia()
     if (this.rawUserStream) {
@@ -1870,13 +1876,36 @@ export class MediaManager {
   private publishProcessedStream(processed: MediaStream): void {
     const state = useMediaStore.getState()
     const [audioTrack] = processed.getAudioTracks()
-    if (audioTrack) audioTrack.enabled = !state.isMuted
+    if (audioTrack && (processed !== this.rawUserStream || !state.isTestingMic)) {
+      audioTrack.enabled = !(state.isMuted || state.isTestingMic)
+    }
     const existingVideo = state.localStream?.getVideoTracks() ?? []
     for (const video of existingVideo) {
       if (!processed.getVideoTracks().includes(video)) processed.addTrack(video)
     }
     state.setLocalStream(processed)
     if (audioTrack) PeerManager.getInstance().replaceAudioTrack(audioTrack)
+  }
+
+  private syncOutgoingCallMute(mutedForCall: boolean): void {
+    const state = useMediaStore.getState()
+    const localStream = state.localStream
+    const isDistinctProcessedStream = Boolean(localStream && localStream !== this.rawUserStream)
+    if (localStream && (isDistinctProcessedStream || !state.isTestingMic)) {
+      localStream.getAudioTracks().forEach((track) => {
+        track.enabled = !mutedForCall
+      })
+    }
+    try {
+      PeerManager.getInstance().syncSenderTracksMuteState(!mutedForCall)
+    } catch {}
+    try {
+      const localPlayer = useGameStore.getState().localPlayer
+      PeerManager.getInstance().sendPlayerUpdate({
+        isMuted: mutedForCall,
+        isMutedByAdmin: mutedForCall ? localPlayer.isMutedByAdmin : false,
+      })
+    } catch {}
   }
 
   public async setTestMic(enabled: boolean): Promise<void> {
@@ -1892,10 +1921,19 @@ export class MediaManager {
         await this.changeAudioInput(state.selectedAudioInput || 'default')
       }
 
+      this.rawUserStream?.getAudioTracks().forEach((track) => {
+        track.enabled = true
+      })
+      if (this.activeEngine) {
+        void this.activeEngine.resumeContext()
+      }
       this.rnnoiseEngine.setTestLoopback(true)
     } else {
       this.rnnoiseEngine.setTestLoopback(false)
     }
+
+    const state = useMediaStore.getState()
+    this.syncOutgoingCallMute(state.isMuted || state.isTestingMic)
   }
 
   public stopAudioTestBeep(): void {

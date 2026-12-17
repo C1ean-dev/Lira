@@ -42,12 +42,13 @@ const PokemonCardsModal = lazy(() =>
 
 export const App: React.FC = () => {
   const [inLobby, setInLobby] = useState(true)
+  const [browsingHome, setBrowsingHome] = useState(false)
+  const [roomChat, setRoomChat] = useState(false)
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false)
   const [isDisconnectModalOpen, setIsDisconnectModalOpen] = useState(false)
   const [isDigibotOpen, setIsDigibotOpen] = useState(false)
   const [isPokemonCardsOpen, setIsPokemonCardsOpen] = useState(false)
 
-  const isConnected = useGameStore((s) => s.isConnected)
   const toggleMute = useMediaStore((s) => s.toggleMute)
   const toggleCamera = useMediaStore((s) => s.toggleCamera)
   const { toggleChat } = useChatStore()
@@ -96,6 +97,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const handleGlobalShortcuts = (e: KeyboardEvent) => {
+      if (browsingHome || roomChat || !useGameStore.getState().roomId) return
       const target = e.target as HTMLElement | null
       const tag = target?.tagName || ''
       if (target?.isContentEditable || target?.closest?.('input, textarea, select, [role="slider"]')) {
@@ -126,7 +128,7 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleGlobalShortcuts)
     return () => window.removeEventListener('keydown', handleGlobalShortcuts)
-  }, [toggleMute, toggleCamera, toggleChat, toggleEditor])
+  }, [browsingHome, roomChat, toggleMute, toggleCamera, toggleChat, toggleEditor])
 
   useEffect(() => {
     const handleUnload = () => {
@@ -155,15 +157,45 @@ export const App: React.FC = () => {
     callNotificationService.init()
   }, [])
 
+  const openRoom = (destination?: 'chat') => {
+    const chatFirst = destination === 'chat' || !!useGameStore.getState().localPlayer.chatOnly
+    if (chatFirst) {
+      const chat = useChatStore.getState()
+      if (inLobby || !chat.isChatOpen) chat.setActiveChannel('general')
+      chat.setChatOpen(true)
+    }
+    setRoomChat(chatFirst)
+    setBrowsingHome(false)
+    setInLobby(false)
+  }
+
+  const enterWorld = () => {
+    const game = useGameStore.getState()
+    if (game.localPlayer.chatOnly) {
+      game.setLocalPlayer({ chatOnly: false })
+      PeerManager.getInstance().sendPlayerUpdate({ chatOnly: false })
+      void MediaManager.getInstance().startMedia(false, true).catch(error => {
+        console.error('[Lira] Não foi possível iniciar o áudio ao entrar no mundo.', error)
+      })
+    }
+    useChatStore.getState().setChatOpen(false)
+    useMediaStore.getState().setGridCallOpen(false)
+    setRoomChat(false)
+  }
+
   const leaveSpace = () => {
+    setRoomChat(false)
+    useGameStore.getState().setLocalPlayer({ chatOnly: false })
     callNotificationService.clearNotification()
     PeerManager.getInstance().disconnect()
+    useChatStore.getState().leaveRoomChat()
     MediaManager.getInstance().stopAllMedia()
     useGameStore.getState().setOnlineUsersOpen(false)
     useGameStore.getState().setCurrentHouseId(null)
     useMapStore.getState().setActiveHouseId(null)
     useMapStore.getState().setEditorOpen(false)
     useSpotifyJamStore.getState().clearAllJams()
+    setBrowsingHome(false)
     setInLobby(true)
   }
 
@@ -178,6 +210,7 @@ export const App: React.FC = () => {
     try {
       if (spaceInviteRoom(pendingRoomCode) === useGameStore.getState().roomId) {
         useRoomJoinStore.getState().clear()
+        setBrowsingHome(false)
       } else leaveSpace()
     } catch { useRoomJoinStore.getState().clear() }
   }, [pendingRoomCode, inLobby])
@@ -187,6 +220,9 @@ export const App: React.FC = () => {
       {!inLobby && (
         <Suspense fallback={null}>
           <SpaceShell
+            browsingHome={browsingHome}
+            onEnterWorld={roomChat ? enterWorld : undefined}
+            onHome={() => setBrowsingHome(true)}
             onOpenAvatarModal={() => setIsAvatarModalOpen(true)}
             onOpenDigibot={() => setIsDigibotOpen(true)}
             onOpenPokemonCards={() => setIsPokemonCardsOpen(true)}
@@ -230,9 +266,12 @@ export const App: React.FC = () => {
         onCancel={() => setIsDisconnectModalOpen(false)}
       />
 
-      {inLobby && (
+      {(inLobby || browsingHome || roomChat) && (
         <LobbyModal
-          onJoined={() => setInLobby(false)}
+          onJoined={openRoom}
+          onBrowseHome={roomChat && !browsingHome ? () => setBrowsingHome(true) : undefined}
+          onLeaveCurrent={!inLobby ? leaveSpace : undefined}
+          onDisconnect={!inLobby ? () => setIsDisconnectModalOpen(true) : undefined}
           onOpenAvatarCustomizer={() => setIsAvatarModalOpen(true)}
           onOpenDigibot={() => setIsDigibotOpen(true)}
           onApplyUpdate={startInteractiveUpdate}

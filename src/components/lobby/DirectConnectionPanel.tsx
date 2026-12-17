@@ -81,11 +81,11 @@ export function DirectConnectionPanel({ role, invite, guestName, onJoined, begin
     attemptedInvite.current = code
     joining.current = true
     await perform('response', async () => {
-      useMediaStore.getState().setMuted(true)
+      const { isMuted } = useMediaStore.getState()
       useMediaStore.getState().setCameraOff(true)
       try {
         useGameStore.getState().setLocalPlayer({ name })
-        const result = await manager.prepareDirectJoin(code, { ...player, name, isMuted: true, isCameraOff: true })
+        const result = await manager.prepareDirectJoin(code, { ...player, name, isMuted, isCameraOff: true })
         if (!alive.current) return
         setOutput(result.answer)
         setStatus('Envie esta resposta ao anfitrião e mantenha esta tela aberta até conectar.')

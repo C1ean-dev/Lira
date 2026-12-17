@@ -546,7 +546,7 @@ export class CanvasEngine {
       checkZonePresence(local.x, local.y, map)
     }
 
-    const allActivePlayers = [local, ...Object.values(gameStore.remotePlayers)]
+    const allActivePlayers = [local, ...Object.values(gameStore.remotePlayers).filter(p => !p.chatOnly)]
     PetManager.getInstance().update(deltaTime, allActivePlayers)
   }
 
@@ -556,7 +556,7 @@ export class CanvasEngine {
     const localHouseId = local.currentHouseId ?? null
     const players = [local]
     for (const remote of Object.values(gameStore.remotePlayers)) {
-      if (remote.isDjBot || remote.id.startsWith('dj-')) continue
+      if (remote.chatOnly || remote.isDjBot || remote.id.startsWith('dj-')) continue
       if (remote.id === local.id || (remote.gameId && remote.gameId === local.id)) continue
       if ((remote.currentHouseId ?? null) !== localHouseId) continue
       players.push(remote)

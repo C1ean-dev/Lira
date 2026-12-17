@@ -9,6 +9,7 @@ export interface OffscreenIndicatorTarget {
   x: number
   y: number
   currentHouseId?: string | null
+  chatOnly?: boolean
   isDjBot?: boolean
 }
 
@@ -131,7 +132,7 @@ export function computeOffscreenPlayerIndicators(
   }
 
   for (const p of list) {
-    if (!p || p.isDjBot || p.id.startsWith('dj-')) continue
+    if (!p || p.chatOnly || p.isDjBot || p.id.startsWith('dj-')) continue
     if (p.id === localPlayer.id || (p.gameId && p.gameId === localPlayer.id)) continue
     if ((p.currentHouseId ?? null) !== localHouseId) continue
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue

@@ -335,7 +335,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
     async function leave(page) {
       await page.getByRole('button', { name: 'Sair / Desconectar deste espaço', exact: true }).click()
       await page.getByRole('button', { name: 'Sim, Desconectar', exact: true }).click()
-      await page.getByLabel('Seu Nickname').waitFor()
+      await page.getByRole('tab', { name: 'Adicionar sala' }).click()
     }
     await step('o segundo usuário cria outro espaço e convida a amiga pelo chat', async () => {
       await leave(bruno)

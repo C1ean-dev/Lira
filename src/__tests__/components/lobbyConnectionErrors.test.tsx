@@ -15,7 +15,7 @@ const captured = vi.hoisted(() => ({ props: {} as any, state: [] as unknown[] })
 vi.mock('react', async importOriginal => {
   const actual = await importOriginal<typeof import('react')>()
   return { ...actual, useState: (initial: unknown) => {
-    const [value, setValue] = actual.useState(initial === 'connect' ? 'available_rooms' : initial)
+    const [value, setValue] = actual.useState(initial === 'friends' ? 'available_rooms' : initial)
     return [value, (next: unknown) => { captured.state.push(next); setValue(next) }]
   } }
 })

@@ -301,6 +301,8 @@ export interface Player {
   statusEmoji?: string
   currentZoneId?: string | null
   currentHouseId?: string | null
+  /** Connected to room channels, without an avatar or a proximity call. */
+  chatOnly?: boolean
   lastUpdated: number
   isHost?: boolean
   ping?: number

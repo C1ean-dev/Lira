@@ -36,6 +36,7 @@ interface MediaStore {
   isNoiseSuppressionEnabled: boolean
   isGridCallOpen: boolean
   isSettingsModalOpen: boolean
+  focusAudioDevices: boolean
   isDeafened: boolean
   silencedUsers: Record<string, boolean>
   mutuallySilencedBy: Record<string, boolean>
@@ -51,7 +52,7 @@ interface MediaStore {
   toggleNoiseSuppression: () => void
   toggleGridCall: () => void
   setGridCallOpen: (open: boolean) => void
-  setSettingsModalOpen: (open: boolean) => void
+  setSettingsModalOpen: (open: boolean, section?: 'devices') => void
   toggleSilenceUser: (userId: string, userName?: string) => boolean
   isUserSilenced: (userId: string, userName?: string) => boolean
   setMutuallySilencedBy: (peerId: string, silenced: boolean) => void
@@ -196,6 +197,7 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
   isNoiseSuppressionEnabled: saved.isNoiseSuppressionEnabled !== undefined ? saved.isNoiseSuppressionEnabled : true,
   isGridCallOpen: false,
   isSettingsModalOpen: false,
+  focusAudioDevices: false,
 
   selectedAudioInput: saved.selectedAudioInput || 'default',
   selectedAudioOutput: saved.selectedAudioOutput || 'default',
@@ -389,10 +391,10 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
   toggleMute: () => {
     const nextMute = !get().isMuted
     playSoundEffect(nextMute ? 'mute' : 'unmute')
-    const { localStream } = get()
+    const { localStream, isTestingMic } = get()
     if (localStream) {
       localStream.getAudioTracks().forEach((track) => {
-        track.enabled = !nextMute
+        track.enabled = !(nextMute || isTestingMic)
       })
     }
     set({ isMuted: nextMute })
@@ -412,10 +414,10 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
     if (prev !== isMuted) {
       playSoundEffect(isMuted ? 'mute' : 'unmute')
     }
-    const { localStream } = get()
+    const { localStream, isTestingMic } = get()
     if (localStream) {
       localStream.getAudioTracks().forEach((track) => {
-        track.enabled = !isMuted
+        track.enabled = !(isMuted || isTestingMic)
       })
     }
     set({ isMuted })
@@ -474,7 +476,7 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
 
   toggleGridCall: () => set((state) => ({ isGridCallOpen: !state.isGridCallOpen })),
   setGridCallOpen: (open) => set({ isGridCallOpen: open }),
-  setSettingsModalOpen: (isSettingsModalOpen) => set({ isSettingsModalOpen }),
+  setSettingsModalOpen: (isSettingsModalOpen, section) => set({ isSettingsModalOpen, focusAudioDevices: section === 'devices' }),
 
   isDeafened: false,
   toggleDeafen: () => {

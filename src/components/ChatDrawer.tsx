@@ -212,16 +212,22 @@ const SpotifyChatCard: React.FC<{ url: string }> = ({ url }) => {
   )
 }
 
-export const ChatDrawer: React.FC = () => {
-  const isChatOpen = useChatStore((s) => s.isChatOpen)
-  if (!isChatOpen) return null
-  return <ChatDrawerInner />
+interface ChatDrawerProps {
+  onEnterWorld?: () => void
+  onBack?: () => void
 }
 
-const ChatDrawerInner: React.FC = () => {
+export const ChatDrawer: React.FC<ChatDrawerProps> = (props) => {
+  const isChatOpen = useChatStore((s) => s.isChatOpen)
+  if (!isChatOpen && !props.onEnterWorld) return null
+  return <ChatDrawerInner {...props} />
+}
+
+const ChatDrawerInner: React.FC<ChatDrawerProps> = ({ onEnterWorld, onBack }) => {
   const {
     channels,
     activeChannelId,
+    roomChatHidden,
     messages,
     setChatOpen,
     setActiveChannel,
@@ -246,6 +252,7 @@ const ChatDrawerInner: React.FC = () => {
   const friends = useGameStore((s) => s.friends)
   const friendProfiles = useGameStore((s) => s.friendProfiles)
   const roomId = useGameStore((s) => s.roomId)
+  const roomName = useGameStore((s) => s.roomName)
   const canManageChannels = useGameStore(canManageRoom)
   const isGridCallOpen = useMediaStore((s) => s.isGridCallOpen)
   const securityPeers = useSecurityStore((s) => s.peers)
@@ -555,8 +562,8 @@ const ChatDrawerInner: React.FC = () => {
 
   const isDmOpen = activeChannel?.type === 'dm'
   useEffect(() => {
-    if (isDmOpen) markChannelAsRead(activeChannelId)
-  }, [isDmOpen, activeChannelId, filteredMessages.length, markChannelAsRead])
+    if (isDmOpen && !roomChatHidden) markChannelAsRead(activeChannelId)
+  }, [isDmOpen, roomChatHidden, activeChannelId, filteredMessages.length, markChannelAsRead])
 
   const [, setPresenceTick] = useState(0)
   useEffect(() => FriendsPresenceService.getInstance().subscribe(() => setPresenceTick((t) => t + 1)), [])
@@ -874,10 +881,11 @@ const ChatDrawerInner: React.FC = () => {
         </div>
       )}
 
-      <div className="flex items-center justify-between px-4 py-3 border-b border-dashed border-lira-rule/60 bg-lira-sidebar shrink-0">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-4 border-b border-dashed border-lira-rule/60 bg-lira-sidebar shrink-0">
+        <div className="flex min-w-0 items-center gap-2">
           <MessageSquare className="w-5 h-5 text-lira-accent" />
-          <span className="font-display font-bold text-base text-lira-accent">Chat & Canais</span>
+          <span className="shrink-0 font-display font-bold text-base text-lira-accent">Chat & Canais</span>
+          {onEnterWorld && <span className="max-w-[32vw] truncate border-l border-lira-quiet pl-2 text-xs font-semibold text-lira-muted" title={roomName}>{roomName}</span>}
         </div>
 
         {isMobile && (
@@ -908,11 +916,17 @@ const ChatDrawerInner: React.FC = () => {
           </div>
         )}
 
-        <div className="flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-1">
+          {onEnterWorld && (
+            <button type="button" onClick={onEnterWorld}
+              className="inline-flex items-center gap-2 rounded-lg bg-lira-accent px-3 py-2 text-xs font-bold text-lira-ground transition-colors hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lira-accent">
+              <DoorOpen size={16} aria-hidden="true" /> Entrar no mundo
+            </button>
+          )}
           <button
-            onClick={() => setChatOpen(false)}
+            onClick={onBack ?? (() => setChatOpen(false))}
             className="p-1.5 rounded-lg text-lira-muted hover:text-lira-ink hover:bg-lira-surface transition-colors"
-            title="Fechar chat"
+            title={onBack ? "Voltar ao início" : "Fechar chat"}
           >
             <X className="w-4 h-4" />
           </button>
@@ -1733,7 +1747,7 @@ const ChatDrawerInner: React.FC = () => {
           items={getChatPersonMenu(personMenu.person, {
             roomId,
             requestPending: isRequestPending(personMenu.person),
-          }).map((item) => ({
+          }).filter(item => item.action !== 'goto' || !onEnterWorld).map((item) => ({
             id: item.action,
             label: item.label,
             tone: item.tone,

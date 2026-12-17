@@ -12,7 +12,9 @@ describe('the first screen', () => {
   const html = renderToStaticMarkup(React.createElement(App))
 
   it('is the menu', () => {
-    expect(html).toContain('Conectar')
+    expect(html).toContain('Adicionar sala')
+    expect(html).toContain('Mensagens diretas')
+    expect(html).toContain('Adicionar amigo')
     expect(html).toContain('Salas Salvas')
   })
   it('provides access to saved meeting summaries without entering another space', () => {
@@ -54,9 +56,9 @@ describe('what App does not load up front', () => {
     }
   })
 
-  it('mounts the space only outside the menu', () => {
+  it('can display home over a mounted space', () => {
     expect(appSource).toMatch(/\{!inLobby && \(\s*<Suspense fallback=\{null\}>\s*<SpaceShell\b/)
-    expect(appSource).toMatch(/\{inLobby && \(\s*<LobbyModal\b/)
+    expect(appSource).toMatch(/\{\(inLobby \|\| browsingHome \|\| roomChat\) && \(\s*<LobbyModal\b/)
   })
 
   it('mounts each modal only after its first opening', () => {

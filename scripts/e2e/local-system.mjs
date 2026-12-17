@@ -382,6 +382,7 @@ export async function localSystem({ suite = 'system' } = {}) {
         } })
       }, { signalingPort: signalServer.address().port, relayPort: relayServer.address().port, turnPort: turnServer.port })
       await page.goto(`${origin}/__system-e2e.html`, { waitUntil: 'domcontentloaded', timeout: 90000 })
+      await page.getByRole('tab', { name: 'Adicionar sala' }).click()
       await page.getByLabel('Seu Nickname').fill(name)
     }
     return { engine: 'electron', users, output, rooms, relayMessages, async close(failed = false) {

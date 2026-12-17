@@ -17,6 +17,8 @@ interface Props {
   roomInput: string
   setRoomInput: (code: string) => void
   directFallback?: string
+  inRoom?: boolean
+  showProfileBar?: boolean
   error: string | null
   loading: boolean
   onCreate: () => void
@@ -30,48 +32,52 @@ const rowClass = 'grid gap-2 sm:grid-cols-[minmax(0,1fr)_11.5rem] sm:items-end'
 
 export const DirectConnectTab: React.FC<Props> = ({
   userName, setUserName, onOpenAvatarCustomizer, createRoomName, setCreateRoomName,
-  roomInput, setRoomInput, directFallback, error, loading, onCreate, onJoin, onJoined, beginDirectJoin, endDirectJoin,
+  roomInput, setRoomInput, directFallback, inRoom, showProfileBar, error, loading, onCreate, onJoin, onJoined, beginDirectJoin, endDirectJoin,
 }) => {
   const fieldId = useId()
   const localPlayer = useGameStore((s) => s.localPlayer)
   let code = roomInput.trim()
   // A direct offer must still use the existing answer exchange panel.
   try { code = normalizeSpaceInvite(code) } catch { /* The join action displays validation errors. */ }
-  const directInvite = code.startsWith('LIRA-DIRECT:') ? code : directFallback
+  const directInvite = !inRoom && code.startsWith('LIRA-DIRECT:') ? code : directFallback
 
   return (
-    <div className="space-y-4 overflow-y-auto p-4 sm:p-6 font-mono text-lira-ink bg-lira-panel">
-      <ProfileBar
-        name={userName.trim() || localPlayer.name}
-        profilePicture={localPlayer.profilePicture}
-        avatar={localPlayer.avatar}
-        profile={localPlayer.profile}
-        status={localPlayer.status}
-        avatarSize="md"
-        onClick={() => useProfileModalStore.getState().openLocalProfile('view')}
-        title="Clique para visualizar ou personalizar seu perfil completo"
-        subtitle={
-          localPlayer.profile?.medals?.length ? (
-            <MedalBadgeList medals={localPlayer.profile.medals} size="xs" maxVisible={5} className="mt-0.5" />
-          ) : (
-            <span>Personalize bordas, barra, medalhas e mural</span>
-          )
-        }
-        rightSlot={
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              useProfileModalStore.getState().openLocalProfile('view')
-            }}
-            className="px-2.5 py-1.5 rounded-xl bg-black/45 hover:bg-black/65 border border-white/15 text-xs font-bold text-slate-100 flex items-center gap-1.5 transition-colors"
-            title="Abrir personalização de perfil"
-          >
-            <Award className="w-3.5 h-3.5 text-indigo-300" />
-            <span className="hidden sm:inline">Perfil</span>
-          </button>
-        }
-      />
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6 font-mono text-lira-ink bg-lira-panel">
+      {showProfileBar ? (
+        <ProfileBar
+          name={userName.trim() || localPlayer.name}
+          profilePicture={localPlayer.profilePicture}
+          avatar={localPlayer.avatar}
+          profile={localPlayer.profile}
+          status={localPlayer.status}
+          avatarSize="md"
+          onClick={() => useProfileModalStore.getState().openLocalProfile('view')}
+          title="Clique para visualizar ou personalizar seu perfil completo"
+          subtitle={
+            localPlayer.profile?.medals?.length ? (
+              <MedalBadgeList medals={localPlayer.profile.medals} size="xs" maxVisible={5} className="mt-0.5" />
+            ) : (
+              <span>Personalize bordas, barra, medalhas e mural</span>
+            )
+          }
+          rightSlot={
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                useProfileModalStore.getState().openLocalProfile('view')
+              }}
+              className="px-2.5 py-1.5 rounded-xl bg-black/45 hover:bg-black/65 border border-white/15 text-xs font-bold text-slate-100 flex items-center gap-1.5 transition-colors"
+              title="Abrir personalização de perfil"
+            >
+              <Award className="w-3.5 h-3.5 text-indigo-300" />
+              <span className="hidden sm:inline">Perfil</span>
+            </button>
+          }
+        />
+      ) : (
+        <p className="text-xs leading-relaxed text-lira-muted">Entre com um convite ou crie seu próprio espaço.</p>
+      )}
       <div>
         <label htmlFor={`${fieldId}-name`} className="mb-1.5 block text-xs font-semibold text-lira-muted">Seu Nickname</label>
         <div className="flex gap-2">
@@ -81,7 +87,7 @@ export const DirectConnectTab: React.FC<Props> = ({
             value={userName}
             onChange={event => setUserName(event.target.value)}
             placeholder="Ex: Lucas, Carol..."
-            className="h-10 text-sm"
+            className="h-10 min-w-0 text-sm"
             maxLength={32}
           />
           <Button
@@ -103,7 +109,7 @@ export const DirectConnectTab: React.FC<Props> = ({
       }}>
         <div className={rowClass}>
           <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
               <label htmlFor={`${fieldId}-code`} className="text-xs font-semibold text-lira-muted">Código da sala</label>
               <button
                 type="button"

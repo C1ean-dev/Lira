@@ -188,6 +188,19 @@ describe('setRoomChannels', () => {
   })
 })
 
+it('keeps private conversations but never shows the previous room history in a new room', () => {
+  useChatStore.setState({
+    channels: [{ ...general, unreadCount: 3 }, social, zone, { ...dmBob, unreadCount: 1 }],
+    messages: [message('welcome-msg', 'general'), message('m1', 'general'), message('m2', 'social'),
+      message('m3', 'current-zone'), message('m4', DM_BOB)],
+  })
+  chat().leaveRoomChat()
+  expect(chat().messages.map(m => m.id)).toEqual(['welcome-msg', 'm4'])
+  expect(channel('general')?.unreadCount).toBe(0)
+  expect(channel(DM_BOB)?.unreadCount).toBe(1)
+  expect(chat().isChatOpen).toBe(false)
+})
+
 describe('resetRoomChannels', () => {
   it('goes back to the channels every space starts with, keeping conversations', () => {
     chat().createRoomChannel('projetos')

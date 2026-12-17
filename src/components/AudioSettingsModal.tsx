@@ -23,6 +23,7 @@ const settingsTabs = [
 
 export const AudioSettingsModal: React.FC = () => {
   const isSettingsModalOpen = useMediaStore((s) => s.isSettingsModalOpen)
+  const focusAudioDevices = useMediaStore((s) => s.focusAudioDevices)
   const setSettingsModalOpen = useMediaStore((s) => s.setSettingsModalOpen)
   const isTestingMic = useMediaStore((s) => s.isTestingMic)
   const accountSyncStatus = useAccountSync().status
@@ -33,6 +34,11 @@ export const AudioSettingsModal: React.FC = () => {
   const [activeTab, setActiveTab] = useState('devices')
   const [isPlayingTestSound, setIsPlayingTestSound] = useState(false)
   const [isReportIssueOpen, setIsReportIssueOpen] = useState(false)
+  const wasSettingsOpenRef = React.useRef(isSettingsModalOpen)
+
+  React.useLayoutEffect(() => {
+    if (isSettingsModalOpen && focusAudioDevices) setActiveTab('devices')
+  }, [isSettingsModalOpen, focusAudioDevices])
 
   const refreshDevices = async () => {
     try {
@@ -86,11 +92,12 @@ export const AudioSettingsModal: React.FC = () => {
           navigator.mediaDevices.removeEventListener('devicechange', handler)
         }
       }
-    } else {
+    } else if (wasSettingsOpenRef.current) {
       if (isTestingMic) {
         MediaManager.getInstance().setTestMic(false)
       }
     }
+    wasSettingsOpenRef.current = isSettingsModalOpen
   }, [isSettingsModalOpen, isTestingMic])
 
   if (!isSettingsModalOpen) return null

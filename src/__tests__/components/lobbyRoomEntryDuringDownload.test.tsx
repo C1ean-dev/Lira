@@ -21,7 +21,7 @@ vi.mock('react', async (importOriginal) => {
   return {
     ...actual,
     useState: (initial: unknown) => {
-      return actual.useState(initial === 'connect' ? captured.initialTab : initial)
+      return actual.useState(initial === 'friends' ? captured.initialTab : initial)
     },
   }
 })

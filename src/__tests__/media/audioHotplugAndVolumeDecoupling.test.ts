@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useMediaStore } from '../../store/useMediaStore'
 import { MediaManager } from '../../media/MediaManager'
 import { applyAudioOutput } from '../../media/remoteAudio'
+import { PeerManager } from '../../p2p/PeerManager'
 
 class FakeMediaStream {
   private tracks: any[]
@@ -415,6 +416,72 @@ describe('Audio Hotplug & Volume Decoupling', () => {
     expect(loopbackSpy).toHaveBeenCalledWith(true)
 
     await manager.setTestMic(false)
+  })
+
+  it('mutes outgoing call audio to remote players during mic test and restores previous mute state after', async () => {
+    const rawTrack = {
+      kind: 'audio',
+      enabled: true,
+      readyState: 'live',
+      stop: vi.fn(),
+      applyConstraints: vi.fn().mockResolvedValue(undefined),
+    }
+    const processedTrack = {
+      kind: 'audio',
+      enabled: true,
+      readyState: 'live',
+      stop: vi.fn(),
+    }
+    const rawStream = new FakeMediaStream([rawTrack])
+    const processedStream = new FakeMediaStream([processedTrack])
+
+    const manager = MediaManager.getInstance()
+    ;(manager as any).rawUserStream = rawStream
+    useMediaStore.setState({ localStream: processedStream as any, isMuted: false, isTestingMic: false })
+
+    const peer = PeerManager.getInstance()
+    const syncSenders = vi.spyOn(peer, 'syncSenderTracksMuteState').mockImplementation(() => {})
+    const sendUpdate = vi.spyOn(peer, 'sendPlayerUpdate').mockImplementation(() => {})
+    const loopbackSpy = vi.spyOn((manager as any).rnnoiseEngine, 'setTestLoopback')
+
+    // Starting mic test while unmuted mutes outgoing audio to peers while keeping raw input live.
+    await manager.setTestMic(true)
+    expect(useMediaStore.getState().isTestingMic).toBe(true)
+    expect(useMediaStore.getState().isMuted).toBe(false)
+    expect(rawTrack.enabled).toBe(true)
+    expect(processedTrack.enabled).toBe(false)
+    expect(loopbackSpy).toHaveBeenCalledWith(true)
+    expect(syncSenders).toHaveBeenCalledWith(false)
+    expect(sendUpdate).toHaveBeenCalledWith(expect.objectContaining({ isMuted: true }))
+
+    // Stopping mic test restores unmuted outgoing audio to peers.
+    syncSenders.mockClear()
+    sendUpdate.mockClear()
+    await manager.setTestMic(false)
+    expect(useMediaStore.getState().isTestingMic).toBe(false)
+    expect(processedTrack.enabled).toBe(true)
+    expect(loopbackSpy).toHaveBeenCalledWith(false)
+    expect(syncSenders).toHaveBeenCalledWith(true)
+    expect(sendUpdate).toHaveBeenCalledWith(expect.objectContaining({ isMuted: false }))
+
+    // If the user was already muted before testing, stopping keeps them muted in the call.
+    useMediaStore.setState({ isMuted: true })
+    processedTrack.enabled = false
+    rawTrack.enabled = false
+    syncSenders.mockClear()
+    sendUpdate.mockClear()
+
+    await manager.setTestMic(true)
+    expect(rawTrack.enabled).toBe(true)
+    expect(processedTrack.enabled).toBe(false)
+    expect(syncSenders).toHaveBeenCalledWith(false)
+
+    syncSenders.mockClear()
+    sendUpdate.mockClear()
+    await manager.setTestMic(false)
+    expect(processedTrack.enabled).toBe(false)
+    expect(syncSenders).toHaveBeenCalledWith(false)
+    expect(sendUpdate).toHaveBeenCalledWith(expect.objectContaining({ isMuted: true }))
   })
 })
 
