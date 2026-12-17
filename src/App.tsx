@@ -42,12 +42,12 @@ const PokemonCardsModal = lazy(() =>
 
 export const App: React.FC = () => {
   const [inLobby, setInLobby] = useState(true)
+  const [browsingHome, setBrowsingHome] = useState(false)
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false)
   const [isDisconnectModalOpen, setIsDisconnectModalOpen] = useState(false)
   const [isDigibotOpen, setIsDigibotOpen] = useState(false)
   const [isPokemonCardsOpen, setIsPokemonCardsOpen] = useState(false)
 
-  const isConnected = useGameStore((s) => s.isConnected)
   const toggleMute = useMediaStore((s) => s.toggleMute)
   const toggleCamera = useMediaStore((s) => s.toggleCamera)
   const { toggleChat } = useChatStore()
@@ -96,6 +96,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const handleGlobalShortcuts = (e: KeyboardEvent) => {
+      if (browsingHome || !useGameStore.getState().roomId) return
       const target = e.target as HTMLElement | null
       const tag = target?.tagName || ''
       if (target?.isContentEditable || target?.closest?.('input, textarea, select, [role="slider"]')) {
@@ -126,7 +127,7 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleGlobalShortcuts)
     return () => window.removeEventListener('keydown', handleGlobalShortcuts)
-  }, [toggleMute, toggleCamera, toggleChat, toggleEditor])
+  }, [browsingHome, toggleMute, toggleCamera, toggleChat, toggleEditor])
 
   useEffect(() => {
     const handleUnload = () => {
@@ -164,6 +165,7 @@ export const App: React.FC = () => {
     useMapStore.getState().setActiveHouseId(null)
     useMapStore.getState().setEditorOpen(false)
     useSpotifyJamStore.getState().clearAllJams()
+    setBrowsingHome(false)
     setInLobby(true)
   }
 
@@ -178,6 +180,7 @@ export const App: React.FC = () => {
     try {
       if (spaceInviteRoom(pendingRoomCode) === useGameStore.getState().roomId) {
         useRoomJoinStore.getState().clear()
+        setBrowsingHome(false)
       } else leaveSpace()
     } catch { useRoomJoinStore.getState().clear() }
   }, [pendingRoomCode, inLobby])
@@ -187,6 +190,8 @@ export const App: React.FC = () => {
       {!inLobby && (
         <Suspense fallback={null}>
           <SpaceShell
+            browsingHome={browsingHome}
+            onHome={() => setBrowsingHome(true)}
             onOpenAvatarModal={() => setIsAvatarModalOpen(true)}
             onOpenDigibot={() => setIsDigibotOpen(true)}
             onOpenPokemonCards={() => setIsPokemonCardsOpen(true)}
@@ -230,9 +235,11 @@ export const App: React.FC = () => {
         onCancel={() => setIsDisconnectModalOpen(false)}
       />
 
-      {inLobby && (
+      {(inLobby || browsingHome) && (
         <LobbyModal
-          onJoined={() => setInLobby(false)}
+          onJoined={() => { setBrowsingHome(false); setInLobby(false) }}
+          onLeaveCurrent={browsingHome ? leaveSpace : undefined}
+          onDisconnect={browsingHome ? () => setIsDisconnectModalOpen(true) : undefined}
           onOpenAvatarCustomizer={() => setIsAvatarModalOpen(true)}
           onOpenDigibot={() => setIsDigibotOpen(true)}
           onApplyUpdate={startInteractiveUpdate}

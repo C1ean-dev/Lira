@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import React from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { App } from '../../App'
+import { AudioSettingsModal } from '../../components/AudioSettingsModal'
+import { LobbyModal } from '../../components/LobbyModal'
+import { createEmptyWorkspace } from '../../editor/templates'
+import { useGameStore } from '../../store/useGameStore'
+import { useChatStore } from '../../store/useChatStore'
+import { useMediaStore } from '../../store/useMediaStore'
+import { useMapStore } from '../../store/useMapStore'
+import { useSavedSpacesStore } from '../../store/useSavedSpacesStore'
+import { useProfileModalStore } from '../../store/useProfileModalStore'
+import { PublicRoomsService } from '../../services/publicRoomsService'
+import { FriendsPresenceService } from '../../services/friendsPresenceService'
+import { MediaManager } from '../../media/MediaManager'
+import { PeerManager } from '../../p2p/PeerManager'
+
+vi.mock('../../components/MapViewport', () => ({ MapViewport: () => <div data-testid="map" /> }))
+vi.mock('../../components/MiniCallOverlay', () => ({ MiniCallOverlay: () => <div data-testid="call" /> }))
+vi.mock('../../components/collaboration/WhiteboardPanel', () => ({ WhiteboardPanel: () => null }))
+vi.mock('../../services/updateScheduler', () => ({ startAutoUpdateChecks: vi.fn() }))
+vi.mock('../../services/bots/digimonRuntime', () => ({ startDigibotCallLoop: vi.fn() }))
+vi.mock('../../services/callNotificationService', () => ({
+  callNotificationService: { init: vi.fn(), clearNotification: vi.fn() },
+}))
+
+const game = useGameStore.getState()
+const chat = useChatStore.getState()
+const media = useMediaStore.getState()
+const spaces = useSavedSpacesStore.getState()
+const map = useMapStore.getState()
+const room = {
+  id: 'a', name: 'Café', code: 'CAFE', hostName: 'Bia', hostId: 'host', hostKeyFp: 'a'.repeat(64),
+  playerCount: 1, maxPlayers: 8, color: '#abcdef', createdAt: 1, lastHeartbeat: Date.now(),
+}
+const button = (name: string) => screen.getByRole('button', { name })
+
+beforeEach(() => {
+  useGameStore.setState({ localPlayer: { ...game.localPlayer, name: 'Ana' }, roomId: null })
+  useSavedSpacesStore.setState({ savedSpaces: [{
+    id: 's', roomCode: 'LOFT', name: 'Loft', createdAt: 1, updatedAt: 1,
+    mapLoaded: true, mapData: createEmptyWorkspace(),
+  }] })
+  vi.spyOn(PublicRoomsService, 'getInstance').mockReturnValue({
+    subscribe: listener => { listener([room]); return () => {} },
+    getRooms: () => [room], refresh: vi.fn(),
+    subscribeBrokerStatus: () => () => {}, getRoomPublicationServers: () => [],
+  } as PublicRoomsService)
+  vi.spyOn(FriendsPresenceService.getInstance(), 'connectFriendsNetwork').mockImplementation(() => {})
+  vi.spyOn(MediaManager.getInstance(), 'startMedia').mockResolvedValue(null)
+  vi.spyOn(PeerManager.getInstance(), 'joinRoom').mockImplementation(async () => {
+    useGameStore.setState({ roomId: room.code, roomName: room.name })
+  })
+  vi.spyOn(PeerManager.getInstance(), 'createRoom').mockResolvedValue('LOFT')
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  useProfileModalStore.getState().closeProfile()
+  useMediaStore.setState(media)
+  useGameStore.setState(game)
+  useChatStore.setState(chat)
+  useSavedSpacesStore.setState(spaces)
+  useMapStore.setState(map)
+})
+
+it('lists public rooms before saved spaces and joins the selected saved map with the chosen mic state', async () => {
+  const user = userEvent.setup()
+  const joined = vi.fn()
+  render(<LobbyModal onJoined={joined} onOpenAvatarCustomizer={vi.fn()} />)
+  const available = button('Entrar em Café')
+  const saved = button('Abrir sala salva Loft')
+  expect(available.compareDocumentPosition(saved) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  await user.click(button('Ativar microfone'))
+  await user.click(saved)
+  await waitFor(() => expect(joined).toHaveBeenCalledOnce())
+  expect(PeerManager.getInstance().createRoom).toHaveBeenCalledWith(
+    expect.any(String), expect.objectContaining({ isMuted: false }), expect.objectContaining({ roomName: 'Loft' }),
+  )
+})
+
+it('returns to friends from the room logo and resumes the same call without disconnecting', async () => {
+  const user = userEvent.setup()
+  const disconnect = vi.spyOn(PeerManager.getInstance(), 'disconnect').mockImplementation(() => {})
+  render(<App />)
+  await user.click(button('Entrar em Café'))
+  const logo = await screen.findByRole('button', { name: 'Início do Lira' }, { timeout: 10000 })
+  const call = screen.getByTestId('call')
+  expect(screen.getByTestId('map')).toBeTruthy()
+  expect(screen.queryByRole('tab', { name: /Adicionar sala/ })).toBeNull()
+  await user.click(logo)
+  expect(screen.queryByRole('button', { name: 'Início do Lira' })).toBeNull()
+  expect(screen.queryByTestId('map')).toBeNull()
+  expect(screen.getByTestId('call')).toBe(call)
+  expect(screen.getByRole('tab', { name: /Amigos/ })).toBeTruthy()
+  expect(button('Entrar em Café').getAttribute('aria-current')).toBe('location')
+  expect(button('Abrir sala salva Loft').getAttribute('aria-current')).toBeNull()
+  const open = useChatStore.getState().isChatOpen
+  fireEvent.keyDown(window, { key: 'c' })
+  expect(useChatStore.getState().isChatOpen).toBe(open)
+  await user.click(button('Voltar para Café'))
+  expect(button('Início do Lira')).toBe(logo)
+  expect(screen.getByTestId('call')).toBe(call)
+  expect(screen.getByTestId('map')).toBeTruthy()
+  expect(PeerManager.getInstance().joinRoom).toHaveBeenCalledOnce()
+  expect(disconnect).not.toHaveBeenCalled()
+}, 15000)
+
+it('shows only private messages in the conversation preview, even when the friend posted in a room later', () => {
+  useGameStore.setState({ friends: ['bia'], friendProfiles: { bia: { id: 'bia', name: 'Bia' } } })
+  useChatStore.setState({ messages: [
+    { id: '1', senderId: 'bia', senderName: 'Bia', channelId: 'dm-bia-ana', content: 'Particular', timestamp: 1 },
+    { id: '2', senderId: 'bia', senderName: 'Bia', channelId: 'general', content: 'No grupo', timestamp: 2 },
+  ] })
+  render(<LobbyModal onJoined={vi.fn()} onOpenAvatarCustomizer={vi.fn()} />)
+  expect(button('Mensagem para Bia').textContent).toContain('Particular')
+})
+
+it('keeps a new friend request accessible in direct messages before acceptance', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(FriendsPresenceService.getInstance(), 'sendDirectMessage').mockImplementation(() => {})
+  render(<LobbyModal onJoined={vi.fn()} onOpenAvatarCustomizer={vi.fn()} />)
+  await user.click(button('Adicionar amigo'))
+  await user.type(screen.getByPlaceholderText('Digite o nome ou apelido do amigo...'), 'Carla')
+  await user.click(button('Enviar solicitação'))
+  expect(screen.getByPlaceholderText('Mensagem para Carla...')).toBeTruthy()
+  await user.click(button('Fechar conversa'))
+  await user.click(button('Mensagem para Carla'))
+  expect(screen.getByPlaceholderText('Mensagem para Carla...')).toBeTruthy()
+})
+
+it('keeps the call for the same room or a bad invite, and leaves once when switching', async () => {
+  const user = userEvent.setup()
+  const leave = vi.fn()
+  const joined = vi.fn()
+  useGameStore.setState({ roomId: 'CAFE', roomName: 'Café' })
+  render(<LobbyModal onJoined={joined} onLeaveCurrent={leave} onOpenAvatarCustomizer={vi.fn()} />)
+  await user.click(button('Entrar em Café'))
+  expect(joined).toHaveBeenCalledOnce()
+  await user.click(screen.getByRole('tab', { name: 'Adicionar sala' }))
+  await user.type(screen.getByLabelText('Código da sala'), 'LIRA-ALL:invalid')
+  await user.click(button('Entrar na sala'))
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(leave).not.toHaveBeenCalled()
+  await user.click(button('Abrir sala salva Loft'))
+  expect(leave).toHaveBeenCalledOnce()
+  await waitFor(() => expect(joined).toHaveBeenCalledTimes(2))
+})
+
+it('opens profile editing, separates audio buttons and applies device, profile and gain changes', async () => {
+  const user = userEvent.setup()
+  const enumerateDevices = vi.fn().mockResolvedValue([
+    { kind: 'audioinput', deviceId: 'mic1', label: 'USB' },
+    { kind: 'audiooutput', deviceId: 'out1', label: 'Fone' },
+  ])
+  vi.stubGlobal('navigator', { mediaDevices: { enumerateDevices } })
+  const updateGain = vi.spyOn(MediaManager.getInstance(), 'updateInputVolume').mockImplementation(() => {})
+  render(<LobbyModal onJoined={vi.fn()} onOpenAvatarCustomizer={vi.fn()} />)
+  await user.click(button('Editar perfil de Ana'))
+  expect(useProfileModalStore.getState()).toMatchObject({ isOpen: true, mode: 'edit' })
+  useProfileModalStore.getState().closeProfile()
+  await user.click(button('Silenciar saída'))
+  expect(useMediaStore.getState().isDeafened).toBe(true)
+  await user.click(button('Opções de entrada'))
+  await screen.findByRole('option', { name: 'USB' })
+  await user.selectOptions(screen.getByLabelText('Dispositivo de entrada'), 'mic1')
+  await user.selectOptions(screen.getByLabelText('Perfil de entrada'), 'manual')
+  fireEvent.change(screen.getByLabelText('Volume de entrada'), { target: { value: '120' } })
+  expect(updateGain).toHaveBeenCalledWith(120)
+  expect(useMediaStore.getState()).toMatchObject({ selectedAudioInput: 'mic1', sensitivityMode: 'manual', inputVolume: 120 })
+  expect(MediaManager.getInstance().startMedia).not.toHaveBeenCalled()
+  await user.keyboard('{Escape}')
+  await user.click(button('Opções de saída'))
+  await screen.findByRole('option', { name: 'Fone' })
+  await user.selectOptions(screen.getByLabelText('Dispositivo de saída'), 'out1')
+  fireEvent.change(screen.getByLabelText('Volume de saída'), { target: { value: '42' } })
+  expect(useMediaStore.getState()).toMatchObject({ selectedAudioOutput: 'out1', outputVolume: 42 })
+  await user.click(button('Configurações de voz'))
+  expect(useMediaStore.getState().isSettingsModalOpen).toBe(true)
+})
+
+it('opens the audio tab from the voice shortcut after visiting another settings tab', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  const user = userEvent.setup()
+  render(<><LobbyModal onJoined={vi.fn()} onOpenAvatarCustomizer={vi.fn()} /><AudioSettingsModal /></>)
+  await user.click(button('Configurações'))
+  await user.click(screen.getByRole('tab', { name: 'Anti-Eco & DSP' }))
+  await user.click(button('Fechar configurações'))
+  await user.click(button('Opções de entrada'))
+  await user.click(button('Configurações de voz'))
+  expect(screen.getByRole('tab', { name: 'Áudio & Câmera' }).getAttribute('aria-selected')).toBe('true')
+})

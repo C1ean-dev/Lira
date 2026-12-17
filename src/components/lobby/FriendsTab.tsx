@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useMemo } from 'react'
 import {
   Users,
   Search,
@@ -6,42 +6,36 @@ import {
   MessageSquare,
   ArrowRight,
   Trash2,
-  Star,
   Globe,
   Sparkles,
-  Check,
   Clock,
   AlertCircle,
 } from 'lucide-react'
-import { FriendProfile, STATUS_META, PresenceStatus } from '../../types/game'
+import { FriendProfile } from '../../types/game'
 import { useGameStore } from '../../store/useGameStore'
-import { useChatStore, getDmChannelId } from '../../store/useChatStore'
+import { useChatStore } from '../../store/useChatStore'
 import { FriendsPresenceService } from '../../services/friendsPresenceService'
 import { PlayerAvatar } from '../common/PlayerAvatar'
-import { StatusBadge } from '../common/StatusBadge'
-import { MoonPhaseIcon } from '../common/MoonPhaseIcon'
 import { NameplateArtwork } from '../profile/ProfileBar'
 import { MedalBadgeList } from '../profile/MedalBadgeList'
 import { getNameplateStyle, resolveProfile } from '../../utils/profileUtils'
 import { buildProfileTargetFromFriend, useProfileModalStore } from '../../store/useProfileModalStore'
-import { Button, Input, Badge, Card } from '../ui'
+import { Button, Input, Card } from '../ui'
 import { FriendToRemove, RemoveFriendConfirmModal } from '../RemoveFriendConfirmModal'
+import type { LobbyFriend } from './LobbySidebar'
 
 interface Props {
+  friendsList?: LobbyFriend[]
   onOpenChat: (friend: FriendProfile) => void
   onJoinRoom: (code: string, friendId: string) => void
   error?: string | null
   joining?: boolean
 }
 
-export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom, error, joining }) => {
-  const { friends, friendProfiles, addFriend, localPlayer } = useGameStore()
+export const FriendsTab: React.FC<Props> = ({ friendsList = [], onOpenChat, onJoinRoom, error, joining }) => {
+  const { friends, friendProfiles, localPlayer } = useGameStore()
   const {
-    channels,
-    messages,
-    lastReadByPeer,
     getUnreadCountForFriend,
-    getLastMessageWithFriend,
     sendFriendRequest,
     getFriendRequestStatus,
   } = useChatStore()
@@ -49,38 +43,10 @@ export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom, error, joi
   const [searchQuery, setSearchQuery] = useState('')
   const [showAddForm, setShowAddForm] = useState(false)
   const [newFriendName, setNewFriendName] = useState('')
-  const [addSuccess, setAddSuccess] = useState(false)
   const [addFeedback, setAddFeedback] = useState<string | null>(null)
   const [friendToRemove, setFriendToRemove] = useState<FriendToRemove | null>(null)
-  const [presenceTick, setPresenceTick] = useState(0)
+  const [showAll, setShowAll] = useState(false)
   const [sendingTargetIds, setSendingTargetIds] = useState<Set<string>>(new Set())
-
-  useEffect(() => {
-    const unsub = FriendsPresenceService.getInstance().subscribe(() => {
-      setPresenceTick((t) => t + 1)
-    })
-    return () => unsub()
-  }, [])
-
-  const friendsList = useMemo(() => {
-    return friends.map((id) => {
-      const profile: FriendProfile = friendProfiles[id] || {
-        id,
-        name: 'Amigo',
-        lastSeen: Date.now(),
-      }
-      const presence = FriendsPresenceService.getInstance().getFriendStatus(profile)
-      return {
-        ...profile,
-        isOnline: presence.isOnline,
-        roomCode: presence.roomCode,
-        roomName: presence.roomName,
-        inRoom: presence.inRoom,
-        status: presence.status || profile.status || 'available',
-        statusText: presence.statusText || profile.statusText || 'Disponível',
-      }
-    })
-  }, [friends, friendProfiles, presenceTick])
 
   const filteredFriends = useMemo(() => {
     let list = friendsList
@@ -97,6 +63,7 @@ export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom, error, joi
   }, [friendsList, searchQuery])
 
   const nonFriendOnlineUsers = useMemo(() => {
+    if (!showAddForm) return []
     const allPresences = FriendsPresenceService.getInstance().getAllPresences()
     const myId = localPlayer.id
     const myGameId = localPlayer.gameId
@@ -113,14 +80,10 @@ export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom, error, joi
       })
       return !isAlreadyFriend
     })
-  }, [friends, friendProfiles, localPlayer, presenceTick])
+  }, [friends, friendProfiles, localPlayer, friendsList, showAddForm])
 
   const onlineFriends = filteredFriends.filter((f) => f.isOnline)
-  const offlineFriends = filteredFriends.filter((f) => !f.isOnline)
-
-  const getUnreadCount = (friend: FriendProfile) => {
-    return getUnreadCountForFriend(friend)
-  }
+  const offlineFriends = showAll ? filteredFriends.filter(f => !f.isOnline) : []
 
   const handleAddFriend = (e: React.FormEvent) => {
     e.preventDefault()
@@ -174,483 +137,265 @@ export const FriendsTab: React.FC<Props> = ({ onOpenChat, onJoinRoom, error, joi
     })
 
     setNewFriendName('')
-    setAddSuccess(true)
-    setTimeout(() => {
-      setAddSuccess(false)
-      setShowAddForm(false)
-    }, 1500)
+    setShowAddForm(false)
   }
 
-  return (
-    <div className="flex-1 overflow-y-auto p-5 space-y-4 font-mono text-lira-ink bg-lira-panel">
-      {error && <p role="alert" className="text-sm text-lira-error">{error}</p>}
-      <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
-        <div className="relative flex-1">
-          <Search className="w-3.5 h-3.5 text-lira-muted absolute left-3 top-1/2 -translate-y-1/2" />
-          <Input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar amigos por nome ou sala..."
-            className="pl-9 pr-3"
-          />
-        </div>
-
-        <Button
-          type="button"
-          variant="primary"
-          size="sm"
-          onClick={() => setShowAddForm((prev) => !prev)}
-          className="h-9"
-        >
-          <UserPlus className="w-3.5 h-3.5" />
-          <span>{showAddForm ? 'Fechar' : 'Adicionar Amigo'}</span>
-        </Button>
-      </div>
-
-      {showAddForm && (
-        <form
-          onSubmit={handleAddFriend}
-          className="p-3.5 bg-lira-ground border border-dashed border-lira-rule rounded-[12px] space-y-2.5"
-        >
-          <div className="flex items-center gap-1.5 font-display text-sm font-bold text-lira-accent">
-            <Sparkles className="w-3.5 h-3.5 text-lira-accent" />
-            <span>Adicionar Novo Amigo via Solicitação</span>
-          </div>
-
-          <p className="text-[11px] font-mono text-lira-muted">
-            Ao adicionar, uma solicitação interativa será enviada para o chat da outra pessoa para ela aceitar ou recusar.
-          </p>
-
-          {addFeedback && (
-            <div className="flex items-center gap-1.5 text-xs text-lira-amber bg-lira-amber/15 border border-lira-amber/40 rounded-[8px] p-2">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-lira-amber" />
-              <span>{addFeedback}</span>
+  const renderFriend = (friend: LobbyFriend) => {
+    const unread = getUnreadCountForFriend(friend)
+    const profile = resolveProfile(friend.profile)
+    const plate = getNameplateStyle(profile)
+    return (
+      <div key={friend.id} className="relative flex flex-wrap items-center gap-2 overflow-hidden rounded-lg border-b border-lira-quiet/50 px-2 py-3 hover:bg-lira-surface"
+        style={plate.hasCustomNameplate ? { background: plate.background, borderColor: plate.borderColor } : undefined}>
+        {plate.hasCustomNameplate && <NameplateArtwork nameplateId={plate.nameplateId} accentColor={plate.accentColor} />}
+        <button type="button" title={`Ver perfil de ${friend.name}`}
+          onClick={() => useProfileModalStore.getState().openProfile(buildProfileTargetFromFriend(friend), 'view')}
+          className="relative flex min-w-0 flex-[1_1_10rem] items-center gap-3 text-left">
+          <PlayerAvatar player={friend} showStatus status={friend.isOnline ? friend.status : 'offline'} className="rounded-full" />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="truncate text-sm font-semibold">{friend.name}</span>
+              <MedalBadgeList medals={profile.medals} size="xs" maxVisible={3} />
             </div>
-          )}
-
-          <div className="flex gap-2">
-            <Input
-              type="text"
-              value={newFriendName}
-              onChange={(e) => setNewFriendName(e.target.value)}
-              placeholder="Digite o nome ou apelido do amigo..."
-              className="flex-1"
-            />
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              disabled={!newFriendName.trim()}
-              className="h-9"
-            >
-              {addSuccess ? (
+            <div className="mt-1 truncate text-[11px] text-lira-muted">
+              {friend.isOnline ? (
                 <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Enviada!</span>
+                  {friend.statusText} · <span className={friend.inRoom ? 'text-lira-accent' : ''}>
+                    {friend.inRoom ? `Em: ${friend.roomName || 'Sala'}` : 'No Lobby / Tela Inicial'}
+                  </span>
                 </>
-              ) : (
-                <span>Enviar Solicitação</span>
-              )}
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {nonFriendOnlineUsers.length > 0 && (
-        <Card variant="dashed" className="p-3.5 bg-lira-ground space-y-2.5">
-          <div className="flex items-center justify-between text-xs font-bold text-lira-accent">
-            <div className="flex items-center gap-1.5 font-display text-sm">
-              <Sparkles className="w-3.5 h-3.5 text-lira-accent" />
-              <span>Pessoas Online no Espaço / Rede ({nonFriendOnlineUsers.length})</span>
+              ) : friend.lastSeen ? `Visto por último em ${new Date(friend.lastSeen).toLocaleString()}` : 'Offline'}
             </div>
-            <span className="text-[10px] font-mono text-lira-muted font-normal">
-              Envie uma solicitação para virarem amigos
-            </span>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {nonFriendOnlineUsers.map((user) => {
-              const req = getFriendRequestStatus(user.userId) || getFriendRequestStatus(user.name)
-              const isPending = req?.status === 'pending'
-
-              return (
-                <Card
-                  key={user.userId}
-                  variant="surface"
-                  className="p-2.5 hover:border-lira-accent rounded-[8px] flex items-center justify-between gap-2 transition-colors"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <PlayerAvatar
-                      player={user}
-                      name={user.name}
-                      avatar={user.avatar}
-                      profilePicture={(user as any).profilePicture}
-                      size="sm"
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-lira-ink truncate">
-                        {user.name}
-                      </div>
-                      <div className="text-[10px] text-lira-muted truncate">
-                        {user.inRoom ? `Em: ${user.roomName || 'Sala'}` : 'No Lobby'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {isPending ? (
-                    <Button
-                      type="button"
-                      variant="quiet"
-                      size="xs"
-                      onClick={() =>
-                        onOpenChat({
-                          id: user.userId,
-                          name: user.name,
-                          avatar: user.avatar,
-                          actualUserId: user.userId,
-                          lastSeen: Date.now(),
-                          statusText: 'Solicitação pendente',
-                        })
-                      }
-                      title="Abrir conversa no chat"
-                    >
-                      <Clock className="w-3 h-3 text-lira-accent" />
-                      <span>Pendente</span>
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="xs"
-                      disabled={isPending || sendingTargetIds.has(user.userId)}
-                      onClick={() => {
-                        if (isPending || sendingTargetIds.has(user.userId)) return
-                        setSendingTargetIds((prev) => new Set(prev).add(user.userId))
-                        sendFriendRequest({
-                          id: user.userId,
-                          name: user.name,
-                          avatar: user.avatar,
-                        })
-                        onOpenChat({
-                          id: user.userId,
-                          name: user.name,
-                          avatar: user.avatar,
-                          actualUserId: user.userId,
-                          lastSeen: Date.now(),
-                          statusText: 'Solicitação enviada',
-                        })
-                        setTimeout(() => {
-                          setSendingTargetIds((prev) => {
-                            const next = new Set(prev)
-                            next.delete(user.userId)
-                            return next
-                          })
-                        }, 1500)
-                      }}
-                    >
-                      <UserPlus className="w-3 h-3" />
-                      <span>Adicionar</span>
-                    </Button>
-                  )}
-                </Card>
-              )
-            })}
-          </div>
-        </Card>
-      )}
-
-      <div className="flex items-center justify-between text-xs font-mono text-lira-muted px-1">
-        <div className="flex items-center gap-2">
-          <Users className="w-3.5 h-3.5 text-lira-accent" />
-          <span>
-            Total de amigos: <strong className="text-lira-ink">{friends.length}</strong>
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 text-lira-online text-[11px] font-semibold">
-          <span className="w-2 h-2 rounded-full bg-lira-online" />
-          <span>{onlineFriends.length} online agora</span>
+        </button>
+        <div className="relative ml-auto flex items-center gap-1">
+          {friend.inRoom && friend.roomCode && (
+            <Button variant="secondary" size="sm" disabled={joining} title={`Entrar na sala "${friend.roomName || ''}"`}
+              onClick={() => onJoinRoom(friend.roomCode!, friend.id)}>
+              Entrar <ArrowRight size={14} />
+            </Button>
+          )}
+          <Button variant={unread ? 'destructive' : 'quiet'} size="sm" onClick={() => onOpenChat(friend)}>
+            <MessageSquare size={15} /><span className={unread ? '' : 'sr-only'}>{unread ? `Responder (${unread})` : 'Chat'}</span>
+          </Button>
+          <Button variant="ghost" size="icon" onClick={() => setFriendToRemove({ key: friend.id, name: friend.name })}
+            className="h-8 w-8 text-lira-muted hover:text-lira-error" title="Remover dos amigos">
+            <Trash2 size={14} />
+          </Button>
         </div>
       </div>
+    )
+  }
 
-      {friends.length === 0 ? (
-        <Card variant="dashed" className="text-center py-12 px-4 bg-lira-ground space-y-3">
-          <div className="w-12 h-12 rounded-[12px] bg-lira-surface border border-lira-rule mx-auto flex items-center justify-center text-lira-accent">
-            <Users className="w-6 h-6" />
+  const active = friendsList.filter(friend => friend.isOnline && friend.inRoom)
+  const filterClass = 'rounded-lg px-2 py-2 text-xs font-semibold text-lira-muted hover:text-lira-ink aria-pressed:bg-lira-surface aria-pressed:text-lira-ink sm:px-3'
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-lira-panel">
+      <header className="flex flex-wrap items-center gap-1 border-b border-lira-quiet/60 px-3 py-3 sm:gap-3 sm:px-6">
+        <h1 className="mr-2 flex items-center gap-2 font-bold"><Users size={19} className="text-lira-accent" />Amigos</h1>
+        <button type="button" className={filterClass} aria-pressed={!showAll} onClick={() => setShowAll(false)}>Online</button>
+        <button type="button" className={filterClass} aria-pressed={showAll} onClick={() => setShowAll(true)}>Todos</button>
+        <Button variant="primary" size="sm" aria-expanded={showAddForm} onClick={() => setShowAddForm(prev => !prev)}>
+          <UserPlus size={15} />{showAddForm ? 'Fechar' : 'Adicionar amigo'}
+        </Button>
+      </header>
+      <div className="flex min-h-0 flex-1">
+        <div className="min-w-0 flex-1 space-y-5 overflow-y-auto p-3 sm:p-6">
+          {error && <p role="alert" className="text-sm text-lira-error">{error}</p>}
+          {joining && <p role="status" className="text-sm text-lira-accent">Conectando ao espaço…</p>}
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-lira-muted" size={16} />
+            <Input type="search" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
+              aria-label="Buscar amigos por nome ou sala" placeholder="Buscar amigos por nome ou sala..." className="h-10 pl-10" />
           </div>
-          <div className="space-y-1">
-            <h4 className="font-display text-base font-bold text-lira-accent">Sua lista de amigos está vazia</h4>
-            <p className="text-xs font-mono text-lira-muted max-w-sm mx-auto">
-              Adicione amigos clicando no botão acima ou clique no ícone de estrela ⭐ ao lado de qualquer participante quando estiver dentro de uma sala!
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="primary"
-            size="md"
-            onClick={() => setShowAddForm(true)}
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span>Adicionar Primeiro Amigo</span>
-          </Button>
-        </Card>
-      ) : filteredFriends.length === 0 ? (
-        <div className="text-center py-8 text-xs font-mono text-lira-muted">
-          Nenhum amigo encontrado para "{searchQuery}"
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {onlineFriends.length > 0 && (
-            <div className="space-y-2">
-              <div className="text-[10px] font-mono font-extrabold uppercase tracking-wider text-lira-online flex items-center gap-1.5 px-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-lira-online" />
-                <span>Online Agora ({onlineFriends.length})</span>
+
+          {showAddForm && (
+            <form
+              onSubmit={handleAddFriend}
+              className="p-3.5 bg-lira-ground border border-dashed border-lira-rule rounded-[12px] space-y-2.5"
+            >
+              <div className="flex items-center gap-1.5 font-display text-sm font-bold text-lira-accent">
+                <Sparkles className="w-3.5 h-3.5 text-lira-accent" />
+                <span>Adicionar amigo pelo nome</span>
               </div>
 
-              <div className="space-y-2">
-                {onlineFriends.map((friend) => {
-                  const unread = getUnreadCount(friend)
-                  const lastMsg = getLastMessageWithFriend(friend)
-                  const statusKey = (friend.status as PresenceStatus) || 'available'
-                  const statusMeta = STATUS_META[statusKey] || STATUS_META.available
-                  const displayStatusText = friend.statusText || statusMeta.label || 'Disponível'
-                  const resolvedProfile = resolveProfile(friend.profile)
-                  const nameplate = getNameplateStyle(resolvedProfile)
+              <p className="text-[11px] font-mono text-lira-muted">
+                A pessoa receberá um pedido de amizade por mensagem direta.
+              </p>
+
+              {addFeedback && (
+                <div className="flex items-center gap-1.5 text-xs text-lira-amber bg-lira-amber/15 border border-lira-amber/40 rounded-[8px] p-2">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 text-lira-amber" />
+                  <span>{addFeedback}</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  type="text"
+                  value={newFriendName}
+                  onChange={(e) => setNewFriendName(e.target.value)}
+                  placeholder="Digite o nome ou apelido do amigo..."
+                  className="min-w-0 flex-[1_1_12rem]"
+                />
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={!newFriendName.trim()}
+                  className="h-9"
+                >
+                  Enviar solicitação
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {showAddForm && nonFriendOnlineUsers.length > 0 && (
+            <Card variant="dashed" className="p-3.5 bg-lira-ground space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-bold text-lira-accent">
+                <div className="flex items-center gap-1.5 font-display text-sm">
+                  <Sparkles className="w-3.5 h-3.5 text-lira-accent" />
+                  <span>Pessoas online ({nonFriendOnlineUsers.length})</span>
+                </div>
+                <span className="text-[10px] font-mono text-lira-muted font-normal">
+                  Envie uma solicitação para virarem amigos
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                {nonFriendOnlineUsers.map((user) => {
+                  const req = getFriendRequestStatus(user.userId) || getFriendRequestStatus(user.name)
+                  const isPending = req?.status === 'pending'
 
                   return (
                     <Card
-                      key={friend.id}
-                      variant="ground"
-                      style={
-                        nameplate.hasCustomNameplate && unread === 0
-                          ? { background: nameplate.background, borderColor: nameplate.borderColor }
-                          : undefined
-                      }
-                      className={`relative overflow-hidden p-3.5 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                        unread > 0
-                          ? 'border-lira-error bg-lira-surface/40'
-                          : nameplate.hasCustomNameplate
-                          ? 'hover:brightness-110'
-                          : 'hover:bg-lira-surface/50 border-lira-online/40 hover:border-lira-online'
-                      }`}
+                      key={user.userId}
+                      variant="surface"
+                      className="p-2.5 hover:border-lira-accent rounded-[8px] flex items-center justify-between gap-2 transition-colors"
                     >
-                      {nameplate.hasCustomNameplate && unread === 0 && (
-                        <NameplateArtwork nameplateId={nameplate.nameplateId} accentColor={nameplate.accentColor} />
+                      <div className="flex items-center gap-2 min-w-0">
+                        <PlayerAvatar
+                          player={user}
+                          name={user.name}
+                          avatar={user.avatar}
+                          profilePicture={(user as any).profilePicture}
+                          size="sm"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-lira-ink truncate">
+                            {user.name}
+                          </div>
+                          <div className="text-[10px] text-lira-muted truncate">
+                            {user.inRoom ? `Em: ${user.roomName || 'Sala'}` : 'No Lobby'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isPending ? (
+                        <Button
+                          type="button"
+                          variant="quiet"
+                          size="xs"
+                          onClick={() =>
+                            onOpenChat({
+                              id: user.userId,
+                              name: user.name,
+                              avatar: user.avatar,
+                              actualUserId: user.userId,
+                              lastSeen: Date.now(),
+                              statusText: 'Solicitação pendente',
+                            })
+                          }
+                          title="Abrir conversa no chat"
+                        >
+                          <Clock className="w-3 h-3 text-lira-accent" />
+                          <span>Pendente</span>
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="xs"
+                          disabled={isPending || sendingTargetIds.has(user.userId)}
+                          onClick={() => {
+                            if (isPending || sendingTargetIds.has(user.userId)) return
+                            setSendingTargetIds((prev) => new Set(prev).add(user.userId))
+                            sendFriendRequest({
+                              id: user.userId,
+                              name: user.name,
+                              avatar: user.avatar,
+                            })
+                            onOpenChat({
+                              id: user.userId,
+                              name: user.name,
+                              avatar: user.avatar,
+                              actualUserId: user.userId,
+                              lastSeen: Date.now(),
+                              statusText: 'Solicitação enviada',
+                            })
+                            setTimeout(() => {
+                              setSendingTargetIds((prev) => {
+                                const next = new Set(prev)
+                                next.delete(user.userId)
+                                return next
+                              })
+                            }, 1500)
+                          }}
+                        >
+                          <UserPlus className="w-3 h-3" />
+                          <span>Adicionar</span>
+                        </Button>
                       )}
-                      <div
-                        onClick={() =>
-                          useProfileModalStore.getState().openProfile(buildProfileTargetFromFriend(friend), 'view')
-                        }
-                        className="relative z-10 flex items-center gap-3 min-w-0 cursor-pointer group/fp"
-                        title={`Ver perfil de ${friend.name}`}
-                      >
-                        <PlayerAvatar
-                          player={friend}
-                          showStatus={true}
-                          status={statusKey}
-                          size="md"
-                          className="rounded-full"
-                        />
-
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-display text-sm font-bold text-lira-ink group-hover/fp:underline truncate">
-                              {friend.name}
-                            </span>
-                            <MedalBadgeList medals={resolvedProfile.medals} size="xs" maxVisible={4} />
-                            <StatusBadge status={statusKey} label={displayStatusText} />
-                            {unread > 0 && (
-                              <Badge variant="error" className="text-[9px] font-extrabold">
-                                <MessageSquare className="w-2.5 h-2.5 fill-current" />
-                                <span>{unread} nova{unread > 1 ? 's' : ''} mensagem{unread > 1 ? 'ens' : ''}</span>
-                              </Badge>
-                            )}
-                          </div>
-
-                          <div className="text-[11px] font-mono text-lira-muted truncate mt-0.5 flex items-center gap-1.5">
-                            <span className="font-medium flex items-center gap-1 text-lira-ink">
-                              <MoonPhaseIcon status={statusKey} className="w-3.5 h-3.5" />
-                              <span className="truncate">{displayStatusText}</span>
-                            </span>
-                            {friend.inRoom && friend.roomName ? (
-                              <>
-                                <span className="text-lira-rule">•</span>
-                                <span className="text-lira-accent font-medium flex items-center gap-1 truncate" title={`Na sala: ${friend.roomName}`}>
-                                  <Globe className="w-3 h-3 text-lira-accent shrink-0" />
-                                  <span className="truncate">Em: {friend.roomName}</span>
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <span className="text-lira-rule">•</span>
-                                <span className="text-lira-muted truncate">No Lobby / Tela Inicial</span>
-                              </>
-                            )}
-                          </div>
-
-                          {lastMsg && (
-                            <div className={`text-[11px] font-mono truncate mt-1 flex items-center gap-1.5 ${unread > 0 ? 'text-lira-error font-medium' : 'text-lira-muted'}`}>
-                              <MessageSquare className={`w-3 h-3 shrink-0 ${unread > 0 ? 'text-lira-error' : 'text-lira-muted'}`} />
-                              <span className="truncate">
-                                <span className={unread > 0 ? 'text-lira-error font-bold' : 'text-lira-ink'}>
-                                  {lastMsg.senderName?.split(' ')[0]}:
-                                </span>{' '}
-                                {lastMsg.content}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="relative z-10 flex items-center gap-2 shrink-0 self-end sm:self-center">
-                        {friend.inRoom && friend.roomCode && (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => onJoinRoom(friend.roomCode!, friend.id)}
-                            disabled={joining}
-                            title={`Entrar na sala "${friend.roomName || ''}"`}
-                          >
-                            <span>Entrar</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </Button>
-                        )}
-
-                        <Button
-                          type="button"
-                          variant={unread > 0 ? 'destructive' : 'quiet'}
-                          size="sm"
-                          onClick={() => onOpenChat(friend)}
-                        >
-                          <MessageSquare className={`w-3.5 h-3.5 ${unread > 0 ? 'fill-current' : 'text-lira-accent'}`} />
-                          <span>{unread > 0 ? `Responder (${unread})` : 'Chat'}</span>
-                        </Button>
-
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setFriendToRemove({ key: friend.id, name: friend.name })}
-                          className="h-8 w-8 hover:text-lira-error hover:border-lira-error/40"
-                          title="Remover dos amigos"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
                     </Card>
                   )
                 })}
               </div>
-            </div>
+            </Card>
           )}
-
+          {onlineFriends.length > 0 && (
+            <section>
+              <h2 className="mb-1 text-xs font-bold text-lira-muted">Online Agora ({onlineFriends.length})</h2>
+              {onlineFriends.map(renderFriend)}
+            </section>
+          )}
           {offlineFriends.length > 0 && (
-            <div className="space-y-2">
-              <div className="text-[10px] font-mono font-extrabold uppercase tracking-wider text-lira-muted px-1">
-                Offline ({offlineFriends.length})
-              </div>
-
-              <div className="space-y-2">
-                {offlineFriends.map((friend) => {
-                  const unread = getUnreadCount(friend)
-                  const lastMsg = getLastMessageWithFriend(friend)
-
-                  return (
-                    <Card
-                      key={friend.id}
-                      variant="ground"
-                      className={`p-3 hover:bg-lira-surface/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                        unread > 0
-                          ? 'border-lira-error bg-lira-surface/40 opacity-100'
-                          : 'border-lira-quiet opacity-80 hover:opacity-100'
-                      }`}
-                    >
-                      <div
-                        onClick={() =>
-                          useProfileModalStore.getState().openProfile(buildProfileTargetFromFriend(friend), 'view')
-                        }
-                        className="flex items-center gap-3 min-w-0 cursor-pointer group/ofp"
-                        title={`Ver perfil de ${friend.name}`}
-                      >
-                        <PlayerAvatar
-                          player={friend}
-                          showStatus={true}
-                          status="offline"
-                          size="sm"
-                          className="rounded-full opacity-75"
-                        />
-
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-display text-sm font-bold text-lira-muted group-hover/ofp:underline truncate">
-                              {friend.name}
-                            </span>
-                            {unread > 0 && (
-                              <Badge variant="error" className="text-[9px] font-extrabold">
-                                <MessageSquare className="w-2.5 h-2.5 fill-current" />
-                                <span>{unread} nova{unread > 1 ? 's' : ''} mensagem{unread > 1 ? 'ens' : ''}</span>
-                              </Badge>
-                            )}
-                          </div>
-
-                          <div className="text-[10px] font-mono text-lira-muted truncate mt-0.5">
-                            {friend.lastSeen
-                              ? `Visto por último: ${new Date(friend.lastSeen).toLocaleDateString([], {
-                                  day: '2-digit',
-                                  month: '2-digit',
-                                })} às ${new Date(friend.lastSeen).toLocaleTimeString([], {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}`
-                              : 'Offline'}
-                          </div>
-
-                          {lastMsg && (
-                            <div className={`text-[11px] font-mono truncate mt-1 flex items-center gap-1.5 ${unread > 0 ? 'text-lira-error font-medium' : 'text-lira-muted'}`}>
-                              <MessageSquare className={`w-3 h-3 shrink-0 ${unread > 0 ? 'text-lira-error' : 'text-lira-muted'}`} />
-                              <span className="truncate">
-                                <span className={unread > 0 ? 'text-lira-error font-bold' : 'text-lira-ink'}>
-                                  {lastMsg.senderName?.split(' ')[0]}:
-                                </span>{' '}
-                                {lastMsg.content}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="relative z-10 flex items-center gap-2 shrink-0 self-end sm:self-center">
-                        <Button
-                          type="button"
-                          variant={unread > 0 ? 'destructive' : 'quiet'}
-                          size="sm"
-                          onClick={() => onOpenChat(friend)}
-                        >
-                          <MessageSquare className={`w-3.5 h-3.5 ${unread > 0 ? 'fill-current' : 'text-lira-accent'}`} />
-                          <span>{unread > 0 ? `Responder (${unread})` : 'Chat'}</span>
-                        </Button>
-
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setFriendToRemove({ key: friend.id, name: friend.name })}
-                          className="h-8 w-8 hover:text-lira-error hover:border-lira-error/40"
-                          title="Remover dos amigos"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
-                    </Card>
-                  )
-                })}
-              </div>
+            <section>
+              <h2 className="mb-1 text-xs font-bold text-lira-muted">Offline ({offlineFriends.length})</h2>
+              {offlineFriends.map(renderFriend)}
+            </section>
+          )}
+          {!showAddForm && !onlineFriends.length && !offlineFriends.length && (
+            <div className="mx-auto flex max-w-sm flex-col items-center gap-3 py-12 text-center">
+              <div className="rounded-2xl bg-lira-surface p-4 text-lira-accent"><Users size={32} /></div>
+              <h2 className="font-display text-xl font-semibold">
+                {!friends.length ? 'Sua lista de amigos está vazia' : searchQuery.trim() ? 'Nenhum amigo encontrado' : 'Nenhum amigo online agora'}
+              </h2>
+              <p className="text-xs leading-relaxed text-lira-muted">
+                {!friends.length ? 'Adicione alguém pelo nome para conversar ou entrar na mesma sala.' : 'Escolha Todos para ver também quem está offline.'}
+              </p>
             </div>
           )}
         </div>
-      )}
+        <section aria-label="Ativos agora" className="hidden w-72 shrink-0 space-y-3 overflow-y-auto border-l border-lira-quiet/60 bg-lira-sidebar p-5 xl:block 2xl:w-80">
+          <h2 className="mb-5 font-display text-xl font-bold">Ativos agora</h2>
+          {!active.length && <p className="text-xs leading-relaxed text-lira-muted">Quando seus amigos entrarem em uma sala, você verá a atividade deles aqui.</p>}
+          {active.map(friend => (
+            <div key={friend.id} className="space-y-3 rounded-xl border border-lira-quiet/60 bg-lira-panel p-3">
+              <button type="button" onClick={() => onOpenChat(friend)} className="flex w-full items-center gap-3 text-xs font-semibold hover:text-lira-accent">
+                <PlayerAvatar player={friend} showStatus size="sm" className="rounded-full" />
+                <span className="truncate">{friend.name}</span>
+              </button>
+              <button type="button" disabled={joining || !friend.roomCode} onClick={() => onJoinRoom(friend.roomCode!, friend.id)}
+                aria-label={`Acompanhar ${friend.name} em ${friend.roomName || 'sala'}`}
+                className="flex w-full items-center gap-2 rounded-lg bg-lira-surface p-3 text-xs text-lira-accent enabled:hover:brightness-125">
+                <Globe size={16} /><span className="flex-1 truncate text-left">{friend.roomName || 'Em uma sala'}</span>
+                {friend.roomCode && <ArrowRight size={15} />}
+              </button>
+            </div>
+          ))}
+        </section>
+      </div>
       <RemoveFriendConfirmModal friendToRemove={friendToRemove} onClose={() => setFriendToRemove(null)} />
     </div>
   )

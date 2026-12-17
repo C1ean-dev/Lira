@@ -55,6 +55,7 @@ import { PokemonCardIcon } from './pokemon/PokemonCardIcon'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/Popover'
 
 interface Props {
+  onHome?: () => void
   onOpenAvatarModal: () => void
   onOpenDigibot?: () => void
   onOpenPokemonCards?: () => void
@@ -69,6 +70,7 @@ const RAIL_ICON_BTN =
   'relative flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-[10px] border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lira-accent'
 
 export const TopNavBar: React.FC<Props> = ({
+  onHome,
   onOpenAvatarModal: _onOpenAvatarModal,
   onOpenDigibot,
   onOpenPokemonCards,
@@ -647,9 +649,10 @@ export const TopNavBar: React.FC<Props> = ({
         className="w-[var(--rail-width)] shrink-0 h-full bg-lira-sidebar border-r border-dashed border-lira-rule/60 flex flex-col items-center py-2.5 select-none relative font-mono text-lira-ink z-[85]"
       >
         <div className="flex flex-col items-center w-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden rail-scroll px-1.5 gap-1.5">
-          <div className="mb-0.5 flex shrink-0 items-center justify-center">
+          <button type="button" aria-label="Início do Lira" title="Início do Lira" onClick={onHome}
+            className="mb-0.5 flex shrink-0 items-center justify-center rounded-xl p-1 hover:bg-lira-surface focus-visible:outline-lira-accent">
             <LiraLogo size={34} showText={false} />
-          </div>
+          </button>
 
           <div className="w-7 shrink-0 border-t border-dashed border-lira-rule/50 my-0.5" aria-hidden="true" />
 

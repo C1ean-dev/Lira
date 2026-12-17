@@ -65,7 +65,7 @@ export const SavedSpacesTab: React.FC<Props> = ({
           <span>{error}</span>
         </div>
       )}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-display text-sm font-bold text-lira-accent">Meus Espaços & Salas Salvas</h3>
           <p className="text-[11px] font-mono text-lira-muted">Mapas completos com pisos, paredes, móveis e zonas</p>
@@ -108,7 +108,7 @@ export const SavedSpacesTab: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-2.5 max-h-[400px] overflow-y-auto pr-1">
+      <div className="space-y-2.5">
         {savedSpaces.length === 0 ? (
           <Card variant="dashed" className="text-center py-10 text-lira-muted text-xs bg-lira-ground p-6 space-y-3">
             <div className="w-12 h-12 rounded-[12px] bg-lira-surface border border-lira-rule text-lira-accent mx-auto flex items-center justify-center">
@@ -117,7 +117,7 @@ export const SavedSpacesTab: React.FC<Props> = ({
             <div>
               <h4 className="font-display text-sm font-bold text-lira-accent">Nenhum ambiente salvo</h4>
               <p className="text-[11px] font-mono text-lira-muted mt-1 max-w-sm mx-auto">
-                Crie um novo ambiente na aba Conectar ou clique no botão abaixo para começar um espaço do zero!
+                Use Adicionar sala ou crie um espaço do zero aqui.
               </p>
             </div>
             <Button
@@ -141,9 +141,9 @@ export const SavedSpacesTab: React.FC<Props> = ({
                 key={space.id}
                 variant="ground"
                 onDoubleClick={() => !isEditing && handleEnterSavedSpace(space.id)}
-                className="flex items-center justify-between p-3.5 hover:border-lira-accent hover:bg-lira-surface/50 transition-colors group"
+                className="group flex flex-wrap items-center justify-between gap-3 p-3.5 transition-colors hover:border-lira-accent hover:bg-lira-surface/50"
               >
-                <div className="flex items-center gap-3 flex-1 min-w-0 pr-2">
+                <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-3 pr-2">
                   <div
                     className="w-3.5 h-3.5 rounded-full shrink-0"
                     style={{ backgroundColor: space.color || '#d1b5ff' }}
@@ -216,7 +216,7 @@ export const SavedSpacesTab: React.FC<Props> = ({
                 </div>
 
                 {!isEditing && (
-                  <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                     {space.isPublished
                       ? onUnpublishSpace && (
                           <Button

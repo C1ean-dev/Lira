@@ -1,6 +1,6 @@
 import { MeetingHistoryAccess } from './collaboration/MeetingHistoryAccess'
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { DoorOpen, Gamepad2, Globe, LayoutGrid, Users, MessageSquare, RefreshCw, Settings } from 'lucide-react'
+import { Gamepad2, MessageSquare, RefreshCw, MessagesSquare } from 'lucide-react'
 import { useGameStore } from '../store/useGameStore'
 import { useChatStore } from '../store/useChatStore'
 import { useMapStore } from '../store/useMapStore'
@@ -9,7 +9,7 @@ import { useSavedSpacesStore } from '../store/useSavedSpacesStore'
 import { useRoomJoinStore } from '../store/useRoomJoinStore'
 import { PeerManager } from '../p2p/PeerManager'
 import { ALL_INVITE_PREFIX, decodeAllInvite } from '../p2p/directInvite'
-import { isShortRoomLink, normalizeSpaceInvite, resolveShortRoomLink } from '../utils/spaceInviteLink'
+import { isShortRoomLink, normalizeSpaceInvite, resolveShortRoomLink, spaceInviteRoom } from '../utils/spaceInviteLink'
 import { MediaManager } from '../media/MediaManager'
 import { createEmptyWorkspace } from '../editor/templates'
 import { PublicRoomsService } from '../services/publicRoomsService'
@@ -26,8 +26,9 @@ import { PublicRoomsTab } from './lobby/PublicRoomsTab'
 import { SavedSpacesTab } from './lobby/SavedSpacesTab'
 import { FriendsTab } from './lobby/FriendsTab'
 import { LobbyChatModal } from './lobby/LobbyChatModal'
-import { LiraLogo } from './LiraLogo'
-import { Button, Badge, Card, Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
+import { CurrentRoom, DirectMessages, RoomRail, useLobbyFriends } from './lobby/LobbySidebar'
+import { LobbyProfile } from './lobby/LobbyProfile'
+import { Button, Card, Tabs, TabsContent } from './ui'
 import { UpdateDownloadIndicator } from './common/UpdateDownloadIndicator'
 import { UpdateChangelogHover } from './common/UpdateChangelogHover'
 import { useUpdateStore, versionBadgeLabel } from '../store/useUpdateStore'
@@ -54,6 +55,8 @@ async function waitForSignedHubRoom(code: string): Promise<PublicRoomInfo | unde
 
 interface Props {
   onJoined: () => void
+  onLeaveCurrent?: () => void
+  onDisconnect?: () => void
   onOpenAvatarCustomizer: () => void
   onOpenDigibot?: () => void
   onApplyUpdate?: () => void
@@ -64,6 +67,8 @@ interface Props {
 
 export const LobbyModal: React.FC<Props> = ({
   onJoined,
+  onLeaveCurrent,
+  onDisconnect,
   onOpenAvatarCustomizer,
   onOpenDigibot,
   onApplyUpdate,
@@ -92,7 +97,12 @@ export const LobbyModal: React.FC<Props> = ({
   const rawVersion = updateInfo?.currentVersion || CURRENT_APP_VERSION
   const currentVersion = rawVersion.startsWith('v') ? rawVersion : `v${rawVersion}`
 
-  const { localPlayer, setLocalPlayer, friends, friendProfiles } = useGameStore()
+  const localPlayer = useGameStore(s => s.localPlayer)
+  const currentRoomId = useGameStore(s => s.roomId)
+  const setLocalPlayer = useGameStore(s => s.setLocalPlayer)
+  const friends = useGameStore(s => s.friends)
+  const friendProfiles = useGameStore(s => s.friendProfiles)
+  const friendsList = useLobbyFriends()
   const {
     savedSpaces,
     activeSpaceId,
@@ -106,7 +116,7 @@ export const LobbyModal: React.FC<Props> = ({
     importSpacesFromBytes,
   } = useSavedSpacesStore()
 
-  const [activeTab, setActiveTab] = useState<'connect' | 'available_rooms' | 'friends' | 'saved_rooms'>('connect')
+  const [activeTab, setActiveTab] = useState<'connect' | 'available_rooms' | 'friends' | 'saved_rooms'>('friends')
   const [userName, setUserName] = useState(localPlayer.name || '')
   const [roomInput, setRoomInput] = useState('')
   const [directFallback, setDirectFallback] = useState<{ code: string; offer: string } | null>(null)
@@ -114,29 +124,12 @@ export const LobbyModal: React.FC<Props> = ({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [chatFriend, setChatFriend] = useState<FriendProfile | null>(null)
-  const [onlineFriendsCount, setOnlineFriendsCount] = useState(0)
+  const [showMessages, setShowMessages] = useState(false)
+  const [homeKey, setHomeKey] = useState(0)
 
   useEffect(() => {
     setUserName(current => current.trim() === localPlayer.name ? current : localPlayer.name || '')
   }, [localPlayer.name])
-
-  useEffect(() => {
-    const updateOnlineCount = () => {
-      const svc = FriendsPresenceService.getInstance()
-      let count = 0
-      friends.forEach((id) => {
-        const p = friendProfiles[id] || { id, name: 'Amigo', lastSeen: 0 }
-        if (svc.getFriendStatus(p).isOnline) {
-          count++
-        }
-      })
-      setOnlineFriendsCount(count)
-    }
-
-    updateOnlineCount()
-    const unsub = FriendsPresenceService.getInstance().subscribe(updateOnlineCount)
-    return () => unsub()
-  }, [friends, friendProfiles])
 
   const messages = useChatStore((s) => s.messages)
   const chatChannels = useChatStore((s) => s.channels)
@@ -224,29 +217,14 @@ export const LobbyModal: React.FC<Props> = ({
 
   useEffect(() => {
     const hub = PublicRoomsService.getInstance()
-    void hub.syncServerPublishedRooms?.()
-  }, [])
-
-  useEffect(() => {
-    if (activeTab === 'available_rooms') {
-      const hub = PublicRoomsService.getInstance()
-      setPublicRooms(hub.getRooms())
-      hub.refresh()
+    const unsubscribe = hub.subscribe(setPublicRooms)
+    const refresh = () => {
+      hub.refresh?.()
       void hub.syncServerPublishedRooms?.()
-
-      const interval = setInterval(() => {
-        hub.refresh()
-        void hub.syncServerPublishedRooms?.()
-      }, 3000)
-      return () => clearInterval(interval)
     }
-  }, [activeTab])
-
-  useEffect(() => {
-    const unsubscribe = PublicRoomsService.getInstance().subscribe((rooms) => {
-      setPublicRooms(rooms)
-    })
-    return () => unsubscribe()
+    refresh()
+    const timer = setInterval(refresh, 10000)
+    return () => { clearInterval(timer); unsubscribe() }
   }, [])
 
   const handleManualRefresh = () => {
@@ -257,7 +235,7 @@ export const LobbyModal: React.FC<Props> = ({
   }
 
   const filteredPublicRooms = useMemo(() => {
-    let list = publicRooms
+    let list = [...publicRooms]
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase()
       list = list.filter(
@@ -332,7 +310,6 @@ export const LobbyModal: React.FC<Props> = ({
     const spawnX = activeMap.spawnPoint?.x ?? 34
     const spawnY = activeMap.spawnPoint?.y ?? 20
 
-    useMediaStore.getState().setMuted(true)
     useMediaStore.getState().setCameraOff(true)
     setLocalPlayer({
       name: userName.trim(),
@@ -341,7 +318,7 @@ export const LobbyModal: React.FC<Props> = ({
       currentZoneId: null,
       currentHouseId: null,
       isCameraOff: true,
-      isMuted: true,
+      isMuted: useMediaStore.getState().isMuted,
     })
 
     const playerPayload: Player = {
@@ -352,7 +329,7 @@ export const LobbyModal: React.FC<Props> = ({
       currentZoneId: null,
       currentHouseId: null,
       isCameraOff: true,
-      isMuted: true,
+      isMuted: useMediaStore.getState().isMuted,
     }
 
     const hostRoom = async (hostEntry: typeof entry) => {
@@ -418,7 +395,17 @@ export const LobbyModal: React.FC<Props> = ({
     PublicRoomsService.getInstance().upsertServerPublishedRoom?.(entry.room)
   }
 
+  const resumeCurrentRoom = (code: string) => {
+    if (!onLeaveCurrent || !code) return false
+    try {
+      if (spaceInviteRoom(code) !== useGameStore.getState().roomId) return false
+    } catch { return false }
+    onJoined()
+    return true
+  }
+
   const handleJoinPublicRoom = async (room: PublicRoomInfo) => {
+    if (resumeCurrentRoom(room.code)) return
     if (!userName.trim()) {
       setError('Por favor, informe seu nickname antes de entrar na sala.')
       setActiveTab('connect')
@@ -434,21 +421,21 @@ export const LobbyModal: React.FC<Props> = ({
     setError(null)
 
     try {
+      onLeaveCurrent?.()
       if (room.isServerPublished) {
         await enterServerPublishedRoom(room.code, room.name)
         onJoined()
         return
       }
 
-      useMediaStore.getState().setMuted(true)
       useMediaStore.getState().setCameraOff(true)
-      setLocalPlayer({ name: userName.trim(), isCameraOff: true, isMuted: true })
+      setLocalPlayer({ name: userName.trim(), isCameraOff: true, isMuted: useMediaStore.getState().isMuted })
       const playerPayload: Player = {
         ...useGameStore.getState().localPlayer,
         name: userName.trim(),
         currentHouseId: null,
         isCameraOff: true,
-        isMuted: true,
+        isMuted: useMediaStore.getState().isMuted,
       }
 
       const matchingSpace = savedSpaces.find(
@@ -482,10 +469,28 @@ export const LobbyModal: React.FC<Props> = ({
   }
 
   const handleJoinByCode = async (code: string, friendId?: string) => {
+    if (resumeCurrentRoom(code)) return
     if (!userName.trim()) {
       setError('Por favor, informe seu nickname antes de entrar na sala.')
       setActiveTab('connect')
       return
+    }
+    const shortLink = isShortRoomLink(code)
+    if (!shortLink) {
+      try {
+        code = normalizeSpaceInvite(code)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Convite inválido.')
+        return
+      }
+      if (code.startsWith('LIRA-DIRECT:')) {
+        onLeaveCurrent?.()
+        setRoomInput(code)
+        setActiveTab('connect')
+        return
+      }
+      const listed = publicRooms.find(room => room.code === sanitizeRoomCode(code) && (room.hostKeyFp || room.isServerPublished))
+      if (listed?.isServerPublished) return handleJoinPublicRoom(listed)
     }
     if (!tryBeginRoomEntry()) {
       setError('Aguarde a tentativa de entrada em andamento terminar.')
@@ -496,10 +501,24 @@ export const LobbyModal: React.FC<Props> = ({
     setError(null)
 
     try {
-      if (isShortRoomLink(code)) code = await resolveShortRoomLink(code)
-      code = normalizeSpaceInvite(code)
-      const isInvitation = [ALL_INVITE_PREFIX, 'LIRA-LAN:', 'LIRA-DIRECT:'].some(prefix => code.startsWith(prefix))
-      let listedRoom = isInvitation ? undefined : publicRooms.find(room => room.code === sanitizeRoomCode(code) && room.hostKeyFp)
+      if (shortLink) {
+        code = await resolveShortRoomLink(code)
+        code = normalizeSpaceInvite(code)
+        if (code.startsWith('LIRA-DIRECT:')) {
+          onLeaveCurrent?.()
+          setRoomInput(code)
+          setActiveTab('connect')
+          return
+        }
+      }
+      const isInvitation = code.startsWith(ALL_INVITE_PREFIX) || code.startsWith('LIRA-LAN:')
+      let listedRoom = isInvitation ? undefined : publicRooms.find(room => room.code === sanitizeRoomCode(code) && (room.hostKeyFp || room.isServerPublished))
+      if (listedRoom?.isServerPublished) {
+        onLeaveCurrent?.()
+        await enterServerPublishedRoom(listedRoom.code, listedRoom.name)
+        onJoined()
+        return
+      }
       if (friendId && !isInvitation && !listedRoom) {
         code = await FriendsPresenceService.getInstance().requestRoomInvite(friendId, code)
       } else if (!isInvitation && !listedRoom) {
@@ -509,15 +528,18 @@ export const LobbyModal: React.FC<Props> = ({
         }
       }
       const invite = code.trim().startsWith(ALL_INVITE_PREFIX) ? decodeAllInvite(code) : undefined
-      useMediaStore.getState().setMuted(true)
+      if (!invite && !listedRoom && !code.startsWith('LIRA-LAN:')) {
+        throw new Error('Cole um convite do anfitrião ou entre por uma sala autenticada no Hub.')
+      }
+      onLeaveCurrent?.()
       useMediaStore.getState().setCameraOff(true)
-      setLocalPlayer({ name: userName.trim(), isCameraOff: true, isMuted: true })
+      setLocalPlayer({ name: userName.trim(), isCameraOff: true, isMuted: useMediaStore.getState().isMuted })
       const playerPayload: Player = {
         ...useGameStore.getState().localPlayer,
         name: userName.trim(),
         currentHouseId: null,
         isCameraOff: true,
-        isMuted: true,
+        isMuted: useMediaStore.getState().isMuted,
       }
 
       const matchingSpace = savedSpaces.find(
@@ -547,9 +569,6 @@ export const LobbyModal: React.FC<Props> = ({
         }
         await MediaManager.getInstance().startMedia(false, true)
       } else {
-        if (!listedRoom && !code.startsWith('LIRA-LAN:')) {
-          throw new Error('Cole um convite do anfitrião ou entre por uma sala autenticada no Hub.')
-        }
         await Promise.all([
           MediaManager.getInstance().startMedia(false, true),
           listedRoom
@@ -570,14 +589,14 @@ export const LobbyModal: React.FC<Props> = ({
   const pendingRoomCode = useRoomJoinStore((s) => s.pendingRoomCode)
   const pendingFriendId = useRoomJoinStore((s) => s.pendingFriendId)
   useEffect(() => {
-    if (!pendingRoomCode || loading) return
+    if (onLeaveCurrent || !pendingRoomCode || loading) return
     useRoomJoinStore.getState().clear()
     setRoomInput(pendingRoomCode)
     setActiveTab('connect')
     setDirectFallback(null)
     if (pendingRoomCode.startsWith('LIRA-DIRECT:')) return
     handleJoinByCode(pendingRoomCode, pendingFriendId)
-  }, [pendingRoomCode, pendingFriendId, loading])
+  }, [pendingRoomCode, pendingFriendId, loading, onLeaveCurrent])
 
   const beginDirectJoin = useCallback(() => {
     if (!tryBeginRoomEntry()) return false
@@ -602,8 +621,8 @@ export const LobbyModal: React.FC<Props> = ({
     setError(null)
 
     try {
+      onLeaveCurrent?.()
       setLocalPlayer({ name: userName.trim() })
-      useMediaStore.getState().setMuted(true)
       useMediaStore.getState().setCameraOff(true)
 
       const mediaReady = MediaManager.getInstance().startMedia(false, true)
@@ -676,17 +695,16 @@ export const LobbyModal: React.FC<Props> = ({
       setActiveTab('connect')
       return
     }
-    if (!tryBeginRoomEntry()) return
 
     const spaceId = targetSpaceId || selectedSpaceId
     const latestSpaces = useSavedSpacesStore.getState().savedSpaces
-    const targetSpace = latestSpaces.find((s) => s.id === spaceId) || latestSpaces[0]
+    const targetSpace = latestSpaces.find((s) => s.id === spaceId)
     if (!targetSpace) {
-      finishRoomEntry()
       setError('Nenhum espaço salvo encontrado.')
       return
     }
 
+    if (resumeCurrentRoom(targetSpace.roomCode) || !tryBeginRoomEntry()) return
     setLoading(true)
     setError(null)
     diagLog('room', 'enter-begin', {
@@ -696,6 +714,7 @@ export const LobbyModal: React.FC<Props> = ({
     })
 
     try {
+      onLeaveCurrent?.()
       const normalizedTargetCode = targetSpace.roomCode?.trim().toUpperCase() || ''
       const isPublishedOnServer = Boolean(
         targetSpace.isPublished ||
@@ -739,7 +758,6 @@ export const LobbyModal: React.FC<Props> = ({
         currentHouseId: null,
       })
 
-      useMediaStore.getState().setMuted(true)
       useMediaStore.getState().setCameraOff(true)
       const mediaReady = MediaManager.getInstance().startMedia(false, true)
 
@@ -901,19 +919,46 @@ export const LobbyModal: React.FC<Props> = ({
     }
   }
 
+  const navigate = (tab: typeof activeTab, friend: FriendProfile | null = null) => {
+    setActiveTab(tab)
+    setChatFriend(friend)
+    setShowMessages(false)
+    setIncomingToast(null)
+    setError(null)
+  }
+
+  const resetHome = () => {
+    navigate('friends')
+    setHomeKey(key => key + 1)
+    setSearchQuery('')
+    setRoomInput('')
+    setCreateRoomName(`Espaço de ${localPlayer.name || 'Trabalho'}`)
+    setDirectFallback(null)
+    setEditingSpaceId(null)
+  }
+  const openChat = (friend: FriendProfile) => navigate('friends', friend)
+  const panelClass = `col-start-2 row-start-2 mt-0 min-h-0 min-w-0 flex-col overflow-hidden bg-lira-panel data-[state=inactive]:hidden md:col-start-3 md:row-end-4 ${showMessages ? 'hidden md:flex' : 'flex'}`
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-lira-ground p-2 sm:p-4 select-none font-mono text-lira-ink">
-      <Card variant="dashed" className="w-full max-w-2xl sm:max-w-[740px] overflow-hidden flex flex-col max-h-[96vh] sm:max-h-[92vh]">
-        <div className="bg-lira-surface border-b border-dashed border-lira-rule/60 p-3.5 pt-12 sm:p-5 text-center relative shrink-0 z-20">
-          <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-30 flex items-center gap-2">
+    <div className="fixed inset-0 z-40 bg-lira-ground pt-[var(--sat)] pb-[var(--sab)] text-lira-ink">
+      <Tabs orientation="vertical" value={activeTab} onValueChange={value => navigate(value as typeof activeTab)}
+        className="grid h-full grid-cols-[3.5rem_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] md:grid-cols-[4.25rem_16rem_minmax(0,1fr)] lg:grid-cols-[4.5rem_17rem_minmax(0,1fr)]">
+        <RoomRail publicRooms={publicRooms} savedSpaces={savedSpaces} currentRoomId={onLeaveCurrent ? currentRoomId : null}
+          join={handleJoinPublicRoom} open={handleEnterSavedSpace} reset={resetHome} loading={loading} />
+        <div className="col-start-2 col-end-3 row-start-1 flex min-w-0 items-center gap-2 border-b border-lira-quiet/60 bg-lira-sidebar px-2 py-1.5 sm:px-4 md:col-end-4">
+          <button type="button" className="relative rounded-lg p-2 hover:bg-lira-surface md:hidden" aria-label="Mensagens diretas"
+            aria-expanded={showMessages} onClick={() => setShowMessages(open => !open)}>
+            <MessagesSquare size={18} />
+            {totalUnreadDMs > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-lira-error" />}
+          </button>
+          <span className="hidden font-display text-xl font-bold tracking-wide text-lira-accent md:block">Lira</span>
+          <div className="ml-auto flex items-center gap-2">
             <MeetingHistoryAccess />
             {onOpenDigibot && (
               <Button type="button" size="icon" variant="quiet" aria-label="Meus Digimons" title="Meus Digimons" onClick={onOpenDigibot}>
                 <Gamepad2 className="h-4 w-4" />
               </Button>
             )}
-          </div>
-          <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-30 flex items-center gap-2">
             <UpdateChangelogHover
               updateInfo={updateInfo}
               isUpdateReady={isReadyToInstall}
@@ -954,225 +999,145 @@ export const LobbyModal: React.FC<Props> = ({
                 </Button>
               )}
             </UpdateChangelogHover>
-            <Button
-              variant="quiet"
-              size="icon"
-              className="h-8 w-8"
-              aria-label="Configurações"
-              title="Configurações"
-              onClick={() => useMediaStore.getState().setSettingsModalOpen(true)}
-            >
-              <Settings className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          </div>
-          <div className="relative z-10 flex flex-col items-center">
-            <div className="mb-1 sm:mb-2 scale-90 sm:scale-100">
-              <LiraLogo size={46} />
-            </div>
-            <h1 className="font-display text-xl sm:text-2xl font-bold text-lira-accent tracking-tight">LIRA</h1>
-            <p className="text-[11px] sm:text-xs font-mono text-lira-muted max-w-sm mt-0.5 px-2">
-              Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas
-            </p>
           </div>
         </div>
+        <DirectMessages key={homeKey} friends={friendsList} active={activeTab === 'friends'} selected={chatFriend?.id}
+          expanded={showMessages} onChat={openChat} onHome={resetHome} unread={totalUnreadDMs} />
+        <footer className="col-span-2 col-start-1 row-start-3 border-r border-t border-lira-quiet/60 bg-lira-sidebar">
+          {onDisconnect && <CurrentRoom onReturn={onJoined} onDisconnect={onDisconnect} />}
+          <LobbyProfile />
+        </footer>
 
-        <Tabs
-          value={activeTab}
-          onValueChange={(v) => setActiveTab(v as 'connect' | 'available_rooms' | 'friends' | 'saved_rooms')}
-          className="flex flex-col flex-1 min-h-0 overflow-hidden"
-        >
-          <TabsList className="flex rounded-none border-0 border-b border-dashed border-lira-rule/60 bg-lira-sidebar px-3 sm:px-6 pt-2.5 sm:pt-3 pb-0 gap-1.5 sm:gap-2.5 shrink-0 overflow-x-auto justify-start sm:justify-center font-mono h-auto">
-            <TabsTrigger
-              value="connect"
-              className="rounded-none border-0 pb-2.5 pt-0 px-3 text-xs font-bold transition-colors border-b-2 border-transparent flex items-center gap-2 shrink-0 whitespace-nowrap text-lira-muted hover:text-lira-ink data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent"
-            >
-              <DoorOpen className="w-3.5 h-3.5" />
-              <span>Conectar</span>
-            </TabsTrigger>
+        <TabsContent value="connect" className={panelClass}>
+          <div className="mx-auto my-auto flex max-h-full w-full max-w-3xl flex-col">
+            <h1 className="px-5 pt-5 font-display text-2xl font-bold">Adicionar sala</h1>
+          <DirectConnectTab
+            inRoom={!!onLeaveCurrent}
+            userName={userName}
+            setUserName={(name) => {
+              setUserName(name)
+              setLocalPlayer({ name: name.trim() })
+              FriendsPresenceService.getInstance().broadcastPresence()
+              if (createRoomName === `Espaço de ${localPlayer.name || 'Trabalho'}`) {
+                setCreateRoomName(`Espaço de ${name}`)
+              }
+            }}
+            onOpenAvatarCustomizer={onOpenAvatarCustomizer}
+            createRoomName={createRoomName}
+            setCreateRoomName={setCreateRoomName}
+            roomInput={roomInput}
+            setRoomInput={code => { setRoomInput(code); setDirectFallback(null) }}
+            directFallback={directFallback?.code === roomInput.trim() ? directFallback.offer : undefined}
+            error={error}
+            loading={loading}
+            onCreate={handleCreateSpace}
+            onJoin={handleJoinByCode}
+            onJoined={onJoined}
+            beginDirectJoin={beginDirectJoin}
+            endDirectJoin={endDirectJoin}
+          />
+          </div>
+        </TabsContent>
 
-            <TabsTrigger
-              value="available_rooms"
-              className="rounded-none border-0 pb-2.5 pt-0 px-3 text-xs font-bold transition-colors border-b-2 border-transparent flex items-center gap-2 shrink-0 whitespace-nowrap relative text-lira-muted hover:text-lira-ink data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent"
-            >
-              <Globe className="w-3.5 h-3.5 text-lira-accent" />
-              <span>Salas Disponíveis (Hub)</span>
-              <Badge variant="online" className="text-[10px] px-1.5 py-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-lira-online" />
-                {publicRooms.length}
-              </Badge>
-            </TabsTrigger>
+        <TabsContent value="available_rooms" className={panelClass}>
+          <PublicRoomsTab
+            publicRooms={publicRooms}
+            filteredPublicRooms={filteredPublicRooms}
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            handleManualRefresh={handleManualRefresh}
+            copiedRoomCode={copiedRoomCode}
+            handleCopyCode={handleCopyCode}
+            handleJoinPublicRoom={handleJoinPublicRoom}
+            handleJoinByCode={handleJoinByCode}
+            loading={loading}
+            error={error}
+            setError={setError}
+          />
+        </TabsContent>
 
-            <TabsTrigger
-              value="friends"
-              className={`rounded-none border-0 pb-2.5 pt-0 px-3 text-xs font-bold transition-colors border-b-2 flex items-center gap-2 shrink-0 whitespace-nowrap relative data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent ${
-                totalUnreadDMs > 0
-                  ? 'border-lira-error text-lira-error font-extrabold bg-lira-error/10 rounded-t-[8px]'
-                  : 'border-transparent text-lira-muted hover:text-lira-ink'
-              }`}
-            >
-              <div className="relative flex items-center">
-                <Users className={`w-3.5 h-3.5 ${totalUnreadDMs > 0 ? 'text-lira-error' : ''}`} />
-                {totalUnreadDMs > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 w-2.5 h-2.5 rounded-full bg-lira-error ring-2 ring-lira-sidebar" />
-                )}
-              </div>
-              <span>Amigos</span>
-              <Badge variant="default" className="text-[10px] px-1.5 py-0">
-                {onlineFriendsCount > 0 && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-lira-online" />
-                )}
-                {friends.length}
-              </Badge>
-              {totalUnreadDMs > 0 && (
-                <Badge
-                  variant="error"
-                  className="text-[10px] px-2 py-0.5 font-extrabold"
-                  title={`${totalUnreadDMs} nova(s) mensagem(ns)`}
-                >
-                  <MessageSquare className="w-2.5 h-2.5 fill-current" />
-                  <span>{totalUnreadDMs} nova{totalUnreadDMs > 1 ? 's' : ''}</span>
-                </Badge>
-              )}
-            </TabsTrigger>
-
-            <TabsTrigger
-              value="saved_rooms"
-              className="rounded-none border-0 pb-2.5 pt-0 px-3 text-xs font-bold transition-colors border-b-2 border-transparent flex items-center gap-2 shrink-0 whitespace-nowrap text-lira-muted hover:text-lira-ink data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent"
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Salas Salvas</span>
-              <Badge variant="default" className="text-[10px] px-1.5 py-0">
-                {savedSpaces.length}
-              </Badge>
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="connect" className="mt-0 flex-1 min-h-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
-            <DirectConnectTab
-              userName={userName}
-              setUserName={(name) => {
-                setUserName(name)
-                setLocalPlayer({ name: name.trim() })
-                FriendsPresenceService.getInstance().broadcastPresence()
-                if (createRoomName === `Espaço de ${localPlayer.name || 'Trabalho'}`) {
-                  setCreateRoomName(`Espaço de ${name}`)
-                }
-              }}
-              onOpenAvatarCustomizer={onOpenAvatarCustomizer}
-              createRoomName={createRoomName}
-              setCreateRoomName={setCreateRoomName}
-              roomInput={roomInput}
-              setRoomInput={code => { setRoomInput(code); setDirectFallback(null) }}
-              directFallback={directFallback?.code === roomInput.trim() ? directFallback.offer : undefined}
-              error={error}
-              loading={loading}
-              onCreate={handleCreateSpace}
-              onJoin={handleJoinByCode}
-              onJoined={onJoined}
-              beginDirectJoin={beginDirectJoin}
-              endDirectJoin={endDirectJoin}
-            />
-          </TabsContent>
-
-          <TabsContent value="available_rooms" className="mt-0 flex-1 min-h-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
-            <PublicRoomsTab
-              publicRooms={publicRooms}
-              filteredPublicRooms={filteredPublicRooms}
-              searchQuery={searchQuery}
-              setSearchQuery={setSearchQuery}
-              handleManualRefresh={handleManualRefresh}
-              copiedRoomCode={copiedRoomCode}
-              handleCopyCode={handleCopyCode}
-              handleJoinPublicRoom={handleJoinPublicRoom}
-              handleJoinByCode={handleJoinByCode}
-              loading={loading}
-              error={error}
-              setError={setError}
-            />
-          </TabsContent>
-
-          <TabsContent value="friends" className="mt-0 flex-1 min-h-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
-            <FriendsTab
-              onOpenChat={(friend) => setChatFriend(friend)}
+        <TabsContent value="friends" className={panelClass}>
+          {chatFriend ? (
+            <LobbyChatModal inline key={chatFriend.id}
+              friend={chatFriend}
+              onClose={() => navigate('friends')}
               onJoinRoom={handleJoinByCode}
-              error={error}
+              joinError={error}
               joining={loading}
             />
-          </TabsContent>
+          ) : (
+          <FriendsTab key={homeKey}
+            friendsList={friendsList}
+            onOpenChat={openChat}
+            onJoinRoom={handleJoinByCode}
+            error={error}
+            joining={loading}
+          />
+          )}
+        </TabsContent>
 
-          <TabsContent value="saved_rooms" className="mt-0 flex-1 min-h-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
-            <SavedSpacesTab
-              savedSpaces={savedSpaces}
-              selectedSpaceId={selectedSpaceId}
-              setSelectedSpaceId={setSelectedSpaceId}
-              editingSpaceId={editingSpaceId}
-              editingSpaceName={editingSpaceName}
-              setEditingSpaceName={setEditingSpaceName}
-              handleStartEditingSpace={handleStartEditingSpace}
-              handleSaveEditingSpace={handleSaveEditingSpace}
-              setEditingSpaceId={setEditingSpaceId}
-              handleEnterSavedSpace={handleEnterSavedSpace}
-              handleCreateNewSpace={handleCreateNewSpace}
-              duplicateSavedSpace={duplicateSavedSpace}
-              deleteSavedSpace={deleteSavedSpace}
-              copiedRoomCode={copiedRoomCode}
-              handleCopyCode={handleCopyCode}
-              loading={loading}
-              error={error}
-              publishingSpaceId={publishingSpaceId}
-              onPublishSpace={handlePublishSpace}
-              onUnpublishSpace={handleUnpublishSpace}
-              handleRegenerateCode={(spaceId) => {
-                const freshCode = generateRoomCode()
-                updateSavedSpace(spaceId, { roomCode: freshCode })
+        <TabsContent value="saved_rooms" className={panelClass}>
+          <SavedSpacesTab
+            savedSpaces={savedSpaces}
+            selectedSpaceId={selectedSpaceId}
+            setSelectedSpaceId={setSelectedSpaceId}
+            editingSpaceId={editingSpaceId}
+            editingSpaceName={editingSpaceName}
+            setEditingSpaceName={setEditingSpaceName}
+            handleStartEditingSpace={handleStartEditingSpace}
+            handleSaveEditingSpace={handleSaveEditingSpace}
+            setEditingSpaceId={setEditingSpaceId}
+            handleEnterSavedSpace={handleEnterSavedSpace}
+            handleCreateNewSpace={handleCreateNewSpace}
+            duplicateSavedSpace={duplicateSavedSpace}
+            deleteSavedSpace={deleteSavedSpace}
+            copiedRoomCode={copiedRoomCode}
+            handleCopyCode={handleCopyCode}
+            loading={loading}
+            error={error}
+            publishingSpaceId={publishingSpaceId}
+            onPublishSpace={handlePublishSpace}
+            onUnpublishSpace={handleUnpublishSpace}
+            handleRegenerateCode={(spaceId) => {
+              const freshCode = generateRoomCode()
+              updateSavedSpace(spaceId, { roomCode: freshCode })
+              setError(null)
+            }}
+            onExportSpace={async (spaceId) => {
+              try {
+                const exported = await exportSavedSpace(spaceId)
+                if (!exported) return
+                const blob = new Blob([exported.bytes as BlobPart], { type: exported.mimeType })
+                const url = URL.createObjectURL(blob)
+                const link = document.createElement('a')
+                link.href = url
+                link.download = exported.filename
+                document.body.appendChild(link)
+                link.click()
+                link.remove()
+                URL.revokeObjectURL(url)
                 setError(null)
-              }}
-              onExportSpace={async (spaceId) => {
-                try {
-                  const exported = await exportSavedSpace(spaceId)
-                  if (!exported) return
-                  const blob = new Blob([exported.bytes as BlobPart], { type: exported.mimeType })
-                  const url = URL.createObjectURL(blob)
-                  const link = document.createElement('a')
-                  link.href = url
-                  link.download = exported.filename
-                  document.body.appendChild(link)
-                  link.click()
-                  link.remove()
-                  URL.revokeObjectURL(url)
-                  setError(null)
-                } catch (err: any) {
-                  setError(err?.message || 'Não foi possível exportar o espaço.')
+              } catch (err: any) {
+                setError(err?.message || 'Não foi possível exportar o espaço.')
+              }
+            }}
+            onImportSpacesFile={async (file) => {
+              try {
+                const bytes = new Uint8Array(await file.arrayBuffer())
+                const { imported, skipped } = await importSpacesFromBytes(bytes)
+                if (imported.length === 0) {
+                  setError('Nenhum espaço válido encontrado no arquivo selecionado.')
+                  return
                 }
-              }}
-              onImportSpacesFile={async (file) => {
-                try {
-                  const bytes = new Uint8Array(await file.arrayBuffer())
-                  const { imported, skipped } = await importSpacesFromBytes(bytes)
-                  if (imported.length === 0) {
-                    setError('Nenhum espaço válido encontrado no arquivo selecionado.')
-                    return
-                  }
-                  setSelectedSpaceId(imported[0].id)
-                  setError(skipped > 0 ? `Não foi possível importar ${skipped} de ${imported.length + skipped} espaços do arquivo.` : null)
-                } catch (err: any) {
-                  setError(err?.message || 'Arquivo de espaço inválido.')
-                }
-              }}
-            />
-          </TabsContent>
-        </Tabs>
-      </Card>
-
-      {chatFriend && (
-        <LobbyChatModal
-          friend={chatFriend}
-          onClose={() => setChatFriend(null)}
-          onJoinRoom={handleJoinByCode}
-          joinError={error}
-          joining={loading}
-        />
-      )}
+                setSelectedSpaceId(imported[0].id)
+                setError(skipped > 0 ? `Não foi possível importar ${skipped} de ${imported.length + skipped} espaços do arquivo.` : null)
+              } catch (err: any) {
+                setError(err?.message || 'Arquivo de espaço inválido.')
+              }
+            }}
+          />
+        </TabsContent>
+      </Tabs>
 
       {incomingToast && (
         <Card
@@ -1208,8 +1173,7 @@ export const LobbyModal: React.FC<Props> = ({
                 variant="destructive"
                 size="xs"
                 onClick={() => {
-                  setChatFriend(incomingToast.friend)
-                  setIncomingToast(null)
+                  openChat(incomingToast.friend)
                 }}
                 className="cursor-pointer"
               >

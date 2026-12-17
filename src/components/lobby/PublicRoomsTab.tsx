@@ -68,7 +68,7 @@ export const PublicRoomsTab: React.FC<Props> = ({
   return (
     <div className="p-5 space-y-3.5 overflow-y-auto flex-1 flex flex-col font-mono text-lira-ink bg-lira-panel">
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <div className="relative">
               <Radio className="w-4 h-4 text-lira-online" />
@@ -84,7 +84,7 @@ export const PublicRoomsTab: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {brokerStatus === 'disconnected' && (
               <Button
                 type="button"
@@ -235,7 +235,7 @@ export const PublicRoomsTab: React.FC<Props> = ({
         </form>
       </div>
 
-      <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1 flex-1">
+      <div className="space-y-2.5">
         {filteredPublicRooms.length === 0 ? (
           <Card variant="dashed" className="text-center py-9 bg-lira-ground p-6 space-y-3">
             <div className="w-12 h-12 rounded-[12px] bg-lira-surface border border-lira-rule text-lira-accent mx-auto flex items-center justify-center">
@@ -279,7 +279,7 @@ export const PublicRoomsTab: React.FC<Props> = ({
                   style={{ backgroundColor: room.color || '#d1b5ff' }}
                 />
 
-                <div className="flex items-center justify-between gap-2 pl-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pl-1">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="font-display text-sm font-bold text-lira-ink truncate group-hover:text-lira-accent transition-colors">
                       {room.name}
@@ -305,7 +305,7 @@ export const PublicRoomsTab: React.FC<Props> = ({
                   </p>
                 )}
 
-                <div className="flex items-center justify-between gap-2 pl-1 pt-1 border-t border-dashed border-lira-rule/60 mt-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pl-1 pt-1 border-t border-dashed border-lira-rule/60 mt-0.5">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <div
                       className="w-5 h-5 rounded-[6px] flex items-center justify-center text-[10px] font-mono font-bold text-lira-ground shrink-0 border border-lira-rule"
@@ -318,16 +318,16 @@ export const PublicRoomsTab: React.FC<Props> = ({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       variant="quiet"
                       size="xs"
                       onClick={(e) => handleCopyCode(e, room.code)}
-                      className="font-mono text-[10px] gap-1"
+                      className="max-w-full font-mono text-[10px] gap-1"
                       title="Copiar código da sala"
                     >
-                      <span>{isAndroid() && room.code ? room.code.slice(0, 8) : room.code}</span>
+                      <span className="truncate">{isAndroid() && room.code ? room.code.slice(0, 8) : room.code}</span>
                       {isCopied ? (
                         <Check className="w-3 h-3 text-lira-online" />
                       ) : (

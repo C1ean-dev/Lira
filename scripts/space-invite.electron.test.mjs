@@ -162,7 +162,7 @@ test('space invitation links reach the real app through Electron startup and a s
       secondElectronApp = await _electron.launch({ executablePath: require('electron'), args: ['--mute-audio', entry, '--instance=2'],
         env: { ...env, INSTANCE: '2' }, timeout: 15000 })
       const secondPage = await secondElectronApp.firstWindow()
-      await secondPage.getByLabel('Seu Nickname').waitFor()
+      await secondPage.getByRole('tab', { name: 'Adicionar sala' }).click()
       const invite = 'LIRA-ALL:' + Buffer.from(JSON.stringify({ version: 1, room: 'OS-LINK', signaling: 'render', direct: {
         version: 1, kind: 'offer', room: 'OS-LINK', session: 'windows-session', host: 'lira-OS-LINK-host', guest: 'lira-OS-LINK-peer-Guest',
         expiresAt: Date.now() + 600000, description: { type: 'offer', sdp: 'v=0\r\n' + 'a=candidate:MixedCASE 192.168.1.20\r\n'.repeat(60) },
@@ -187,6 +187,7 @@ test('space invitation links reach the real app through Electron startup and a s
     })
     await t.test('pasting a link and clicking a chat link both use the existing join flow', async () => {
       await page.evaluate(() => window.inviteTesting.reset('Visitante'))
+      await page.getByRole('tab', { name: 'Adicionar sala' }).click()
       await page.getByPlaceholder('Cole o código, convite ou link').fill('https://p01--lira--tj9yvq5j5cgs.code.run/join#invite=PASTED')
       await page.getByRole('button', { name: 'Entrar na sala', exact: true }).click()
       await space.filter({ hasText: 'PASTED' }).waitFor()

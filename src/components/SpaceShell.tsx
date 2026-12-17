@@ -24,6 +24,8 @@ import { useAvatarInactivity } from '../hooks/useAvatarInactivity'
 import { BedInteractionPrompt } from './BedInteractionPrompt'
 
 interface Props {
+  browsingHome?: boolean
+  onHome?: () => void
   onOpenAvatarModal: () => void
   onOpenDigibot: () => void
   onOpenPokemonCards: () => void
@@ -35,6 +37,8 @@ interface Props {
 }
 
 export const SpaceShell: React.FC<Props> = ({
+  browsingHome,
+  onHome,
   onOpenAvatarModal,
   onOpenDigibot,
   onOpenPokemonCards,
@@ -55,42 +59,45 @@ export const SpaceShell: React.FC<Props> = ({
   }, [roomId])
 
   return (
-  <SpaceTranscriptionProvider>
-    <div className="flex flex-row h-full w-full min-h-0 min-w-0 overflow-hidden">
-      <TopNavBar
-        onOpenAvatarModal={onOpenAvatarModal}
-        onOpenDigibot={onOpenDigibot}
-        onOpenPokemonCards={onOpenPokemonCards}
-        onApplyUpdate={onApplyUpdate}
-        hasUpdate={hasUpdate}
-        isUpdateReady={isUpdateReady}
-        isUpdating={isUpdating}
-        onDisconnect={onDisconnect}
-      />
+    <SpaceTranscriptionProvider>
+      <div hidden={browsingHome} className="h-full w-full">
+        <div className="flex flex-row h-full w-full min-h-0 min-w-0 overflow-hidden">
+          <TopNavBar
+            onHome={onHome}
+            onOpenAvatarModal={onOpenAvatarModal}
+            onOpenDigibot={onOpenDigibot}
+            onOpenPokemonCards={onOpenPokemonCards}
+            onApplyUpdate={onApplyUpdate}
+            hasUpdate={hasUpdate}
+            isUpdateReady={isUpdateReady}
+            isUpdating={isUpdating}
+            onDisconnect={onDisconnect}
+          />
 
-      <main className="relative flex-1 min-w-0 h-full overflow-hidden flex bg-lira-ground text-lira-ink">
-        <MapViewport />
-        <AssetPalette />
-        <ChatDrawer />
-        <MiniCallOverlay />
-      </main>
-    </div>
+          <main className="relative flex-1 min-w-0 h-full overflow-hidden flex bg-lira-ground text-lira-ink">
+            {!browsingHome && <MapViewport />}
+            <AssetPalette />
+            <ChatDrawer />
+            <MiniCallOverlay />
+          </main>
+        </div>
 
-    <FullScreenGrid />
-    <MeetingSummaryPanel />
-    <WhiteboardPanel />
+        <FullScreenGrid />
+        {!browsingHome && <MeetingSummaryPanel />}
+        <WhiteboardPanel />
 
-    <DoorKnockNotification />
-    <DoorKnockPrompt />
-    <BedInteractionPrompt />
+        <DoorKnockNotification />
+        <DoorKnockPrompt />
+        <BedInteractionPrompt />
 
-    <CustomElementModal />
+        <CustomElementModal />
 
-    <OnlineUsersMenu />
+        <OnlineUsersMenu />
 
-    <SpotifyDjAudio />
-    <SpotifyJamSideDisplay />
-    <SpotifyJamModal />
-  </SpaceTranscriptionProvider>
+        <SpotifyDjAudio />
+        <SpotifyJamSideDisplay />
+        <SpotifyJamModal />
+      </div>
+    </SpaceTranscriptionProvider>
   )
 }

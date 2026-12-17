@@ -74,7 +74,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await ana.getByRole('button', { name: 'Link de convite completo copiado' }).waitFor()
       const link = await ana.evaluate(() => navigator.clipboard.readText())
       assert.match(link, /join/)
-      await bruno.getByRole('tab', { name: 'Conectar', exact: true }).click()
+      await bruno.getByRole('tab', { name: 'Adicionar sala', exact: true }).click()
       await bruno.getByLabel('Código da sala', { exact: true }).fill(link)
       await bruno.getByRole('button', { name: 'Entrar na sala', exact: true }).click()
       // No re-click retry: the historical stall here was ICE never
@@ -349,7 +349,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
     async function leave(page) {
       await page.getByRole('button', { name: 'Sair / Desconectar deste espaço', exact: true }).click()
       await page.getByRole('button', { name: 'Sim, Desconectar', exact: true }).click()
-      await page.getByLabel('Seu Nickname').waitFor()
+      await page.getByRole('tab', { name: 'Adicionar sala' }).click()
     }
     await step('o segundo usuário cria outro espaço e convida a amiga pelo chat', async () => {
       await leave(bruno)

@@ -884,6 +884,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
     for (let i = state.messages.length - 1; i >= 0; i--) {
       const m = state.messages[i]
+      if (!m.channelId?.startsWith('dm-') && !m.recipientId) continue
 
       const isMatch =
         isSameParticipant(friend, m.senderId, m.senderName) ||

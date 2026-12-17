@@ -46,6 +46,7 @@ vi.mock('../../services/friendsPresenceService', () => ({
     getInstance: () => ({
       subscribe: vi.fn(() => () => {}),
       getFriendStatus: vi.fn(() => ({ isOnline: true, status: 'available' })),
+      getAllPresences: () => [],
       sendDirectMessage: vi.fn(),
       sendReadReceipt: vi.fn(),
       broadcastPresence: vi.fn(),
@@ -367,24 +368,28 @@ describe('Tabs com Radix Tabs', () => {
     expect(screen.getByText('Presença Atual')).toBeTruthy()
   })
 
-  it('LobbyModal renders 4 Radix Tabs and navigates with ArrowRight', async () => {
+  it('opens on friends and supports keyboard navigation down the room rail', async () => {
     const user = userEvent.setup()
     render(<LobbyModal onJoined={vi.fn()} onOpenAvatarCustomizer={vi.fn()} />)
 
     expect(screen.getByRole('tablist')).toBeTruthy()
-    const connectTab = screen.getByRole('tab', { name: /^Conectar$/i })
+    const connectTab = screen.getByRole('tab', { name: /Adicionar sala/i })
     const roomsTab = screen.getByRole('tab', { name: /Salas Disponíveis \(Hub\)/i })
     const friendsTab = screen.getByRole('tab', { name: /^Amigos/i })
     const savedTab = screen.getByRole('tab', { name: /^Salas Salvas/i })
 
-    expect(connectTab.getAttribute('aria-selected')).toBe('true')
-    connectTab.focus()
-    await user.keyboard('{ArrowRight}')
+    expect(friendsTab.getAttribute('aria-selected')).toBe('true')
+    friendsTab.focus()
+    await user.keyboard('{ArrowDown}')
     expect(roomsTab.getAttribute('aria-selected')).toBe('true')
 
     await user.click(savedTab)
     expect(savedTab.getAttribute('aria-selected')).toBe('true')
-    expect(friendsTab).toBeTruthy()
+    await user.click(connectTab)
+    expect(screen.getByLabelText('Código da sala')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Criar espaço' })).toBeTruthy()
+    await user.click(friendsTab)
+    expect(screen.getByRole('button', { name: /Adicionar amigo/i })).toBeTruthy()
   })
 
   it('AssetPalette switches tool tabs via Radix Tabs and updates activeTool', async () => {
