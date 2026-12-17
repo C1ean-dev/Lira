@@ -5,6 +5,7 @@ import type { PublicRoomInfo } from '../types/game'
 import type { MapData, StoredMapData } from '../types/map'
 import { compressMapDataForStorage } from '../utils/mapSerialization'
 import { sanitizeRoomCode } from '../utils/roomCode'
+import { isSpacePicture } from '../utils/spacePicture'
 
 export const DEFAULT_PUBLISHED_ROOMS_URL = 'https://p01--lira--tj9yvq5j5cgs.code.run/published-rooms'
 const SESSION_HEARTBEAT_MS = 5000
@@ -15,6 +16,7 @@ export interface PublishRoomInput {
   name: string
   description?: string
   color?: string
+  picture?: string | null
   maxPlayers?: number
   ownerName: string
   ownerColor?: string
@@ -51,6 +53,7 @@ export interface SavePublishedMapMetadata {
   name?: string
   description?: string
   color?: string
+  picture?: string | null
   channels?: RoomChannel[]
   expectedRevision?: number
 }
@@ -115,6 +118,7 @@ function toPublicRoomInfo(raw: any): PublicRoomInfo {
     code: String(raw.code || '').toUpperCase(),
     name: raw.name || 'Sala Publicada',
     description: raw.description || '',
+    ...(raw.picture === null || isSpacePicture(raw.picture) ? { picture: raw.picture } : {}),
     hostId: raw.hostId || '',
     hostName: raw.hostName || raw.ownerName || 'Anfitrião',
     hostColor: raw.hostColor || raw.ownerColor || raw.color || '#4c6ef5',
@@ -213,6 +217,7 @@ export class PublishedRoomsService {
     const description = (input.description ?? '').trim()
     const color = (input.color ?? '#4c6ef5').trim() || '#4c6ef5'
     const maxPlayers = input.maxPlayers ?? 25
+    if (input.picture !== undefined && input.picture !== null && !isSpacePicture(input.picture)) throw new Error('Foto do espaço inválida.')
     const storedMap = ensureStoredMapData(input.mapData)
     const mapHash = await hashMapData(storedMap)
     const auth = await signPayload([
@@ -225,6 +230,7 @@ export class PublishedRoomsService {
       description,
       color,
       maxPlayers,
+      ...(input.picture !== undefined ? [input.picture] : []),
     ])
 
     const res = await fetch(this.baseUrl, {
@@ -236,6 +242,7 @@ export class PublishedRoomsService {
         description,
         color,
         maxPlayers,
+        ...(input.picture !== undefined ? { picture: input.picture } : {}),
         ownerName: input.ownerName.trim() || 'Anfitrião',
         ownerColor: input.ownerColor || color,
         ...(Array.isArray(input.channels) ? { channels: input.channels } : {}),
@@ -349,6 +356,7 @@ export class PublishedRoomsService {
     const storedMap = ensureStoredMapData(mapData)
     const mapHash = await hashMapData(storedMap)
     const expectedRevision = metadata?.expectedRevision ?? null
+    if (metadata?.picture !== undefined && metadata.picture !== null && !isSpacePicture(metadata.picture)) throw new Error('Foto do espaço inválida.')
     const auth = await signPayload([
       'lira:published-room:v1',
       'update-map',
@@ -356,6 +364,7 @@ export class PublishedRoomsService {
       0,
       mapHash,
       expectedRevision,
+      ...(metadata?.picture !== undefined ? [metadata.picture] : []),
     ])
 
     const res = await fetch(`${this.baseUrl}/${encodeURIComponent(normalized)}/map`, {
@@ -366,6 +375,7 @@ export class PublishedRoomsService {
         ...(metadata?.name !== undefined ? { name: metadata.name } : {}),
         ...(metadata?.description !== undefined ? { description: metadata.description } : {}),
         ...(metadata?.color !== undefined ? { color: metadata.color } : {}),
+        ...(metadata?.picture !== undefined ? { picture: metadata.picture } : {}),
         ...(Array.isArray(metadata?.channels) ? { channels: metadata.channels } : {}),
         ...(expectedRevision !== null ? { expectedRevision } : {}),
         auth,

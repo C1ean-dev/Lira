@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { StoredMapData } from '../types/map'
 import type { ExportedSpaceBundle, SpaceSummary, SpacesIndexDocument } from '../types/spaces'
+import { isSpacePicture } from '../utils/spacePicture'
 
 export interface SpacesStorageAdapter {
   kind: 'electron' | 'indexeddb'
@@ -245,6 +246,7 @@ export function createIndexedDbSpacesAdapter(): SpacesStorageAdapter | null {
             name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Meu Espaço',
             description: typeof raw.description === 'string' ? raw.description : '',
             color: typeof raw.color === 'string' && raw.color.trim() ? raw.color : '#4c6ef5',
+            picture: isSpacePicture(raw.picture) ? raw.picture : null,
             createdAt: typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now(),
             updatedAt: typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : Date.now(),
             zonesCount: Array.isArray(mapData.zones) ? mapData.zones.length : 0,

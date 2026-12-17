@@ -28,6 +28,7 @@ export type NetworkMessageType =
   | 'CALL_TTS'
   | 'CHAT_MESSAGE_STATUS'
   | 'CHANNELS_SYNC'
+  | 'ROOM_DETAILS_SYNC'
   | 'REACTION'
   | 'REQUEST_MAP'
   | 'HEARTBEAT'

@@ -52,6 +52,7 @@ import { CURRENT_APP_VERSION } from '../services/updateService'
 import { isAndroid } from '../utils/platform'
 import { isSameParticipant } from '../utils/userId'
 import { generateRoomCode, isGeneratedRoomCode, sanitizeRoomCode } from '../utils/roomCode'
+import { isSpacePicture } from '../utils/spacePicture'
 
 const HUB_ROOM_WAIT_MS = 12000
 const HUB_ROOM_POLL_MS = 500
@@ -338,6 +339,7 @@ export const LobbyModal: React.FC<Props> = ({
           name: entry.room.name || matchingSpace.name,
           description: entry.room.description ?? matchingSpace.description,
           color: entry.room.color || matchingSpace.color,
+          picture: entry.room.picture !== undefined ? entry.room.picture : matchingSpace.picture,
           isPublished: true,
           publishedOwnerKeyFp: entry.room.ownerKeyFp,
           publishedRevision: entry.room.revision,
@@ -385,6 +387,7 @@ export const LobbyModal: React.FC<Props> = ({
             {
               roomName: hostEntry.room.name || fallbackRoomName,
               roomDescription: hostEntry.room.description || 'Espaço publicado no servidor Lira',
+              picture: hostEntry.room.picture !== undefined ? hostEntry.room.picture : matchingSpace?.picture ?? null,
               isPublic: true,
               maxPlayers: hostEntry.room.maxPlayers || 25,
               color: hostEntry.room.color || '#4c6ef5',
@@ -435,6 +438,15 @@ export const LobbyModal: React.FC<Props> = ({
     }
 
     PublicRoomsService.getInstance().upsertServerPublishedRoom?.(entry.room)
+    // Recover pictures created before the server supported this metadata.
+    // An explicit server-side removal (null) is authoritative and must not be uploaded again.
+    const connected = useGameStore.getState()
+    if (connected.isHost && connected.roomId === normalizedCode && entry.room.picture === undefined && isSpacePicture(connected.roomPicture)) {
+      const picture = connected.roomPicture
+      void publishedService.savePublishedMap(normalizedCode, useMapStore.getState().mapData, { picture }).then(published => {
+        if (published?.picture === picture) PublicRoomsService.getInstance().upsertServerPublishedRoom(published)
+      }).catch(err => console.warn('[Lobby] Não foi possível sincronizar a foto antiga do espaço:', err))
+    }
   }
 
   const finishJoin = (chatOnly: boolean) => {
@@ -848,6 +860,9 @@ export const LobbyModal: React.FC<Props> = ({
             playerPayload,
             {
               roomName: targetSpace.name,
+              roomDescription: targetSpace.description,
+              color: targetSpace.color,
+              picture: targetSpace.picture ?? null,
               isPublic: false,
             }
           ),
@@ -872,6 +887,9 @@ export const LobbyModal: React.FC<Props> = ({
               playerPayload,
               {
                 roomName: targetSpace.name,
+                roomDescription: targetSpace.description,
+                color: targetSpace.color,
+                picture: targetSpace.picture ?? null,
                 isPublic: false,
               }
             ),
@@ -938,6 +956,7 @@ export const LobbyModal: React.FC<Props> = ({
         name: targetSpace.name,
         description: targetSpace.description,
         color: targetSpace.color,
+        picture: targetSpace.picture ?? undefined,
         maxPlayers: 25,
         ownerName: userName.trim() || localPlayer.name || 'Anfitrião',
         ownerColor: localPlayer.avatar?.shirtColor || targetSpace.color || '#4c6ef5',

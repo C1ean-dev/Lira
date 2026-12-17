@@ -198,6 +198,22 @@ describe('PublishedRoomsService', () => {
     expect(body.name).toBe('Mapa Editável v2')
   })
 
+  it('signs the space picture on map updates and reads it from the public server list', async () => {
+    const map = createEmptyWorkspace()
+    const picture = 'data:image/webp;base64,YWJj'
+    const room = { code: 'PHOTO-1', name: 'Photo', picture }
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ room }) })
+    const svc = PublishedRoomsService.getInstance()
+    expect((await svc.savePublishedMap('PHOTO-1', map, { picture }))?.picture).toBe(picture)
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+    expect(body.picture).toBe(picture)
+    const mapHash = toHex(await sha256(utf8Bytes(JSON.stringify(body.mapData))))
+    const signed = JSON.stringify(['lira:published-room:v1', 'update-map', 'PHOTO-1', body.auth.timestamp, mapHash, null, picture])
+    expect(await verifySignature(await importIdentityPublicKey(body.auth.publicKey), body.auth.signature, utf8Bytes(signed))).toBe(true)
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ rooms: [room] }) })
+    expect((await svc.listPublishedRooms())[0].picture).toBe(picture)
+  })
+
   it('unpublishes a room via signed DELETE /published-rooms/:code', async () => {
     fetchMock.mockResolvedValue({
       ok: true,

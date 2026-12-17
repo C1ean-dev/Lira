@@ -19,6 +19,7 @@ import {
   DoorOpen,
   LogIn,
   Pencil,
+  Settings2,
   Plus,
   Trash2,
   UserMinus,
@@ -88,6 +89,7 @@ import {
 } from '../store/useSecurityStore'
 import { SecurityBadge } from './security/SecurityBadge'
 import { PeerSecurityIconButton } from './security/PeerSecurityIconButton'
+import { SpaceSettingsModal } from './SpaceSettingsModal'
 
 const MENU_ICON = 'w-4 h-4 shrink-0'
 const MAX_INLINE_FILE_BYTES = 15 * 1024 * 1024
@@ -253,7 +255,12 @@ const ChatDrawerInner: React.FC<ChatDrawerProps> = ({ onEnterWorld, onBack }) =>
   const friendProfiles = useGameStore((s) => s.friendProfiles)
   const roomId = useGameStore((s) => s.roomId)
   const roomName = useGameStore((s) => s.roomName)
+  const roomPicture = useGameStore((s) => s.roomPicture)
   const canManageChannels = useGameStore(canManageRoom)
+  const [settingsRoomId, setSettingsRoomId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!canManageChannels || settingsRoomId !== roomId) setSettingsRoomId(null)
+  }, [canManageChannels, roomId, settingsRoomId])
   const isGridCallOpen = useMediaStore((s) => s.isGridCallOpen)
   const securityPeers = useSecurityStore((s) => s.peers)
   const openSecurityInspection = useSecurityStore((s) => s.openInspection)
@@ -885,7 +892,10 @@ const ChatDrawerInner: React.FC<ChatDrawerProps> = ({ onEnterWorld, onBack }) =>
         <div className="flex min-w-0 items-center gap-2">
           <MessageSquare className="w-5 h-5 text-lira-accent" />
           <span className="shrink-0 font-display font-bold text-base text-lira-accent">Chat & Canais</span>
-          {onEnterWorld && <span className="max-w-[32vw] truncate border-l border-lira-quiet pl-2 text-xs font-semibold text-lira-muted" title={roomName}>{roomName}</span>}
+          {roomId && <span className="flex min-w-0 max-w-[32vw] items-center gap-2 border-l border-lira-quiet pl-2 text-xs font-semibold text-lira-muted" title={roomName}>
+            {roomPicture && <img src={roomPicture} alt="" className="h-7 w-7 shrink-0 rounded-md object-cover" />}
+            <span className="truncate">{roomName}</span>
+          </span>}
         </div>
 
         {isMobile && (
@@ -917,6 +927,11 @@ const ChatDrawerInner: React.FC<ChatDrawerProps> = ({ onEnterWorld, onBack }) =>
         )}
 
         <div className="ml-auto flex items-center gap-1">
+          {canManageChannels && roomId && <button type="button" onClick={() => setSettingsRoomId(roomId)}
+            aria-label="Configurações do espaço" title="Configurações do espaço"
+            className="inline-flex items-center gap-2 rounded-lg border border-lira-rule px-2.5 py-2 text-xs font-bold text-lira-muted transition-colors hover:bg-lira-surface hover:text-lira-accent focus-visible:outline-lira-accent">
+            <Settings2 size={16} aria-hidden="true" /><span className="hidden md:inline">Configurações</span>
+          </button>}
           {onEnterWorld && (
             <button type="button" onClick={onEnterWorld}
               className="inline-flex items-center gap-2 rounded-lg bg-lira-accent px-3 py-2 text-xs font-bold text-lira-ground transition-colors hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lira-accent">
@@ -932,6 +947,8 @@ const ChatDrawerInner: React.FC<ChatDrawerProps> = ({ onEnterWorld, onBack }) =>
           </button>
         </div>
       </div>
+
+      {canManageChannels && settingsRoomId && settingsRoomId === roomId && <SpaceSettingsModal key={settingsRoomId} roomId={settingsRoomId} onClose={() => setSettingsRoomId(null)} />}
 
       <div className="flex-1 flex overflow-hidden">
         <div

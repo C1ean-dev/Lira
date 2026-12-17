@@ -53,6 +53,7 @@ import { canPlayerEditHouse, getHouseOwner, resolveHouseOwnerDisplayName } from 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/Tooltip'
 import { PokemonCardIcon } from './pokemon/PokemonCardIcon'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/Popover'
+import { SpaceSettingsModal } from './SpaceSettingsModal'
 
 interface Props {
   onHome?: () => void
@@ -104,6 +105,10 @@ export const TopNavBar: React.FC<Props> = ({
   const rawVersion = updateInfo?.currentVersion || CURRENT_APP_VERSION
   const currentVersion = rawVersion.startsWith('v') ? rawVersion : `v${rawVersion}`
   const isHost = useGameStore((s) => s.isHost)
+  const [settingsRoomId, setSettingsRoomId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!isHost || settingsRoomId !== roomId) setSettingsRoomId(null)
+  }, [isHost, roomId, settingsRoomId])
   const isRoomPublic = useGameStore((s) => s.isRoomPublic)
   const isServerPublished = useGameStore((s) => s.isServerPublished)
   const toggleRoomPrivacy = useGameStore((s) => s.toggleRoomPrivacy)
@@ -336,6 +341,7 @@ export const TopNavBar: React.FC<Props> = ({
           name: state.roomName,
           description: state.roomDescription,
           color: state.roomColor,
+          picture: state.roomPicture ?? undefined,
           maxPlayers: state.maxPlayers,
           ownerName: state.localPlayer.name,
           ownerColor: state.localPlayer.avatar?.shirtColor || state.roomColor,
@@ -426,6 +432,10 @@ export const TopNavBar: React.FC<Props> = ({
 
         {roomId && (
           <div className="flex flex-col gap-2">
+            {isHost && <button type="button" onClick={() => { setIsRoomMenuOpen(false); setSettingsRoomId(roomId) }}
+              className="flex w-full items-center gap-2.5 rounded-[8px] border border-lira-quiet bg-lira-surface px-3 py-2 text-xs font-semibold text-lira-accent hover:border-lira-accent hover:text-lira-ink text-left">
+              <Settings className="h-4 w-4 shrink-0" /> Configurações do espaço
+            </button>}
             <button
               type="button"
               onClick={handleCopyLink}
@@ -1219,6 +1229,7 @@ export const TopNavBar: React.FC<Props> = ({
           </dialog>
         )}
 
+        {isHost && settingsRoomId && roomId === settingsRoomId && <SpaceSettingsModal key={settingsRoomId} roomId={settingsRoomId} onClose={() => setSettingsRoomId(null)} />}
         {isReportIssueOpen && <ReportIssueModal isOpen onClose={closeReportIssue} />}
       </aside>
     </TooltipProvider>

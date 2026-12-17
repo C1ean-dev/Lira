@@ -19,6 +19,7 @@ import { PublicRoomsService } from '../../services/publicRoomsService'
 import { FriendsPresenceService } from '../../services/friendsPresenceService'
 import { MediaManager } from '../../media/MediaManager'
 import { PeerManager } from '../../p2p/PeerManager'
+import * as avatarUtils from '../../utils/avatarUtils'
 
 vi.mock('../../components/MapViewport', () => ({ MapViewport: () => <div data-testid="map" /> }))
 vi.mock('../../components/MiniCallOverlay', () => ({ MiniCallOverlay: () => <div data-testid="call" /> }))
@@ -133,9 +134,46 @@ it('opens the rail room with live chat and people, then enters the world without
   expect(PeerManager.getInstance().joinRoom).toHaveBeenCalledOnce()
 }, 15000)
 
+it('shows the space settings only to the host in chat and saves the new name', async () => {
+  const user = userEvent.setup()
+  vi.stubGlobal('ResizeObserver', class { observe() {}; unobserve() {}; disconnect() {} })
+  const peer = PeerManager.getInstance()
+  vi.mocked(peer.joinRoom).mockImplementation(async () => {
+    useGameStore.setState({ roomId: 'CAFE', roomName: 'Original', isHost: false, isRoomPublic: false, isServerPublished: false })
+  })
+  vi.spyOn(peer, 'sendRoomDetails').mockImplementation(() => {})
+  const picture = 'data:image/png;base64,YWJj'
+  const crop = vi.spyOn(avatarUtils, 'cropImageToSquare').mockReturnValue(picture)
+  render(<App />)
+  await user.click(button('Entrar em Café'))
+  await screen.findByRole('button', { name: 'Entrar no mundo' }, { timeout: 10000 })
+  expect(screen.queryByRole('button', { name: 'Configurações do espaço' })).toBeNull()
+  act(() => { useGameStore.setState({ isHost: true }) })
+  await user.click(button('Configurações do espaço'))
+  const name = screen.getByLabelText('Nome do espaço')
+  await user.clear(name)
+  await user.type(name, 'Meu estúdio')
+  fireEvent.change(screen.getByLabelText('Selecionar foto do espaço'), { target: { files: [new File(['picture'], 'photo.png', { type: 'image/png' })] } })
+  await screen.findByRole('dialog', { name: 'Recortar foto do espaço' })
+  const source = screen.getByRole('img', { name: 'Imagem para recorte' })
+  Object.defineProperties(source, { naturalWidth: { value: 640 }, naturalHeight: { value: 320 } })
+  fireEvent.load(source)
+  await user.click(screen.getByTitle('Aumentar Zoom'))
+  fireEvent.keyDown(screen.getByRole('group', { name: 'Área de recorte da imagem' }), { key: 'ArrowRight' })
+  await user.click(button('Confirmar Recorte'))
+  expect(crop).toHaveBeenCalledWith(source, expect.any(Number), expect.any(Number), expect.any(Number), 192, 'image/webp', 0.8)
+  expect(crop.mock.calls[0][3]).toBeLessThan(320)
+  await screen.findByRole('img', { name: 'Foto do espaço' })
+  await user.click(button('Salvar alterações'))
+  await waitFor(() => expect(useGameStore.getState().roomName).toBe('Meu estúdio'))
+  expect(useGameStore.getState().roomPicture).toBe(picture)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(peer.sendRoomDetails).toHaveBeenCalledOnce()
+})
+
 it('keeps the server list live and switches between public and saved chats without starting the world', async () => {
   const user = userEvent.setup()
-  const next = { ...room, id: 'b', code: 'PRAIA', name: 'Praia' }
+  const next = { ...room, id: 'b', code: 'PRAIA', name: 'Praia', picture: 'data:image/webp;base64,YWJj' }
   let refresh!: (rooms: typeof room[]) => void
   vi.spyOn(PublicRoomsService.getInstance(), 'subscribe').mockImplementation(listener => {
     refresh = listener
@@ -185,6 +223,7 @@ it('keeps the server list live and switches between public and saved chats witho
   await user.click(button('Abrir sala salva Loft'))
   await waitFor(() => expect(button('Abrir sala salva Loft').getAttribute('aria-current')).toBe('location'))
   expect(button('Entrar em Praia')).toBeTruthy()
+  expect(button('Entrar em Praia').querySelector('img')?.getAttribute('src')).toBe(next.picture)
   expect(button('Entrar no mundo')).toBeTruthy()
   expect(screen.queryByTestId('map')).toBeNull()
   expect(disconnect).toHaveBeenCalledTimes(2)

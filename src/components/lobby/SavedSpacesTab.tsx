@@ -144,10 +144,10 @@ export const SavedSpacesTab: React.FC<Props> = ({
                 className="group flex flex-wrap items-center justify-between gap-3 p-3.5 transition-colors hover:border-lira-accent hover:bg-lira-surface/50"
               >
                 <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-3 pr-2">
-                  <div
+                  {space.picture ? <img src={space.picture} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" /> : <div
                     className="w-3.5 h-3.5 rounded-full shrink-0"
                     style={{ backgroundColor: space.color || '#d1b5ff' }}
-                  />
+                  />}
 
                   {isEditing ? (
                     <div className="flex items-center gap-1.5 flex-1" onClick={(e) => e.stopPropagation()}>

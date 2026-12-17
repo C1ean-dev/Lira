@@ -89,6 +89,7 @@ if (saved.id !== savedUserId) {
 interface RoomSessionOptions {
   roomName?: string
   roomDescription?: string
+  picture?: string | null
   isPublic?: boolean
   maxPlayers?: number
   color?: string
@@ -135,6 +136,7 @@ interface GameStore {
   roomDescription: string
   maxPlayers: number
   roomColor: string
+  roomPicture: string | null
   setRoomSession: (roomId: string, isHost: boolean, options?: RoomSessionOptions) => void
   setConnected: (connected: boolean) => void
   setIsRoomPublic: (isPublic: boolean) => void
@@ -776,13 +778,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
   roomDescription: 'Sala aberta e compartilhada',
   maxPlayers: 20,
   roomColor: '#3b82f6',
+  roomPicture: null,
 
   setRoomSession: (roomId, isHost, options) => {
     const isPublic = options?.isPublic ?? false
     const isServerPublished = options?.isServerPublished ?? false
     const publishedOwnerKeyFp = options?.publishedOwnerKeyFp ?? null
     const name = options?.roomName || `Espaço de ${get().localPlayer.name}`
-    const description = options?.roomDescription || 'Espaço virtual Lira'
+    const description = options?.roomDescription ?? 'Espaço virtual Lira'
     const maxPlayers = options?.maxPlayers || 20
     const color = options?.color || '#3b82f6'
 
@@ -800,6 +803,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       roomDescription: description,
       maxPlayers,
       roomColor: color,
+      roomPicture: options?.picture ?? null,
       localPlayer: {
         ...state.localPlayer,
         isHost,
@@ -819,6 +823,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         code: roomId,
         name,
         description,
+        picture: options?.picture,
         hostId: local.id,
         hostName: local.name,
         hostAvatar: local.avatar,
@@ -852,6 +857,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         code: state.roomId,
         name: state.roomName,
         description: state.roomDescription,
+        picture: state.roomPicture,
         hostId: state.localPlayer.id,
         hostName: state.localPlayer.name,
         hostAvatar: state.localPlayer.avatar,
@@ -882,6 +888,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       roomDescription: details.roomDescription ?? state.roomDescription,
       maxPlayers: details.maxPlayers ?? state.maxPlayers,
       roomColor: details.color ?? state.roomColor,
+      roomPicture: details.picture !== undefined ? details.picture : state.roomPicture,
     }))
 
     const state = get()
@@ -889,6 +896,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       PublicRoomsService.getInstance().updateHosting({
         name: state.roomName,
         description: state.roomDescription,
+        picture: state.roomPicture,
         maxPlayers: state.maxPlayers,
         color: state.roomColor,
       })

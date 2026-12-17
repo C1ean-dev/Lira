@@ -123,7 +123,7 @@ export class PublicRoomsService {
       if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
         // Discovery expires quickly; keep profile media in memory, not in a
         // synchronous storage write on every incoming announcement/heartbeat.
-        const activeRooms = Array.from(this.rooms.values(), ({ hostAvatar, ...room }) => room)
+        const activeRooms = Array.from(this.rooms.values(), ({ hostAvatar, picture, ...room }) => room)
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(activeRooms))
       }
     } catch (e) {
@@ -428,6 +428,7 @@ export class PublicRoomsService {
       })
       return
     }
+    if (msg.roomInfo) delete msg.roomInfo.picture
     this.applyIncomingMessage(msg, relay)
   }
 
@@ -461,6 +462,7 @@ export class PublicRoomsService {
             previous.announcementId === msg.roomInfo.announcementId
           const keepAvatar = (msg.type === 'HEARTBEAT' || relay?.protocol === 'json') && sameAnnouncement &&
             msg.roomInfo.hostAvatar === undefined
+          const keepPicture = sameAnnouncement && msg.roomInfo.picture === undefined && previous.picture !== undefined
           const sources = (sameAnnouncement && this.roomSources.get(msg.roomInfo.code)) || new Map<string, number>()
           sources.set(relay?.host ?? 'local', now)
           this.roomSources.set(msg.roomInfo.code, sources)
@@ -468,6 +470,7 @@ export class PublicRoomsService {
             ...msg.roomInfo,
             hostKeyFp: fingerprint,
             ...(keepAvatar ? { hostAvatar: previous.hostAvatar } : {}),
+            ...(keepPicture ? { picture: previous.picture } : {}),
             lastHeartbeat: now,
           }
           this.rooms.set(room.code, room)
@@ -720,6 +723,7 @@ export class PublicRoomsService {
         merged.set(key, {
           ...serverEntry,
           hostAvatar: room.hostAvatar ?? serverEntry.hostAvatar,
+          picture: serverEntry.picture !== undefined ? serverEntry.picture : room.picture,
           ...(useLiveHost
             ? {
                 hostId: room.hostId,

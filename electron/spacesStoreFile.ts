@@ -5,6 +5,7 @@ import { gunzip, gunzipSync, gzip, gzipSync } from 'node:zlib'
 import { promisify } from 'node:util'
 import type { StoredMapData } from '../src/types/map'
 import type { SpaceSummary, SpacesIndexDocument, StoredSpaceMapFile } from '../src/types/spaces'
+import { isSpacePicture } from '../src/utils/spacePicture'
 
 const gzipAsync = promisify(gzip)
 const gunzipAsync = promisify(gunzip)
@@ -122,6 +123,7 @@ function normalizeSummary(raw: any, mapFile?: string, mapDigest?: string): Space
     name,
     description: typeof raw.description === 'string' ? raw.description : '',
     color: typeof raw.color === 'string' && raw.color.trim() ? raw.color : '#4c6ef5',
+    picture: isSpacePicture(raw.picture) ? raw.picture : null,
     createdAt,
     updatedAt,
     zonesCount,

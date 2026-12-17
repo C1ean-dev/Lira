@@ -198,7 +198,9 @@ export function cropImageToSquare(
   sx: number,
   sy: number,
   sourceDim: number,
-  targetSize: number = 256
+  targetSize: number = 256,
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp' = 'image/png',
+  quality?: number,
 ): string {
   if (typeof document === 'undefined') {
     return 'data:image/png;base64,mockCrop'
@@ -212,6 +214,6 @@ export function cropImageToSquare(
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(source, sx, sy, sourceDim, sourceDim, 0, 0, targetSize, targetSize)
-  return canvas.toDataURL('image/png')
+  return canvas.toDataURL(mimeType, quality)
 }
 

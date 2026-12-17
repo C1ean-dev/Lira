@@ -28,6 +28,7 @@ export interface SavedSpace {
   updatedAt: number
   mapData: MapData
   color?: string
+  picture?: string | null
   channels?: RoomChannel[]
   zonesCount?: number
   furnitureCount?: number
@@ -84,6 +85,7 @@ const toSpaceSummary = (space: SavedSpace): SpaceSummary => ({
   name: space.name || 'Meu Espaço',
   description: space.description || '',
   color: space.color || '#4c6ef5',
+  picture: space.picture ?? null,
   createdAt: space.createdAt || Date.now(),
   updatedAt: space.updatedAt || Date.now(),
   zonesCount: space.mapLoaded !== false
@@ -107,6 +109,7 @@ const summaryToLazySpace = (summary: SpaceSummary): SavedSpace => ({
   createdAt: summary.createdAt || Date.now(),
   updatedAt: summary.updatedAt || Date.now(),
   color: summary.color || '#4c6ef5',
+  picture: summary.picture ?? null,
   channels: summary.channels,
   zonesCount: summary.zonesCount,
   furnitureCount: summary.furnitureCount,
@@ -183,6 +186,7 @@ const parseSpaceRecords = (records: unknown[], reportErrors: boolean, useStoredR
         updatedAt: space.updatedAt || Date.now(),
         mapData: hydrated,
         color: space.color || '#4c6ef5',
+        picture: space.picture ?? null,
         channels: space.channels,
         zonesCount: hydrated.zones?.length ?? 0,
         furnitureCount: hydrated.furniture?.length ?? 0,
