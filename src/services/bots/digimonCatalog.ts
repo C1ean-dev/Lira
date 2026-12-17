@@ -234,6 +234,13 @@ const RAW_DIGIMON_SPECIES: readonly CompactDigimon[] = [
   [149, 410, 'Keramon', [], 'Rookie', 'Virus', 'uncommon', 20, 150, 16, 'Keramon', [52, 58, 50, 62, 54, 64]],
   [150, 292, 'Chrysalimon', [], 'Champion', 'Virus', 'uncommon', 12, 151, 30, 'Chrysalimon', [80, 88, 78, 84, 76, 82]],
   [151, 406, 'Infermon', [], 'Ultimate', 'Virus', 'rare', 5, 95, 45, 'Infermon', [98, 104, 92, 108, 96, 100]],
+
+  // Linha de gelo da Renamon (Digimon Alysion): atributo Virus oficial,
+  // rota por Harmonia; stats espelham Kyubimon/Taomon/Sakuyamon com
+  // menos ATK e mais DEF/SPD/SPE. apiId 0 = ainda sem entrada na digi-api.
+  [152, 0, 'Tenkomon', ['Tenkamon'], 'Champion', 'Virus', 'uncommon', 10, 153, 30, 'Tenkomon', [78, 74, 76, 96, 94, 110]],
+  [153, 0, 'Sekkamon', [], 'Ultimate', 'Virus', 'rare', 5, 154, 45, 'Sekkamon', [94, 80, 90, 120, 122, 114]],
+  [154, 0, 'Yukinamon', [], 'Mega', 'Virus', 'mega', 2, null, null, 'Yukinamon', [112, 96, 102, 134, 134, 126]],
 ]
 
 /**
@@ -490,8 +497,11 @@ const BRANCHING_EVOLUTIONS: Record<number, EvolutionRoute[]> = {
     { targetId: 65, minLevel: 16 },
     SUKAMON_ROUTE,
   ],
+  // Renamon: Kyubimon é o ramo clássico (Luz/SPA); Tenkomon abre a
+  // linha de gelo do Alysion (Harmonia/SPE) -> Sekkamon -> Yukinamon
   68: [
-    { targetId: 69, minLevel: 16 },
+    { targetId: 69, minLevel: 16, preferredEmotion: 'light', preferredStat: 'spa' },
+    { targetId: 152, minLevel: 16, preferredEmotion: 'harmony', preferredStat: 'spe' },
     SUKAMON_ROUTE,
   ],
   72: [
@@ -785,6 +795,9 @@ const VOXEL_ARTWORK_BY_SLUG: Record<string, string> = {
   Kyubimon: 'Kyubimon.webp',
   Taomon: 'Taomon.webp',
   Sakuyamon: 'Sakuyamon.webp',
+  Tenkomon: 'Tenkomon.webp',
+  Sekkamon: 'Sekkamon.webp',
+  Yukinamon: 'Yukinamon.webp',
   Wormmon: 'Wormmon.webp',
   Stingmon: 'Stingmon.webp',
   Hawkmon: 'Hawkmon.webp',
