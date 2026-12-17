@@ -32,9 +32,10 @@ export function useLobbyFriends() {
 
 export type LobbyFriend = ReturnType<typeof useLobbyFriends>[number]
 
-function RoomIcon({ name, color, label, disabled, onClick, online, current }: {
+function RoomIcon({ name, color, picture, label, disabled, onClick, online, current }: {
   name: string
   color?: string
+  picture?: string | null
   label: string
   disabled: boolean
   onClick: () => void
@@ -53,7 +54,7 @@ function RoomIcon({ name, color, label, disabled, onClick, online, current }: {
       }`}
       style={{ backgroundColor: `color-mix(in srgb, ${tint} 28%, var(--surface))`, borderColor: `color-mix(in srgb, ${tint} 60%, var(--quiet-rule))` }}>
       {current && <span aria-hidden="true" className="absolute -left-2 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-lira-online" />}
-      {initials || <Bookmark size={16} />}
+      {picture ? <img src={picture} alt="" className="absolute inset-0 h-full w-full rounded-[inherit] object-cover" /> : initials || <Bookmark size={16} />}
       {online && <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-lira-ground bg-lira-online" />}
     </button>
   )
@@ -71,6 +72,22 @@ export function RoomRail({ publicRooms, savedSpaces, currentRoomId, join, open, 
 }) {
   const normalizedCurrent = currentRoomId?.trim().toUpperCase() || null
   const isCurrent = (code?: string) => Boolean(normalizedCurrent && code && code.trim().toUpperCase() === normalizedCurrent)
+  const currentPicture = useGameStore(s => s.roomPicture)
+  const currentName = useGameStore(s => s.roomName)
+  const currentColor = useGameStore(s => s.roomColor)
+  const isHost = useGameStore(s => s.isHost)
+  const publicRoomPicture = (room: PublicRoomInfo) => {
+    if (isCurrent(room.code) && isHost) return currentPicture
+    if (room.picture !== undefined) return room.picture
+    if (isCurrent(room.code) && currentPicture) return currentPicture
+    return savedSpaces.find(space => space.roomCode.toUpperCase() === room.code.toUpperCase())?.picture
+  }
+  const savedRoomPicture = (space: SavedSpace) => {
+    if (isCurrent(space.roomCode) && isHost) return currentPicture
+    const catalog = publicRooms.find(room => room.code.toUpperCase() === space.roomCode.toUpperCase())
+    if (catalog?.picture !== undefined) return catalog.picture
+    return (isCurrent(space.roomCode) && currentPicture) || space.picture
+  }
   return (
     <TabsList aria-label="Início e salas" className="rail-scroll col-start-1 row-start-1 row-span-2 flex min-h-0 flex-1 flex-col justify-start gap-2 overflow-y-auto overflow-x-hidden rounded-none border-0 border-r border-lira-quiet/50 px-1 py-2">
       <TabsTrigger value="friends" onClick={reset} title="Início do Lira" aria-label="Amigos — Início do Lira"
@@ -81,13 +98,13 @@ export function RoomRail({ publicRooms, savedSpaces, currentRoomId, join, open, 
       <TabsTrigger value="available_rooms" aria-label={`Salas Disponíveis (Hub) · ${publicRooms.length}`} title="Salas disponíveis" className={groupClass}>
         <Globe size={15} /> {publicRooms.length}
       </TabsTrigger>
-      {publicRooms.map(room => <RoomIcon key={room.code} name={room.name} color={room.color} online={room.playerCount > 0}
-        current={isCurrent(room.code)} label={`Entrar em ${room.name}`} disabled={loading} onClick={() => join(room)} />)}
+      {publicRooms.map(room => <RoomIcon key={room.code} name={isCurrent(room.code) && isHost ? currentName : room.name} color={isCurrent(room.code) && isHost ? currentColor : room.color} picture={publicRoomPicture(room)} online={room.playerCount > 0}
+        current={isCurrent(room.code)} label={`Entrar em ${isCurrent(room.code) && isHost ? currentName : room.name}`} disabled={loading} onClick={() => join(room)} />)}
       <div className="w-8 border-t border-lira-quiet" />
       <TabsTrigger value="saved_rooms" aria-label={`Salas Salvas · ${savedSpaces.length}`} title="Salas salvas" className={groupClass}>
         <Bookmark size={15} /> {savedSpaces.length}
       </TabsTrigger>
-      {savedSpaces.map(space => <RoomIcon key={space.id} name={space.name} color={space.color}
+      {savedSpaces.map(space => <RoomIcon key={space.id} name={space.name} color={space.color} picture={savedRoomPicture(space)}
         current={isCurrent(space.roomCode)} label={`Abrir sala salva ${space.name}`} disabled={loading} onClick={() => open(space.id)} />)}
       <TabsTrigger value="connect" title="Adicionar sala" aria-label="Adicionar sala"
         className="mt-1 h-11 w-11 shrink-0 rounded-2xl bg-lira-surface p-0 text-lira-online hover:bg-lira-online hover:text-lira-ground data-[state=active]:bg-lira-online data-[state=active]:text-lira-ground">

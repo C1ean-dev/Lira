@@ -281,6 +281,7 @@ export const PublicRoomsTab: React.FC<Props> = ({
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pl-1">
                   <div className="flex items-center gap-2 min-w-0">
+                    {room.picture && <img src={room.picture} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" />}
                     <span className="font-display text-sm font-bold text-lira-ink truncate group-hover:text-lira-accent transition-colors">
                       {room.name}
                     </span>

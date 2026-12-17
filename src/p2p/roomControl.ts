@@ -9,7 +9,7 @@ import { omitUndefinedFields } from './wireData'
 
 const protectedTypes = new Set<NetworkMessageType>([
   'ROOM_LOCK_TOGGLE', 'ROOM_KNOCK_REQUEST', 'ROOM_KNOCK_RESPONSE',
-  'ADMIN_MUTE_PARTICIPANT', 'ADMIN_DEAFEN_PARTICIPANT', 'MAP_SYNC', 'MAP_EDIT', 'HOST_TRANSFER',
+  'ADMIN_MUTE_PARTICIPANT', 'ADMIN_DEAFEN_PARTICIPANT', 'MAP_SYNC', 'MAP_EDIT', 'HOST_TRANSFER', 'ROOM_DETAILS_SYNC',
 ])
 
 export function isRoomControl(type: NetworkMessageType): boolean {

@@ -9,6 +9,9 @@ export interface ImageCropModalProps {
   imageSrc: string | null
   onCropComplete: (croppedDataUrl: string) => void
   onCancel: () => void
+  title?: string
+  shape?: 'circle' | 'square'
+  renderCrop?: (source: HTMLImageElement, x: number, y: number, size: number) => string
 }
 
 export const ImageCropModal: React.FC<ImageCropModalProps> = ({
@@ -16,6 +19,9 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   imageSrc,
   onCropComplete,
   onCancel,
+  title = 'Recortar Foto de Perfil',
+  shape = 'circle',
+  renderCrop = cropImageToSquare,
 }) => {
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
@@ -24,6 +30,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   const panStartRef = useRef({ x: 0, y: 0 })
 
   const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null)
+  const [error, setError] = useState('')
   const imgRef = useRef<HTMLImageElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
 
@@ -55,29 +62,39 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   )
 
   useEffect(() => {
-    if (isOpen && imageSrc) {
-      setZoom(1)
-      setPan({ x: 0, y: 0 })
-      setIsDragging(false)
-
-      const img = new Image()
-      img.onload = () => {
-        setImageSize({ width: img.naturalWidth, height: img.naturalHeight })
-      }
-      img.src = imageSrc
-    } else {
-      setImageSize(null)
+    setZoom(1)
+    setPan({ x: 0, y: 0 })
+    setIsDragging(false)
+    setError('')
+    setImageSize(null)
+    const img = imgRef.current
+    if (isOpen && imageSrc && img?.complete && img.naturalWidth && img.naturalHeight) {
+      setImageSize({ width: img.naturalWidth, height: img.naturalHeight })
     }
   }, [isOpen, imageSrc])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!isOpen || !imageSrc || !container || !imageSize) return
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      const next = Math.min(3.5, Math.max(1, zoom + (event.deltaY < 0 ? 0.1 : -0.1)))
+      setZoom(next)
+      setPan(prev => clampPan(prev.x, prev.y, next))
+    }
+    container.addEventListener('wheel', onWheel, { passive: false })
+    return () => container.removeEventListener('wheel', onWheel)
+  }, [isOpen, imageSrc, imageSize, zoom, clampPan])
 
   if (!isOpen || !imageSrc) return null
 
   const handlePointerDown = (e: React.PointerEvent) => {
+    if (!imageSize || e.button !== 0) return
     e.preventDefault()
     setIsDragging(true)
     dragStartRef.current = { x: e.clientX, y: e.clientY }
     panStartRef.current = { ...pan }
-    ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+    e.currentTarget.setPointerCapture?.(e.pointerId)
   }
 
   const handlePointerMove = (e: React.PointerEvent) => {
@@ -93,17 +110,9 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     if (isDragging) {
       setIsDragging(false)
       try {
-        ;(e.target as HTMLElement).releasePointerCapture(e.pointerId)
+        e.currentTarget.releasePointerCapture?.(e.pointerId)
       } catch {}
     }
-  }
-
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault()
-    const zoomDelta = e.deltaY < 0 ? 0.1 : -0.1
-    const nextZoom = Math.min(3.5, Math.max(1, zoom + zoomDelta))
-    setZoom(nextZoom)
-    setPan((prev) => clampPan(prev.x, prev.y, nextZoom))
   }
 
   const handleZoomChange = (newZoom: number) => {
@@ -124,19 +133,19 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     const centerY = imageSize.height / 2 - pan.y / currentScale
     const cropSourceDim = CROP_DIAMETER / currentScale
 
-    const sourceX = Math.max(0, centerX - cropSourceDim / 2)
-    const sourceY = Math.max(0, centerY - cropSourceDim / 2)
+    const sourceX = Math.max(0, Math.min(imageSize.width - cropSourceDim, centerX - cropSourceDim / 2))
+    const sourceY = Math.max(0, Math.min(imageSize.height - cropSourceDim, centerY - cropSourceDim / 2))
 
     try {
-      const cropped = cropImageToSquare(imgRef.current, sourceX, sourceY, cropSourceDim, 256)
+      const cropped = renderCrop(imgRef.current, sourceX, sourceY, cropSourceDim)
       if (cropped) {
         onCropComplete(cropped)
       } else {
-        onCancel()
+        setError('Não foi possível preparar a imagem. Tente novamente.')
       }
     } catch (err) {
       console.error('Falha ao processar recorte:', err)
-      onCancel()
+      setError('Não foi possível preparar a imagem. Tente outra imagem.')
     }
   }
 
@@ -144,8 +153,8 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     <Dialog open onOpenChange={(next) => { if (!next) onCancel() }}>
       <DialogContent
         hideCloseButton
-        overlayClassName="z-[120] bg-lira-ground/80"
-        className="z-[120] max-w-sm sm:max-w-md p-5 flex flex-col gap-4 text-lira-ink font-mono select-none"
+        overlayClassName="z-[130] bg-lira-ground/80"
+        className="z-[131] max-w-sm sm:max-w-md max-h-[90vh] overflow-y-auto p-5 flex flex-col gap-4 text-lira-ink font-mono select-none"
       >
         <div className="flex items-center justify-between pb-3 border-b border-dashed border-lira-quiet">
           <div className="flex items-center gap-2.5">
@@ -154,7 +163,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
             </div>
             <div>
               <DialogTitle className="font-display text-base font-bold text-lira-accent">
-                Recortar Foto de Perfil
+                {title}
               </DialogTitle>
               <DialogDescription className="text-[11px] text-lira-muted">
                 Arraste a imagem e ajuste o zoom para centralizar
@@ -177,16 +186,34 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
-            onWheel={handleWheel}
+            onPointerCancel={handlePointerUp}
+            onLostPointerCapture={() => setIsDragging(false)}
+            tabIndex={0}
+            role="group"
+            aria-label="Área de recorte da imagem"
+            onKeyDown={event => {
+              const delta = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[event.key]
+              if (!delta || !imageSize) return
+              event.preventDefault()
+              setPan(prev => clampPan(prev.x + delta[0], prev.y + delta[1], zoom))
+            }}
             style={{ width: VIEWPORT_SIZE, height: VIEWPORT_SIZE }}
             className="relative overflow-hidden rounded-[12px] bg-lira-ground border border-lira-quiet cursor-grab active:cursor-grabbing touch-none flex items-center justify-center"
           >
             <img
               ref={imgRef}
               src={imageSrc}
-              alt="Crop Source"
+              alt="Imagem para recorte"
               draggable={false}
-              className="max-w-none pointer-events-none transition-transform duration-75 select-none"
+              onLoad={event => {
+                const { naturalWidth, naturalHeight } = event.currentTarget
+                if (naturalWidth && naturalHeight) {
+                  setImageSize({ width: naturalWidth, height: naturalHeight })
+                  setError('')
+                }
+              }}
+              onError={() => { setImageSize(null); setError('Não foi possível abrir a imagem selecionada.') }}
+              className="shrink-0 max-w-none pointer-events-none select-none"
               style={{
                 width: imageSize ? imageSize.width * currentScale : 'auto',
                 height: imageSize ? imageSize.height * currentScale : 'auto',
@@ -197,7 +224,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <div
                 style={{ width: CROP_DIAMETER, height: CROP_DIAMETER }}
-                className="rounded-full border-2 border-lira-accent shadow-[0_0_0_9999px_rgba(16,12,24,0.75)] flex items-center justify-center"
+                className={`${shape === 'square' ? 'rounded-none' : 'rounded-full'} border-2 border-lira-accent shadow-[0_0_0_9999px_rgba(16,12,24,0.75)] flex items-center justify-center`}
               >
                 <div className="w-full h-[1px] bg-lira-accent/20" />
                 <div className="h-full w-[1px] bg-lira-accent/20 absolute" />
@@ -251,6 +278,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
           </button>
         </div>
 
+        {error && <p role="alert" className="text-xs text-lira-error">{error}</p>}
         <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-dashed border-lira-quiet">
           <button
             type="button"
@@ -262,7 +290,8 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
           <button
             type="button"
             onClick={handleConfirm}
-            className="px-4 py-2 rounded-[8px] text-xs font-bold bg-lira-accent hover:bg-lira-ink text-lira-ground border-2 border-lira-accent hover:border-lira-ink transition-colors flex items-center gap-1.5 cursor-pointer"
+            disabled={!imageSize}
+            className="px-4 py-2 rounded-[8px] text-xs font-bold bg-lira-accent hover:bg-lira-ink text-lira-ground border-2 border-lira-accent hover:border-lira-ink transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Check className="w-4 h-4" />
             <span>Confirmar Recorte</span>

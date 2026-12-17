@@ -97,6 +97,7 @@ describe('electron/spacesStoreFile', () => {
 
     const updated = await updateSpaceMetadata(dataDir, 'space-meta', {
       name: 'Renomeado',
+      picture: 'data:image/png;base64,YWJj',
       channels: [{ id: 'general', name: 'geral' }],
     })
     expect(updated?.name).toBe('Renomeado')
@@ -105,6 +106,9 @@ describe('electron/spacesStoreFile', () => {
 
     const index = await readSpacesIndex(dataDir)
     expect(index.spaces[0].name).toBe('Renomeado')
+    expect(index.spaces[0].picture).toBe('data:image/png;base64,YWJj')
+    await updateSpaceMetadata(dataDir, 'space-meta', { picture: null })
+    expect((await readSpacesIndex(dataDir)).spaces[0].picture).toBeNull()
   })
 
   it('deletes the space entry from index.json and removes its map file', async () => {

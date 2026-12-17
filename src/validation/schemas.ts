@@ -14,6 +14,7 @@ import type { SpotifySearchResult, SpotifySearchTrack } from '../types/spotifySe
 import type { SpotifyDjRequestResult } from '../types/spotifyDjRequests'
 import { whiteboardOperationSchema } from '../collaboration/whiteboard'
 import { gstreamerSignalSchema } from '../media/gstreamerProtocol'
+import { isSpacePicture } from '../utils/spacePicture'
 
 const finite = z.number().finite()
 const id = z.string().min(1).max(512)
@@ -23,6 +24,7 @@ const object = z.object({}).passthrough()
 const domain = <T>(schema: z.ZodType): z.ZodType<T> => schema as z.ZodType<T>
 const optionalFinite = finite.optional()
 const optionalBool = z.boolean().optional()
+const spacePicture = z.string().refine(isSpacePicture).nullable()
 
 export const graphicsSettingsSchema = z.object({
   targetFps: optionalFinite, showFpsCounter: optionalBool, enableCulling: optionalBool,
@@ -92,7 +94,7 @@ const chatWireSchema = z.object({ id, senderId: id, senderName: text, channelId:
 export const chatMessageSchema = domain<ChatMessage>(chatWireSchema)
 export const publicRoomSchema = domain<PublicRoomInfo>(z.object({ id, code: id, name: text,
   hostId: id, hostName: text, playerCount: finite.int().nonnegative(), maxPlayers: finite.int().positive(),
-  color: text, createdAt: finite.default(0), lastHeartbeat: finite.default(0),
+  color: text, picture: spacePicture.optional(), createdAt: finite.default(0), lastHeartbeat: finite.default(0),
 }).passthrough())
 const directionSchema = z.enum(['up', 'down', 'left', 'right'])
 const presenceStatusSchema = z.enum(['available', 'busy', 'focusing', 'away', 'invisible'])
@@ -227,7 +229,7 @@ export const storedMapSchema = domain<StoredMapData>(mapWireSchema.partial().ext
   zones: z.array(storedZoneSchema).optional(),
   houseInteriors: z.record(id, storedHouseInteriorSchema).optional(),
 }))
-export const savedSpaceSchema = z.object({ id: text.optional(), roomCode: text.optional(), name: text.optional(), description: text.optional(), color: text.optional(), createdAt: optionalFinite, updatedAt: optionalFinite, mapData: storedMapSchema.optional(), channels: z.array(z.object({ id, name: text, description: text.optional(), botId: text.max(64).optional() })).optional(), isPublished: z.boolean().optional(), publishedOwnerKeyFp: text.optional(), publishedAt: optionalFinite, publishedRevision: optionalFinite }).passthrough()
+export const savedSpaceSchema = z.object({ id: text.optional(), roomCode: text.optional(), name: text.optional(), description: text.optional(), color: text.optional(), picture: spacePicture.optional().catch(null), createdAt: optionalFinite, updatedAt: optionalFinite, mapData: storedMapSchema.optional(), channels: z.array(z.object({ id, name: text, description: text.optional(), botId: text.max(64).optional() })).optional(), isPublished: z.boolean().optional(), publishedOwnerKeyFp: text.optional(), publishedAt: optionalFinite, publishedRevision: optionalFinite }).passthrough()
 const channel = domain<RoomChannel>(z.object({ id, name: text, description: text.optional(), botId: text.max(64).optional() }))
 const optionalHouseId = { houseId: id.nullable().optional() }
 const mapEdit = z.discriminatedUnion('action', [
@@ -332,6 +334,7 @@ export const networkPayloadSchemas = {
   CHAT_MESSAGE_STATUS: z.object({ senderId: id.optional(), senderName: text.optional(), recipientId: text.optional(), messageId: id.optional(),
     channelId: text.optional(), status: z.enum(['sent', 'delivered', 'read']), upToTimestamp: optionalFinite, timestamp: optionalFinite }),
   CHANNELS_SYNC: z.object({ channels: z.array(channel).max(100) }),
+  ROOM_DETAILS_SYNC: z.object({ roomName: z.string().trim().min(1).max(256), roomDescription: z.string().max(2000), color: z.string().regex(/^#[a-f0-9]{6}$/i), picture: spacePicture }),
   REACTION: z.object({ reaction: domain<ReactionItem>(z.object({ id, playerId: id, emoji: text, x: finite, y: finite, createdAt: finite }).passthrough()) }), REQUEST_MAP: object,
   HEARTBEAT: object, HEARTBEAT_ACK: z.object({ clientTimestamp: finite }),
   HOST_TRANSFER: z.discriminatedUnion('kind', [
@@ -417,6 +420,7 @@ export const hubMessageSchema = z.object({ type: z.enum(['ANNOUNCE_ROOM', 'UNREG
   signature: z.object({
     publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/), value: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
     avatarHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    pictureValue: z.string().regex(/^[A-Za-z0-9_-]{86}$/).optional(),
   }).optional(),
 })
 const presenceFields = {

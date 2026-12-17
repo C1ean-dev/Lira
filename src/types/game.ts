@@ -357,6 +357,7 @@ export interface PublicRoomInfo {
   code: string
   name: string
   description?: string
+  picture?: string | null
   hostId: string
   hostName: string
   hostAvatar?: AvatarConfig

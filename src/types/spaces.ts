@@ -7,6 +7,7 @@ export interface SpaceSummary {
   name: string
   description?: string
   color?: string
+  picture?: string | null
   createdAt: number
   updatedAt: number
   channels?: RoomChannel[]

@@ -1442,6 +1442,7 @@ export class PeerManager {
     options?: {
       roomName?: string
       roomDescription?: string
+      picture?: string | null
       isPublic?: boolean
       maxPlayers?: number
       color?: string
@@ -2402,6 +2403,7 @@ export class PeerManager {
           payload: { channels: getRoomChannels(useChatStore.getState().channels) },
           timestamp: Date.now(),
         })
+        this.sendRoomDetails(conn)
 
         const customAssets = useCustomAssetsStore.getState().customAssets
         const customCategories = useCustomAssetsStore.getState().customCategories
@@ -3191,6 +3193,7 @@ export class PeerManager {
           playerCount: Object.keys(useGameStore.getState().remotePlayers).length + 1,
           maxPlayers: useGameStore.getState().maxPlayers,
           color: useGameStore.getState().roomColor,
+          picture: useGameStore.getState().roomPicture,
         }, useGameStore.getState().localPlayer.status === 'invisible')
       }
       if (useGameStore.getState().isServerPublished) {
@@ -6278,6 +6281,17 @@ export class PeerManager {
       timestamp: Date.now(),
     }
     this.broadcast(msg)
+  }
+
+  public sendRoomDetails(conn?: DataConnection) {
+    if (!this.peer || !this.isHost) return
+    const state = useGameStore.getState()
+    const msg: NetworkMessage = {
+      type: 'ROOM_DETAILS_SYNC', senderId: this.peer.id, timestamp: Date.now(),
+      payload: { roomName: state.roomName.slice(0, 256), roomDescription: state.roomDescription.slice(0, 2000), color: state.roomColor, picture: state.roomPicture },
+    }
+    if (conn) this.sendToPeer(conn, msg)
+    else this.broadcast(msg)
   }
 
   public sendMessageStatus(

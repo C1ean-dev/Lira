@@ -985,6 +985,12 @@ export function processNetworkMessage(
       break
     }
 
+    case 'ROOM_DETAILS_SYNC': {
+      if (!fromHost || msg.senderId !== peerId || !roomControl) return
+      useGameStore.getState().updatePublicRoomDetails(msg.payload)
+      break
+    }
+
     case 'CHAT_MESSAGE_STATUS': {
       if (PeerManager.getInstance().shouldRejectPlaintextDowngrade(peerId, msg)) return
       if (isHost && msg.senderId !== peerId) return
@@ -1418,7 +1424,8 @@ export function processNetworkMessage(
     msg.type !== 'PLAYER_JOIN' &&
     msg.type !== 'PLAYER_UPDATE' &&
     msg.type !== 'MAP_SYNC' &&
-    msg.type !== 'CHANNELS_SYNC'
+    msg.type !== 'CHANNELS_SYNC' &&
+    msg.type !== 'ROOM_DETAILS_SYNC'
   ) {
     if (msg.type === 'CHAT_MESSAGE' && isDmChatMessage(msg.payload?.message)) {
       const targetPeerId = resolveDmTargetPeerId(

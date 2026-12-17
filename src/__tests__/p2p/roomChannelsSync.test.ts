@@ -15,6 +15,8 @@ import { useSavedSpacesStore, SavedSpace } from '../../store/useSavedSpacesStore
 import { DEFAULT_ROOM_CHANNELS } from '../../utils/roomChannels'
 import { Channel } from '../../types/chat'
 import { NetworkMessage } from '../../types/p2p'
+import { RoomKnocks } from '../../p2p/roomControl'
+import { saveSpaceSettings } from '../../services/spaceSettingsService'
 
 const HOST = 'lira-ROOM-1-host'
 const CLIENT = 'lira-ROOM-1-peer-abcde'
@@ -48,6 +50,39 @@ const enter = (isHost: boolean) =>
     connectionHostId: HOST,
     localPlayer: { ...useGameStore.getState().localPlayer, id: isHost ? HOST : CLIENT },
   })
+
+describe('space identity settings', () => {
+  const picture = 'data:image/png;base64,YWJj'
+  const draft = { name: ' New studio ', description: 'Games and chat', color: '#112233', picture }
+
+  it('updates only the current saved space and broadcasts its identity', async () => {
+    useGameStore.setState({ isRoomPublic: false, isServerPublished: false })
+    useSavedSpacesStore.setState({ savedSpaces: [space(), space({ id: 'other', roomCode: 'OTHER' })], activeSpaceId: 'other' })
+    const send = vi.spyOn(PeerManager.getInstance(), 'sendRoomDetails').mockImplementation(() => {})
+    await saveSpaceSettings('ROOM-1', draft)
+    expect(useGameStore.getState()).toMatchObject({ roomName: 'New studio', roomDescription: draft.description, roomPicture: picture, roomColor: draft.color })
+    expect(useSavedSpacesStore.getState().savedSpaces[0]).toMatchObject({ name: 'New studio', picture, color: draft.color })
+    expect(useSavedSpacesStore.getState().savedSpaces[1].picture).toBeUndefined()
+    expect(send).toHaveBeenCalledOnce()
+    enter(false)
+    await expect(saveSpaceSettings('ROOM-1', { ...draft, name: 'Unauthorized' })).rejects.toThrow()
+    expect(useGameStore.getState().roomName).toBe('New studio')
+  })
+
+  it('accepts metadata only from the authenticated host', () => {
+    enter(false)
+    useGameStore.setState({ roomName: 'Original', roomPicture: null })
+    const message: NetworkMessage = { type: 'ROOM_DETAILS_SYNC', senderId: HOST, timestamp: 1,
+      payload: { roomName: 'New studio', roomDescription: '', color: '#112233', picture } }
+    const control = { knocks: new RoomKnocks(), fingerprint: 'host' }
+    const receive = (peer: string, auth?: typeof control) => processNetworkMessage(message, peer, false, vi.fn(), vi.fn(), vi.fn(), CLIENT, undefined, undefined, auth)
+    receive(CLIENT, control)
+    receive(HOST)
+    expect(useGameStore.getState().roomName).toBe('Original')
+    receive(HOST, control)
+    expect(useGameStore.getState()).toMatchObject({ roomName: 'New studio', roomPicture: picture })
+  })
+})
 
 beforeEach(() => {
   enter(true)
