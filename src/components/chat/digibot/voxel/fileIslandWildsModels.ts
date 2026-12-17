@@ -2206,58 +2206,230 @@ export function createFrigimonVoxelRig() {
 }
 
 export function createMojyamonVoxelRig() {
-  const size = 0.081
-  const white = '#ECE5D9'
-  const hair = '#AFB5BA'
-  const face = '#C58959'
-  const bone = '#EEE4CC'
-  const torso = ellipsoid(new VoxelGrid(), [0, 3.7, 0], [5.25, 4.95, 3.75], white)
-  ellipsoid(torso, [0, 2.2, 2], [3.8, 3.15, 1.85], '#D1C8C1')
-  const head = ellipsoid(new VoxelGrid(), [0, 1.9, -0.4], [4.35, 4.2, 3.8], white)
-  ellipsoid(head, [0, 1.25, 2.5], [3.05, 2.6, 1.8], face)
-  head.box(-2, 0, 3, 2, 0, 4, '#784F51').set(0, 1, 4, '#D8A473')
-  for (const side of [-1, 1]) {
-    voxelLine(head, [side * 3, 4, 0], [side * 5, 1, 0], hair, 1)
-    voxelLine(head, [side * 4, 2, -1], [side * 5, -2, -1], white, 1)
-    head.set(side * 2, 2, 4, '#3E3543').set(side, 2, 4, '#F7DCA5').set(side, 0, 4, bone)
+  // Grade fina (voxel 0,038, propScale 2): yeti peludo da folha de
+  // referência oficial do anime + arte do Reference Book — pelo branco
+  // desgrenhado com sombreamento lavanda e bordas serrilhadas, orelhas
+  // redondas roxas de interior rosa, tufo em estrela roxa na testa,
+  // crista espetada, olhos âmbar, focinho de bigode com bocão de dentes
+  // serrilhados, barba oval enorme na frente, braços longos com mãos
+  // gigantes cor de pele de unhas rosas (uma segurando o osso
+  // bumerangue), pernas curtas e pés enormes com dedos e unhas rosas.
+  const size = 0.038
+  const fur = '#F4F6FF'
+  const furBright = '#FFFFFF'
+  const furShade = '#C6C9EA'
+  const furDeep = '#9A9BD2'
+  const purple = '#7B6FC9'
+  const purpleDark = '#554E96'
+  const pink = '#F2A7BB'
+  const pinkDeep = '#DE7E9C'
+  const skin = '#F2B98A'
+  const skinLight = '#F9D2A8'
+  const skinShade = '#DE9A68'
+  const amber = '#E8862E'
+  const dark = '#26222E'
+  const mouthRed = '#C22E2E'
+  const tongue = '#E2607A'
+  const ivory = '#FFF6DC'
+  const bone = '#F3E7C8'
+  const boneShade = '#D9C69A'
+
+  // Tufo de pelo espetado: cone curto apontando para fora/baixo, usado
+  // nas bordas serrilhadas do corpo, bochechas, crista e bainha.
+  const tuft = (grid: VoxelGrid, from: [number, number, number], to: [number, number, number], color: string) => {
+    voxelLine(grid, from, to, color, 1.15)
+    voxelLine(grid, [
+      from[0] + (to[0] - from[0]) * 0.45,
+      from[1] + (to[1] - from[1]) * 0.45,
+      from[2] + (to[2] - from[2]) * 0.45,
+    ], to, color, 0.55)
   }
-  const arm = () => ellipsoid(new VoxelGrid(), [0, -2.1, 0], [2.4, 4.5, 2.25], white)
-    .box(-1, -6, 0, 1, -5, 2, face)
-  const leg = () => ellipsoid(new VoxelGrid(), [0, -2.1, 0], [2.15, 3.7, 2.2], hair)
-    .box(-2, -6, 0, 2, -4, 2, face).set(-1, -6, 3, bone).set(1, -6, 3, bone)
-  const boomerang = voxelLine(new VoxelGrid(), [-1, -1, 0], [2, 2, 0], bone, 1)
-  voxelLine(boomerang, [2, 2, 0], [5, 1, 0], bone, 1)
-  ellipsoid(boomerang, [-1, -1, 0], [1.75, 1.45, 1.25], '#FFF6E0')
-  ellipsoid(boomerang, [5, 1, 0], [1.55, 1.55, 1.25], '#FFF6E0')
+
+  // Corpo ovo peludo com barba/barriga oval clara na frente e
+  // sombreamento lavanda nas laterais, costas e parte baixa.
+  const torso = new VoxelGrid()
+  ellipsoid(torso, [0, 7, 0], [14.5, 12, 10.5], fur)
+  ellipsoid(torso, [0, 14, 1], [11.5, 7, 9], furBright)
+  ellipsoid(torso, [0, -2, -2], [11.5, 6, 8.5], furShade)
+  ellipsoid(torso, [0, 2, -7.5], [10, 8, 4], furShade)
+  // Barba oval: desce do peito até a ponta perto das pernas.
+  ellipsoid(torso, [0, 8, 5.5], [9, 10, 6], furBright)
+  ellipsoid(torso, [0, 1, 6.5], [7.5, 7, 5], furBright)
+  ellipsoid(torso, [0, -4.5, 5.5], [4.5, 4.5, 4], fur)
+  for (const side of [-1, 1]) {
+    ellipsoid(torso, [side * 11.5, 7, -1], [3.4, 10, 8], furShade)
+    ellipsoid(torso, [side * 12.6, 2, 1], [1.9, 7, 6], furDeep)
+    ellipsoid(torso, [side * 10, 16, 2], [4.5, 4.5, 5], fur)
+    // Bainha serrilhada do pelo nas laterais e embaixo.
+    for (const [y, len] of [[12, 3], [7, 4], [2, 4], [-3, 3]] as const) {
+      tuft(torso, [side * 12.5, y, 2], [side * (12.5 + len * 0.7), y - len, 2.5], furShade)
+      tuft(torso, [side * 12, y - 2, -4], [side * (12 + len * 0.7), y - 2 - len, -4.5], furDeep)
+    }
+    tuft(torso, [side * 8, -6, 3], [side * 9.5, -10.5, 3.5], furShade)
+    tuft(torso, [side * 4, -7, 5], [side * 4.5, -11, 5.5], fur)
+    tuft(torso, [side * 9, -5, -5], [side * 10.5, -9.5, -6], furDeep)
+  }
+  tuft(torso, [0, -7.5, 5], [0, -12, 5.5], furBright)
+
+  // Cabeça fundida ao corpo: crista espetada, orelhas redondas e
+  // bochechas peludas caindo dos lados do focinho.
+  const head = new VoxelGrid()
+  ellipsoid(head, [0, 6, 0], [11, 9, 9], fur)
+  ellipsoid(head, [0, 9, 3], [9, 6, 6], furBright)
+  ellipsoid(head, [0, 2, -5.5], [9, 6, 4], furShade)
+  for (const side of [-1, 1]) {
+    ellipsoid(head, [side * 9.5, 4, 0], [2.6, 7, 7], furShade)
+    // Orelha redonda: topo roxo escuro, interior rosa.
+    ellipsoid(head, [side * 7.5, 13.5, -1], [3.8, 4.2, 3], fur)
+    ellipsoid(head, [side * 7.5, 14.8, -0.6], [3.4, 3, 2.8], purpleDark)
+    ellipsoid(head, [side * 7.5, 13.2, 1.6], [1.9, 2.4, 1.2], pink)
+    ellipsoid(head, [side * 7.5, 12.6, 2.2], [1.2, 1.5, 0.9], pinkDeep)
+    // Bochecha peluda longa caindo ao lado da boca.
+    ellipsoid(head, [side * 8, -1, 3.5], [3.2, 6.5, 4.5], fur)
+    tuft(head, [side * 8.5, -5, 4], [side * 9.5, -10, 4.5], furShade)
+    tuft(head, [side * 6.5, -6, 5.5], [side * 7, -10.5, 6], fur)
+    // Espetos laterais da crista e da juba.
+    tuft(head, [side * 9, 11, -2], [side * 14, 13.5, -3], fur)
+    tuft(head, [side * 10, 8, -3], [side * 15, 8.5, -4], furShade)
+    tuft(head, [side * 10.5, 4, -3], [side * 15, 2.5, -4], furDeep)
+    tuft(head, [side * 4.5, 14, -2], [side * 6.5, 19, -3], furBright)
+  }
+  // Crista espetada no topo.
+  tuft(head, [0, 14.5, -1], [0, 20.5, -2], furBright)
+  tuft(head, [-2.5, 14, 1], [-4, 19, 0], fur)
+  tuft(head, [2.5, 14, 1], [4, 19, 0], fur)
+  tuft(head, [0, 14, -4], [0, 19, -6], furShade)
+  // Franja espetada sobre os olhos.
+  for (const [x, len] of [[-7, 3.5], [-4.5, 4.5], [-1.5, 3.5], [1.5, 3.5], [4.5, 4.5], [7, 3.5]] as const) {
+    tuft(head, [x, 11.5, 6.5], [x * 1.12, 11.5 - len, 7.8], furBright)
+  }
+  // Tufo em estrela roxa no centro da testa (assinatura do settei).
+  ellipsoid(head, [0, 12.3, 7.6], [1.7, 1.7, 1], purple)
+  for (const [dx, dy] of [[0, 3], [0, -3], [-3, 0], [3, 0], [-2.2, 2.2], [2.2, 2.2], [-2.2, -2.2], [2.2, -2.2]] as const) {
+    voxelLine(head, [0, 12.3, 7.8], [dx, 12.3 + dy, 8], purple, 0.55)
+  }
+  head.set(0, 12.3, 8.8, purpleDark)
+
+  // Rosto: olhos âmbar sob a franja, nariz preto e bigode de pelo
+  // sobre o bocão de lábios negros e dentes serrilhados.
+  const face = new VoxelGrid()
+  for (const side of [-1, 1]) {
+    ellipsoid(face, [side * 4.4, 7.2, 8.2], [2, 2.5, 1.2], dark)
+    ellipsoid(face, [side * 4.4, 7.2, 9], [1.65, 2.15, 1], amber)
+    ellipsoid(face, [side * 4.4, 7.2, 9.9], [0.55, 0.95, 0.7], dark)
+    face.set(side * 3.9, 8.6, 10.1, furBright)
+  }
+  // Nariz preto triangular.
+  ellipsoid(face, [0, 5.4, 9.9], [1.5, 1.15, 1.1], dark)
+  face.set(0, 4.3, 10.1, dark)
+  // Bigode peludo descendo dos lados do nariz sobre a boca.
+  ellipsoid(face, [0, 4.1, 8.6], [6.2, 2.1, 2.6], furBright)
+  for (const side of [-1, 1]) {
+    tuft(face, [side * 5.5, 3, 8.6], [side * 7, -0.5, 8], fur)
+    tuft(face, [side * 3.2, 2.6, 9.4], [side * 3.8, -0.8, 9], furBright)
+  }
+  tuft(face, [0, 2.4, 9.6], [0, -0.4, 9.4], furBright)
+  // Bocão: lábios negros, interior vermelho, língua e fileira
+  // superior serrilhada limpa de dentes marfim.
+  ellipsoid(face, [0, -1.6, 8.3], [3.6, 1.9, 2], dark)
+  ellipsoid(face, [0, -1.7, 9], [2.9, 1.4, 1.7], mouthRed)
+  ellipsoid(face, [0, -2.7, 9.4], [1.9, 0.8, 1.2], tongue)
+  for (const x of [-3, -1, 1, 3]) face.set(x, -0.4, 10.2, ivory)
+  for (const x of [-2, 0, 2]) face.set(x, -1.1, 10.3, ivory)
+  // Mandíbula peluda com fileira inferior serrilhada (animação de comer).
+  const jawGrid = new VoxelGrid()
+  ellipsoid(jawGrid, [0, -2.6, 3.4], [5.2, 2.6, 4.2], fur)
+  ellipsoid(jawGrid, [0, -3.6, 5], [3.6, 1.6, 2.4], furBright)
+  tuft(jawGrid, [0, -4.6, 5], [0, -8, 5.5], furBright)
+  tuft(jawGrid, [-3.5, -4.4, 4.5], [-4.2, -7.6, 5], fur)
+  tuft(jawGrid, [3.5, -4.4, 4.5], [4.2, -7.6, 5], fur)
+
+  // Osso bumerangue: haste curva com nós duplos nas pontas.
+  const boneGrid = new VoxelGrid()
+  voxelLine(boneGrid, [-8.5, -4.5, 0], [-1, 0.5, 0], bone, 1.8)
+  voxelLine(boneGrid, [-1, 0.5, 0], [7.5, 4, 0], bone, 1.8)
+  voxelLine(boneGrid, [-7.5, -3.4, 1.3], [6.5, 4.6, 1.3], ivory, 0.7)
+  for (const [x, y] of [[-9, -5.5], [-7.2, -2.4], [8, 5.2], [6.4, 2]] as const) {
+    ellipsoid(boneGrid, [x, y, 0], [2.3, 2.3, 2.1], bone)
+    ellipsoid(boneGrid, [x - 0.7, y + 0.8, 1.4], [1.2, 1.2, 1], ivory)
+  }
+  boneGrid.set(-3, -1, 1.8, boneShade).set(2.5, 2.2, 1.8, boneShade)
+
+  // Braço longo peludo terminando em mão gigante cor de pele, com
+  // dedos separados e unhas rosas.
+  const arm = (side: number) => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [side * 0.5, -3, 0], [5, 6.5, 5], fur)
+    ellipsoid(grid, [side * 2, -9, 0.5], [5.2, 7, 5.2], furShade)
+    ellipsoid(grid, [side * 3, -14.5, 1], [5.4, 6, 5.2], fur)
+    ellipsoid(grid, [side * -3.4, -9, -1], [1.9, 10, 4.6], furDeep)
+    ellipsoid(grid, [side * 6.2, -10, -2], [2.2, 8, 3.4], furDeep)
+    tuft(grid, [side * 6.5, -5, 2], [side * 9, -9, 2.5], furShade)
+    tuft(grid, [side * 7, -12, 1], [side * 9.5, -16, 1.5], furDeep)
+    tuft(grid, [side * 4, -18, 3], [side * 5, -21.5, 3.5], fur)
+    // Mão gigante: palma, quatro dedos curvados e polegar interno.
+    ellipsoid(grid, [side * 3.5, -19.5, 2.5], [5.8, 5, 5.2], skin)
+    ellipsoid(grid, [side * 3.5, -19.5, 6.6], [4.6, 4.1, 1.6], skinLight)
+    for (const [dx, len] of [[-4.2, 4.2], [-1.4, 5], [1.4, 4.8], [4.2, 3.8]] as const) {
+      ellipsoid(grid, [side * 3.5 + dx, -23, 3.4], [1.6, 2.9, 2.5], skin)
+      ellipsoid(grid, [side * 3.5 + dx, -23 - len * 0.5, 4.8], [1.45, 2.2, 2.2], skinLight)
+      ellipsoid(grid, [side * 3.5 + dx, -23.8 - len * 0.5, 6.3], [1, 1.35, 0.8], pink)
+    }
+    ellipsoid(grid, [side * -3, -18.8, 3.6], [2, 4, 2.6], skin)
+    ellipsoid(grid, [side * -4.3, -21.8, 4.8], [1.7, 2.7, 2.3], skinLight)
+    ellipsoid(grid, [side * -4.6, -23.4, 6.3], [1.05, 1.45, 0.8], pink)
+    return grid
+  }
+
+  // Perna curta peluda com pé enorme cor de pele, dedos e unhas rosas.
+  const leg = () => {
+    const grid = new VoxelGrid()
+    ellipsoid(grid, [0, -3.5, 0], [6, 6, 6], fur)
+    ellipsoid(grid, [0, -8, 0.5], [5.6, 4.5, 5.6], furShade)
+    tuft(grid, [-5, -6, 2], [-7.5, -10.5, 2.5], furShade)
+    tuft(grid, [5, -6, 2], [7.5, -10.5, 2.5], furShade)
+    tuft(grid, [0, -9.5, 5], [0, -13.5, 5.5], fur)
+    // Pé gigante achatado para a frente.
+    ellipsoid(grid, [0, -11.5, 4], [6.8, 3.6, 8.2], skin)
+    ellipsoid(grid, [0, -13.2, 4.5], [6, 1.7, 7.4], skinShade)
+    ellipsoid(grid, [0, -10.2, 6], [5.6, 2.2, 5.6], skinLight)
+    for (const [dx, r] of [[-4.6, 1.8], [-1.6, 2.05], [1.6, 2.05], [4.6, 1.8]] as const) {
+      ellipsoid(grid, [dx, -11.8, 11.2], [r, 2.4, 2.6], skin)
+      ellipsoid(grid, [dx, -11.2, 12.9], [r * 0.55, 0.85, 0.85], pink)
+    }
+    return grid
+  }
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 6.5, 0], torso)
-      const h = add(t, [0, 7.6, 0.3], head)
-      const left = add(t, [4.6, 6.2, 0.2], arm())
-      named(add(left, [1.7, -5.1, 3], boomerang), 'bone-boomerang')
-      const jaw = add(h, [0, 0.3, 0.8], new VoxelGrid().box(-1, 0, 0, 1, 0, 2, face))
+      const t = add(body, [0, 16, 0], torso)
+      const h = add(t, [0, 16.5, 1], head)
+      add(h, [0, 0, 0], face)
+      const jaw = add(h, [0, -1.1, 3.2], jawGrid)
+      const left = add(t, [13.5, 15, 0.5], arm(1))
+      named(add(left, [4, -17, 9], boneGrid), 'bone-boomerang')
       return {
         torso: t,
         head: h,
         jaw,
-        arms: [left, add(t, [-4.6, 6.2, 0.2], arm())],
-        legs: [add(body, [2.4, 6.5, 0], leg()), add(body, [-2.4, 6.5, 0], leg())],
+        arms: [left, add(t, [-13.5, 15, 0.5], arm(-1))],
+        legs: [add(body, [6.8, 15.4, 0], leg()), add(body, [-6.8, 15.4, 0], leg())],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 8.0],
-      chest: [0, 11.4, 9.6],
-      grip: [0, 3.6, 8.8],
+      propScale: 2,
+      mouth: [0, 3.4, 11],
+      chest: [0, 27, 12],
+      grip: [16.5, -12, 8],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-3, 0, -1, 3, 0, 1, '#FFFBEB').set(-3, 1, 0, '#FFFBEB').set(3, -1, 0, '#FFFBEB'),
+        grid: boneGrid,
         size,
-        colors: ['#FFFFFF', '#FEF3C7', '#D97706'],
+        colors: ['#FFF6DC', '#F3E7C8', '#D9C69A'],
         joint: 'hand',
         origins: [[0, -0.35, 0.42]],
         range: 0.94,
-        spin: 8,
+        spin: 9,
       }),
     }
   )
