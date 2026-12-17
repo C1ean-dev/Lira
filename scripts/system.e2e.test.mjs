@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { localSystem } from './e2e/local-system.mjs'
-import { chatPersonButton } from './e2e/telas-helpers.mjs'
+import { chatPersonButton, joinByInvite, waitForRoomPair } from './e2e/telas-helpers.mjs'
 // Cobertura de telas com dois usuários (knock, moderação, mapa, atalhos,
 // live): o job de CI "two users" executa este arquivo diretamente, então a
 // suíte irmã é registrada por import p/ rodar no CI sem alterar o workflow.
@@ -70,21 +70,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await bruno.getByText('Escritório E2E', { exact: true }).waitFor()
     })
     await step('convite é colado na barra Código da sala, sem navegar pelo link', async () => {
-      await ana.getByRole('button', { name: 'Link de convite completo' }).click()
-      await ana.getByRole('button', { name: 'Link de convite completo copiado' }).waitFor()
-      const link = await ana.evaluate(() => navigator.clipboard.readText())
-      assert.match(link, /join/)
-      await bruno.getByRole('tab', { name: 'Conectar', exact: true }).click()
-      await bruno.getByLabel('Código da sala', { exact: true }).fill(link)
-      await bruno.getByRole('button', { name: 'Entrar na sala', exact: true }).click()
-      // No re-click retry: the historical stall here was ICE never
-      // connecting (host-candidate UDP hairpin dropped by the runner/VM),
-      // which the harness now avoids with a local TURN relay over TCP.
-      // A stall here is a real join failure and should fail with the
-      // collected diagnostics instead of being masked by a second attempt.
-      await bruno.getByRole('button', { name: 'Mapa 2D', exact: true }).waitFor({ timeout: 60000 })
-      await Promise.all([ana, bruno].map(page => page.waitForFunction(() => window.liraE2E.snapshot().peers.length === 1)))
-      assert.equal(await ana.evaluate(() => window.liraE2E.snapshot().roomId), await bruno.evaluate(() => window.liraE2E.snapshot().roomId))
+      await joinByInvite(ana, bruno, { menuOpen: true })
       for (const page of [ana, bruno]) {
         const versions = await page.evaluate(() => {
           const { local, peers } = window.liraE2E.snapshot()
@@ -365,8 +351,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await ana.getByRole('region', { name: 'Amigos', exact: true }).getByRole('button', { name: /Bruno E2E/ }).click()
       await ana.getByRole('button', { name: 'Entrar no espaço', exact: true }).click()
       await ana.getByRole('button', { name: 'Sair e entrar', exact: true }).click()
-      await ana.waitForFunction(room => window.liraE2E.snapshot().roomId === room && window.liraE2E.snapshot().peers.length === 1,
-        await bruno.evaluate(() => window.liraE2E.snapshot().roomId), { timeout: 60000 })
+      await waitForRoomPair(bruno, ana, 60000)
     })
     await step('espaço salvo permanece após recarregar e o proprietário volta a hospedar', async () => {
       await leave(ana)
@@ -382,7 +367,7 @@ test('dois usuários percorrem o Lira pela interface com mídia P2P real', {
       await bruno.getByRole('tab', { name: /Salas Disponíveis/ }).click()
       await bruno.getByText('Escritório E2E', { exact: true }).waitFor()
       await bruno.getByText('Escritório E2E', { exact: true }).locator('xpath=ancestor::*[.//button[normalize-space()="Entrar"]][1]').getByRole('button', { name: 'Entrar', exact: true, disabled: false }).click()
-      await bruno.waitForFunction(() => window.liraE2E.snapshot().peers.length === 1, null, { timeout: 60000 })
+      await waitForRoomPair(ana, bruno, 60000)
       await bruno.getByRole('button', { name: 'Abrir quadro branco' }).click()
       await bruno.waitForFunction(() => window.liraE2E.snapshot().board.some(element => element.text === 'Plano compartilhado E2E'))
       await bruno.getByRole('button', { name: 'Fechar quadro branco' }).click()
