@@ -628,6 +628,17 @@ test('um usuário navega pelas telas do lobby, perfil, avatar e configurações'
       await ana.getByLabel('Seu Nickname').waitFor()
     })
 
+    await step('layout da tela inicial: alterna para o layout antigo ao lado da versão e volta ao novo layout', async () => {
+      await clickName(ana, 'Voltar ao layout antigo')
+      await ana.getByRole('tab', { name: /Conectar/ }).waitFor()
+      await ana.getByRole('tab', { name: /Salas Disponíveis \(Hub\)/ }).waitFor()
+      await ana.getByRole('tab', { name: /Amigos/ }).waitFor()
+      await ana.getByRole('tab', { name: /Salas Salvas/ }).waitFor()
+      await clickName(ana, 'Usar novo layout')
+      await ana.getByRole('tablist', { name: 'Início e salas' }).waitFor()
+      await ana.getByRole('button', { name: 'Voltar ao layout antigo', exact: true }).waitFor()
+    })
+
     assert.deepEqual(system.users.flatMap(user => user.errors), [])
     assert.deepEqual(system.users.flatMap(user => user.logs.filter(line => /handler failed for|Invalid network message/.test(line))), [])
     failed = steps.some(step => !step.passed)

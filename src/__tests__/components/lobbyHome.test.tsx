@@ -14,6 +14,7 @@ import { useMediaStore } from '../../store/useMediaStore'
 import { useMapStore } from '../../store/useMapStore'
 import { useSavedSpacesStore } from '../../store/useSavedSpacesStore'
 import { useProfileModalStore } from '../../store/useProfileModalStore'
+import { useLobbyLayoutStore } from '../../store/useLobbyLayoutStore'
 import { PublicRoomsService } from '../../services/publicRoomsService'
 import { FriendsPresenceService } from '../../services/friendsPresenceService'
 import { MediaManager } from '../../media/MediaManager'
@@ -64,6 +65,8 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   useProfileModalStore.getState().closeProfile()
+  useLobbyLayoutStore.getState().setLayout('modern')
+  localStorage.removeItem('lira-lobby-layout')
   useMediaStore.setState(media)
   useGameStore.setState(game)
   useChatStore.setState(chat)
@@ -381,3 +384,60 @@ it('opens the audio tab from the voice shortcut after visiting another settings 
   await user.click(button('Configurações de voz'))
   expect(screen.getByRole('tab', { name: 'Áudio & Câmera' }).getAttribute('aria-selected')).toBe('true')
 })
+
+it('switches to the classic start screen from the button beside the version and switches back', async () => {
+  const user = userEvent.setup()
+  render(<LobbyModal onJoined={vi.fn()} onOpenAvatarCustomizer={vi.fn()} />)
+  const versionButton = screen.getByTitle(/Versão atual do Lira:/)
+  const classicButton = button('Voltar ao layout antigo')
+  expect(versionButton.compareDocumentPosition(classicButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.getByRole('tablist', { name: 'Início e salas' })).toBeTruthy()
+
+  await user.click(classicButton)
+  expect(useLobbyLayoutStore.getState().layout).toBe('classic')
+  expect(localStorage.getItem('lira-lobby-layout')).toBe('classic')
+  expect(screen.queryByRole('tablist', { name: 'Início e salas' })).toBeNull()
+  expect(screen.getByRole('tab', { name: /Conectar/ }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('tab', { name: /Salas Disponíveis \(Hub\)/ })).toBeTruthy()
+  expect(screen.getByRole('tab', { name: /Amigos/ })).toBeTruthy()
+  expect(screen.getByRole('tab', { name: /Salas Salvas/ })).toBeTruthy()
+  expect(screen.getByTitle('Clique para visualizar ou personalizar seu perfil completo')).toBeTruthy()
+
+  const classicVersion = screen.getByTitle(/Versão atual do Lira:/)
+  const modernButton = button('Usar novo layout')
+  expect(classicVersion.compareDocumentPosition(modernButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  await user.click(modernButton)
+  expect(useLobbyLayoutStore.getState().layout).toBe('modern')
+  expect(localStorage.getItem('lira-lobby-layout')).toBe('modern')
+  expect(screen.getByRole('tablist', { name: 'Início e salas' })).toBeTruthy()
+  expect(button('Voltar ao layout antigo')).toBeTruthy()
+})
+
+it('supports classic tabs, friend chat modal, joining rooms, and returning to the active room', async () => {
+  const user = userEvent.setup()
+  useGameStore.setState({ friends: ['bia'], friendProfiles: { bia: { id: 'bia', name: 'Bia' } } })
+  render(<App />)
+
+  await user.click(button('Voltar ao layout antigo'))
+  await user.click(screen.getByRole('tab', { name: /Amigos/ }))
+  expect(screen.getByText('Total de amigos:')).toBeTruthy()
+  await user.click(button('Chat'))
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(screen.getByPlaceholderText('Mensagem para Bia...')).toBeTruthy()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  await user.click(screen.getByRole('tab', { name: /Salas Disponíveis \(Hub\)/ }))
+  await user.click(screen.getAllByRole('button', { name: 'Entrar' }).find(b => !b.hasAttribute('disabled'))!)
+  const logo = await screen.findByRole('button', { name: 'Início do Lira' }, { timeout: 10000 })
+  expect(screen.getByTestId('map')).toBeTruthy()
+  expect(screen.getByTestId('call')).toBeTruthy()
+
+  await user.click(logo)
+  expect(button('Usar novo layout')).toBeTruthy()
+  expect(button('Voltar para Café')).toBeTruthy()
+  expect(button('Sair da sala')).toBeTruthy()
+  await user.click(button('Voltar para Café'))
+  expect(screen.getByTestId('map')).toBeTruthy()
+}, 15000)

@@ -1,6 +1,19 @@
 import { MeetingHistoryAccess } from './collaboration/MeetingHistoryAccess'
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { Gamepad2, MessageSquare, PhoneOff, RefreshCw, MessagesSquare } from 'lucide-react'
+import {
+  DoorOpen,
+  Gamepad2,
+  Globe,
+  History,
+  LayoutGrid,
+  LayoutPanelLeft,
+  MessageSquare,
+  PhoneOff,
+  RefreshCw,
+  MessagesSquare,
+  Settings,
+  Users,
+} from 'lucide-react'
 import { useGameStore } from '../store/useGameStore'
 import { useChatStore } from '../store/useChatStore'
 import { useMapStore } from '../store/useMapStore'
@@ -25,13 +38,16 @@ import { DirectConnectTab } from './lobby/DirectConnectTab'
 import { PublicRoomsTab } from './lobby/PublicRoomsTab'
 import { SavedSpacesTab } from './lobby/SavedSpacesTab'
 import { FriendsTab } from './lobby/FriendsTab'
+import { ClassicFriendsTab } from './lobby/ClassicFriendsTab'
 import { LobbyChatModal } from './lobby/LobbyChatModal'
 import { CurrentRoom, DirectMessages, RoomRail, useLobbyFriends } from './lobby/LobbySidebar'
 import { LobbyProfile } from './lobby/LobbyProfile'
-import { Button, Card, Tabs, TabsContent } from './ui'
+import { LiraLogo } from './LiraLogo'
+import { Badge, Button, Card, Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
 import { UpdateDownloadIndicator } from './common/UpdateDownloadIndicator'
 import { UpdateChangelogHover } from './common/UpdateChangelogHover'
 import { useUpdateStore, versionBadgeLabel } from '../store/useUpdateStore'
+import { useLobbyLayoutStore, type LobbyLayout } from '../store/useLobbyLayoutStore'
 import { CURRENT_APP_VERSION } from '../services/updateService'
 import { isAndroid } from '../utils/platform'
 import { isSameParticipant } from '../utils/userId'
@@ -118,7 +134,11 @@ export const LobbyModal: React.FC<Props> = ({
     importSpacesFromBytes,
   } = useSavedSpacesStore()
 
-  const [activeTab, setActiveTab] = useState<'connect' | 'available_rooms' | 'friends' | 'saved_rooms'>('friends')
+  const lobbyLayout = useLobbyLayoutStore(s => s.layout)
+  const setLobbyLayout = useLobbyLayoutStore(s => s.setLayout)
+  const [activeTab, setActiveTab] = useState<'connect' | 'available_rooms' | 'friends' | 'saved_rooms'>(
+    lobbyLayout === 'classic' ? 'connect' : 'friends'
+  )
   const [userName, setUserName] = useState(localPlayer.name || '')
   const [roomInput, setRoomInput] = useState('')
   const [directFallback, setDirectFallback] = useState<{ code: string; offer: string } | null>(null)
@@ -126,6 +146,8 @@ export const LobbyModal: React.FC<Props> = ({
   const [loading, setLoading] = useState(false)
   const [switchingRoom, setSwitchingRoom] = useState(false)
   const railOnly = !!onBrowseHome || switchingRoom
+  const isClassicLayout = !railOnly && lobbyLayout === 'classic'
+  const onlineFriendsCount = useMemo(() => friendsList.filter(f => f.isOnline).length, [friendsList])
   const [error, setError] = useState<string | null>(null)
   const [chatFriend, setChatFriend] = useState<FriendProfile | null>(null)
   const [showMessages, setShowMessages] = useState(false)
@@ -978,6 +1000,399 @@ export const LobbyModal: React.FC<Props> = ({
     setEditingSpaceId(null)
   }
   const openChat = (friend: FriendProfile) => navigate('friends', friend)
+  const handleSwitchLayout = (next: LobbyLayout) => {
+    setLobbyLayout(next)
+    setShowMessages(false)
+    setError(null)
+    if (next === 'classic') {
+      if (activeTab === 'friends' && !chatFriend) setActiveTab('connect')
+    } else if (activeTab === 'connect') {
+      setActiveTab('friends')
+    }
+  }
+
+  const updateBadge = (
+    <UpdateChangelogHover
+      updateInfo={updateInfo}
+      isUpdateReady={isReadyToInstall}
+      isDownloading={isDownloadingUpdate}
+      downloadPercent={updatePercent}
+      onApplyUpdate={showUpdateAction && onApplyUpdate ? onApplyUpdate : undefined}
+    >
+      {showUpdateAction && onApplyUpdate ? (
+        <Button
+          variant="quiet"
+          size="icon"
+          disabled={isUpdating || isDownloadingUpdate}
+          className="border-lira-online/50 bg-lira-online/15 text-lira-online hover:bg-lira-online hover:text-lira-ground hover:border-lira-online cursor-pointer"
+          aria-label={updateActionLabel}
+          title={isDownloadingUpdate ? updateActionLabel : 'Nova versão disponível. Passe o mouse ou clique para ver novidades e instalar.'}
+        >
+          {isUpdating ? (
+            <RefreshCw className="w-4 h-4 animate-spin" />
+          ) : (
+            <UpdateDownloadIndicator downloading={isDownloadingUpdate} percent={updatePercent} />
+          )}
+        </Button>
+      ) : (
+        <Button
+          variant="quiet"
+          size="sm"
+          onClick={(e) => { e.stopPropagation(); checkNow() }}
+          disabled={manualCheck === 'checking'}
+          className="gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-bold cursor-pointer disabled:cursor-wait"
+          title={`Versão atual do Lira: ${currentVersion}. Clique para verificar atualizações.`}
+        >
+          {manualCheck === 'checking' ? (
+            <RefreshCw className="w-3 h-3 animate-spin" />
+          ) : (
+            <span className={`w-2 h-2 rounded-full ${manualCheck === 'failed' ? 'bg-lira-error' : 'bg-lira-online'}`} />
+          )}
+          <span className="font-mono">{versionBadgeLabel(manualCheck, currentVersion)}</span>
+        </Button>
+      )}
+    </UpdateChangelogHover>
+  )
+
+  const handleUserNameChange = (name: string) => {
+    setUserName(name)
+    setLocalPlayer({ name: name.trim() })
+    FriendsPresenceService.getInstance().broadcastPresence()
+    if (createRoomName === `Espaço de ${localPlayer.name || 'Trabalho'}`) {
+      setCreateRoomName(`Espaço de ${name}`)
+    }
+  }
+
+  const directConnectContent = (
+    <DirectConnectTab
+      inRoom={!!onLeaveCurrent}
+      showProfileBar={isClassicLayout}
+      userName={userName}
+      setUserName={handleUserNameChange}
+      onOpenAvatarCustomizer={onOpenAvatarCustomizer}
+      createRoomName={createRoomName}
+      setCreateRoomName={setCreateRoomName}
+      roomInput={roomInput}
+      setRoomInput={code => { setRoomInput(code); setDirectFallback(null) }}
+      directFallback={directFallback?.code === roomInput.trim() ? directFallback.offer : undefined}
+      error={error}
+      loading={loading}
+      onCreate={handleCreateSpace}
+      onJoin={handleJoinByCode}
+      onJoined={onJoined}
+      beginDirectJoin={beginDirectJoin}
+      endDirectJoin={endDirectJoin}
+    />
+  )
+
+  const publicRoomsContent = (
+    <PublicRoomsTab
+      publicRooms={publicRooms}
+      filteredPublicRooms={filteredPublicRooms}
+      searchQuery={searchQuery}
+      setSearchQuery={setSearchQuery}
+      handleManualRefresh={handleManualRefresh}
+      copiedRoomCode={copiedRoomCode}
+      handleCopyCode={handleCopyCode}
+      handleJoinPublicRoom={handleJoinPublicRoom}
+      handleJoinByCode={handleJoinByCode}
+      loading={loading}
+      error={error}
+      setError={setError}
+    />
+  )
+
+  const savedSpacesContent = (
+    <SavedSpacesTab
+      savedSpaces={savedSpaces}
+      selectedSpaceId={selectedSpaceId}
+      setSelectedSpaceId={setSelectedSpaceId}
+      editingSpaceId={editingSpaceId}
+      editingSpaceName={editingSpaceName}
+      setEditingSpaceName={setEditingSpaceName}
+      handleStartEditingSpace={handleStartEditingSpace}
+      handleSaveEditingSpace={handleSaveEditingSpace}
+      setEditingSpaceId={setEditingSpaceId}
+      handleEnterSavedSpace={handleEnterSavedSpace}
+      handleCreateNewSpace={handleCreateNewSpace}
+      duplicateSavedSpace={duplicateSavedSpace}
+      deleteSavedSpace={deleteSavedSpace}
+      copiedRoomCode={copiedRoomCode}
+      handleCopyCode={handleCopyCode}
+      loading={loading}
+      error={error}
+      publishingSpaceId={publishingSpaceId}
+      onPublishSpace={handlePublishSpace}
+      onUnpublishSpace={handleUnpublishSpace}
+      handleRegenerateCode={(spaceId) => {
+        const freshCode = generateRoomCode()
+        updateSavedSpace(spaceId, { roomCode: freshCode })
+        setError(null)
+      }}
+      onExportSpace={async (spaceId) => {
+        try {
+          const exported = await exportSavedSpace(spaceId)
+          if (!exported) return
+          const blob = new Blob([exported.bytes as BlobPart], { type: exported.mimeType })
+          const url = URL.createObjectURL(blob)
+          const link = document.createElement('a')
+          link.href = url
+          link.download = exported.filename
+          document.body.appendChild(link)
+          link.click()
+          link.remove()
+          URL.revokeObjectURL(url)
+          setError(null)
+        } catch (err: any) {
+          setError(err?.message || 'Não foi possível exportar o espaço.')
+        }
+      }}
+      onImportSpacesFile={async (file) => {
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer())
+          const { imported, skipped } = await importSpacesFromBytes(bytes)
+          if (imported.length === 0) {
+            setError('Nenhum espaço válido encontrado no arquivo selecionado.')
+            return
+          }
+          setSelectedSpaceId(imported[0].id)
+          setError(skipped > 0 ? `Não foi possível importar ${skipped} de ${imported.length + skipped} espaços do arquivo.` : null)
+        } catch (err: any) {
+          setError(err?.message || 'Arquivo de espaço inválido.')
+        }
+      }}
+    />
+  )
+
+  const incomingToastCard = !railOnly && incomingToast && (
+    <Card
+      variant="dashed"
+      className="fixed top-6 right-6 z-[60] border-lira-error p-3.5 max-w-sm w-full flex items-start gap-3 font-mono"
+    >
+      <div
+        className="w-10 h-10 rounded-[6px] flex items-center justify-center font-bold text-sm text-lira-ground shrink-0 border border-lira-rule"
+        style={{
+          backgroundColor:
+            incomingToast.friend.avatar?.shirtColor ||
+            incomingToast.friend.avatar?.topColor ||
+            '#ffb0bd',
+        }}
+      >
+        {incomingToast.friend.name.charAt(0).toUpperCase()}
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-xs font-bold text-lira-ink truncate">
+            {incomingToast.friend.name}
+          </span>
+          <span className="text-[10px] text-lira-error font-extrabold flex items-center gap-1 shrink-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-lira-error" />
+            Nova mensagem
+          </span>
+        </div>
+        <p className="text-xs text-lira-ink truncate mt-1 bg-lira-ground p-1.5 rounded-[8px] border border-lira-quiet">
+          "{incomingToast.content}"
+        </p>
+        <div className="flex items-center gap-2 mt-2">
+          <Button
+            variant="destructive"
+            size="xs"
+            onClick={() => {
+              if (isClassicLayout) {
+                setChatFriend(incomingToast.friend)
+                setIncomingToast(null)
+              } else {
+                openChat(incomingToast.friend)
+              }
+            }}
+            className="cursor-pointer"
+          >
+            <MessageSquare className="w-3 h-3 fill-current" />
+            <span>Responder</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => setIncomingToast(null)}
+            className="cursor-pointer"
+          >
+            Dispensar
+          </Button>
+        </div>
+      </div>
+    </Card>
+  )
+
+  if (isClassicLayout) {
+    return (
+      <div className="fixed inset-0 z-40 flex items-center justify-center bg-lira-ground p-2 sm:p-4 pt-[calc(0.5rem+var(--sat))] pb-[calc(0.5rem+var(--sab))] select-none font-mono text-lira-ink">
+        <Card variant="dashed" className="w-full max-w-2xl sm:max-w-[740px] overflow-hidden flex flex-col max-h-[96vh] sm:max-h-[92vh]">
+          <div className="bg-lira-surface border-b border-dashed border-lira-rule/60 p-3.5 sm:p-4 text-center relative shrink-0 z-20">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2">
+                <MeetingHistoryAccess />
+                {onOpenDigibot && (
+                  <Button type="button" size="icon" variant="quiet" aria-label="Meus Digimons" title="Meus Digimons" onClick={onOpenDigibot}>
+                    <Gamepad2 className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
+                {updateBadge}
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="sm"
+                  onClick={() => handleSwitchLayout('modern')}
+                  className="gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap"
+                  title="Usar o novo layout da tela inicial"
+                >
+                  <LayoutPanelLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Usar novo layout</span>
+                </Button>
+                <Button
+                  variant="quiet"
+                  size="icon"
+                  className="h-8 w-8"
+                  aria-label="Configurações"
+                  title="Configurações"
+                  onClick={() => useMediaStore.getState().setSettingsModalOpen(true)}
+                >
+                  <Settings className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+            <div className="relative z-10 flex flex-col items-center">
+              <div className="mb-1 sm:mb-2 scale-90 sm:scale-100">
+                <LiraLogo size={46} />
+              </div>
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-lira-accent tracking-tight">LIRA</h1>
+              <p className="text-[11px] sm:text-xs font-mono text-lira-muted max-w-sm mt-0.5 px-2">
+                Escritório virtual colaborativo com salas em tempo real, áudio P2P e zonas privadas
+              </p>
+            </div>
+          </div>
+
+          {onDisconnect && (
+            <div className="bg-lira-sidebar shrink-0">
+              <CurrentRoom onReturn={() => onJoined()} onDisconnect={onDisconnect} />
+            </div>
+          )}
+
+          <Tabs
+            value={activeTab}
+            onValueChange={(v) => {
+              setActiveTab(v as typeof activeTab)
+              setError(null)
+            }}
+            className="flex flex-col flex-1 min-h-0 overflow-hidden"
+          >
+            <TabsList className="flex rounded-none border-0 border-b border-dashed border-lira-rule/60 bg-lira-sidebar px-3 sm:px-6 pt-2.5 sm:pt-3 pb-0 gap-1.5 sm:gap-2.5 shrink-0 overflow-x-auto justify-start sm:justify-center font-mono h-auto">
+              <TabsTrigger
+                value="connect"
+                className="rounded-none border-0 pb-2.5 pt-0 px-3 text-xs font-bold transition-colors border-b-2 border-transparent flex items-center gap-2 shrink-0 whitespace-nowrap text-lira-muted hover:text-lira-ink data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent"
+              >
+                <DoorOpen className="w-3.5 h-3.5" />
+                <span>Conectar</span>
+              </TabsTrigger>
+
+              <TabsTrigger
+                value="available_rooms"
+                className="rounded-none border-0 pb-2.5 pt-0 px-3 text-xs font-bold transition-colors border-b-2 border-transparent flex items-center gap-2 shrink-0 whitespace-nowrap relative text-lira-muted hover:text-lira-ink data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent"
+              >
+                <Globe className="w-3.5 h-3.5 text-lira-accent" />
+                <span>Salas Disponíveis (Hub)</span>
+                <Badge variant="online" className="text-[10px] px-1.5 py-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-lira-online" />
+                  {publicRooms.length}
+                </Badge>
+              </TabsTrigger>
+
+              <TabsTrigger
+                value="friends"
+                className={`rounded-none border-0 pb-2.5 pt-0 px-3 text-xs font-bold transition-colors border-b-2 flex items-center gap-2 shrink-0 whitespace-nowrap relative data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent ${
+                  totalUnreadDMs > 0
+                    ? 'border-lira-error text-lira-error font-extrabold bg-lira-error/10 rounded-t-[8px]'
+                    : 'border-transparent text-lira-muted hover:text-lira-ink'
+                }`}
+              >
+                <div className="relative flex items-center">
+                  <Users className={`w-3.5 h-3.5 ${totalUnreadDMs > 0 ? 'text-lira-error' : ''}`} />
+                  {totalUnreadDMs > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 w-2.5 h-2.5 rounded-full bg-lira-error ring-2 ring-lira-sidebar" />
+                  )}
+                </div>
+                <span>Amigos</span>
+                <Badge variant="default" className="text-[10px] px-1.5 py-0">
+                  {onlineFriendsCount > 0 && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-lira-online" />
+                  )}
+                  {friends.length}
+                </Badge>
+                {totalUnreadDMs > 0 && (
+                  <Badge
+                    variant="error"
+                    className="text-[10px] px-2 py-0.5 font-extrabold"
+                    title={`${totalUnreadDMs} nova(s) mensagem(ns)`}
+                  >
+                    <MessageSquare className="w-2.5 h-2.5 fill-current" />
+                    <span>{totalUnreadDMs} nova{totalUnreadDMs > 1 ? 's' : ''}</span>
+                  </Badge>
+                )}
+              </TabsTrigger>
+
+              <TabsTrigger
+                value="saved_rooms"
+                className="rounded-none border-0 pb-2.5 pt-0 px-3 text-xs font-bold transition-colors border-b-2 border-transparent flex items-center gap-2 shrink-0 whitespace-nowrap text-lira-muted hover:text-lira-ink data-[state=active]:border-lira-accent data-[state=active]:text-lira-accent data-[state=active]:bg-transparent"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Salas Salvas</span>
+                <Badge variant="default" className="text-[10px] px-1.5 py-0">
+                  {savedSpaces.length}
+                </Badge>
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="connect" className="mt-0 flex-1 min-h-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
+              {directConnectContent}
+            </TabsContent>
+
+            <TabsContent value="available_rooms" className="mt-0 flex-1 min-h-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
+              {publicRoomsContent}
+            </TabsContent>
+
+            <TabsContent value="friends" className="mt-0 flex-1 min-h-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
+              <ClassicFriendsTab
+                friendsList={friendsList}
+                onOpenChat={(friend) => setChatFriend(friend)}
+                onJoinRoom={handleJoinByCode}
+                error={error}
+                joining={loading}
+              />
+            </TabsContent>
+
+            <TabsContent value="saved_rooms" className="mt-0 flex-1 min-h-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
+              {savedSpacesContent}
+            </TabsContent>
+          </Tabs>
+        </Card>
+
+        {chatFriend && (
+          <LobbyChatModal
+            friend={chatFriend}
+            onClose={() => setChatFriend(null)}
+            onJoinRoom={handleJoinByCode}
+            onShortRoomLink={handleJoinByCode}
+            joinError={error}
+            joining={loading}
+          />
+        )}
+
+        {incomingToastCard}
+      </div>
+    )
+  }
+
   const panelClass = `col-start-2 row-start-2 mt-0 min-h-0 min-w-0 flex-col overflow-hidden bg-lira-panel data-[state=inactive]:hidden md:col-start-3 md:row-end-4 ${showMessages ? 'hidden md:flex' : 'flex'}`
 
   const homePanels = !railOnly && (
@@ -989,53 +1404,25 @@ export const LobbyModal: React.FC<Props> = ({
             {totalUnreadDMs > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-lira-error" />}
           </button>
           <span className="hidden font-display text-xl font-bold tracking-wide text-lira-accent md:block">Lira</span>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             <MeetingHistoryAccess />
             {onOpenDigibot && (
               <Button type="button" size="icon" variant="quiet" aria-label="Meus Digimons" title="Meus Digimons" onClick={onOpenDigibot}>
                 <Gamepad2 className="h-4 w-4" />
               </Button>
             )}
-            <UpdateChangelogHover
-              updateInfo={updateInfo}
-              isUpdateReady={isReadyToInstall}
-              isDownloading={isDownloadingUpdate}
-              downloadPercent={updatePercent}
-              onApplyUpdate={showUpdateAction && onApplyUpdate ? onApplyUpdate : undefined}
+            {updateBadge}
+            <Button
+              type="button"
+              variant="quiet"
+              size="sm"
+              onClick={() => handleSwitchLayout('classic')}
+              className="gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap"
+              title="Voltar ao layout antigo da tela inicial"
             >
-              {showUpdateAction && onApplyUpdate ? (
-                <Button
-                  variant="quiet"
-                  size="icon"
-                  disabled={isUpdating || isDownloadingUpdate}
-                  className="border-lira-online/50 bg-lira-online/15 text-lira-online hover:bg-lira-online hover:text-lira-ground hover:border-lira-online cursor-pointer"
-                  aria-label={updateActionLabel}
-                  title={isDownloadingUpdate ? updateActionLabel : 'Nova versão disponível. Passe o mouse ou clique para ver novidades e instalar.'}
-                >
-                  {isUpdating ? (
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <UpdateDownloadIndicator downloading={isDownloadingUpdate} percent={updatePercent} />
-                  )}
-                </Button>
-              ) : (
-                <Button
-                  variant="quiet"
-                  size="sm"
-                  onClick={(e) => { e.stopPropagation(); checkNow() }}
-                  disabled={manualCheck === 'checking'}
-                  className="gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-bold cursor-pointer disabled:cursor-wait"
-                  title={`Versão atual do Lira: ${currentVersion}. Clique para verificar atualizações.`}
-                >
-                  {manualCheck === 'checking' ? (
-                    <RefreshCw className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <span className={`w-2 h-2 rounded-full ${manualCheck === 'failed' ? 'bg-lira-error' : 'bg-lira-online'}`} />
-                  )}
-                  <span className="font-mono">{versionBadgeLabel(manualCheck, currentVersion)}</span>
-                </Button>
-              )}
-            </UpdateChangelogHover>
+              <History className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Voltar ao layout antigo</span>
+            </Button>
           </div>
         </div>
         <DirectMessages key={homeKey} friends={friendsList} active={activeTab === 'friends'} selected={chatFriend?.id}
@@ -1048,49 +1435,12 @@ export const LobbyModal: React.FC<Props> = ({
         <TabsContent value="connect" className={panelClass}>
           <div className="mx-auto my-auto flex max-h-full w-full max-w-3xl flex-col">
             <h1 className="px-5 pt-5 font-display text-2xl font-bold">Adicionar sala</h1>
-          <DirectConnectTab
-            inRoom={!!onLeaveCurrent}
-            userName={userName}
-            setUserName={(name) => {
-              setUserName(name)
-              setLocalPlayer({ name: name.trim() })
-              FriendsPresenceService.getInstance().broadcastPresence()
-              if (createRoomName === `Espaço de ${localPlayer.name || 'Trabalho'}`) {
-                setCreateRoomName(`Espaço de ${name}`)
-              }
-            }}
-            onOpenAvatarCustomizer={onOpenAvatarCustomizer}
-            createRoomName={createRoomName}
-            setCreateRoomName={setCreateRoomName}
-            roomInput={roomInput}
-            setRoomInput={code => { setRoomInput(code); setDirectFallback(null) }}
-            directFallback={directFallback?.code === roomInput.trim() ? directFallback.offer : undefined}
-            error={error}
-            loading={loading}
-            onCreate={handleCreateSpace}
-            onJoin={handleJoinByCode}
-            onJoined={onJoined}
-            beginDirectJoin={beginDirectJoin}
-            endDirectJoin={endDirectJoin}
-          />
+            {directConnectContent}
           </div>
         </TabsContent>
 
         <TabsContent value="available_rooms" className={panelClass}>
-          <PublicRoomsTab
-            publicRooms={publicRooms}
-            filteredPublicRooms={filteredPublicRooms}
-            searchQuery={searchQuery}
-            setSearchQuery={setSearchQuery}
-            handleManualRefresh={handleManualRefresh}
-            copiedRoomCode={copiedRoomCode}
-            handleCopyCode={handleCopyCode}
-            handleJoinPublicRoom={handleJoinPublicRoom}
-            handleJoinByCode={handleJoinByCode}
-            loading={loading}
-            error={error}
-            setError={setError}
-          />
+          {publicRoomsContent}
         </TabsContent>
 
         <TabsContent value="friends" className={panelClass}>
@@ -1115,65 +1465,7 @@ export const LobbyModal: React.FC<Props> = ({
         </TabsContent>
 
         <TabsContent value="saved_rooms" className={panelClass}>
-          <SavedSpacesTab
-            savedSpaces={savedSpaces}
-            selectedSpaceId={selectedSpaceId}
-            setSelectedSpaceId={setSelectedSpaceId}
-            editingSpaceId={editingSpaceId}
-            editingSpaceName={editingSpaceName}
-            setEditingSpaceName={setEditingSpaceName}
-            handleStartEditingSpace={handleStartEditingSpace}
-            handleSaveEditingSpace={handleSaveEditingSpace}
-            setEditingSpaceId={setEditingSpaceId}
-            handleEnterSavedSpace={handleEnterSavedSpace}
-            handleCreateNewSpace={handleCreateNewSpace}
-            duplicateSavedSpace={duplicateSavedSpace}
-            deleteSavedSpace={deleteSavedSpace}
-            copiedRoomCode={copiedRoomCode}
-            handleCopyCode={handleCopyCode}
-            loading={loading}
-            error={error}
-            publishingSpaceId={publishingSpaceId}
-            onPublishSpace={handlePublishSpace}
-            onUnpublishSpace={handleUnpublishSpace}
-            handleRegenerateCode={(spaceId) => {
-              const freshCode = generateRoomCode()
-              updateSavedSpace(spaceId, { roomCode: freshCode })
-              setError(null)
-            }}
-            onExportSpace={async (spaceId) => {
-              try {
-                const exported = await exportSavedSpace(spaceId)
-                if (!exported) return
-                const blob = new Blob([exported.bytes as BlobPart], { type: exported.mimeType })
-                const url = URL.createObjectURL(blob)
-                const link = document.createElement('a')
-                link.href = url
-                link.download = exported.filename
-                document.body.appendChild(link)
-                link.click()
-                link.remove()
-                URL.revokeObjectURL(url)
-                setError(null)
-              } catch (err: any) {
-                setError(err?.message || 'Não foi possível exportar o espaço.')
-              }
-            }}
-            onImportSpacesFile={async (file) => {
-              try {
-                const bytes = new Uint8Array(await file.arrayBuffer())
-                const { imported, skipped } = await importSpacesFromBytes(bytes)
-                if (imported.length === 0) {
-                  setError('Nenhum espaço válido encontrado no arquivo selecionado.')
-                  return
-                }
-                setSelectedSpaceId(imported[0].id)
-                setError(skipped > 0 ? `Não foi possível importar ${skipped} de ${imported.length + skipped} espaços do arquivo.` : null)
-              } catch (err: any) {
-                setError(err?.message || 'Arquivo de espaço inválido.')
-              }
-            }}
-          />
+          {savedSpacesContent}
         </TabsContent>
     </>
   )
@@ -1213,59 +1505,7 @@ export const LobbyModal: React.FC<Props> = ({
           <span role="alert">{error}</span> ×
         </button>
       )}
-      {!railOnly && incomingToast && (
-        <Card
-          variant="dashed"
-          className="fixed top-6 right-6 z-[60] border-lira-error p-3.5 max-w-sm w-full flex items-start gap-3 font-mono"
-        >
-          <div
-            className="w-10 h-10 rounded-[6px] flex items-center justify-center font-bold text-sm text-lira-ground shrink-0 border border-lira-rule"
-            style={{
-              backgroundColor:
-                incomingToast.friend.avatar?.shirtColor ||
-                incomingToast.friend.avatar?.topColor ||
-                '#ffb0bd',
-            }}
-          >
-            {incomingToast.friend.name.charAt(0).toUpperCase()}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-xs font-bold text-lira-ink truncate">
-                {incomingToast.friend.name}
-              </span>
-              <span className="text-[10px] text-lira-error font-extrabold flex items-center gap-1 shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-lira-error" />
-                Nova mensagem
-              </span>
-            </div>
-            <p className="text-xs text-lira-ink truncate mt-1 bg-lira-ground p-1.5 rounded-[8px] border border-lira-quiet">
-              "{incomingToast.content}"
-            </p>
-            <div className="flex items-center gap-2 mt-2">
-              <Button
-                variant="destructive"
-                size="xs"
-                onClick={() => {
-                  openChat(incomingToast.friend)
-                }}
-                className="cursor-pointer"
-              >
-                <MessageSquare className="w-3 h-3 fill-current" />
-                <span>Responder</span>
-              </Button>
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => setIncomingToast(null)}
-                className="cursor-pointer"
-              >
-                Dispensar
-              </Button>
-            </div>
-          </div>
-        </Card>
-      )}
+      {incomingToastCard}
     </div>
   )
 }
