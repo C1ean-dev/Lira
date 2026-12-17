@@ -2436,60 +2436,225 @@ export function createMojyamonVoxelRig() {
 }
 
 export function createVegiemonVoxelRig() {
-  const size = 0.086
-  const green = '#9E9B45'
-  const dark = '#626840'
-  const stem = '#6F8046'
-  const light = '#CED162'
-  const lip = '#735144'
-  const tooth = '#F7DEAC'
-  const torso = ellipsoid(new VoxelGrid(), [0, 2.7, -0.5], [4.1, 3.8, 3.1], stem)
-  ellipsoid(torso, [0, 3.25, 1.3], [3.2, 3.45, 2.2], green)
-  const head = ellipsoid(new VoxelGrid(), [0, 1.6, 0.1], [5.1, 4.2, 3.8], green)
-  ellipsoid(head, [0, 0.3, 2.8], [4.2, 2.3, 1.85], lip)
-  head.box(-3, 0, 4, 3, 1, 4, '#493445').set(0, 0, 5, '#B66971')
-  for (let x = -3; x < 4; x += 2) head.set(x, 1, 5, tooth).set(x - Math.sign(x), -1, 4, tooth)
+  // Grade fina (voxel 0,038): planta carnívora de bulbo amarelo com
+  // veios, bocão escancarado de dentes afiados e língua vermelha,
+  // olhos vermelhos inclinados, marcas vermelhas na testa, crista de
+  // cinco folhas longas (base vermelha, meio menta, ponta verde-azulada)
+  // e cipós grossos enrolados no lugar de braços/pernas
+  // (Reference Book/carta BT1-071/anime/modelo 3D).
+  const size = 0.038
+  const yellow = '#E8B90F'
+  const light = '#F7CE2E'
+  const pale = '#FFE45E'
+  const shade = '#C79408'
+  const deep = '#9C7306'
+  const vein = '#9A7B18'
+  const red = '#C81E2B'
+  const redDark = '#8F1220'
+  const mint = '#7FE8C8'
+  const teal = '#1FA8A0'
+  const mouthDark = '#5C0A14'
+  const gum = '#A31621'
+  const tongue = '#E8455A'
+  const tongueDark = '#B81F3A'
+  const tooth = '#FFFFFF'
+  const black = '#1A1206'
+
+  const bodyGrid = new VoxelGrid()
+  // Bulbo em forma de jarro: base larga arredondada, barriga e
+  // ombros estreitando até a cabeça integrada no topo.
+  ellipsoid(bodyGrid, [0, 13, -0.5], [15.5, 13, 13], yellow)
+  ellipsoid(bodyGrid, [0, 22, -0.5], [13.5, 9.5, 11.5], yellow)
+  ellipsoid(bodyGrid, [0, 29, 0], [11, 7.5, 10], light)
+  ellipsoid(bodyGrid, [0, 1.8, -0.5], [13.5, 1.9, 11], shade)
+  ellipsoid(bodyGrid, [-6, 18, 9.5], [6, 7, 3.5], light)
+  // Focinho/bico da mandíbula superior projetando para a frente,
+  // afunilando até a ponta, como no perfil da carta.
+  ellipsoid(bodyGrid, [0, 32.5, 6], [9.5, 5, 7], light)
+  ellipsoid(bodyGrid, [0, 32, 12], [7, 3.8, 6], yellow)
+  ellipsoid(bodyGrid, [0, 31.5, 17.5], [4.4, 2.7, 4.6], light)
+  ellipsoid(bodyGrid, [0, 31.1, 21.5], [2, 1.7, 3], pale)
+
+  // Bocão escancarado escavado na frente, de canto a canto:
+  // interior vermelho escuro e gengiva superior.
+  for (let x = -13; x <= 13; x++) {
+    for (let y = 21; y <= 30; y++) {
+      if ((x / 11.5) ** 2 + ((y - 26.8) / 4.2) ** 2 > 1) continue
+      for (let z = 3; z <= 24; z++) bodyGrid.clear(x, y, z)
+    }
+  }
+  ellipsoid(bodyGrid, [0, 26.8, 2.5], [10.5, 3.8, 3], mouthDark)
+  ellipsoid(bodyGrid, [0, 29.6, 5], [10, 1.8, 3.5], gum)
+  // Dentes superiores afiados pendurados ao longo do arco da boca,
+  // maiores nos cantos, com vãos entre eles.
+  for (let i = -4; i <= 4; i++) {
+    const cx = Math.round(i * 2.7)
+    const arc = (cx / 12) ** 2
+    const z = Math.round(15.5 - arc * 7)
+    const len = 1.5 + Math.abs(i) * 0.24
+    for (let s = 0; s <= 4; s++) {
+      const t = s / 4
+      ellipsoid(bodyGrid, [cx, 30.2 - arc * 1.4 - t * len, z], [0.55 - t * 0.32, 0.7, 0.55 - t * 0.28], tooth)
+    }
+  }
+
+  // Olhos vermelhos inclinados de raiva, com contorno preto grosso
+  // descendo em direção ao centro, nas laterais da cabeça.
   for (const side of [-1, 1]) {
-    head.set(side * 2, 3, 4, '#53354A').set(side, 3, 4, '#DEA552')
-    voxelLine(head, [side * 2, 4, -1], [side * 5, 6, -2], light, 1)
-    voxelLine(head, [side * 3, 5, -2], [side * 5, 7, -3], stem)
+    voxelLine(bodyGrid, [side * 10, 35.8, 5.5], [side * 3.8, 33.4, 10], black, 1.4)
+    voxelLine(bodyGrid, [side * 9.6, 34.4, 6.8], [side * 4.4, 32.4, 10.8], red, 1.2)
+    voxelLine(bodyGrid, [side * 7.8, 34.8, 8], [side * 7, 32.8, 9.6], black, 0.6)
+    bodyGrid.set(side * 5.6, 33.2, 11.2, '#FFFFFF')
   }
+  // Marcas vermelhas em chama na testa, três línguas descendo.
+  for (const [x, len] of [[-3.6, 3], [0, 3.8], [3.6, 3]] as const) {
+    for (let s = 0; s <= 6; s++) {
+      const t = s / 6
+      ellipsoid(
+        bodyGrid,
+        [x * (1 - t * 0.15), 38.6 - t * len, 4.2 + t * 3.8],
+        [0.9 - t * 0.5, 0.9, 0.9],
+        red
+      )
+    }
+  }
+
+  // Crista de cinco folhas longas em leque atrás da cabeça:
+  // base vermelha, faixa menta e ponta verde-azulada afiada.
+  for (const [angle, len] of [[-1.15, 19], [-0.58, 22.5], [0, 24], [0.58, 22.5], [1.15, 19]] as const) {
+    const dirX = Math.sin(angle)
+    const dirY = Math.cos(angle)
+    for (let s = 0; s <= 30; s++) {
+      const t = s / 30
+      const width = 2.35 * Math.sin(Math.PI * (0.08 + t * 0.92)) ** 0.8 * (1 - t * 0.35)
+      const color = t < 0.34 ? red : t < 0.74 ? mint : teal
+      const cx = dirX * len * t
+      const cy = 36 + dirY * len * t
+      const cz = -5 - t * 1.5
+      for (let o = -width; o <= width; o += 0.8) {
+        bodyGrid.set(cx + dirY * o, cy - dirX * o, cz, color)
+        if (Math.abs(o) < width * 0.55) bodyGrid.set(cx + dirY * o, cy - dirX * o, cz + 1, color)
+      }
+    }
+  }
+
+  // Veios escuros ramificados subindo pela barriga, desenhados
+  // sobre a superfície do bulbo.
+  for (let col = -4; col <= 4; col++) {
+    let x = col * 3.1
+    for (let y = 3; y <= 15; y++) {
+      x += Math.sin(y * 1.7 + col * 2.3) * 0.55
+      const inside = 1 - (x / 15.5) ** 2 - ((y - 13) / 13) ** 2
+      if (inside <= 0.04) continue
+      const z = Math.round(-0.5 + 13 * Math.sqrt(inside))
+      bodyGrid.set(Math.round(x), y, z, vein)
+      if (y % 4 === col % 4) bodyGrid.set(Math.round(x) + (col >= 0 ? 1 : -1), y + 1, z - 1, vein)
+    }
+  }
+  // Espinhos vermelhos curtos nos ombros e nas costas.
+  for (const side of [-1, 1]) {
+    voxelLine(bodyGrid, [side * 11.5, 28, -2], [side * 14, 30, -3], red, 0.85)
+    voxelLine(bodyGrid, [side * 12.5, 21, -6], [side * 14.5, 22.5, -8], redDark, 0.8)
+    voxelLine(bodyGrid, [side * 6.5, 31, -9], [side * 7.5, 33.5, -11], red, 0.8)
+  }
+  // Mandíbula inferior: queixo amarelo, dentes afiados para cima
+  // e a língua vermelha grossa ocupando a boca.
+  const jawGrid = new VoxelGrid()
+  ellipsoid(jawGrid, [0, -3.2, 5], [10, 3.4, 8], yellow)
+  ellipsoid(jawGrid, [0, -3.8, 9], [8, 2.4, 5.5], shade)
+  ellipsoid(jawGrid, [0, -0.6, 10.5], [7, 1.8, 3.5], light)
+  ellipsoid(jawGrid, [0, 0.2, 6], [7.4, 2.2, 6.5], tongue)
+  ellipsoid(jawGrid, [0, 1.2, 9.5], [5.4, 1.7, 3.6], tongue)
+  ellipsoid(jawGrid, [-2.5, 1.8, 8], [2.6, 0.9, 3], '#FF8FA0')
+  for (let i = 0; i <= 6; i++) jawGrid.set(0, 2.2, 3 + i * 1.4, tongueDark)
+  for (let i = -4; i <= 4; i++) {
+    if (i === 0) continue
+    const cx = Math.round(i * 2.6)
+    const arc = (cx / 11) ** 2
+    const z = Math.round(12.5 - arc * 6)
+    const len = 1.3 + Math.abs(i) * 0.22
+    for (let s = 0; s <= 4; s++) {
+      const t = s / 4
+      ellipsoid(jawGrid, [cx, -0.6 + t * len, z], [0.52 - t * 0.3, 0.7, 0.52 - t * 0.26], tooth)
+    }
+  }
+
+  // Braço-cipó grosso: sai do ombro, desce enrolando e termina em
+  // ponta afunilada levantada, com gavinha fina em espiral.
   const arm = (side: number) => {
-    const vine = voxelLine(new VoxelGrid(), [0, 0, 0], [side * 2, -2, 0], stem, 1.4)
-    voxelLine(vine, [side * 2, -2, 0], [side * 5, -4, 1], green, 1.3)
-    voxelLine(vine, [side * 5, -4, 1], [side * 7, -2, 3], stem, 1)
-    voxelLine(vine, [side * 7, -2, 3], [side * 7, 0, 5], light)
-    return vine
+    const grid = new VoxelGrid()
+    const path: Array<[number, number, number, number]> = [
+      [0, 0, 0, 2.6], [side * 5.5, -3, 2, 2.4], [side * 8.5, -9, 4, 2.1],
+      [side * 8, -15, 6, 1.85], [side * 4.5, -18, 8, 1.55],
+      [side * 1, -16, 9.5, 1.25],
+    ]
+    for (let i = 0; i < path.length - 1; i++) {
+      const [x0, y0, z0, r0] = path[i]
+      const [x1, y1, z1, r1] = path[i + 1]
+      for (let s = 0; s <= 10; s++) {
+        const t = s / 10
+        const r = r0 + (r1 - r0) * t
+        ellipsoid(grid, [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t], [r, r, r], yellow)
+        ellipsoid(grid, [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + r * 0.72, z0 + (z1 - z0) * t], [r * 0.62, r * 0.4, r * 0.62], light)
+      }
+    }
+    // Gavinha fina enrolada saindo do cotovelo do cipó.
+    for (let s = 0; s <= 26; s++) {
+      const t = s / 26
+      const a = t * Math.PI * 4.2
+      const rr = 2.3 * (1 - t * 0.72)
+      grid.set(
+        Math.round(side * 8.5 + Math.cos(a) * rr),
+        Math.round(-9 - t * 5 + Math.sin(a) * rr * 0.7),
+        Math.round(6.5 + t * 2),
+        deep
+      )
+    }
+    return grid
   }
-  const leg = () => ellipsoid(new VoxelGrid(), [0, -1.8, 0], [1.6, 2.7, 1.65], dark)
-    .box(-1, -4, 0, 1, -3, 2, green).set(0, -4, 3, light)
 
   return createVoxelBipedRig(
     (body, add) => {
-      const t = add(body, [0, 4.5, 0], torso)
-      const h = add(t, [0, 5.4, 0.3], head)
-      const jaw = add(h, [0, 0.3, 0.9], new VoxelGrid().box(-2, 0, 0, 2, 0, 3, green))
+      const torso = named(add(body, [0, 0, 0], bodyGrid), 'pitcher-body')
+      const head = add(torso, [0, 27, 3], new VoxelGrid())
+      const jaw = add(head, [0, -3, 2], jawGrid)
       return {
-        torso: t,
-        head: h,
+        torso,
+        head,
         jaw,
-        arms: [named(add(t, [3.4, 4.4, 0.2], arm(1)), 'vine-arms'), add(t, [-3.4, 4.4, 0.2], arm(-1))],
-        legs: [add(body, [2.0, 4.5, 0], leg()), add(body, [-2.0, 4.5, 0], leg())],
+        arms: [
+          named(add(torso, [12.5, 21, 1], arm(1)), 'vine-arms'),
+          add(torso, [-12.5, 21, 1], arm(-1)),
+        ],
       }
     },
     {
       voxelSize: size,
-      mouth: [0, 0.4, 7.8],
-      chest: [0, 9.0, 8.8],
-      grip: [0, 3.0, 7.8],
+      propScale: 2,
+      mouth: [0, 0.5, 13],
+      chest: [0, 17, 14.5],
+      grip: [17, 8, 9],
       special: createVoxelBipedProjectile({
-        grid: new VoxelGrid().box(-2, -1, -2, 2, 1, 2, '#F472B6').set(0, 0, 3, '#BEF264'),
+        // Sharp Leaf: três folhas afiadas da crista girando.
+        grid: (() => {
+          const grid = new VoxelGrid()
+          for (const angle of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
+            for (let s = 0; s <= 14; s++) {
+              const t = s / 14
+              const width = 2.2 * Math.sin(Math.PI * Math.min(1, 0.2 + t * 0.8)) * (1 - t * 0.7) + 0.3
+              const color = t < 0.36 ? red : t < 0.74 ? mint : teal
+              ellipsoid(grid, [Math.sin(angle) * 8 * t, Math.cos(angle) * 8 * t, 0], [width, width, 0.8], color)
+            }
+          }
+          ellipsoid(grid, [0, 0, 0], [1.8, 1.8, 1.2], yellow)
+          return grid
+        })(),
         size,
-        colors: ['#FFFFFF', '#F9A8D4', '#84CC16'],
+        colors: ['#7FE8C8', '#1FA8A0', '#C81E2B'],
         joint: 'head',
-        origins: [[0, 0.22, 0.5]],
-        range: 0.9,
-        spin: 5,
+        origins: [[0, 0.34, 0.42]],
+        range: 0.92,
+        spin: 9,
       }),
     }
   )
