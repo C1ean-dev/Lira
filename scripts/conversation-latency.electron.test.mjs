@@ -8,14 +8,7 @@ import { createServer } from 'node:http'
 import { createHash } from 'node:crypto'
 import { conversationPlan } from './conversation-plan.mjs'
 
-function escapeHtmlAttribute(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;')
-}
+import { createConversationPages } from './conversation-pages.mjs'
 
 // Explicitly authorized, isolated conversation measurement. Two independent
 // Lira realms use real MediaManager, PeerManager, Opus/RTP and remote playback.
@@ -37,7 +30,7 @@ test('measure both directions of a real Lira conversation using Microsoft speech
   const snapshots = process.env.LIRA_AUDIO_SNAPSHOTS
     ? JSON.parse(await fs.readFile(process.env.LIRA_AUDIO_SNAPSHOTS, 'utf8')) : { current: {} }
   const conditions = Object.keys(snapshots)
-  assert.ok(conditions.every(name => /^[a-z0-9-]+$/.test(name)))
+  const conditionPages = createConversationPages(conditions)
   assert.ok(Number.isFinite(warmupMs) && warmupMs >= 0 && warmupMs <= 30000)
   const requestedPairs = process.env.LIRA_CONVERSATION_PAIRS?.split(',').map(Number) || (smoke ? [0] : [0, 1, 2, 3])
   assert.ok(requestedPairs.length && requestedPairs.every(index => Number.isInteger(index) && index >= 0 && index < 4))
@@ -205,13 +198,10 @@ test('measure both directions of a real Lira conversation using Microsoft speech
         const pathname = decodeURIComponent(new URL(request.url, 'http://fixture').pathname)
         if (pathname === '/' || pathname === '/participant.html') {
           response.setHeader('Content-Type', 'text/html')
-          // Real users have separate profiles. Keep each iframe's test profile
-          // independent while preserving same-origin access for the sample clock.
-          const storage = pathname === '/' ? '' : '<script>const items=new Map();Object.defineProperty(window,"localStorage",{value:{getItem(k){return items.get(k)??null},setItem(k,v){items.set(k,String(v))},removeItem(k){items.delete(k)},clear(){items.clear()},key(i){return [...items.keys()][i]??null},get length(){return items.size}}})</script>'
-          const condition = new URL(request.url, 'http://fixture').searchParams.get('condition') || conditions[0]
-          assert.ok(conditions.includes(condition))
-          const safeCondition = escapeHtmlAttribute(condition)
-          response.end(`<!doctype html><title>Lira conversation test</title>${storage}<script type="module" src="/${safeCondition}/${pathname === '/' ? 'conversation' : 'conversation-peer'}.js"></script>`)
+          const requestedCondition = new URL(request.url, 'http://fixture').searchParams.get('condition') || conditions[0]
+          const pages = conditionPages.get(requestedCondition)
+          if (!pages) { response.writeHead(404).end(); return }
+          response.end(pathname === '/' ? pages.host : pages.peer)
           return
         }
         const file = path.resolve(output, '.' + pathname)
