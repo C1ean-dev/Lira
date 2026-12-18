@@ -15,6 +15,14 @@ Cada perfil local do aplicativo se vincula a uma conta. Sair encerra a sessão d
 
 A sincronização de dados funciona em vários dispositivos. A presença online de amizades usa uma sessão do Lira por vez para cada perfil.
 
+## Autenticação de dois fatores (2FA)
+
+Após entrar, em **Configurações → Conta**, a seção de segurança permite ativar opcionalmente o 2FA. Escaneie o QR Code (ou use a chave manual) em um aplicativo autenticador TOTP e confirme o código de seis dígitos. A proteção só é ativada após a confirmação no servidor.
+
+Em novos logins, contas com 2FA ativo devem informar o código do autenticador antes da sincronização, do acesso ao mercado e da conclusão da recuperação de senha. Contas que não ativaram o recurso continuam usando o login normal. A desativação também exige um código válido. Mantenha um backup seguro do aplicativo autenticador; o Lira não emite códigos de recuperação nesta versão.
+
+O recurso protege a conta online, não os arquivos locais de um perfil já salvo. A ativação depende da migration e das rotas MFA no `lira-signaling` ([PR do backend](https://github.com/C1ean-dev/lira-signaling/pull/24)) e de TOTP Enrollment/Verification habilitados no Supabase. O cliente verifica a disponibilidade da política do servidor antes de permitir a ativação. Clientes antigos não conseguem concluir o acesso à conta online se o usuário ativar 2FA em um cliente novo.
+
 ## Ativação no Supabase
 
 1. Em um projeto novo, aplique [a migração SQL](https://github.com/C1ean-dev/lira-signaling/blob/main/supabase/migrations/20261207120932_account_sync.sql). O projeto Supabase **Lira** já tem essa migração registrada.

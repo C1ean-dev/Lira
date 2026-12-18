@@ -18,6 +18,7 @@ import { useGameStore } from '../../store/useGameStore'
 import { useSavedSpacesStore } from '../../store/useSavedSpacesStore'
 import { useProfileModalStore } from '../../store/useProfileModalStore'
 import { useDigibotState } from '../../hooks/useDigibotState'
+import { AccountMfaChallenge, AccountMfaSettings } from './AccountMfaSettings'
 
 type Mode = 'sign-in' | 'sign-up' | 'confirm' | 'forgot' | 'verify-recovery' | 'new-password'
 
@@ -76,7 +77,7 @@ function authError(error: unknown): string {
 
 export function AccountSettingsTab() {
   const syncState = useAccountSync()
-  const { email: account, status, lastSync, recoveringPassword } = syncState
+  const { email: account, status, lastSync, recoveringPassword, pendingMfa } = syncState
   const activeDeviceSave = syncState.activeDeviceSave ?? null
   const availableDeviceSaves = syncState.availableDeviceSaves ?? []
   const loadingDeviceSaves = Boolean(syncState.loadingDeviceSaves)
@@ -240,6 +241,7 @@ export function AccountSettingsTab() {
   const statusText: Record<typeof status, string> = {
     starting: 'Verificando sessão…',
     'signed-out': '',
+    'verify-mfa': 'Aguardando a verificação em duas etapas.',
     'choose-device-save': 'Escolha um save para as preferências deste dispositivo antes de concluir a sincronização.',
     pending: 'Aguardando sincronização. Atualizações em mapas abertos são aplicadas ao sair do espaço.',
     syncing: 'Sincronizando seu perfil…',
@@ -260,6 +262,8 @@ export function AccountSettingsTab() {
 
       {!accountSyncAvailable ? (
         <p className="text-sm text-lira-muted">A sincronização de contas está indisponível nesta versão.</p>
+      ) : status === 'verify-mfa' && pendingMfa ? (
+        <AccountMfaChallenge pending={pendingMfa} onCancel={() => void signOut()} disabled={busy} />
       ) : account && mode !== 'new-password' ? (
         <div className="space-y-4">
           <div className="space-y-2">
@@ -269,6 +273,8 @@ export function AccountSettingsTab() {
               <p className="text-xs text-lira-muted">Última sincronização {new Date(lastSync).toLocaleString('pt-BR')}</p>
             )}
           </div>
+
+          <AccountMfaSettings key={account} disabled={busy} />
 
           {status === 'choose-device-save' ? (
             <div

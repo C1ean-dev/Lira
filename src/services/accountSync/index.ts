@@ -28,6 +28,7 @@ import {
   type DeviceSaveBinding,
 } from './localData'
 import { accountItemDigest, reconcileAccount, type AccountItem, type AccountRepository, type Checkpoints } from './reconcile'
+import { pendingAccountMfa, type PendingAccountMfa } from './mfa'
 
 export {
   DEFAULT_ACCOUNT_SYNC_URL,
@@ -86,6 +87,10 @@ type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      lira_account_mfa_allowed: {
+        Args: Record<string, never>
+        Returns: boolean
+      }
       lira_write_account_item: {
         Args: { p_owner: string; p_key: string; p_revision: string | null; p_payload: AccountItem }
         Returns: string | null
@@ -208,6 +213,7 @@ function createSupabaseRepository(owner: string): AccountRepository {
 export type AccountSyncStatus =
   | 'starting'
   | 'signed-out'
+  | 'verify-mfa'
   | 'choose-device-save'
   | 'pending'
   | 'syncing'
@@ -220,6 +226,7 @@ export interface AccountSyncState {
   email: string | null
   status: AccountSyncStatus
   recoveringPassword?: boolean
+  pendingMfa?: PendingAccountMfa | null
   lastSync?: number
   activeDeviceSave: DeviceSaveMeta | null
   availableDeviceSaves: DeviceSaveOption[]
@@ -254,6 +261,7 @@ export function configureAccountSyncForTests(options: AccountSyncRuntimeOptions 
   owner?: string
   email?: string | null
   reset?: boolean
+  session?: Session | null
 }) {
   if (options.reset) {
     clearTimeout(timer)
@@ -271,6 +279,7 @@ export function configureAccountSyncForTests(options: AccountSyncRuntimeOptions 
       email: null,
       status: 'starting',
       recoveringPassword: false,
+      pendingMfa: null,
       lastSync: undefined,
       activeDeviceSave: null,
       availableDeviceSaves: [],
@@ -291,9 +300,11 @@ export function configureAccountSyncForTests(options: AccountSyncRuntimeOptions 
       activeDeviceSave: null,
       availableDeviceSaves: [],
       loadingDeviceSaves: false,
+      pendingMfa: null,
       ...(options.owner ? {} : { recoveringPassword: false }),
     })
   }
+  if ('session' in options) updateSession(options.session ?? null)
 }
 
 function scheduleSync(delay = 1_200) {
@@ -305,6 +316,24 @@ function scheduleSync(delay = 1_200) {
 }
 
 function updateSession(session: Session | null) {
+  const pendingMfa = session ? pendingAccountMfa(session) : null
+  if (pendingMfa) {
+    // The password/OTP session is not an authenticated Lira account yet.
+    activeOwner = undefined
+    sessionGeneration++
+    lastMetaRevisionsSignature = null
+    clearTimeout(timer)
+    useAccountSync.setState({
+      email: null,
+      status: 'verify-mfa',
+      pendingMfa,
+      lastSync: undefined,
+      activeDeviceSave: null,
+      availableDeviceSaves: [],
+      loadingDeviceSaves: false,
+    })
+    return
+  }
   const owner = session?.user.id
   if (owner && owner === activeOwner) return
   activeOwner = owner
@@ -321,6 +350,7 @@ function updateSession(session: Session | null) {
   })() : null
   useAccountSync.setState({
     email: session?.user.email ?? null,
+    pendingMfa: null,
     status: owner ? 'pending' : 'signed-out',
     lastSync: stored?.lastSync,
     activeDeviceSave: stored?.deviceSave ?? null,
@@ -584,8 +614,16 @@ export async function syncAccountNow(): Promise<void> {
   const current = (async () => {
     try {
       await runWithLock(() => sync(owner))
-    } catch {
+    } catch (error) {
       if (activeOwner === owner) {
+        // A factor may have been enabled on another device after this session was cached.
+        if (error && typeof error === 'object' && 'message' in error && error.message === 'lira_mfa_required') {
+          try {
+            const { data } = await getAccountClient().auth.refreshSession()
+            if (data.session) updateSession(data.session)
+          } catch { /* Preserve the local data; no sync can proceed without server approval. */ }
+          if (activeOwner !== owner) return
+        }
         useAccountSync.setState({
           status: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error',
           loadingDeviceSaves: false,

@@ -166,10 +166,10 @@ export const AudioSettingsModal: React.FC = () => {
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="inline-flex items-center gap-1.5">
                   {label}
-                  {value === 'account' && accountSyncStatus === 'choose-device-save' && (
+                  {value === 'account' && (accountSyncStatus === 'choose-device-save' || accountSyncStatus === 'verify-mfa') && (
                     <span
                       className="h-2 w-2 rounded-full bg-lira-amber"
-                      title="Escolha o save deste dispositivo"
+                      title={accountSyncStatus === 'verify-mfa' ? 'Conclua a verificação em duas etapas' : 'Escolha o save deste dispositivo'}
                       aria-label="Ação pendente na conta"
                     />
                   )}
