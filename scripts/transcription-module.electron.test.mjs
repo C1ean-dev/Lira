@@ -68,7 +68,14 @@ test('optional transcription installs from file origin and starts again offline'
     page.on('request', request => {
       if (request.url().startsWith('https:')) {
         requests.push(request.url())
-        transfers.set(request, { group: request.url().includes('cdn.jsdelivr.net') ? 'dependencies' : 'model', started: performance.now() })
+        let group = 'model'
+        try {
+          const { hostname } = new URL(request.url())
+          group = hostname === 'cdn.jsdelivr.net' ? 'dependencies' : 'model'
+        } catch {
+          group = 'model'
+        }
+        transfers.set(request, { group, started: performance.now() })
       }
     })
     page.on('requestfinished', request => { const transfer = transfers.get(request); if (transfer) transfer.finished = performance.now() })
