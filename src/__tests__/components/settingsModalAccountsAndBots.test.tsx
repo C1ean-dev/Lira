@@ -23,6 +23,11 @@ const {
   mockRenameActiveDeviceSave,
   mockDeleteDeviceSave,
   mockRefreshDeviceSaves,
+  mockMfaList,
+  mockMfaEnroll,
+  mockMfaVerify,
+  mockMfaUnenroll,
+  mockMfaPolicy,
 } = vi.hoisted(() => ({
   mockAccountSyncState: {
     email: null as string | null,
@@ -32,6 +37,7 @@ const {
     activeDeviceSave: null as any,
     availableDeviceSaves: [] as any[],
     loadingDeviceSaves: false,
+    pendingMfa: null as { email: string; factors: { id: string; name: string }[] } | null,
   },
   mockSyncAccountNow: vi.fn(async () => {}),
   mockSignInWithPassword: vi.fn(async () => ({ data: {}, error: null as unknown })),
@@ -40,11 +46,17 @@ const {
   mockRenameActiveDeviceSave: vi.fn(async () => {}),
   mockDeleteDeviceSave: vi.fn(async () => true),
   mockRefreshDeviceSaves: vi.fn(async () => {}),
+  mockMfaList: vi.fn(async () => ({ data: { all: [] as any[], totp: [] as any[] }, error: null as unknown })),
+  mockMfaEnroll: vi.fn(async () => ({ data: { id: 'factor1', totp: { qr_code: 'data:image/svg+xml;utf-8,<svg></svg>', secret: 'TESTSECRET' } }, error: null as unknown })),
+  mockMfaVerify: vi.fn(async () => ({ error: null as unknown })),
+  mockMfaUnenroll: vi.fn(async () => ({ error: null as unknown })),
+  mockMfaPolicy: vi.fn(async () => ({ data: true, error: null as unknown })),
 }))
 
 vi.mock('../../services/accountSync', () => ({
   accountSyncAvailable: true,
   getAccountClient: () => ({
+    rpc: mockMfaPolicy,
     auth: {
       signUp: vi.fn(),
       signInWithPassword: mockSignInWithPassword,
@@ -52,6 +64,8 @@ vi.mock('../../services/accountSync', () => ({
       updateUser: vi.fn(),
       verifyOtp: vi.fn(),
       signOut: vi.fn(),
+      refreshSession: vi.fn(async () => ({})),
+      mfa: { listFactors: mockMfaList, enroll: mockMfaEnroll, challengeAndVerify: mockMfaVerify, unenroll: mockMfaUnenroll },
     },
   }),
   syncAccountNow: mockSyncAccountNow,
@@ -101,6 +115,12 @@ describe('Settings modal Bots removal & Account sync tab', () => {
     mockAccountSyncState.activeDeviceSave = null
     mockAccountSyncState.availableDeviceSaves = []
     mockAccountSyncState.loadingDeviceSaves = false
+    mockAccountSyncState.pendingMfa = null
+    mockMfaList.mockClear()
+    mockMfaEnroll.mockClear()
+    mockMfaVerify.mockClear()
+    mockMfaUnenroll.mockClear()
+    mockMfaPolicy.mockClear()
     mockCreateNewDeviceSave.mockClear()
     mockSelectExistingDeviceSave.mockClear()
     mockRenameActiveDeviceSave.mockClear()
@@ -162,6 +182,8 @@ describe('Settings modal Bots removal & Account sync tab', () => {
   it('provides accessible autofill attributes and password visibility toggle in AccountSettingsTab', async () => {
     const user = userEvent.setup()
     render(<AccountSettingsTab />)
+
+    expect(screen.queryByRole('button', { name: 'Ativar 2FA' })).toBeNull()
 
     const emailInput = screen.getByLabelText('E-mail') as HTMLInputElement
     expect(emailInput.id).toBe('account-email')
@@ -272,5 +294,71 @@ describe('Settings modal Bots removal & Account sync tab', () => {
     await user.click(screen.getByRole('button', { name: 'Excluir save Notebook' }))
     await user.click(screen.getByRole('button', { name: 'Confirmar exclusão' }))
     expect(mockDeleteDeviceSave).toHaveBeenCalledWith('save-note')
+  })
+
+  it('offers optional 2FA after login and confirms enrollment and removal with a code', async () => {
+    const user = userEvent.setup()
+    mockAccountSyncState.email = 'erick@example.com'
+    mockAccountSyncState.status = 'synced'
+    render(<AccountSettingsTab />)
+    await screen.findByText('Desativado · Opcional')
+    await user.click(screen.getByRole('button', { name: 'Ativar 2FA' }))
+    expect(await screen.findByAltText('QR Code para configurar o 2FA')).toBeTruthy()
+    expect(mockMfaPolicy).toHaveBeenCalledWith('lira_account_mfa_allowed')
+    expect(mockMfaEnroll).toHaveBeenCalledWith({ factorType: 'totp', issuer: 'Lira', friendlyName: 'Lira' })
+    await user.type(screen.getByLabelText('Código do autenticador'), '123456')
+    await user.click(screen.getByRole('button', { name: 'Confirmar ativação' }))
+    await screen.findByText('Ativado')
+    expect(mockMfaVerify).toHaveBeenCalledWith({ factorId: 'factor1', code: '123456' })
+    expect(screen.queryByText('TESTSECRET')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Desativar 2FA' }))
+    await user.type(screen.getByLabelText('Código do autenticador'), '654321')
+    await user.click(screen.getByRole('button', { name: 'Confirmar desativação' }))
+    await screen.findByText('Desativado · Opcional')
+    expect(mockMfaVerify).toHaveBeenLastCalledWith({ factorId: 'factor1', code: '654321' })
+    expect(mockMfaUnenroll).toHaveBeenCalledWith({ factorId: 'factor1' })
+  })
+
+  it('blocks enrollment if the server does not have the MFA policy', async () => {
+    const user = userEvent.setup()
+    mockAccountSyncState.email = 'erick@example.com'
+    mockAccountSyncState.status = 'synced'
+    mockMfaPolicy.mockResolvedValueOnce({ data: false, error: { code: 'PGRST202' } })
+    render(<AccountSettingsTab />)
+    await screen.findByText('Desativado · Opcional')
+    await user.click(screen.getByRole('button', { name: 'Ativar 2FA' }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(mockMfaEnroll).not.toHaveBeenCalled()
+  })
+
+  it('cancels an unverified setup without turning 2FA on', async () => {
+    const user = userEvent.setup()
+    mockAccountSyncState.email = 'erick@example.com'
+    mockAccountSyncState.status = 'synced'
+    render(<AccountSettingsTab />)
+    await screen.findByText('Desativado · Opcional')
+    await user.click(screen.getByRole('button', { name: 'Ativar 2FA' }))
+    await screen.findByAltText('QR Code para configurar o 2FA')
+    await user.click(screen.getByRole('button', { name: 'Cancelar', exact: true }))
+    await screen.findByRole('button', { name: 'Ativar 2FA' })
+    expect(mockMfaUnenroll).toHaveBeenCalledWith({ factorId: 'factor1' })
+    expect(mockMfaVerify).not.toHaveBeenCalled()
+    expect(screen.queryByText('TESTSECRET')).toBeNull()
+  })
+
+  it('does not expose account controls or password recovery while a factor is pending', async () => {
+    const user = userEvent.setup()
+    mockAccountSyncState.status = 'verify-mfa'
+    mockAccountSyncState.recoveringPassword = true
+    mockAccountSyncState.pendingMfa = { email: 'erick@example.com', factors: [{ id: 'factor1', name: 'Lira' }] }
+    mockMfaVerify.mockResolvedValueOnce({ error: { code: 'mfa_verification_failed' } })
+    render(<AccountSettingsTab />)
+    expect(screen.queryByRole('button', { name: 'Ativar 2FA' })).toBeNull()
+    expect(screen.queryByLabelText('Nova senha')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Sincronizar agora' })).toBeNull()
+    await user.type(screen.getByLabelText('Código do autenticador'), '123456')
+    await user.click(screen.getByRole('button', { name: 'Confirmar código' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('Código inválido')
+    expect(mockMfaVerify).toHaveBeenCalledWith({ factorId: 'factor1', code: '123456' })
   })
 })
