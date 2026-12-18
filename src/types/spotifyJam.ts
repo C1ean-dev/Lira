@@ -145,7 +145,12 @@ export function toSpotifyDeepLink(urlOrQuery: string): string {
 export function toSpotifyWebUrl(urlOrQuery: string): string {
   if (!urlOrQuery) return 'https://open.spotify.com'
   const trimmed = urlOrQuery.trim()
-  if (trimmed.startsWith('https://open.spotify.com')) return trimmed
+  try {
+    const parsedUrl = new URL(trimmed)
+    if (parsedUrl.protocol === 'https:' && parsedUrl.hostname === 'open.spotify.com') return trimmed
+  } catch {
+    // not an absolute URL, continue with conversion logic below
+  }
 
   if (trimmed.startsWith('spotify:')) {
     const parts = trimmed.split(':')
