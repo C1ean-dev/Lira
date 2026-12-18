@@ -5,6 +5,7 @@ import {
   utf8Bytes,
   utf8Decode,
 } from './primitives'
+import { randomBytes } from 'crypto'
 
 export const MAX_SKIPPED_KEYS = 256
 const MAX_SEEN_SEQS = 512
@@ -68,7 +69,7 @@ export class PairwiseRatchetManager {
     recvChainKey: Uint8Array,
     sessionId?: string
   ): void {
-    const nextSessionId = sessionId ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const nextSessionId = sessionId ?? `${Date.now()}-${randomBytes(8).toString('hex')}`
     this.states.set(peerId, {
       sessionId: nextSessionId,
       sendChainKey: new Uint8Array(sendChainKey),
