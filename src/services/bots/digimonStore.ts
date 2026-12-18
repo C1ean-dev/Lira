@@ -8,7 +8,7 @@ import {
 } from './digimonCatalog'
 import type { ActiveAnomalyBattle, BattleEnemyState, BattlePartyMember } from './digimonBattle'
 import { pickNextEvolution } from './digimonEvolution'
-import { randomBytes } from 'crypto'
+import { randomBytes, toHex } from '../../crypto/primitives'
 
 export interface DigimonIvs {
   hp: number
@@ -635,7 +635,7 @@ export function createCaughtDigimon(params: {
   now?: number
 }): CaughtDigimon {
   return {
-    uid: `dg-${randomBytes(8).toString('base64url').slice(0, 8)}`,
+    uid: `dg-${toHex(randomBytes(8))}`,
     speciesId: params.speciesId,
     rareData: params.rareData,
     level: params.level,
