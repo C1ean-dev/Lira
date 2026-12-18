@@ -227,6 +227,21 @@ describe('Spotify Jam Integration (Per-Zone, No Jam Bot, No Fake Preview)', () =
       expect(deepLink).toBe('spotify:search:The%20Beatles%20Here%20Comes%20The%20Sun')
     })
 
+    it('only passes through HTTPS Spotify URLs without credentials or custom ports', async () => {
+      const { toSpotifyWebUrl } = await import('../../types/spotifyJam')
+      const valid = 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT?si=123'
+      expect(toSpotifyWebUrl(valid)).toBe(valid)
+      for (const input of [
+        'https://open.spotify.com.example.test/track/abc',
+        'https://open.spotify.com@example.test/track/abc',
+        'https://user:password@open.spotify.com/track/abc',
+        'https://open.spotify.com:444/track/abc',
+        'http://open.spotify.com/track/abc',
+      ]) {
+        expect(toSpotifyWebUrl(input)).toBe(`https://open.spotify.com/search/${encodeURIComponent(input)}`)
+      }
+    })
+
     it('converts deep links into web player URLs', async () => {
       const { toSpotifyWebUrl } = await import('../../types/spotifyJam')
       const webUrl = toSpotifyWebUrl('spotify:track:4cOdK2wGLETKBW3PvgPWqT')
