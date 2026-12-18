@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process'
 import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
 import path from 'node:path'
+import { settleCdpResponse } from './cdp-response.mjs'
 
 const base = process.env.LIRA_TEST_URL || 'http://127.0.0.1:5174'
 const cache = path.resolve('node_modules/.cache')
@@ -27,15 +28,7 @@ try {
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })
   let next = 0
   const pending = new Map()
-  socket.onmessage = event => {
-    const msg = JSON.parse(event.data)
-    if (!msg || typeof msg !== 'object') return
-    const id = msg.id
-    if (!Number.isInteger(id) || id <= 0) return
-    const callback = pending.get(id)
-    if (typeof callback === 'function') callback(msg)
-    pending.delete(id)
-  }
+  socket.onmessage = event => settleCdpResponse(event.data, pending)
   const call = (method, params) => new Promise(resolve => {
     const id = ++next; pending.set(id, resolve); socket.send(JSON.stringify({ id, method, params }))
   })
