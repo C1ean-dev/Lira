@@ -147,7 +147,8 @@ export function toSpotifyWebUrl(urlOrQuery: string): string {
   const trimmed = urlOrQuery.trim()
   try {
     const parsedUrl = new URL(trimmed)
-    if (parsedUrl.protocol === 'https:' && parsedUrl.hostname === 'open.spotify.com') return trimmed
+    if (parsedUrl.protocol === 'https:' && parsedUrl.hostname === 'open.spotify.com'
+      && !parsedUrl.port && !parsedUrl.username && !parsedUrl.password) return trimmed
   } catch {
     // not an absolute URL, continue with conversion logic below
   }
