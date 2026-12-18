@@ -646,8 +646,8 @@ describe('Digimon branching evolution web, emotions, overtraining, catalysts & m
       'digitama_champion'
     )
 
-    // Pool de Champion para o DigiTama Campeão: 44 espécies Champion do catálogo
-    expect(CHAMPION_SPECIES_IDS).toHaveLength(44)
+    // Pool de Champion para o DigiTama Campeão: 45 espécies Champion (com Tenkomon) do catálogo
+    expect(CHAMPION_SPECIES_IDS).toHaveLength(45)
     expect(CHAMPION_SPECIES_IDS.every((id) => getDigimonSpeciesById(id)?.stage === 'Champion')).toBe(true)
 
     // Drops de anomalia nunca são ovos nem ferramentas (propriedade sobre muitas rolagens)
@@ -707,14 +707,17 @@ describe('rotas que desbloqueiam as 18 espécies antes inalcançáveis', () => {
   const shadowSpa = { emotions: { ...EMOTIONS_BASE, shadow: 70 }, ivs: { ...IVS_BASE, spa: 30 } }
   const shadowDef = { emotions: { ...EMOTIONS_BASE, shadow: 70 }, ivs: { ...IVS_BASE, def: 30 } }
 
-  it('roster tem 151 espécies e a linha do Diaboromon nasce dos ovos por estágio', () => {
-    expect(DIGIMON_SPECIES).toHaveLength(151)
+  it('roster tem 154 espécies e a linha do Diaboromon nasce dos ovos por estágio', () => {
+    expect(DIGIMON_SPECIES).toHaveLength(154)
     // Keramon (Rookie) nasce do DigiTama de Batalha; Chrysalimon (Champion) do DigiTama Campeão
     expect(ROOKIE_SPECIES_IDS).toContain(149)
     expect(CHAMPION_SPECIES_IDS).toContain(150)
     expect(getDigimonSpeciesById(149)?.name).toBe('Keramon')
     expect(getDigimonSpeciesById(150)?.name).toBe('Chrysalimon')
     expect(getDigimonSpeciesById(151)?.name).toBe('Infermon')
+    expect(getDigimonSpeciesById(152)).toMatchObject({ name: 'Tenkomon', stage: 'Champion', attribute: 'Virus' })
+    expect(getDigimonSpeciesById(153)).toMatchObject({ name: 'Sekkamon', stage: 'Ultimate', attribute: 'Virus' })
+    expect(getDigimonSpeciesById(154)).toMatchObject({ name: 'Yukinamon', stage: 'Mega', attribute: 'Virus' })
   })
 
   it('todas as espécies são alcançáveis a partir dos ovos (inalcançáveis 18 -> 0)', () => {
@@ -775,6 +778,9 @@ describe('rotas que desbloqueiam as 18 espécies antes inalcançáveis', () => {
     expect(hasRoute(149, 150)).toBe(1) // Keramon -> Chrysalimon
     expect(hasRoute(150, 151)).toBe(1) // Chrysalimon -> Infermon
     expect(hasRoute(151, 95)).toBe(1) // Infermon -> Diaboromon
+    expect(hasRoute(68, 152)).toBe(1) // Renamon -> Tenkomon (gelo)
+    expect(hasRoute(152, 153)).toBe(1) // Tenkomon -> Sekkamon
+    expect(hasRoute(153, 154)).toBe(1) // Sekkamon -> Yukinamon
     // Já existiam no código: continuam únicas
     expect(hasRoute(109, 110)).toBe(1) // Bakemon -> Phantomon
     expect(hasRoute(90, 91)).toBe(1) // Etemon -> MetalEtemon

@@ -151,6 +151,11 @@ import {
   createTaomonVoxelRig,
 } from './renamonLineModels'
 import {
+  createSekkamonVoxelRig,
+  createTenkomonVoxelRig,
+  createYukinamonVoxelRig,
+} from './yukinamonLineModels'
+import {
   createAlphamonVoxelRig,
   createDorumonVoxelRig,
   createGammamonVoxelRig,
@@ -287,6 +292,9 @@ const VOXEL_RIG_BUILDERS: Record<string, () => VoxelRigController> = {
   Kyubimon: createKyubimonVoxelRig,
   Taomon: createTaomonVoxelRig,
   Sakuyamon: createSakuyamonVoxelRig,
+  Tenkomon: createTenkomonVoxelRig,
+  Sekkamon: createSekkamonVoxelRig,
+  Yukinamon: createYukinamonVoxelRig,
   Wormmon: createWormmonVoxelRig,
   Stingmon: createStingmonVoxelRig,
   Hawkmon: createHawkmonVoxelRig,
