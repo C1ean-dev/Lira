@@ -29,7 +29,12 @@ try {
   const pending = new Map()
   socket.onmessage = event => {
     const msg = JSON.parse(event.data)
-    if (msg.id) { pending.get(msg.id)?.(msg); pending.delete(msg.id) }
+    if (!msg || typeof msg !== 'object') return
+    const id = msg.id
+    if (!Number.isInteger(id) || id <= 0) return
+    const callback = pending.get(id)
+    if (typeof callback === 'function') callback(msg)
+    pending.delete(id)
   }
   const call = (method, params) => new Promise(resolve => {
     const id = ++next; pending.set(id, resolve); socket.send(JSON.stringify({ id, method, params }))
