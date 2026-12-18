@@ -28,10 +28,7 @@ try {
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })
   let next = 0
   const pending = new Map()
-  socket.onmessage = event => {
-    const msg = JSON.parse(event.data)
-    if (msg.id) { pending.get(msg.id)?.(msg); pending.delete(msg.id) }
-  }
+  socket.onmessage = event => settleCdpResponse(event.data, pending)
   const call = (method, params) => new Promise(resolve => {
     const id = ++next; pending.set(id, resolve); socket.send(JSON.stringify({ id, method, params }))
   })
