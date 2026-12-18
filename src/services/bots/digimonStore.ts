@@ -635,7 +635,7 @@ export function createCaughtDigimon(params: {
   now?: number
 }): CaughtDigimon {
   return {
-    uid: `dg-${Math.random().toString(36).slice(2, 10)}`,
+    uid: `dg-${toHex(randomBytes(8))}`,
     speciesId: params.speciesId,
     rareData: params.rareData,
     level: params.level,
