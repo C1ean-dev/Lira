@@ -4,6 +4,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { transcriptionTransferGroup } from './transcription-transfer-group.mjs'
 
 test('optional transcription installs from file origin and starts again offline', {
   skip: process.env.LIRA_RUN_TRANSCRIPTION_TESTS !== '1', timeout: 300000,
@@ -68,14 +69,7 @@ test('optional transcription installs from file origin and starts again offline'
     page.on('request', request => {
       if (request.url().startsWith('https:')) {
         requests.push(request.url())
-        let group = 'model'
-        try {
-          const { hostname } = new URL(request.url())
-          group = hostname === 'cdn.jsdelivr.net' ? 'dependencies' : 'model'
-        } catch {
-          group = 'model'
-        }
-        transfers.set(request, { group, started: performance.now() })
+        transfers.set(request, { group: transcriptionTransferGroup(request.url()), started: performance.now() })
       }
     })
     page.on('requestfinished', request => { const transfer = transfers.get(request); if (transfer) transfer.finished = performance.now() })
