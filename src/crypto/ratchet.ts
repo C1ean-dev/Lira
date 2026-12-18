@@ -2,6 +2,8 @@ import {
   aesGcmDecrypt,
   aesGcmEncrypt,
   deriveChainStep,
+  randomBytes,
+  toHex,
   utf8Bytes,
   utf8Decode,
 } from './primitives'
@@ -68,7 +70,7 @@ export class PairwiseRatchetManager {
     recvChainKey: Uint8Array,
     sessionId?: string
   ): void {
-    const nextSessionId = sessionId ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const nextSessionId = sessionId ?? `${Date.now()}-${toHex(randomBytes(8))}`
     this.states.set(peerId, {
       sessionId: nextSessionId,
       sendChainKey: new Uint8Array(sendChainKey),
