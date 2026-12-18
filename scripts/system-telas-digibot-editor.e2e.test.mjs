@@ -129,6 +129,12 @@ test('um usuário usa o DigiBot completo e o editor de espaço', {
       await dialog.getByRole('heading', { name: 'Agumon', exact: true }).waitFor()
       await dialog.getByText('100 Bits', { exact: true }).first().waitFor()
       assert.equal(await bits(), 100)
+      // IV 0 é um sorteio válido: reproduzir exatamente o caso que bloqueou
+      // o ATK no CI. Só os IVs iniciais são fixados; todas as ações abaixo
+      // (compra, uso do suplemento e treino) continuam sendo feitas pela UI.
+      await ana.evaluate(() => window.liraE2E.seedDigibotStarterIvs({
+        hp: 16, atk: 0, def: 16, spa: 16, spd: 16, spe: 16,
+      }))
     })
 
     await step('DigiBot: visualizações RPG+Chat, RPG, Chat e Grafos alternam', async () => {
@@ -153,7 +159,9 @@ test('um usuário usa o DigiBot completo e o editor de espaço', {
       assert.equal(await dialog.getByRole('button', { name: /Carinho/ }).first().isDisabled(), false)
       assert.equal(await dialog.getByRole('button', { name: /Descansar/ }).first().isDisabled(), false)
       await dialog.getByText('Cargas: 0', { exact: true }).waitFor()
-      assert.equal(await ana.getByTitle(/Treinar ATK/).isDisabled(), true, 'treino desabilitado sem cargas')
+      const trainable = dialog.getByTitle(/^Treinar DEF \(\+3\)/)
+      await trainable.waitFor()
+      assert.equal(await trainable.isDisabled(), true, 'treino com ganho possível desabilitado sem cargas')
       // Pelo botão da UI a regressão pede confirmação; pelo comando, não
       // (por isso /dedigivolve digitado nunca é executado nesta suíte).
       const dedigivolve = dialog.getByRole('button', { name: /De-Digievoluir/ })
@@ -213,20 +221,25 @@ test('um usuário usa o DigiBot completo e o editor de espaço', {
       assert.ok(await gauge('Estresse') <= stressBefore, 'alimentar não aumenta o estresse')
     })
 
-    await step('DigiBot treino: usar Suplemento (+1 carga) e treinar ATK consome a carga e sobe o estresse', async () => {
+    await step('DigiBot treino: suplemento libera DEF, mantém ATK no teto e treino consome a carga', async () => {
       await openTab('Loja')
       await bag().getByText('Suplemento de Treino x1', { exact: true }).scrollIntoViewIfNeeded()
       await bag().getByRole('button', { name: 'Usar', exact: true }).click()
       await bag().getByText('Suplemento de Treino x1', { exact: true }).waitFor({ state: 'hidden', timeout: 30000 })
       await openTab('Ações')
       await dialog.getByText('Cargas: 1', { exact: true }).waitFor({ timeout: 30000 })
+      const cappedAtk = dialog.getByTitle(/^Treinar ATK \(\+0\)/)
+      await cappedAtk.waitFor()
+      assert.equal(await cappedAtk.isDisabled(), true, 'ATK com IV 0 permanece no teto mesmo com carga')
+      const trainDef = dialog.getByTitle(/^Treinar DEF \(\+3\)/)
+      await trainDef.waitFor()
+      assert.equal(await trainDef.isEnabled(), true, 'DEF com margem deve estar habilitada após o suplemento')
       const stressBefore = await gauge('Estresse')
-      await ana.getByTitle(/Treinar ATK/).click()
+      await trainDef.click()
       await dialog.getByText('Cargas: 0', { exact: true }).waitFor({ timeout: 30000 })
-      await ana.waitForFunction(previous => {
-        const match = document.querySelector('[role="dialog"]')?.innerText.match(/Estresse \(\d+ erros\)\s*(\d+)\/100/i)
-        return match && Number(match[1]) > previous
-      }, stressBefore, { timeout: 30000 })
+      await trainDef.getByText('DEF 3/16', { exact: true }).waitFor()
+      assert.equal(await trainDef.isDisabled(), true, 'carga consumida bloqueia um novo treino')
+      assert.equal(await gauge('Estresse'), Math.min(100, stressBefore + 30), 'treino aumenta o estresse em 30')
     })
 
     await step('DigiBot Mundo: detectar anomalia e batalhar até resolver (atacar/especial/defender)', async () => {

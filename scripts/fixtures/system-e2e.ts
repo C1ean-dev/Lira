@@ -1,5 +1,6 @@
 // The real application is bootstrapped after the test installs its local network
-// endpoints. These diagnostics only observe; all scenario actions use the UI.
+// endpoints. Scenario actions use the UI; explicit fixture setup makes random
+// starting data reproducible when a scenario needs a particular edge case.
 import { useGameStore } from '../../src/store/useGameStore'
 import { useMediaStore } from '../../src/store/useMediaStore'
 import { useMapStore } from '../../src/store/useMapStore'
@@ -10,6 +11,8 @@ import { useChatStore } from '../../src/store/useChatStore'
 import { parseNetworkMessage } from '../../src/validation/schemas'
 import { almAudioOutput, isAlmStream } from '../../src/media/almStreams'
 import { appTrail } from '../../src/utils/breadcrumbs'
+import { getPlayerUserId } from '../../src/utils/userId'
+import { getDigibotProfileState, saveDigibotProfileState, updateDigibotProfile, type DigimonIvs } from '../../src/services/bots/digimonStore'
 
 SHARED_RTC_CONFIG.iceServers = []
 useMediaStore.setState({ soundEffectsEnabled: false, soundEffectsVolume: 0 })
@@ -43,6 +46,20 @@ async function rms(stream: MediaStream) {
 }
 
 Object.assign(window, { liraE2E: {
+  async seedDigibotStarterIvs(ivs: DigimonIvs) {
+    const userId = getPlayerUserId(useGameStore.getState().localPlayer)
+    await updateDigibotProfile(userId, () => {
+      const state = getDigibotProfileState(userId)
+      const tamer = state.tamers[userId]
+      if (!tamer?.starterClaimed || tamer.digimons.length !== 1) {
+        throw new Error('Expected a single claimed DigiBot starter before seeding IVs')
+      }
+      const starter = tamer.digimons[0]
+      starter.ivs = { ...ivs }
+      starter.ivPercent = Math.round((Object.values(ivs).reduce((sum, iv) => sum + iv, 0) / 186) * 1000) / 10
+      saveDigibotProfileState(userId, state)
+    })
+  },
   snapshot() {
     const game = useGameStore.getState(), media = useMediaStore.getState()
     return {

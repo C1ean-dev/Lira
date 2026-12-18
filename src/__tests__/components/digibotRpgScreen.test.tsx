@@ -310,6 +310,51 @@ describe('DigibotRpgScreen & personal panel integration', () => {
     expect(useChatStore.getState().channels.some(channel => channel.id === DIGIBOT_CHANNEL_ID)).toBe(false)
   })
 
+  it('keeps zero-IV ATK capped after a supplement but permits training another stat', async () => {
+    await processDigibotMessage({
+      channelId: DIGIBOT_CHANNEL_ID,
+      messageId: 'zero-iv-starter',
+      senderId: 'u-host-rpg',
+      senderName: 'Tai',
+      content: '/pick agumon',
+      rng: () => 0.5,
+      skipDescriptionFetch: true,
+    })
+    const starter = getDigibotProfileState('u-host-rpg').tamers['u-host-rpg'].digimons[0]
+    starter.ivs.atk = 0
+    render(<PersonalDigibotModal onClose={() => {}} />)
+
+    const atk = () => screen.getByTitle(/^Treinar ATK \(\+0\)/) as HTMLButtonElement
+    const def = () => screen.getByTitle(/^Treinar DEF \(\+3\)/) as HTMLButtonElement
+    expect(atk().disabled).toBe(true)
+    expect(def().disabled).toBe(true)
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Loja' }))
+    const shop = within(screen.getByRole('region', { name: 'Loja Digital' }))
+    fireEvent.mouseDown(shop.getByRole('tab', { name: 'Ferramentas' }))
+    fireEvent.click(shop.getByRole('button', { name: 'Comprar Suplemento de Treino' }))
+    await flushMicrotasks()
+    const bag = within(screen.getByText('Mochila', { exact: true }).parentElement!)
+    const supplement = bag.getByText('Suplemento de Treino').parentElement!.parentElement!
+    fireEvent.click(within(supplement).getByRole('button', { name: 'Usar' }))
+    await flushMicrotasks()
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Ações' }))
+    expect(screen.getByText('Cargas: 1')).toBeTruthy()
+    expect(atk().disabled).toBe(true)
+    expect(def().disabled).toBe(false)
+    fireEvent.click(def())
+    await flushMicrotasks()
+
+    expect(starter.trainingCharges).toBe(0)
+    expect(starter.trainedStats.atk).toBe(0)
+    expect(starter.trainedStats.def).toBe(3)
+    expect(starter.stress).toBe(30)
+    expect(screen.getByText('Cargas: 0')).toBeTruthy()
+    expect(within(def()).getByText('DEF 3/16')).toBeTruthy()
+    expect(def().disabled).toBe(true)
+  })
+
   it('keeps an awake partner available for care, training and battle while the selected partner sleeps', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-01T20:00:00Z'))
