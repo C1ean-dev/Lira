@@ -8,6 +8,15 @@ import { createServer } from 'node:http'
 import { createHash } from 'node:crypto'
 import { conversationPlan } from './conversation-plan.mjs'
 
+function escapeHtmlAttribute(value) {
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+}
+
 // Explicitly authorized, isolated conversation measurement. Two independent
 // Lira realms use real MediaManager, PeerManager, Opus/RTP and remote playback.
 test('measure both directions of a real Lira conversation using Microsoft speech', {
@@ -201,7 +210,8 @@ test('measure both directions of a real Lira conversation using Microsoft speech
           const storage = pathname === '/' ? '' : '<script>const items=new Map();Object.defineProperty(window,"localStorage",{value:{getItem(k){return items.get(k)??null},setItem(k,v){items.set(k,String(v))},removeItem(k){items.delete(k)},clear(){items.clear()},key(i){return [...items.keys()][i]??null},get length(){return items.size}}})</script>'
           const condition = new URL(request.url, 'http://fixture').searchParams.get('condition') || conditions[0]
           assert.ok(conditions.includes(condition))
-          response.end(`<!doctype html><title>Lira conversation test</title>${storage}<script type="module" src="/${condition}/${pathname === '/' ? 'conversation' : 'conversation-peer'}.js"></script>`)
+          const safeCondition = escapeHtmlAttribute(condition)
+          response.end(`<!doctype html><title>Lira conversation test</title>${storage}<script type="module" src="/${safeCondition}/${pathname === '/' ? 'conversation' : 'conversation-peer'}.js"></script>`)
           return
         }
         const file = path.resolve(output, '.' + pathname)
