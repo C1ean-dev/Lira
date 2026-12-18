@@ -375,6 +375,7 @@ export class PeerManager {
   private failoverRosterBroadcastSeq = 0
   private allowedFailoverHostFingerprints: Set<string> | null = null
   private pendingHostMessages = new WeakMap<DataConnection, NetworkMessage[]>()
+  private lastIntroductionRepair = new WeakMap<DataConnection, number>()
   private roomControlChannels = new WeakMap<DataConnection, RoomControlChannel>()
   private roomKnocks = new RoomKnocks()
   private outgoingKnocks = new Map<string, ReturnType<typeof setTimeout>>()
@@ -3594,6 +3595,19 @@ export class PeerManager {
             type: 'HEARTBEAT_ACK', senderId: this.peer.id,
             payload: { clientTimestamp: msg.timestamp }, timestamp: Date.now(),
           })
+          // A live channel does not guarantee that the first PLAYER_JOIN reached
+          // the remote roster. Repair only on the authenticated direct transport.
+          if (msg.payload.requestIntroduction === true && msg.senderId === peerId &&
+            this.canRepairPeerIntroduction(connection)) {
+            const now = Date.now()
+            const last = this.lastIntroductionRepair.get(connection)
+            if (last === undefined || now - last >= 2000) {
+              if (this.sendLocalPlayerIntroduction(connection)) {
+                this.lastIntroductionRepair.set(connection, now)
+                diagLog('p2p', 'peer-introduction-repaired', { peerId })
+              }
+            }
+          }
         } else {
           const pending = this.pendingHeartbeats.get(peerId)
           if (pending?.connection === connection && msg.senderId === peerId &&
@@ -3904,15 +3918,17 @@ export class PeerManager {
 
     this.heartbeatInterval = setInterval(() => {
       if (!this.peer || this.connections.size === 0) return
-      const pingMsg: NetworkMessage = {
-        type: 'HEARTBEAT',
-        senderId: this.peer.id,
-        payload: {},
-        timestamp: Date.now(),
-      }
+      const senderId = this.peer.id
+      const timestamp = Date.now()
+      const remotePlayers = useGameStore.getState().remotePlayers
       this.connections.forEach((connection, peerId) => {
         if (!connection.open) return
-        this.pendingHeartbeats.set(peerId, { connection, timestamp: pingMsg.timestamp })
+        const requestIntroduction = !remotePlayers[peerId] && this.canRepairPeerIntroduction(connection)
+        const pingMsg: NetworkMessage<'HEARTBEAT'> = {
+          type: 'HEARTBEAT', senderId, timestamp,
+          payload: requestIntroduction ? { requestIntroduction: true } : {},
+        }
+        this.pendingHeartbeats.set(peerId, { connection, timestamp })
         this.sendToPeer(connection, pingMsg)
       })
     }, 3000)
@@ -3964,10 +3980,24 @@ export class PeerManager {
   private sendPeerIntroduction(conn: DataConnection) {
     if (!this.peer) return
     const id = this.peer.id
-    const localPlayer = useGameStore.getState().localPlayer
     this.sendToPeer(conn, { type: 'INDIVIDUAL_LIBRARY', senderId: id,
       payload: { kind: 'hello', id: 'individual-images-v2', catalogVersion: 3 }, timestamp: Date.now() })
-    this.sendToPeer(conn, {
+    this.sendLocalPlayerIntroduction(conn)
+  }
+
+  private canRepairPeerIntroduction(conn: DataConnection): boolean {
+    return conn.open && this.connections.get(conn.peer) === conn &&
+      !this.isIdentityBlocked(conn.peer) &&
+      (this.isHost
+        ? this.roomControlChannels.get(conn)?.session?.dtlsBound === true
+        : this.isAuthenticatedRoomHost(conn.peer))
+  }
+
+  private sendLocalPlayerIntroduction(conn: DataConnection): boolean {
+    if (!this.peer) return false
+    const id = this.peer.id
+    const localPlayer = useGameStore.getState().localPlayer
+    return this.sendToPeer(conn, {
       type: 'PLAYER_JOIN', senderId: id, timestamp: Date.now(),
       payload: { player: {
         ...localPlayer, id, gameId: localPlayer.gameId || localPlayer.id,
@@ -5031,6 +5061,9 @@ export class PeerManager {
       }
       if (this.isHost && directConn && previousControlSession !== res.session &&
         this.roomControlChannels.get(directConn)?.session === res.session) {
+        // The open event may have announced the host before the guest could
+        // process it. Publish a fresh snapshot after the DTLS-bound handshake.
+        this.sendLocalPlayerIntroduction(directConn)
         this.updateHostTransferAvailability()
         void this.broadcastFailoverRoster()
       }

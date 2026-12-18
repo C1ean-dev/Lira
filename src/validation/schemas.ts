@@ -336,7 +336,8 @@ export const networkPayloadSchemas = {
   CHANNELS_SYNC: z.object({ channels: z.array(channel).max(100) }),
   ROOM_DETAILS_SYNC: z.object({ roomName: z.string().trim().min(1).max(256), roomDescription: z.string().max(2000), color: z.string().regex(/^#[a-f0-9]{6}$/i), picture: spacePicture }),
   REACTION: z.object({ reaction: domain<ReactionItem>(z.object({ id, playerId: id, emoji: text, x: finite, y: finite, createdAt: finite }).passthrough()) }), REQUEST_MAP: object,
-  HEARTBEAT: object, HEARTBEAT_ACK: z.object({ clientTimestamp: finite }),
+  HEARTBEAT: z.object({ requestIntroduction: z.boolean().optional() }).passthrough(),
+  HEARTBEAT_ACK: z.object({ clientTimestamp: finite }),
   HOST_TRANSFER: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('availability'), id, available: z.boolean() }),
     z.object({
