@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process'
 import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
 import path from 'node:path'
+import { settleCdpResponse } from './cdp-response.mjs'
 
 const base = process.env.LIRA_TEST_URL || 'http://127.0.0.1:5174'
 const cache = path.resolve('node_modules/.cache')
@@ -132,20 +133,7 @@ try {
   await new Promise((resolve, reject) => { receiver.onopen = resolve; receiver.onerror = reject })
   let receiverNext = 0
   const receiverPending = new Map()
-  receiver.onmessage = event => {
-    let m
-    try {
-      m = JSON.parse(event.data)
-    } catch {
-      return
-    }
-    if (!m || typeof m !== 'object') return
-    const { id } = m
-    if (!Number.isSafeInteger(id)) return
-    const handler = receiverPending.get(id)
-    if (typeof handler === 'function') handler(m)
-    receiverPending.delete(id)
-  }
+  receiver.onmessage = event => settleCdpResponse(event.data, receiverPending)
   const receiveCall = (method, params) => new Promise(resolve => { const id = ++receiverNext; receiverPending.set(id, resolve); receiver.send(JSON.stringify({ id, method, params })) })
   for (let i = 0; i < 100; i++) {
     const ready = await receiveCall('Runtime.evaluate', { expression: 'location.origin + ":" + document.readyState', returnByValue: true })

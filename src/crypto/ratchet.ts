@@ -2,10 +2,11 @@ import {
   aesGcmDecrypt,
   aesGcmEncrypt,
   deriveChainStep,
+  randomBytes,
+  toHex,
   utf8Bytes,
   utf8Decode,
 } from './primitives'
-import { randomBytes } from 'crypto'
 
 export const MAX_SKIPPED_KEYS = 256
 const MAX_SEEN_SEQS = 512
@@ -69,7 +70,7 @@ export class PairwiseRatchetManager {
     recvChainKey: Uint8Array,
     sessionId?: string
   ): void {
-    const nextSessionId = sessionId ?? `${Date.now()}-${randomBytes(8).toString('hex')}`
+    const nextSessionId = sessionId ?? `${Date.now()}-${toHex(randomBytes(8))}`
     this.states.set(peerId, {
       sessionId: nextSessionId,
       sendChainKey: new Uint8Array(sendChainKey),
