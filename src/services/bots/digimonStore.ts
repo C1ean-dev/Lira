@@ -8,6 +8,7 @@ import {
 } from './digimonCatalog'
 import type { ActiveAnomalyBattle, BattleEnemyState, BattlePartyMember } from './digimonBattle'
 import { pickNextEvolution } from './digimonEvolution'
+import { randomBytes } from 'crypto'
 
 export interface DigimonIvs {
   hp: number
@@ -224,7 +225,7 @@ function normalizeCaughtDigimon(raw: Partial<CaughtDigimon>): CaughtDigimon {
       : undefined
 
   return {
-    uid: typeof raw.uid === 'string' ? raw.uid : `dg-${Math.random().toString(36).slice(2, 10)}`,
+    uid: typeof raw.uid === 'string' ? raw.uid : `dg-${randomBytes(8).toString('hex')}`,
     speciesId,
     ...(typeof raw.nickname === 'string' ? { nickname: raw.nickname } : {}),
     rareData: Boolean(raw.rareData),
