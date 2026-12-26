@@ -22,7 +22,7 @@ export interface UpdateCheckTimeouts {
   verifiedGitHubAsset?: boolean
 }
 
-/** Prefer Render's verified installers; query GitHub if Render cannot confirm the latest release. */
+/** Prefer the Lira update server's cached metadata; query GitHub if it cannot confirm the latest release. */
 export async function checkCachedUpdate(
   currentVersion: string,
   platform: 'windows' | 'android',
@@ -32,12 +32,11 @@ export async function checkCachedUpdate(
   const fallback = { hasUpdate: false, currentVersion, latestVersion: currentVersion, releaseName: '', releaseNotes: '',
     downloadUrl: null, releaseUrl: `https://github.com/${GITHUB_REPO}/releases`, checkFailed: true, assetSize: 0 }
   const sources = [
-    // Render can need time to wake up or finish caching new installers.
+    // The update server can need time to wake up or refresh release metadata.
     { url: UPDATE_CACHE_URL, timeout: timeouts.cacheTimeoutMs ?? 65000, cached: true },
     { url: `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, timeout: timeouts.githubTimeoutMs ?? 15000, cached: false },
   ]
   for (const source of sources) {
-    if (timeouts.verifiedGitHubAsset && source.cached) continue
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), source.timeout)
     try {
@@ -52,10 +51,27 @@ export async function checkCachedUpdate(
       const extension = platform === 'android' ? '.apk' : '.exe'
       const asset = data.assets.find((item: { name?: string }) => typeof item?.name === 'string' && item.name.toLowerCase().endsWith(extension))
       const url = asset?.browser_download_url
-      const validUrl = typeof url === 'string' && (source.cached
-        ? url.startsWith(ASSET_PREFIX) && /^[1-9]\d*$/.test(url.slice(ASSET_PREFIX.length))
-        : url === `https://github.com/${GITHUB_REPO}/releases/download/${data.tag_name}/${encodeURIComponent(asset.name)}`)
-      const downloadUrl = validUrl ? url : null
+      const officialGitHubUrl = asset
+        ? `https://github.com/${GITHUB_REPO}/releases/download/${data.tag_name}/${encodeURIComponent(asset.name)}`
+        : null
+      const validCachedUrl = typeof url === 'string' &&
+        url.startsWith(ASSET_PREFIX) && /^[1-9]\d*$/.test(url.slice(ASSET_PREFIX.length))
+      const validAssetName = typeof asset?.name === 'string' &&
+        /^[A-Za-z0-9._ -]+$/.test(asset.name) &&
+        !asset.name.includes('..') &&
+        asset.name.toLowerCase().endsWith(extension)
+      let downloadUrl: string | null = null
+      if (source.cached) {
+        if (validCachedUrl) {
+          // For privileged Windows updates, keep the official GitHub asset URL so downstream
+          // signature authentication and download allowlists stay strictly bound to GitHub.
+          downloadUrl = timeouts.verifiedGitHubAsset
+            ? (validAssetName ? officialGitHubUrl : null)
+            : url
+        }
+      } else if (typeof url === 'string' && url === officialGitHubUrl) {
+        downloadUrl = url
+      }
       const newer = isNewerVersion(data.tag_name, currentVersion)
       const assetDigest = timeouts.verifiedGitHubAsset && typeof asset?.digest === 'string'
         ? /^sha256:([a-f0-9]{64})$/i.exec(asset.digest)?.[1].toLowerCase()
