@@ -22,7 +22,28 @@ Ambiente virtual para coworking, reuniões e interação em tempo real, integran
 
 <p align="center"><em>Do lobby ao espaço em segundos: zonas acústicas, chat, quadro branco e seu Digimon parceiro.</em></p>
 
+---
 
+## Instalação rápida
+
+Baixe e instale a última versão do Lira com um único comando (consulta o servidor de cache do Lira com fallback automático para o GitHub Releases e verifica o hash **SHA-256** antes de executar):
+
+**Bash (Git Bash no Windows, WSL ou Termux no Android):**
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/C1ean-dev/Lira/main/install.sh)
+```
+
+**Windows PowerShell:**
+
+```powershell
+irm https://raw.githubusercontent.com/C1ean-dev/Lira/main/install.ps1 | iex
+```
+
+Opções úteis:
+- **Apenas baixar sem instalar:** `bash <(curl -fsSL https://raw.githubusercontent.com/C1ean-dev/Lira/main/install.sh) --download-only` (ou `$env:LIRA_DOWNLOAD_ONLY='1'; irm https://raw.githubusercontent.com/C1ean-dev/Lira/main/install.ps1 | iex`)
+- **Baixar APK do Android:** `bash <(curl -fsSL https://raw.githubusercontent.com/C1ean-dev/Lira/main/install.sh) --android` (ou `$env:LIRA_PLATFORM='android'; irm https://raw.githubusercontent.com/C1ean-dev/Lira/main/install.ps1 | iex`)
+- **Instalação silenciosa no Windows:** `--silent` no Bash ou `$env:LIRA_SILENT='1'` no PowerShell
 
 ---
 
