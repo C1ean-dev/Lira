@@ -2,38 +2,33 @@ import crypto from 'node:crypto'
 import https, { type RequestOptions } from 'node:https'
 import tls from 'node:tls'
 
-// Pin CA/root SPKI SHA-256 hashes (matching Android network_security_config.xml) so routine leaf renewals do not break updates.
+const SECTIGO_ROOT_PINS = [
+  // Sectigo Public Server Authentication Root E46 (ECDSA)
+  'sLVjNUaFYfW7n6EtgBeEpjOlcnBdNPMrZDRF36iwBdE=',
+  // Sectigo Public Server Authentication Root R46 (RSA)
+  'Douxi77vs4G+Ib/BogbTFymEYq0QSFXwSgVCaZcI09Q=',
+] as const
+
+const LETS_ENCRYPT_ROOT_PINS = [
+  // Let's Encrypt / ISRG Root YR (RSA), Root YE (ECDSA), ISRG Root X2 (ECDSA), and ISRG Root X1 (RSA)
+  'fk6IOKit1ild5647BH06ujSIq5XbCgqlbYl6ANhhi88=',
+  'sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=',
+  'diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=',
+  'C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=',
+] as const
+
+const GITHUB_ROOT_PINS = [
+  ...SECTIGO_ROOT_PINS,
+  ...LETS_ENCRYPT_ROOT_PINS,
+] as const
+
+// Pin CA/root SPKI SHA-256 hashes (matching Android network_security_config.xml) so routine leaf renewals and CA rotations between Sectigo and Let's Encrypt do not break updates.
 export const UPDATE_TLS_PINS: Readonly<Record<string, readonly string[]>> = {
-  'github.com': [
-    // Sectigo Public Server Authentication Root E46 (ECDSA)
-    'sLVjNUaFYfW7n6EtgBeEpjOlcnBdNPMrZDRF36iwBdE=',
-    // Sectigo Public Server Authentication Root R46 (RSA)
-    'Douxi77vs4G+Ib/BogbTFymEYq0QSFXwSgVCaZcI09Q=',
-  ],
-  'api.github.com': [
-    // Sectigo Public Server Authentication Root E46 (ECDSA)
-    'sLVjNUaFYfW7n6EtgBeEpjOlcnBdNPMrZDRF36iwBdE=',
-    // Sectigo Public Server Authentication Root R46 (RSA)
-    'Douxi77vs4G+Ib/BogbTFymEYq0QSFXwSgVCaZcI09Q=',
-  ],
-  'release-assets.githubusercontent.com': [
-    // Let's Encrypt / ISRG Root YR (RSA), Root YE (ECDSA), and ISRG Root X1
-    'fk6IOKit1ild5647BH06ujSIq5XbCgqlbYl6ANhhi88=',
-    'sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=',
-    'C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=',
-  ],
-  'objects.githubusercontent.com': [
-    // Let's Encrypt / ISRG Root YR (RSA), Root YE (ECDSA), and ISRG Root X1
-    'fk6IOKit1ild5647BH06ujSIq5XbCgqlbYl6ANhhi88=',
-    'sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=',
-    'C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=',
-  ],
-  'p01--lira--tj9yvq5j5cgs.code.run': [
-    // Let's Encrypt / ISRG Root YR (RSA), Root YE (ECDSA), and ISRG Root X1
-    'fk6IOKit1ild5647BH06ujSIq5XbCgqlbYl6ANhhi88=',
-    'sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=',
-    'C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=',
-  ],
+  'github.com': GITHUB_ROOT_PINS,
+  'api.github.com': GITHUB_ROOT_PINS,
+  'release-assets.githubusercontent.com': LETS_ENCRYPT_ROOT_PINS,
+  'objects.githubusercontent.com': LETS_ENCRYPT_ROOT_PINS,
+  'p01--lira--tj9yvq5j5cgs.code.run': LETS_ENCRYPT_ROOT_PINS,
 }
 
 export interface TlsPinningConfig {
