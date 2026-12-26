@@ -1,10 +1,12 @@
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import type { Server } from 'node:https'
 import os from 'node:os'
 import path from 'node:path'
 import tls from 'node:tls'
 import zlib from 'node:zlib'
+import { DOMParser, onWarningStopParsing } from '@xmldom/xmldom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { checkCachedUpdate } from '../../services/updateCheck'
 import { downloadUpdateFile, updateDownloadErrorMessage } from '../../../electron/updateFileDownload'
@@ -45,6 +47,34 @@ describe('update TLS certificate pinning', () => {
       for (const pin of UPDATE_TLS_PINS[host]) {
         expect(Buffer.from(pin, 'base64')).toHaveLength(32)
       }
+    }
+
+    // GitHub rotates github.com and api.github.com between Sectigo and Let's Encrypt (ISRG).
+    for (const host of ['api.github.com', 'github.com']) {
+      expect(UPDATE_TLS_PINS[host]).toEqual(expect.arrayContaining([
+        'sLVjNUaFYfW7n6EtgBeEpjOlcnBdNPMrZDRF36iwBdE=', // Sectigo Root E46
+        'Douxi77vs4G+Ib/BogbTFymEYq0QSFXwSgVCaZcI09Q=', // Sectigo Root R46
+        'fk6IOKit1ild5647BH06ujSIq5XbCgqlbYl6ANhhi88=', // Let's Encrypt Root YR
+        'sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=', // Let's Encrypt Root YE
+        'diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=', // ISRG Root X2
+        'C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=', // ISRG Root X1
+      ]))
+    }
+
+    // Keep Electron UPDATE_TLS_PINS strictly aligned with Android network_security_config.xml.
+    const xml = fs.readFileSync(path.resolve('android/app/src/main/res/xml/network_security_config.xml'), 'utf8')
+    const doc = new DOMParser({ onError: onWarningStopParsing }).parseFromString(xml, 'application/xml')
+    const androidPins: Record<string, string[]> = {}
+    for (const group of Array.from(doc.getElementsByTagName('domain-config'))) {
+      const domains = Array.from(group.getElementsByTagName('domain')).map(el => el.textContent?.trim() || '')
+      const pins = Array.from(group.getElementsByTagName('pin')).map(el => el.textContent?.trim() || '')
+      for (const domain of domains) {
+        androidPins[domain] = pins
+      }
+    }
+    expect(Object.keys(androidPins).sort()).toEqual(Object.keys(UPDATE_TLS_PINS).sort())
+    for (const [host, pins] of Object.entries(UPDATE_TLS_PINS)) {
+      expect(new Set(androidPins[host]), host).toEqual(new Set(pins))
     }
   })
 

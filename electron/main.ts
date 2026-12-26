@@ -1086,7 +1086,19 @@ const verifiedWindowsReleases = createVerifiedReleaseRegistry<VerifiedWindowsRel
 
 async function checkWindowsUpdate(timeout?: number): Promise<WindowsRelease> {
   const currentVersion = app.getVersion() || '1.0.0'
-  const info = await checkCachedUpdate(currentVersion, 'windows', pinnedUpdateFetch, {
+  const loggedPinnedFetch: typeof fetch = async (input, init) => {
+    try {
+      const response = await pinnedUpdateFetch(input, init)
+      if (!response.ok) {
+        console.warn(`[Updater] Update check returned HTTP ${response.status}`)
+      }
+      return response
+    } catch (error) {
+      console.warn('[Updater] Update check request failed:', error)
+      throw error
+    }
+  }
+  const info = await checkCachedUpdate(currentVersion, 'windows', loggedPinnedFetch, {
     verifiedGitHubAsset: true, githubTimeoutMs: timeout,
   })
   if (info.checkFailed) return info

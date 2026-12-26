@@ -6,7 +6,7 @@
         </trust-anchors>
     </base-config>
 
-    <!-- Use CA keys so routine leaf and intermediate renewals do not break updates. -->
+    <!-- Use CA keys so routine leaf/intermediate renewals and CA rotations do not break updates. -->
     <domain-config>
         <domain includeSubdomains="false">github.com</domain>
         <domain includeSubdomains="false">api.github.com</domain>
@@ -15,6 +15,11 @@
             <pin digest="SHA-256">sLVjNUaFYfW7n6EtgBeEpjOlcnBdNPMrZDRF36iwBdE=</pin>
             <!-- Sectigo Public Server Authentication Root R46 (RSA) -->
             <pin digest="SHA-256">Douxi77vs4G+Ib/BogbTFymEYq0QSFXwSgVCaZcI09Q=</pin>
+            <!-- Let's Encrypt Root YR (RSA), Root YE (ECDSA), ISRG Root X2 (ECDSA), and ISRG Root X1 (RSA) -->
+            <pin digest="SHA-256">fk6IOKit1ild5647BH06ujSIq5XbCgqlbYl6ANhhi88=</pin>
+            <pin digest="SHA-256">sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=</pin>
+            <pin digest="SHA-256">diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=</pin>
+            <pin digest="SHA-256">C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=</pin>
         </pin-set>
     </domain-config>
 
@@ -23,9 +28,10 @@
         <domain includeSubdomains="false">objects.githubusercontent.com</domain>
         <domain includeSubdomains="false">p01--lira--tj9yvq5j5cgs.code.run</domain>
         <pin-set>
-            <!-- Let's Encrypt Root YR (RSA), Root YE (ECDSA), and the older ISRG Root X1 path -->
+            <!-- Let's Encrypt Root YR (RSA), Root YE (ECDSA), ISRG Root X2 (ECDSA), and ISRG Root X1 (RSA) -->
             <pin digest="SHA-256">fk6IOKit1ild5647BH06ujSIq5XbCgqlbYl6ANhhi88=</pin>
             <pin digest="SHA-256">sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=</pin>
+            <pin digest="SHA-256">diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=</pin>
             <pin digest="SHA-256">C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=</pin>
         </pin-set>
     </domain-config>
