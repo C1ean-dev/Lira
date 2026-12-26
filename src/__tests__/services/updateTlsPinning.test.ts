@@ -153,6 +153,57 @@ describe('update TLS certificate pinning', () => {
       return await okFetch(`${rogueServer.baseUrl}/repos/C1ean-dev/Lira/releases/latest`, init)
     }, { verifiedGitHubAsset: true })
     expect(check).toMatchObject({ hasUpdate: false, checkFailed: true, downloadUrl: null })
+
+    // When the update cache server has a valid pinned cert, privileged Windows checks succeed without hitting GitHub.
+    const cachedReleasePayload = {
+      ...releasePayload,
+      stale: false,
+      assets: [{
+        ...releasePayload.assets[0],
+        browser_download_url: 'https://p01--lira--tj9yvq5j5cgs.code.run/updates/lira/assets/42',
+      }],
+    }
+    const cacheServer = await startTestHttpsServer(trusted, servers as Server[], (_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(cachedReleasePayload))
+    })
+    const seenUrls: string[] = []
+    const cacheFirstCheck = await checkCachedUpdate('1.0.0', 'windows', async (url, init) => {
+      const target = String(url)
+      seenUrls.push(target)
+      const dest = target.includes('code.run')
+        ? `${cacheServer.baseUrl}/updates/lira/latest`
+        : `${rogueServer.baseUrl}/repos/C1ean-dev/Lira/releases/latest`
+      return await okFetch(dest, init)
+    }, { verifiedGitHubAsset: true })
+    expect(seenUrls).toEqual(['https://p01--lira--tj9yvq5j5cgs.code.run/updates/lira/latest'])
+    expect(cacheFirstCheck).toMatchObject({
+      hasUpdate: true,
+      latestVersion: 'v2.0.0',
+      downloadUrl: 'https://github.com/C1ean-dev/Lira/releases/download/v2.0.0/Lira.Setup.2.0.0.exe',
+      assetDigest: 'a'.repeat(64),
+    })
+
+    // When the update cache server presents a rogue CA, pinning rejects it and checkCachedUpdate falls back to pinned GitHub.
+    const fallbackSeenUrls: string[] = []
+    const fallbackCheck = await checkCachedUpdate('1.0.0', 'windows', async (url, init) => {
+      const target = String(url)
+      fallbackSeenUrls.push(target)
+      const dest = target.includes('code.run')
+        ? `${rogueServer.baseUrl}/updates/lira/latest`
+        : `${baseUrl}/repos/C1ean-dev/Lira/releases/latest`
+      return await okFetch(dest, init)
+    }, { verifiedGitHubAsset: true })
+    expect(fallbackSeenUrls).toEqual([
+      'https://p01--lira--tj9yvq5j5cgs.code.run/updates/lira/latest',
+      'https://api.github.com/repos/C1ean-dev/Lira/releases/latest',
+    ])
+    expect(fallbackCheck).toMatchObject({
+      hasUpdate: true,
+      latestVersion: 'v2.0.0',
+      downloadUrl: 'https://github.com/C1ean-dev/Lira/releases/download/v2.0.0/Lira.Setup.2.0.0.exe',
+      assetDigest: 'a'.repeat(64),
+    })
   })
 
   it('completes HTTP 205 null-body responses normally and rejects Response construction errors', async () => {

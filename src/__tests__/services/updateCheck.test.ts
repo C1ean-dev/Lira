@@ -13,17 +13,78 @@ const githubRelease = () => ({ ...release(), assets: release().assets.map(asset 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 describe('update checks through Render with GitHub fallback', () => {
-  it('requires an official GitHub asset digest for privileged Windows downloads', async () => {
+  it('queries the update server first for privileged Windows updates and normalizes the official GitHub asset URL', async () => {
     const digest = 'a'.repeat(64)
-    const payload = githubRelease()
-    const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json(payload))
-      .mockResolvedValueOnce(Response.json({ ...payload, assets: [{ ...payload.assets[0], digest: `sha256:${digest}` }] }))
-    expect(await checkCachedUpdate('1.0.0', 'windows', fetcher, { verifiedGitHubAsset: true }))
+    const cachedWithDigest = {
+      ...release(),
+      assets: [{ ...release().assets[0], digest: `sha256:${digest}` }, release().assets[1]],
+    }
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(cachedWithDigest))
+    const result = await checkCachedUpdate('1.0.0', 'windows', fetcher, { verifiedGitHubAsset: true })
+    expect(fetcher).toHaveBeenCalledOnce()
+    expect(fetcher).toHaveBeenCalledWith(
+      UPDATE_CACHE_URL,
+      expect.objectContaining({ signal: expect.any(AbortSignal), cache: 'no-store', redirect: 'error' }),
+    )
+    expect(result).toMatchObject({
+      hasUpdate: true,
+      latestVersion: 'v2.0.0',
+      downloadUrl: 'https://github.com/C1ean-dev/Lira/releases/download/v2.0.0/Lira.Setup.2.0.0.exe',
+      assetSize: 100,
+      assetDigest: digest,
+    })
+    expect(result.checkFailed).toBeUndefined()
+  })
+
+  it('confirms up-to-date Windows clients from the update server without calling GitHub', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(release()))
+    const result = await checkCachedUpdate('2.0.0', 'windows', fetcher, { verifiedGitHubAsset: true })
+    expect(fetcher).toHaveBeenCalledOnce()
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([UPDATE_CACHE_URL])
+    expect(result).toMatchObject({ hasUpdate: false, latestVersion: 'v2.0.0' })
+    expect(result.checkFailed).toBeUndefined()
+  })
+
+  it('requires a valid SHA-256 digest for privileged Windows downloads and falls back to GitHub when the server omits it or fails', async () => {
+    const digest = 'a'.repeat(64)
+    const cachedPayload = release()
+    const ghPayload = githubRelease()
+    const ghWithDigest = { ...ghPayload, assets: [{ ...ghPayload.assets[0], digest: `sha256:${digest}` }] }
+
+    // Both sources missing digest -> fails closed.
+    const bothMissing = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(cachedPayload))
+      .mockResolvedValueOnce(Response.json(ghPayload))
+    expect(await checkCachedUpdate('1.0.0', 'windows', bothMissing, { verifiedGitHubAsset: true }))
       .toMatchObject({ checkFailed: true })
-    expect(await checkCachedUpdate('1.0.0', 'windows', fetcher, { verifiedGitHubAsset: true }))
-      .toMatchObject({ hasUpdate: true, assetDigest: digest })
-    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([github, github])
+    expect(bothMissing.mock.calls.map(([url]) => url)).toEqual([UPDATE_CACHE_URL, github])
+
+    // Server missing digest, unsafe asset name, stale cache, or network error -> falls back to GitHub with digest.
+    for (const serverOutcome of [
+      Response.json(cachedPayload),
+      Response.json({
+        ...cachedPayload,
+        assets: [{ ...cachedPayload.assets[0], name: '../evil.exe', digest: `sha256:${digest}` }],
+      }),
+      Response.json({ ...cachedPayload, stale: true, assets: [{ ...cachedPayload.assets[0], digest: `sha256:${digest}` }] }),
+      new Error('server offline'),
+    ]) {
+      const fetcher = vi.fn<typeof fetch>()
+      if (serverOutcome instanceof Error) fetcher.mockRejectedValueOnce(serverOutcome)
+      else fetcher.mockResolvedValueOnce(serverOutcome)
+      fetcher.mockResolvedValueOnce(Response.json(ghWithDigest))
+      expect(await checkCachedUpdate('1.0.0', 'windows', fetcher, { verifiedGitHubAsset: true }))
+        .toMatchObject({
+          hasUpdate: true,
+          downloadUrl: 'https://github.com/C1ean-dev/Lira/releases/download/v2.0.0/Lira.Setup.2.0.0.exe',
+          assetDigest: digest,
+          assetSize: 100,
+        })
+      expect(fetcher.mock.calls.map(([url]) => url)).toEqual([UPDATE_CACHE_URL, github])
+      for (const [, init] of fetcher.mock.calls) {
+        expect(init).toMatchObject({ redirect: 'error' })
+      }
+    }
   })
   it.each([['windows', exe, 100], ['android', apk, 200]] as const)('prefers Render and selects its %s installer', async (platform, url, size) => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(release()))
